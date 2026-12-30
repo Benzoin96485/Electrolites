@@ -114,6 +114,7 @@ and a reproduction of an experiment are separate claims.
 | GPU pressure and DRACO Hessians | [Restricted meta-GGA response](M3_RKS_HESSIAN_RESPONSE.md) via the AO kernel on affected GPU4PySCF installations | Electronic and equilibrium solvent terms enter once. The explicit fixed-grid diagnostic uses a PySCF first derivative on the same grid. |
 | Solvated TD gradients | [Singlet and triplet](M3_TD_CPCM.md) and [unrestricted spin-conserving](M3_UTD_CPCM.md) LR-C-PCM gradients, relaxed densities and populations for TDA and full TDHF/TDDFT | Conventional RHF/RKS and UHF/UKS, isolated roots, static or optical response with a common moving cavity. [Point solute potentials](M3_TD_POINT_POTENTIAL.md) are optional for gradients and populations, with [two Gaussian width tables](M3_CPCM_WIDTHS.md). Analytic excited-state Hessians require restricted TDA with native solute integrals. |
 | Spin-flip EOM-CCSD | [Left vectors and paired roots](M3_UEOM_SF_LEFT.md) with both residuals for DF-UCCSD on UHF or semicanonical high-spin ROHF, [densities and interstate spectra](M3_UEOM_SF_DENSITY.md), [tracking](M3_UEOM_SF_TRACKING.md), [gradients and relaxed densities](M3_UEOM_SF_GRAD.md), [relaxed charge, spin and natural difference orbitals](M3_UEOM_SF_RELAXED.md) and [optimization](M3_UEOM_SF_SCANNER.md) | Real collinear ΔMₛ = ±1 sectors. Gradients require isolated roots and no frozen virtual orbitals. Optical moments require two roots in one sector. The solver completes observed clusters at the cutoff. Independent starts may be needed for disconnected symmetry sectors. |
+| EOM-CCSD(2) derivatives | [Analytic nuclear gradients, relaxed AO densities and dipoles](M3_EOM_CCSD2_GRAD.md) | RHF EE singlets, IP and EA. Compare the same root or complete cluster at each geometry. Check the signed change from the MP2 reference. |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
 | Thermal nonradiative transitions | [CUDA rate integration](M3_NONRADIATIVE_GPU.md), including vibronic IC in a finite basis | Harmonic golden-rule models. Converge the basis and broadening and inspect the quadrature error for the chosen gap. |
 | Vibronic dynamics | [Finite harmonic basis and real-time propagation](M3_IC_DYNAMICS.md) on CPU and GPU, checked against QUANTICS | A local linear model with explicit cutoffs. The TD adapter uses same-spin restricted excited states. A population trace alone does not determine a lifetime. |
@@ -140,6 +141,7 @@ and a reproduction of an experiment are separate claims.
 | Solution NMR | [GIAO, orbital and natural shielding, NICS and spin couplings](M3_NMR_CPCM.md) with Gaussian or point solute potentials, CPU and GPU | Real HF and KS references. The unrestricted longitudinal spin response carries the total first-order density into the reaction field. |
 | NMR | [Orbital contributions](M3_NMR.md#division-over-orbitals), [thermal spin response](M3_PNMR.md), [coupled spectra and isotope fractions](M3_NMR_SPECTRUM.md) | One spin-bearing isotope per element and independent labels. Heteronuclear secular approximation. Complete homonuclear spin coupling within each retained cluster. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [scalar-relativistic spin derivatives](M6_MAGNETIC_PC_GRAD.md), [electric and spectral response with picture change](M6_ELECTRIC_PC_GRAD.md), [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), [scalar point potentials](M6_SCALAR_POINT_POTENTIAL.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
+| Three-shell absorption | [E1 and E2 lines and polarized spectra](M4_AILFT_INTENSITIES.md) | One coupled block, fixed origin. Compare degenerate manifolds. The native tests use RAS transition moments at common orbitals. |
 | Three-shell orbital optimization | [State averages and analytic curvature](M4_AILFT_ORBITAL.md) | Supply the parent orbitals, shells, rotations and root set. A negative curvature can signal symmetry breaking. [Native full-block controls](M4_AILFT_CAHF.md) check the trace at fixed orbitals. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md), [three-shell spin-orbit spectra and fits](M4_AILFT_THREE_SOC.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. Some ORCA spin-free jobs stop after the CI roots. See the independent Kramers tests before comparing SOC. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
@@ -182,6 +184,9 @@ python -m benchmarks.nmr_j_pcm water-hf nh2-hf --diagnose
 python -m benchmarks.magnetizability_pcm h2o2_camb3lyp h2o2_camb3lyp_shift --diagnose
 python -m pytest -q -rs tests/test_cas_pcm*.py
 python -m benchmarks.cas_pcm_symmetry --orders 17 29
+python -m pytest -q -rs tests/test_eom_ccsd2_grad*.py
+python -m benchmarks.eom_ccsd2_grad --gpu
+python -m benchmarks.eom_ccsd2_grad_orca
 python -m pytest -q -rs tests/test_eom_ccsd2_left*.py
 python tests/test_eom_ccsd2_gpu.py
 python -m benchmarks.eom_ccsd2_left_nitrogen
@@ -276,6 +281,7 @@ python -m benchmarks.adld_vv10 --gpu --level 3
 python -m benchmarks.hfld_nev water_oh_fixed weak normal_loose weakonly --backend gpu
 python -m pytest -q -rs tests/test_eda_dh.py tests/test_solvent_corr.py
 python -m pytest -q -rs tests/test_ailft*.py tests/test_exchange_analysis*.py
+python -m benchmarks.ailft_intensities --molecule --gpu
 python -m benchmarks.ailft_orbital --gpu --extended
 python -m benchmarks.ailft_three_soc --gpu
 python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py

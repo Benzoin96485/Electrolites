@@ -176,6 +176,7 @@ drivers = {
     'soc_response': 'moments',
     'td_window_grad': 'analyze',
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',
+    'ailft_intensities': 'absorption', 'eom_ccsd2_grad': 'kernel',
     'ailft_orbital': 'Problem',
     'ailft': 'ailft', 'ailft_shells': 'two_shell', 'ailft_three': 'three_shell',
     'ac0': 'analyze',

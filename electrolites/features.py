@@ -279,6 +279,9 @@ register('cvs_grad', 'cvs_grad',
 register('eom_degenerate', 'eom_degenerate',
          doc='[G10, M3] Analytic derivative matrices and directional slopes for '
              'isolated degenerate EOM-CCSD EE, IP, EA and CVS-EE/IP subspaces')
+register('eom_ccsd2_grad', 'eom_ccsd2_grad',
+         doc='[G09/G10, M3] RHF EOM-CCSD(2) singlet EE, IP and EA analytic '
+             'gradients, relaxed densities and dipoles on CPU and GPU.')
 register('eom_ccsd2', 'eom_ccsd2',
          doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA left and right eigenvectors')
 register('eom_tracking', 'eom_tracking',
@@ -363,6 +366,9 @@ register('ailft_shells', 'ailft_shells',
          doc='[H14, M4] Two-shell ligand fields and extended active spaces.')
 register('ailft_three_soc', 'ailft_three_soc',
          doc='[H14, M4] Spin-orbit spectra and fits for s, p and d shells.')
+register('ailft_intensities', 'ailft_intensities',
+         doc='[H14, M4] Length-gauge electric dipole and quadrupole absorption '
+             'in three-shell models with optional spin-orbit coupling.')
 register('ailft_orbital', 'ailft_orbital',
          doc='[H14, M4] Variational three-shell restricted state averages, '
              'orbital gradients and projected Hessians with CI response.')

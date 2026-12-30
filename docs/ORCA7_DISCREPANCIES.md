@@ -991,6 +991,20 @@ The comparison uses the intermediate-state representation for our
 moments. The [ORCA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes EOM-like transition moments.
 
+## EOM-CCSD(2) root convergence on water
+
+At a fixed strict SCF tolerance, the RHF ionization energy calculation
+with three roots gave a total state energy differing from the independent
+solution by 6.76e−7 Eh. The difference fell to 2.27e−8 Eh with
+`CheckEachRoot false` and 7.32e−10 Eh with six roots and the same switch.
+The [150 native calculations](M3_EOM_CCSD2_GRAD.md#orca-700-convergence-controls)
+include signed slopes from three displacement sizes. With both controls
+the largest difference between energy slopes and analytic derivatives
+in the EE, IP and EA sectors was 2.81e−9 Eh/bohr. A separate request for
+`DTol 1e-14` generated a warning resetting the tolerance and reproduced
+the looser results. This measures sensitivity to convergence settings
+for one system. It does not establish an error in the EOM equations.
+
 ## Electron attachment to N₂ in RHF EOM-CCSD(2)
 
 A difference in root numbering is distinguishable from an error in a

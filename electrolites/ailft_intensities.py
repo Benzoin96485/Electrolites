@@ -45,10 +45,10 @@ def radial_moments(dipole, quadrupole=None):
         out = np.zeros((*factors.shape[1:], 9, 9))
         shells = dict(zip('spd', y))
         for (a, b), value in zip(keys, values):
-            l, r = shells[a], shells[b]
-            block = value*np.einsum('n...,ni,nj,n->...ij', factors, y[l], y[r], w)
-            out[..., l.cut, r.cut] = block
-            out[..., r.cut, l.cut] = block.swapaxes(-2, -1)
+            left, right = shells[a], shells[b]
+            block = value*np.einsum('n...,ni,nj,n->...ij', factors, y[left], y[right], w)
+            out[..., left.cut, right.cut] = block
+            out[..., right.cut, left.cut] = block.swapaxes(-2, -1)
         return out
 
     r = build(dipole, ('sp', 'pd'), xyz)

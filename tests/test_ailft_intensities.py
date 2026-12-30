@@ -25,7 +25,7 @@ def test_radial_gaussian_ao_integrals():
 
     def moment(i, j, k):
         t = (i+j+k+3)/2
-        norm = [np.sqrt(2*(2*v)**(l+1.5)/gamma(l+1.5)) for l, v in enumerate(a)]
+        norm = [np.sqrt(2*(2*v)**(ell+1.5)/gamma(ell+1.5)) for ell, v in enumerate(a)]
         return norm[i]*norm[j]*gamma(t)/(2*(a[i]+a[j])**t)
 
     r, rr = xas.radial_moments(dict(sp=moment(0, 1, 1), pd=moment(1, 2, 1)),
