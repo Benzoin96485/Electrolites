@@ -4,8 +4,10 @@ The [frozen-core check](HFLD_QRO.md) resolves most of the earlier OH
 singles residual at small cutoffs. The separate **pair-density** option
 here targets the substantially larger dispersion error at normal cutoffs.
 It is available for the pair-domain model with a high-spin ROHF or QRO
-doublet, one SOMO, at least one correlated doubly occupied orbital, and
-real, integral occupations.
+doublet, one SOMO, at least one correlated doubly occupied orbital, real
+orbitals and integral occupations. ROHF coefficients must be ordered as
+doubly occupied, singly occupied, then virtual. The UHF path constructs
+its own spatial frame from the spin densities.
 
 ## Use
 

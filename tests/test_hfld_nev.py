@@ -228,6 +228,18 @@ def test_reference_occupations(occupations):
     occ = np.array(occupations)
     obj = SimpleNamespace(mol=SimpleNamespace(nelec=(2, 1), spin=1), mo_occ=occ)
     validate_reference(obj, frozen_core=False)
+    obj.mo_occ = occ[..., ::-1]
+    if occ.ndim == 1:
+        with pytest.raises(ValueError, match='order for ROHF'):
+            validate_reference(obj, frozen_core=False)
+    else:
+        validate_reference(obj, frozen_core=False)
+    obj.mo_occ = occ
+    matrix = np.eye(occ.shape[-1])
+    obj.mo_coeff = matrix * 1j if occ.ndim == 1 else (matrix, matrix * 1j)
+    with pytest.raises(ValueError, match='real orbitals'):
+        validate_reference(obj, frozen_core=False)
+    obj.mo_coeff = None
     occ.flat[0] -= .5
     occ.flat[2] += .5
     with pytest.raises(ValueError, match='integral'):
