@@ -170,7 +170,7 @@ $(4g(h/2)-g(h))/3$. It does not use the analytic density formula.
 For BeH₂/STO-3G at the geometry in the example, CASCI(2,2) gives
 1,225 determinants and 124 contracted external configurations.
 Through order seven the largest differences in the density increments
-were $2.37\times 10^{-12}$ on contours of radii 0.30 and 0.40.
+were $2.17\times 10^{-12}$ on contours of radii 0.30 and 0.40.
 The table reports the largest difference from the analytic derivative
 over the individual orders and the two denominator prescriptions on
 the 0.40 contour. The Cartesian rows also maximize over the three field
@@ -179,10 +179,10 @@ uses the fixed seed 726.
 
 | Source | `renormalize` | $h=0.002$ | $h=0.001$ | Extrapolated |
 |---|---|---:|---:|---:|
-| Electric field, dipole in $e\,a_0$ | False | 7.94e−6 | 1.99e−6 | 6.13e−11 |
-| Electric field, dipole in $e\,a_0$ | True | 7.94e−6 | 1.99e−6 | 1.40e−9 |
-| Random one-body matrix | False | 4.20e−5 | 1.05e−5 | 9.79e−10 |
-| Random one-body matrix | True | 4.20e−5 | 1.05e−5 | 6.50e−10 |
+| Electric field, dipole in $e\,a_0$ | False | 7.94e−6 | 1.99e−6 | 6.12e−11 |
+| Electric field, dipole in $e\,a_0$ | True | 7.94e−6 | 1.99e−6 | 8.23e−10 |
+| Random one-body matrix | False | 4.19e−5 | 1.05e−5 | 9.79e−10 |
+| Random one-body matrix | True | 4.19e−5 | 1.05e−5 | 7.05e−10 |
 
 Additional determinant tests cover neutral and ionized BeH₂, frozen-core
 doublet NH₂, a selected excited root of H₂O and H₂O without virtual
@@ -199,6 +199,74 @@ $2.38\times10^{-11}$ and FIC-MRCI for $\eta=1$ within
 $4.58\times10^{-12}$. This tests both the recursive energy shift and
 the additional normalization derivative. Convergence of a general
 perturbation series is not guaranteed.
+
+### CAS roots and independent overlap projection
+
+The field benchmark uses direct singlet CASCI for $M_S=0$ and verifies
+$\langle S^2\rangle$ and convergence for every reference, including
+doublets. The test independently diagonalizes the unpenalized fixed-$M_S$
+CAS matrix. For H₂O/STO-3G CAS(4,3) at the benchmark geometry, it finds
+the first singlet at −74.945689586332 Eh, a triplet at −74.522637730765 Eh,
+then the second singlet at −74.440009869886 Eh. The targeted excited
+singlet is index 2 in that matrix and index 1 in the singlet list.
+
+Two independent numerical issues appeared in the determinant control.
+With PySCF 2.13.0, the previous `fix_spin_` setup forced iterative solves
+and left CASCI unconverged for H₂O CAS(4,4) and NH₂ CAS(3,2). Example
+residuals $\|Hc-Ec\|_2$ were $3.69\times10^{-7}$ and $5.85\times10^{-7}$
+Eh, respectively. Full diagonalization reduced them to
+$1.03\times10^{-15}$ and $6.28\times10^{-17}$ Eh in a paired run.
+The test now checks the CAS vectors directly, before the energy solver
+can refine them.
+
+For H₂O CAS(4,4) with two frozen orbitals, the prior independent
+projection also failed an orthogonality test intermittently. On the
+29th replay an off-diagonal element of $BB^\mathsf{T}$ reached
+$1.56\times10^{-10}$, above the $10^{-10}$ limit. Here $B$ contains
+the orthonormalized rows of the explicit determinant vectors $R$.
+The former construction diagonalized $RR^\mathsf{T}$ and multiplied
+by inverse square roots of the retained eigenvalues. The smallest
+retained eigenvalue was $2.48\times10^{-6}$. Forming that product can
+amplify the effect of rounding in the Gram matrix.
+
+The benchmark now takes rows of $V^\mathsf{T}$ directly from
+$R=U\Sigma V^\mathsf{T}$ with **$\sigma^2>\texttt{thresh}$**. In
+30 further trials, applying both algorithms to the same converged CAS
+references gave maximum absolute elements of $BB^\mathsf{T}-I$ of
+$3.76\times10^{-10}$ or less for the old construction and
+$3.08\times10^{-15}$ or less for the SVD. These trials used NumPy 2.3.5,
+SciPy 1.16.3 and two OpenMP/BLAS threads on a Perlmutter A100 host.
+The occurrence of the old failure depends on floating-point reduction
+order. The production solver and metric cutoff are unchanged.
+
+`test_metric_projector` separately maps the retained Gram eigenvectors
+into determinant space, orthogonalizes the images by QR and checks their
+projector against $B^\mathsf{T}B$. At cutoffs $10^{-6}$ and $10^{-4}$ the
+ranks are 30 and 25. Single-thread projector differences were below
+$1.2\times10^{-14}$ in both cases. This also checks that applying the
+threshold to the singular values themselves would retain extra directions.
+The following check repeats the projection on the same raw vectors.
+Set `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to 2
+before launching Python for the two-thread comparison.
+
+```python
+import numpy as np
+from benchmarks.fic_nevpt_field import Determinants, H2O, reference
+from electrolites.fic_nevpt import fic_nevpt
+
+for _ in range(30):
+    mc = reference(H2O, 4, 4)
+    r = fic_nevpt(mc, 4, nfrozen=2)
+    check = Determinants(mc, r)
+    blocks = []
+    for raw in check.ref.vectors().values():
+        if len(raw):
+            w, u = np.linalg.eigh(raw @ raw.T)
+            keep = w > 1.e-6
+            blocks.append((u[:, keep] / np.sqrt(w[keep])).T @ raw)
+    for b in (np.vstack(blocks), check.b):
+        print(abs(b @ b.T - np.eye(r.dimension)).max())
+```
 
 ## ORCA 7.0.0 comparison
 
@@ -270,13 +338,13 @@ python -m benchmarks.fic_nevpt gpu
 ```
 
 On a Perlmutter A100 and its host, the 17 existing FIC-NEVPT tests,
-12 CPU property tests and five GPU property tests passed. The nine
-historical energy checks were replayed on both backends. The new device
+13 CPU property tests and five GPU property tests passed. The nine
+historical energy checks were replayed on both backends. The device
 tests check that the amplitude inputs and output of each order-resolved
 density contraction remain on the GPU. The largest absolute MO
 increment difference in the order-three, four and seven checks was below
-$2.38\times10^{-15}$. A frozen-core CH₂/cc-pVDZ order-eight test with
-2,724 configurations gave AO element differences below $3.34\times10^{-16}$
+$2.02\times10^{-15}$. A frozen-core CH₂/cc-pVDZ order-eight test with
+2,724 configurations gave AO element differences below $2.23\times10^{-16}$
 for all three prescriptions.
 
 To regenerate the small orbital archive, put ORCA 7.0.0 and

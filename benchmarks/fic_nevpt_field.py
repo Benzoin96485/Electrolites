@@ -8,7 +8,7 @@ Dyall operator and one-body operators without the production symbolic tables.
 import json
 
 import numpy as np
-from pyscf import gto, mcscf, scf
+from pyscf import fci, gto, mcscf, scf
 from scipy.linalg import eig
 
 from electrolites import mrpt2_ref
@@ -20,15 +20,27 @@ NH2 = 'N 0 0 0; H 0 .76 -.5; H .1 -.8 -.45'
 
 
 def reference(atom=BEH2, ncas=2, ne=2, spin=0, charge=0, roots=1):
+    """Small spin-checked CASCI references for the determinant controls."""
     m = gto.M(atom=atom, basis='sto-3g', spin=spin, charge=charge, verbose=0)
     mf = scf.ROHF(m).run(conv_tol=1.e-12)
     if not mf.converged:
         raise RuntimeError('unconverged SCF')
     mc = mcscf.CASCI(mf, ncas, ne)
-    mc.fix_spin_(ss=.5*spin*(.5*spin + 1))
+    # fix_spin_ forces a Davidson solve even in these tiny spaces. Use
+    # the full CAS matrix and select singlets explicitly since the first
+    # excited M_S=0 state in the water (4,3) test is a triplet.
+    if spin == 0:
+        mc.fcisolver = fci.direct_spin0.FCISolver(m)
     mc.fcisolver.nroots = roots
     mc.fcisolver.conv_tol = 1.e-13
     mc.kernel()
+    vectors = [mc.ci] if roots == 1 else mc.ci
+    if len(vectors) != roots or not np.all(mc.converged):
+        raise RuntimeError('unconverged or incomplete CASCI reference')
+    for vector in vectors:
+        ss = fci.spin_op.spin_square0(vector, ncas, mc.nelecas)[0]
+        if abs(ss-.5*spin*(.5*spin+1)) > 1.e-9:
+            raise RuntimeError(f'wrong CASCI spin, <S^2> = {ss}')
     return mc
 
 
@@ -76,13 +88,15 @@ class Determinants:
         blocks = []
         for raw in self.ref.vectors().values():
             if len(raw):
-                eigvals, u = np.linalg.eigh(raw @ raw.T)
-                keep = eigvals > thresh
-                blocks.append((u[:, keep]/np.sqrt(eigvals[keep])).T @ raw)
+                # An inverse square root of raw @ raw.T amplifies
+                # roundoff for weak but retained water (4,4) directions.
+                # Use the same overlap cutoff on squared singular values.
+                _, s, vt = np.linalg.svd(raw, full_matrices=False)
+                blocks.append(vt[s*s > thresh])
         self.b = np.concatenate(blocks)
         if len(self.b) != r.dimension:
             raise ArithmeticError('inconsistent retained dimension')
-        np.testing.assert_allclose(self.b @ self.b.T, np.eye(len(self.b)), atol=1.e-10)
+        np.testing.assert_allclose(self.b @ self.b.T, np.eye(len(self.b)), atol=1.e-10, rtol=0.)
         self.e0, self.h, self.d = _blocks(self.ref, self.b)
 
     def _field(self, h1ao):

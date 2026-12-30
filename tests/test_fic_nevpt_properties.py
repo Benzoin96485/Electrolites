@@ -4,8 +4,9 @@ import json
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from pyscf import fci
 
-from benchmarks.fic_nevpt_field import BEH2, H2O, NH2, reference, validate
+from benchmarks.fic_nevpt_field import BEH2, H2O, NH2, Determinants, reference, validate
 from benchmarks.fic_nevpt_properties import DATA, replay
 from electrolites.fic_nevpt import fic_nevpt
 
@@ -21,12 +22,50 @@ KINDS = ('dyall', 'fixed', 'expectation')
 ])
 def test_determinants(atom, ncas, ne, spin, charge, frozen, root, order, renorm):
     mc = reference(atom, ncas, ne, spin, charge, root+1)
+    # Resolve the unpenalized CAS matrix in the entire M_S sector. Verify
+    # the actual root and residual before fic_nevpt refines its CAS vector.
+    h1, core = mc.get_h1eff()
+    vectors = mc.ci if root else [mc.ci]
+    addr, h = fci.direct_spin1.pspace(h1, mc.get_h2eff(), ncas, mc.nelecas,
+                                     np=vectors[0].size)
+    w, u = np.linalg.eigh(h)
+    expected = [0, 2] if root else [0]
+    if root:
+        triplet = u[np.argsort(addr), 1].reshape(vectors[0].shape)
+        assert abs(fci.spin_op.spin_square0(triplet, ncas, mc.nelecas)[0]-2.) < 1.e-10
+    for v, e, k in zip(vectors, np.atleast_1d(mc.e_tot), expected, strict=True):
+        x = v.ravel()[addr]
+        assert abs(e-core-w[k]) < 1.e-10
+        assert abs(x @ u[:, k]) > 1.-1.e-10
+        assert np.linalg.norm(h @ x-(e-core)*x) < 1.e-10
     r = fic_nevpt(mc, order, renormalize=renorm, root=root, nfrozen=frozen)
     errors = validate(mc, r, fields=False, radius=.35)
     print(atom, errors)
     for key in ('energy', *KINDS):
         assert errors[key] < 1.e-9
     check_sum_rules(r, mc.mol)
+
+
+def test_metric_projector():
+    """Compare determinant SVD and overlap eigenspaces at two cutoffs."""
+    mc = reference(H2O, 4, 4)
+    for thresh, rank in [(1.e-6, 30), (1.e-4, 25)]:
+        r = fic_nevpt(mc, 4, nfrozen=2, thresh=thresh)
+        ref = Determinants(mc, r, thresh=thresh)
+        assert r.dimension == len(ref.b) == rank
+        assert_allclose(ref.b @ ref.b.T, np.eye(rank), atol=1.e-12, rtol=0.)
+        # Obtain directions from the original overlap eigenvalue test,
+        # then QR their images without dividing by small eigenvalues.
+        image = []
+        for raw in ref.ref.vectors().values():
+            if len(raw):
+                eig, u = np.linalg.eigh(raw @ raw.T)
+                image.append(raw.T @ u[:, eig > thresh])
+        q, _ = np.linalg.qr(np.hstack(image))
+        assert q.shape[1] == rank
+        err = abs(ref.b.T @ ref.b-q @ q.T).max()
+        print('threshold', thresh, 'retained', rank, 'projector error', err)
+        assert err < 1.e-10
 
 
 def check_sum_rules(r, mol):
@@ -89,7 +128,9 @@ def test_rotations_and_series_prefix():
         size = mo[:, sl].shape[1]
         mo[:, sl] = mo[:, sl] @ np.linalg.qr(rng.normal(size=(size, size)))[0]
     mc.canonicalization = False
+    mc.ci = None
     mc.kernel(mo)
+    assert np.all(mc.converged)
     rotated = fic_nevpt(mc, 6)
     assert_allclose(rotated.mo_coeff[:, 2:4], mo[:, 2:4], atol=1.e-12, rtol=0.)
     q = rotated.properties()

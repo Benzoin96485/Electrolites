@@ -214,7 +214,8 @@ of ORCA. The largest discrepancy in the correlation increment is
 4.8e−9. On an NVIDIA A100-SXM4-40GB the six replayed energies and the
 MRCI control agree with CPU within 7.2e−15 hartree. Separate device
 tests for CH₂, frozen NH₂ and stretched H₂ check actual CuPy amplitudes
-and compare AO densities to CPU, with a maximum difference of 6.5e−15.
+and compare AO densities to CPU. The maximum absolute differences were
+6.44e−15 and 1.02e−14 in two A100 runs.
 
 ### ORCA density discrepancy
 
