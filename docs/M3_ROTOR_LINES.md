@@ -4,7 +4,9 @@
 [isolated rovibrational bands](#isolated-rovibrational-bands) for linear
 $l=0$ molecules, symmetric tops and general nonlinear rotors.
 The Hamiltonian acts on a finite set of rotational shells. The result is
-a stick spectrum with polarization-summed line strengths.
+a stick spectrum with polarization-summed line strengths. Use
+[rotor_lte](M3_ROTOR_LTE.md) for spontaneous emission and integrated
+thermal absorption.
 
 ## Pure rotational spectrum
 
