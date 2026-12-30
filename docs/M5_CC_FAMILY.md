@@ -200,7 +200,8 @@ Three observations on ORCA:
   the other methods, and its amplitudes converge slowly.
 - ACPF/2, NACPF and NCEPA have energies only. NCEPA/2 and /3 of a UHF are refused, because the
   open-shell singles shifts were not found in a source at hand.
-- No CPF, NCPF or CISDT here. The CPF/NCPF singles terms require further verification.
+- The CPF and NCPF singles terms require further verification.
+  CISDT is implemented by [the triples drivers](M5_PROJECTED_TRIPLES.md).
 - [MP5](M5_MP5.md) has its own energy and gradient driver. Parametrized CCSD,
   Brueckner CCD, BCCD(T) and orbital-optimized CCD are in [pccsd](M5_PCCSD.md).
 

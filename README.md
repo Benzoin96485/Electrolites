@@ -289,12 +289,13 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients for [fixed](docs/M3_REGMP2_RESPONSE.md) and [optimized](docs/M3_OOMP2_REGULARIZATION.md) orbitals, plus [fixed high-spin ROHF](docs/M3_REGMP2_ROHF.md) |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields. [Real and imaginary frequency RI-MP2](docs/M3_MP2_DYNAMIC.md) for RHF and UHF via `freq=`. |
 | [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
+| [Determinant triples](docs/M5_PROJECTED_TRIPLES.md) | `projected_triples.ProjectedTriples` [E] | CC3, CCSDT-1a/-1b/-2/-3/-4, CCSDT and CISDT on CPU or CUDA, including UHF and high-spin ROHF. For small systems. |
 | [Iterative CCSDTQ](docs/M5_CCSDTQ.md) | `ccsdtq.CCSDTQ` [E] | RHF, UHF and high-spin ROHF energies on CPU or one GPU, exact or fitted integrals and frozen orbitals. Requires the `selected-ci` extra. |
 | [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
 | [Parametrized CCSD, Brueckner and optimized doubles](docs/M5_PCCSD.md) | `pccsd.kernel` [E] | pCCSD, BCCD, BCCD(T) and OOCCD energies with RHF or UHF, exact or fitted integrals |
 | [Coupled-pair shifts](docs/M5_CC_FAMILY.md) | `cc_family.kernel` [E] | ACPF/2, NACPF and NCEPA/1 energies for RHF and UHF. NCEPA/2 and /3 for RHF |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
-| [CC2, CC3, CCSDT-1/2/3 and CCSDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
+| [CC2, CC3, CCSDT-1 through -4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
 | CCSD on the device, and the (T) correction | `patch_all()` (`fastccsd`), `enable('ccsd_t')` [G+E] | (T) is 7–8x faster, and the whole CCSD(T) is 9–19x faster |
 | CCSD Λ, and one- and two-particle density matrices | `enable('cc_lambda', 'cc_rdm')` [E] | Λ is 14–43x faster, and the 2-RDM is 37–128x faster |

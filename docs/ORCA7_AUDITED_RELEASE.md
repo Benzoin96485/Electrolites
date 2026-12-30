@@ -30,6 +30,7 @@ and a reproduction of an experiment are separate claims.
 | Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md), [analytic pressure Hessians](M3_PRESSURE_HESSIAN.md) and [GPU response controls](M3_PRESSURE_GPU_RESPONSE.md) | Static pressure and fixed radii. Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
 | Canonical CCSD in solution | [PTE, PTE(S), PTES and PTED](M3_CC_PCM.md) with equilibrium field gradients and solute dipoles | Real RHF and UHF. Use `ptes-half` for ORCA 7 setting 2. The paper uses full feedback. Unrelaxed and orbital-relaxed densities differ. |
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
+| Iterative triples | [CCSDT-1 through -4, CC3, CCSDT and CISDT](M5_CC_TRIPLES.md) and [independent projected equations](M5_PROJECTED_TRIPLES.md) | The projection supports RHF, UHF and high-spin ROHF on CPU and CUDA. Use `estimate()` before allocating. CISDT follows the reference root. |
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ is an energy solver for small systems. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
 | Cluster-in-molecule | [RHF MP2 and coupled cluster](M5_CIM.md) with optional DLPNO and multi-GPU workers | Explicit 5.5 Å or DOI selection. Default full virtual space, environmental pair averaging in distance mode. See 57 ORCA controls including unsuccessful CIM-DLPNO-MP2 runs. |
@@ -206,6 +207,8 @@ python -m pytest -q -rs tests/test_mrci.py tests/test_dlpno_nevpt2.py tests/test
 python -m pytest -q -rs tests/test_pccsd.py tests/test_cc_family.py tests/test_cc_family_grad.py
 python -m benchmarks.pccsd_audit
 python -m pytest -q -rs tests/test_mp5.py tests/test_ccsdtq.py tests/test_ccsdtq_gpu.py
+python -m pytest -q -rs tests/test_cc_triples.py tests/test_projected_triples.py
+python -m benchmarks.projected_triples --gpu
 python -m pytest -q -rs tests/test_cc_pcm.py
 python -m benchmarks.cc_pcm --gpu
 python -m benchmarks.cc_pcm --finite nh2 --gpu

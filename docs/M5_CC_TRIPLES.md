@@ -4,6 +4,10 @@
 the iterative coupled-cluster models next to CCSD, and closed-shell CC2
 excitation energies, in [cc_triples](../electrolites/cc_triples.py).
 
+The [determinant solver](M5_PROJECTED_TRIPLES.md) gives independent
+CPU and CUDA solutions for RHF, UHF and high-spin ROHF for all triples
+models below. The tables on this page describe `IterativeCC`.
+
 ## Usage
 
 ```python
@@ -64,7 +68,10 @@ CCSDT uses $\langle\mu_3|e^{-T}He^{T}|0\rangle=0$ with $T=T_1+T_2+T_3$.
 CCSDT-4 is the first model in which $T_3$ couples to itself, through the
 bare $H$ without products with $T_1$ or $T_2$. Like CCSDT it stores $T_3$ and costs $O(o^3v^5)$.
 
-CISDT is the lowest eigenvalue of $H$ among the determinants up to triples.
+Ground-state CISDT seeks the lowest eigenvalue of $H$ in the reference
+and excited determinants through triples. An iterative solution with
+intermediate normalization follows the reference and can converge to a
+higher root.
 With intermediate normalization, $C=C_1+C_2+C_3$ and $H_N=H-E_\mathrm{HF}$,
 
 $$\langle\mu_n|H_N(1+C)|0\rangle=E_c\,c_{\mu_n},\qquad E_c=\langle0|H_NC_2|0\rangle .$$
@@ -203,5 +210,8 @@ The article on CCSDT-2 and -3 was consulted. It does not define CCSDT-4. The def
 here, with the full $\langle\mu_3|[H,T_3]|0\rangle$, is stated in J. Schnabel, L. Cheng, A. Köhn,
 J. Chem. Phys. (2021), [doi:10.1063/5.0062098](https://doi.org/10.1063/5.0062098) and
 [arXiv:2107.00103](https://arxiv.org/abs/2107.00103), section III, and the ORCA energies
-confirm it. The other definitions are the standard ones, stated from general
-knowledge, and those papers were not consulted.
+confirm it. [Koch et al. (1997), Eqs. 87–89 and following paragraph](https://trygvehelgaker.no/Publications/JChemPhys_106_01808_1997.pdf#page=8)
+give CC3 and both CCSDT-1 changes. The [projection checks](M5_PROJECTED_TRIPLES.md)
+also compare all three models against full-space commutators.
+The remaining historical references identify the methods and were
+not used to establish the CCSDT-4 prescription.

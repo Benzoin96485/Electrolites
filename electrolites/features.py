@@ -274,6 +274,12 @@ register('eom_grad', 'eom_grad',
          doc='[G10, M3] Analytic valence EOM-EE-CCSD gradients and tracked geometry scans')
 register('eom_charged_grad', 'eom_charged_grad',
          doc='[G10, M3] IP/EA-EOM-CCSD gradients, densities and tracked geometry scans')
+register('cc_triples', 'cc_triples',
+         doc='[E02, E03, M5] CC2, CC3, CCSDT-n, CCSDT and CISDT tensor equations '
+             'for RHF and UHF, and singlet CC2 excitation energies for RHF.')
+register('projected_triples', 'projected_triples',
+         doc='[E02, E03, M5] CISDT, CC3, CCSDT-1a to -4 and CCSDT in determinant '
+             'space on CPU or CUDA for RHF, UHF and high-spin ROHF.')
 register('ccsdtq', 'ccsdtq',
          doc='[E03, M5] Iterative CCSDTQ energies on CPU or one CUDA GPU for '
              'RHF, UHF and high-spin ROHF. Requires the selected-ci extra.')

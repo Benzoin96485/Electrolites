@@ -142,6 +142,8 @@ drivers = {
     'adc_degenerate': 'kernel', 'radc_count': 'below', 'uadc_grad': 'kernel', 'ucis_d_grad': 'analyze',
     'cis_d': 'solve_window', 'cis_d_grad': 'kernel', 'dh_td': 'solve_window',
     'rraman': 'adiabatic_hessians', 'adc_ops': 'analyze',
+    'cc_triples': 'IterativeCC', 'ccsdtq': 'CCSDTQ',
+    'projected_triples': 'ProjectedTriples',
     'cc_family': 'kernel', 'pccsd': 'kernel',
     'drop': 'build', 'isodensity': 'build', 'nonelectrostatic': 'solvation',
     'draco': 'attach',
