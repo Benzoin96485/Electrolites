@@ -13,8 +13,9 @@ from pyscf import gto, lib, scf
 from . import _x2c_eri as eri
 from . import scalar_rel
 from ._population import host, real_array
+from ._x2c_gradient import Gradient, gradient as _gradient
 
-__all__ = ['build', 'solve', 'Integrals', 'Result', 'Derivative']
+__all__ = ['build', 'solve', 'Integrals', 'Result', 'Derivative', 'Gradient']
 
 
 def _boolean(x, name):
@@ -117,6 +118,7 @@ class Integrals:
         self._built = self._signature()
         self.eri, self._half, self.workspace_mb, self.blocks = eri.transform(
             self.xmol, self.large, self.small, block_size, max_memory)
+        self.block_size, self.max_memory = block_size, float(max_memory)
         self._exchange = eri._exchange(self.eri, self.mol.nao)
 
     def _signature(self):
@@ -340,6 +342,15 @@ class Result:
     @property
     def backend(self):
         return self.integrals.backend
+
+    def gradient(self, atoms=None, *, components=False):
+        """Stationary SCF gradient in Eh/bohr, also in a uniform field.
+
+        Select distinct atom indices in the desired order, including
+        ghost centers. components=True returns a Gradient with separate
+        core, explicit ERI, map, metric and nuclear derivatives.
+        """
+        return _gradient(self, atoms, components)
 
     def dipole(self, origin=None):
         """Total dipole (e bohr), including changes of the two-electron map."""

@@ -16,6 +16,7 @@ mol = gto.M(atom="N 0 0 .1; H .1 1.6 -.9; H 0 -1.4 -1", unit="Bohr",
 ints = x2c_coulomb.build(mol, gpu=False)  # or gpu=True
 state = x2c_coulomb.solve(ints, conv_tol_grad=1e-9, max_cycle=160)
 print(state.e_tot, state.residual)
+print(state.gradient())               # Eh/bohr, all centers
 mu = state.dipole()                    # e bohr, includes nuclei
 print(mu.one, mu.two, mu.total)
 site = state.efg([0])[0]               # au and bohr^-3
@@ -116,6 +117,50 @@ as the one-electron model. `A_one` and `A_two` refer to operators at
 the **same** density. Keep the full tensor when decomposing it.
 Symmetrizing each term discards skew parts that may cancel in the sum.
 
+## Analytic nuclear forces
+
+`state.gradient()` returns the stationary energy derivative in Eh/bohr.
+Its negative is the force. Use `atoms=[2, 0]` for the listed centers
+in that order. Ghost centers can be selected. `components=True` exposes
+five additive terms in a `Gradient` record.
+
+| Attribute | Energy derivative |
+|---|---|
+| `one` | Full field-dependent projected one-body term at fixed contracted density |
+| `interaction` | Derivative of the primitive Coulomb kernels at fixed $L,S$ |
+| `projection` | Two-electron derivative through $L,S$ at fixed primitive kernels |
+| `pulay` | Negative contraction of the energy-weighted density with the AO overlap derivative |
+| `nuclear` | Pair repulsion and the charges in the applied field |
+
+The parallel orthonormal basis has $\delta B=-B(B^T\delta S_{\rm AO}B)/2$.
+Differentiate $p$ and $p^{-1}$ as matrix functions, using divided differences
+also inside kinetic-energy degeneracies. The resulting $\delta V$, $\delta(cp)$
+and $\delta(p^{-1}Wp^{-1})$ enter the same decoupling equations used for
+electric perturbations. Both $B$ and the inverse in $U$ move. The
+two-electron map contribution reuses the charge adjoint. This derivative
+requires full rank in the primitive basis.
+
+For the explicit derivative, write $A,B\in\{L,S\}$ for the two maps in
+a block and $D_{AB}^{\sigma}=A D^\sigma B^T$. Contract the differentiated
+first index of each ordered block with
+
+$$
+-2\left[(D_{AA})_{ij}(D_{BB})_{kl}
+-\tfrac12\sum_\sigma\left((D_{AB}^\sigma)_{ik}(D_{AB}^\sigma)_{jl}
++(D_{AB}^\sigma)_{il}(D_{AB}^\sigma)_{jk}\right)\right].
+$$
+
+The sign changes the spatial derivative on the AO to a center derivative.
+The four choices of differentiated index cancel the half and supply
+the factor two. Restrict $i$ to the chosen atom, and weight $k\ge l$ once
+or twice. For each Cartesian derivative take the last Pauli component of
+`int2e_ip1`, `int2e_ip1spsp2`, `int2e_ipspsp1` and
+`int2e_ipspsp1spsp2` respectively. Only those three scalar components
+per shell tile are transferred to the device. The uniform-field bra
+response uses an exact Cartesian Gaussian derivative expansion, including
+the small-component kinetic factors. At fixed laboratory origin the sum
+of all gradients must be $-Q\mathbf E$ for total charge $Q$.
+
 ## Cost
 
 For $n$ primitive and $m$ contracted AOs the two stored half transforms
@@ -141,6 +186,10 @@ python -m benchmarks.x2c_coulomb
 python -m benchmarks.x2c_coulomb --gpu
 python -m benchmarks.x2c_coulomb --molecules --direct
 python -m benchmarks.x2c_coulomb --molecules --gpu --block-size 5
+python -m pytest -q tests/test_x2c_gradient{,_gpu}.py
+python -m benchmarks.x2c_gradient                   # repeat with --gpu
+python -m benchmarks.x2c_gradient --field           # repeat with --gpu
+python -m benchmarks.x2c_gradient --label ph2       # also nh2
 ```
 
 The small reference solves the generalized restricted kinetic balance
