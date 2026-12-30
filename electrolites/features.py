@@ -611,6 +611,9 @@ register('vibrational_rotor', 'vibrational_rotor',
 register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')
+register('oodh', 'oodh',
+         doc='[D03, M3] Stationary RKS and UKS double hybrids with spin scaling, '
+             'optional damping, analytic gradients and dipoles on CPU and GPU.')
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')

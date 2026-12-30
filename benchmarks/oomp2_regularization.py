@@ -87,7 +87,7 @@ def scf_reference(name):
     return mf
 
 
-def matrices(data):
+def coefficients(data):
     """ORCA to PySCF real spherical order, only s,p,d in these def2-SVP decks."""
     s = np.array(data['S-Matrix'])
     labels = data['MolecularOrbitals']['OrbitalLabels'][:len(s)]
@@ -97,13 +97,18 @@ def matrices(data):
         j = labels[n].split()[-1].lstrip('0123456789')
         local = {'s': [0], 'pz': [1, 2, 0], 'dz2': [4, 2, 0, 1, 3]}[j]
         order.extend(n+i for i in local)
+    arrays = np.asarray([m['MOCoefficients'] for m in data['MolecularOrbitals']['MOs']])
+    c = [x.T[order] for x in np.split(arrays, len(arrays)//len(s))]
+    return s[np.ix_(order, order)], c, order
+
+
+def matrices(data):
+    s, c, order = coefficients(data)
     idx = np.ix_(order, order)
     d = data['Densities']
     den = np.array(d['pmp2re'])[idx]
     spin = np.array(d.get('rmp2re', np.zeros_like(s)))[idx]
-    arrays = np.asarray([m['MOCoefficients'] for m in data['MolecularOrbitals']['MOs']])
-    c = [x.T[order] for x in np.split(arrays, len(arrays)//len(s))]
-    return s[idx], c, den, spin
+    return s, c, den, spin
 
 
 def extract(path, key, inp):

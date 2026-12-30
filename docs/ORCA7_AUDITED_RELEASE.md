@@ -17,6 +17,7 @@ and a reproduction of an experiment are separate claims.
 
 | Area | Included and tested | Limits |
 |---|---|---|
+| Stationary double hybrids | [RKS and UKS energies, gradients and dipoles](M3_OODH.md) and [native PBE-QIDH controls](M3_OODH_ORCA.md) | Common optimized determinant. Exact fractions differ from the ORCA preset. The O₂⁺ wavenumber remains 2.87 cm⁻¹ above the published value. |
 | Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF, UHF and [high-spin ROHF](M3_REGMP2_ROHF.md) with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. [RHF and UHF orbital optimization](M3_OOMP2_REGULARIZATION.md) and [common-orbital ROHF](M3_OOMP2_ROHF.md) include σ². ROHF uses doubles only in the optimizer. The open-shell κ exchange diagnostic is restricted to validation. |
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
@@ -291,6 +292,9 @@ python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
 python -m pytest -q -rs tests/test_dcdcas_df_gradient.py tests/test_dcdcas_excited.py
 python -m benchmarks.dcdcas_gradient_orca --ri --root 1
+python -m pytest -q -rs tests/test_oodh*.py
+python -m benchmarks.oodh_orca
+python -m benchmarks.oodh --oxygen --gpu --finite
 python -m pytest -q -rs tests/test_regmp2_*.py tests/test_oomp2*.py
 python -m benchmarks.oomp2_regularization
 python -m benchmarks.regmp2_kappa
