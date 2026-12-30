@@ -1759,6 +1759,35 @@ python -m benchmarks.rohf_cis_orca --read controls > results.json
 python -m benchmarks.rohf_cis_orca --ranges controls > ranges.json
 ```
 
+## Dipole derivatives in excited-state frequency jobs
+
+**Scope.** In the ORCA 7.0.0 Linux AVX2 HF/def2-SVP cases below,
+the `$dipole_derivatives` block and the associated IR intensities
+follow the **ground** state even when the frequency calculation selects
+a CIS state. This is an observed output limitation. The
+[Hessian](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#excited-state-hessian)
+and [vibrations](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
+sections do not establish a guarantee for the selected-state dipole
+derivative in these jobs.
+
+At separate stationary geometries of LiH S₁ and S₄ the stretch
+intensities in `Freq` **and** `NumFreq` are 252.07 and 255.51 km/mol.
+Their dipole derivatives agree with SCF controls at the same positions.
+Three ORCA-only estimates of the H-z dipole derivative from relaxed
+dipoles, field-dependent gradients and mixed total energy differences
+give −0.654500 and −0.074770 instead. These correspond to 474.46 and
+6.19 km/mol with the masses in `calc.hess`. `KeepDens` and `UPop`
+controls leave the discrepancy in place. The `NumFreq` stretches,
+840.59 and 838.87 cm⁻¹, agree with the independent analytic curvatures.
+
+The [75 new calculations and existing 75 field probes](M3_TDA_IR.md#orca-700-dipole-derivatives)
+also check all 27 Cartesian components in water S₁, S₂ and T₁.
+Halving the numerical step takes the `NumFreq` dipole derivatives
+closer to the **same** ground-state block for all three roots. The
+selected-state field derivatives differ from it by up to 6.88 atomic
+units. Use explicitly selected relaxed dipoles or gradients under fields
+to check IR intensities independently of a Hessian comparison.
+
 ## Singlet CIS and TDA Hessians
 
 The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
