@@ -84,6 +84,13 @@ def _states(mc, states):
     e = np.asarray(getattr(mc, 'e_states', None) if
                    getattr(mc, 'e_states', None) is not None else mc.e_tot)
     roots = list(range(len(ci))) if states is None else list(states)
+    if not roots or any(not isinstance(r, (int, np.integer)) or isinstance(r, bool)
+                        or not 0 <= r < len(ci) for r in roots):
+        raise ValueError('states must contain valid root indices')
+    if len(set(roots)) != len(roots):
+        raise ValueError('duplicate root index in states')
+    if e.shape != (len(ci),) or not np.isfinite(e[roots]).all() or np.iscomplexobj(e):
+        raise ValueError('a finite real CAS energy is required for each state')
     return roots, [ci[r] for r in roots], e[roots]
 
 

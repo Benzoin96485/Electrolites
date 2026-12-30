@@ -1195,7 +1195,7 @@ class _Problem:
             occ = mo[:, :ndoc+ncas]
             dm = (occ * np.repeat([2., nelecas/ncas], [ndoc, ncas])) @ occ.T
             vj, vk = scf.hf.get_jk(mol, dm)
-            check_frozen(occ.T @ (np.asarray(mf.get_hcore())+vj-.5*vk) @ occ, frozen, ndoc, ncas)
+            check_frozen(occ.T @ (host(mf.get_hcore())+vj-.5*vk) @ occ, frozen, ndoc, ncas)
         self.mo, self.frozen, self.ncore, self.ncas = mo, frozen, ndoc-frozen, ncas
         self.reject_refs, self.backend = reject_refs, backend
         self.classes = EXCITATIONS[excitations]

@@ -478,10 +478,13 @@ def _accumulate(ci, h, g, norb, reduced, gpu, max_memory, log):
     nfam, n2 = 4 if reduced else 3, norb*norb
     _, h1 = _products_weights(h, g)
     size = 8e-6*n2**3*nfam                              # MB of one copy of R
-    nt = lib.num_threads()
+    # For small contractions, extra O(n**6) workspaces and an unordered
+    # reduction cost more than the strings. Keep small jobs in a fixed
+    # order, especially for nearly dependent first-order functions.
+    nt = nwork = min(lib.num_threads(), 1 + int(work.sum()) // 100_000)
     if not gpu:
         nt = max(1, min(nt, int(.7*max_memory//size)-1))
-        if nt < lib.num_threads():
+        if nt < nwork:
             log.info('max_memory allows %d threads for the strings', nt)
     jobs = _jobs(work, 5_000_000 if gpu else 20_000_000)
     lock, device = threading.Lock(), threading.Lock()
@@ -602,6 +605,13 @@ def transition_strings(bra, ket, norb, nelec, gpu=False, max_memory=None):
     selected-CI vectors."""
     n, n2 = norb, norb**2
     p, q = _dets(bra), _dets(ket)
+    na, nb = _unpack_nelec(nelec)
+    for c, d in ((bra, p), (ket, q)):
+        d.validate(norb, (na, nb))
+        if c.shape != (len(d),) or np.iscomplexobj(c) or not np.isfinite(c).all():
+            raise ValueError('one finite real CI coefficient per determinant is needed')
+    if gpu and cp is None:
+        raise ImportError('GPU SCI-NEVPT2 needs CuPy')
     if p == q:
         dets, cb, ck = p, np.asarray(bra), np.asarray(ket)
     else:
@@ -609,24 +619,20 @@ def transition_strings(bra, ket, norb, nelec, gpu=False, max_memory=None):
         cb, ck = np.zeros((2, len(dets)))
         cb[dets.find(p.a, p.b)], ck[dets.find(q.a, q.b)] = bra, ket
     targets = _targets(dets.A, n)
-    nt = lib.num_threads()
+    nt = min(lib.num_threads(), len(targets), 1 + len(dets)*n2**2 // 100_000)
     memory = lib.param.MAX_MEMORY if max_memory is None else max_memory
     nt = max(1, min(nt, int(.7*memory//(8e-6*n2**3))-1))
-    lock, todo = threading.Lock(), iter(targets)
 
-    def run(_):
+    def run(k):
         R, tv = np.zeros((n2*n2, n2)), np.zeros((n2, n2))
-        while True:
-            with lock:
-                x = next(todo, None)
-            if x is None:
-                return R, tv
+        for x in targets[k::nt]:
             _transition_kernel(x, dets.A, dets.ptr, dets.b, cb, ck, n, R, tv)
+        return R, tv
     R, tv = (sum(x) for x in zip(*_threads(run, [(k,) for k in range(nt)])))
     xp = cp if gpu else np
     R = _complete(xp.asarray(R), tv, n, xp).reshape((n,)*6)
     # sum_k <E_pq bra|E_kk ket> = N <bra|E_qp|ket>
-    one = tv[:, ::n+1].sum(axis=1).reshape(n, n).T/sum(_unpack_nelec(nelec))
+    one = tv[:, ::n+1].sum(axis=1).reshape(n, n).T/max(1, na+nb)
     return {(): float(cb @ ck), ('E',): xp.asarray(one),
             ('E', 'E'): C._pair(xp.asarray(tv), n),
             ('E', 'E', 'E'): xp.ascontiguousarray(R.transpose(3, 2, 1, 0, 4, 5))}
@@ -670,10 +676,14 @@ def determinant_vector(mc, ci):
     if getattr(ci, 'dets', None) is None and hasattr(mc.fcisolver, 'space'):
         space = mc.fcisolver.space(mc.ncas, mc.nelecas)
         c = np.ravel(ci)
+        if np.iscomplexobj(c) or not np.isfinite(c).all():
+            raise ValueError('finite real CI coefficients are needed')
         if len(c) != space.ndet:
             raise ValueError(f'CI vector of length {len(c)}, not {space.ndet}')
         a, b = space.strs(np.arange(len(c)))
         dets = Dets(a, b)
+        if len(dets) != len(c):
+            raise ValueError('each determinant must occur exactly once')
         out = np.empty(len(c))
         out[dets.find(a, b)] = c
         return SCIvector(out, dets)
@@ -715,19 +725,21 @@ class SCINEVPT2(FICNEVPT2):
         mc = self.mc
         if self.pair_basis not in ('ordered', 'spin'):
             raise ValueError("pair_basis must be 'ordered' or 'spin'")
-        mo = np.asarray(mc.mo_coeff if mo_coeff is None else mo_coeff)
+        mo = np.asarray(host(mc.mo_coeff if mo_coeff is None else mo_coeff))
         if (np.iscomplexobj(mo) or mo.ndim != 2 or mo.shape[0] != self.mol.nao_nr()
                 or mo.shape[1] < mc.ncore + mc.ncas or not np.isfinite(mo).all()):
             raise ValueError('finite real spin-restricted orbitals are needed')
         if self.spin_project or self.canonical_active:
             raise ValueError('the selected CI must keep its determinant basis and active orbitals')
-        if not isinstance(self.nfrozen, (int, np.integer)) or not 0 <= self.nfrozen <= mc.ncore:
+        if (not isinstance(self.nfrozen, (int, np.integer)) or isinstance(self.nfrozen, bool)
+                or not 0 <= self.nfrozen <= mc.ncore):
             raise ValueError('nfrozen exceeds the inactive space')
         if not np.isfinite(self.tcut) or self.tcut < 0:
             raise ValueError('configuration weight cutoff must be finite and non-negative')
         ci = mc.ci if ci is None else ci
         nr = len(ci) if isinstance(ci, (list, tuple)) else 1
-        if not isinstance(self.root, (int, np.integer)) or not 0 <= self.root < nr:
+        if (not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool)
+                or not 0 <= self.root < nr):
             raise ValueError('root is outside the supplied CI vectors')
         if isinstance(ci, (list, tuple)):
             ci = ci[self.root]
@@ -822,18 +834,20 @@ class SCIQDNEVPT2(QDNEVPT2):
     CI or ORMAS reference.  Further options are those of ``SCINEVPT2``."""
     _single_state = SCINEVPT2
 
+    def __init__(self, mc, states=None, nfrozen=0, contraction='sc', *, gpu=None, **options):
+        if gpu is not None:
+            backend = 'gpu' if gpu else 'cpu'
+            if options.get('backend', backend) != backend:
+                raise ValueError('gpu and backend settings disagree')
+            options['backend'] = backend
+        super().__init__(mc, states, nfrozen, contraction, **options)
+
     def _project(self, cis):
         if self.options.get('tcut'):
             raise ValueError('shortened vectors do not diagonalize H: no tcut')
         cis = [determinant_vector(self.mc, c) for c in cis]
         s = np.array([[np.asarray(x) @ np.asarray(y) if x.dets == y.dets
                        else np.nan for y in cis] for x in cis])
-        if not np.allclose(s, np.eye(len(cis)), atol=1e-6):
+        if not np.allclose(s, np.eye(len(cis)), atol=1e-6, rtol=0.):
             raise ValueError('the states must be orthonormal roots of one determinant space')
         return cis
-
-    def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
-        gpu = self.options.pop('gpu', None)
-        if gpu is not None:
-            self.options['backend'] = 'gpu' if gpu else 'cpu'
-        return QDNEVPT2._single(self, cls, root, ci, fock_dm_ao)

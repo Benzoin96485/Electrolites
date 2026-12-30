@@ -1108,7 +1108,7 @@ class CASPT2(lib.StreamObject):
         ``ci_ket`` in the active orbitals of the reference."""
         n, nelec = self.mc.ncas, self.mc.nelecas
         ket = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec, self._uact)
-        fn = transition_strings if self.backend == 'gpu' else host_transition_strings
+        fn = host_transition_strings if self.xp is np else transition_strings
         return fn(self.ci, ket, n, nelec)
 
     def _fock_dm1(self, mo, ci):

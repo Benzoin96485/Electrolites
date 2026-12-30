@@ -154,42 +154,79 @@ with the correlated electron count. The disagreement appears confined
 to the displayed manual formula. The archived program outputs agree
 with the original paper's convention.
 
-### Historical comparison with published values
+### HF and N₂ spectroscopic constants
 
-The following fits predate this release. The replay above checks fixed-orbital
-single-point energies independently of these spectroscopic fits.
+Tables VI and VII of [Sivalingam et al.](https://doi.org/10.1063/1.4959029)
+describe a ninth-order polynomial. The point weights, masses and
+dissociation endpoint are not specified in sufficient detail to identify a
+unique fit. The [replay](../benchmarks/fic_mrci_curves.py) compares both
+interpretations below, using equal weights on 19 points through 4 Å inferred
+from the figures. The 10 Å point is reserved as a second energy reference.
+The global fits use masses 1, 19 and 14 in atomic mass units. The local fits
+use the isotope masses and only points strictly inside (0.75, 1.35) Å.
 
-HF with CAS(8,5) and N₂ with CAS(6,6) in def2-TZVP, compared with Tables VI and VII of Sivalingam
-et al. (2016). UC is the uncontracted MRCI of `electrolites.mrci`. The FIC energies
-are from ORCA 7.0.0. They agree with this module as shown below.
+| Molecule and method | Fit | Re (Å) | D₀ at 4 Å (eV) | D₀ at 10 Å (eV) | ωe (cm⁻¹) | ωexe (cm⁻¹) |
+|---|---|---:|---:|---:|---:|---:|
+| HF UC | paper | 0.9222 | 5.52† | — | 4246.6 | 101.8 |
+| | nine coefficients | 0.9222 | 5.51788 | 5.51876 | 4246.4 | 101.8 |
+| | degree nine | 0.9204 | 5.51312 | 5.51400 | 4201.7 | 100.9 |
+| | local degree eight | 0.9204 | 5.51263 | 5.51351 | 4153.5 | 92.7 |
+| HF FIC | paper | 0.9211 | 5.48† | — | 4266.3 | 100.8 |
+| | nine coefficients | 0.9211 | 5.48489 | 5.48612 | 4266.1 | 100.7 |
+| | degree nine | 0.9191 | 5.47990 | 5.48113 | 4219.4 | 99.9 |
+| | local degree eight | 0.9192 | 5.47952 | 5.48074 | 4173.7 | 92.3 |
+| N₂ FIC | paper | 1.0990 | 9.33† | — | 2419.0 | 16.7 |
+| | nine coefficients | 1.0990 | 9.33179 | 9.33538 | 2418.8 | 16.7 |
+| | degree nine | 1.1004 | 9.29647 | 9.30006 | 2355.7 | 15.1 |
+| | local degree eight | 1.1012 | 9.29605 | 9.29964 | 2351.4 | 14.4 |
 
-| | $`R_e`$ (Å) | $`D_0`$ (eV) | $`\omega_e`$ (cm⁻¹) | $`\omega_ex_e`$ (cm⁻¹) |
-|---|---:|---:|---:|---:|
-| HF, UC, article | 0.9222 | 5.52 | 4246.6 | 101.8 |
-| same energies and fit as the article | 0.9222 | 5.52 | 4246.6 | 101.8 |
-| local fit | 0.9204 | 5.51 | 4153.5 | 92.7 |
-| HF, FIC, article | 0.9211 | 5.48 | 4266.3 | 100.8 |
-| same energies and fit as the article | 0.9211 | 5.49 | 4266.1 | 100.7 |
-| local fit | 0.9192 | 5.48 | 4173.7 | 92.3 |
-| N₂, FIC, article | 1.0990 | 9.33 | 2419.0 | 16.7 |
-| same energies and fit as the article | 1.0990 | 9.34 | 2418.8 | 16.7 |
-| local fit | 1.1012 | 9.30 | 2351.4 | 14.4 |
+† Published D₀. Its placement in the table does not establish the endpoint.
+For N₂ the nine-coefficient global fit has a 1.586 mEh RMS residual,
+compared with 0.297 mEh at degree nine. Shifting to the local fit changes
+the harmonic frequency by 67 cm⁻¹. For HF, switching only the masses in the
+global fit lowers the frequency by about 16 cm⁻¹. Agreement with the printed
+values is evidence for a fitting convention, with no implication that the
+inferred curve gives converged equilibrium derivatives.
 
-Three details of the setup are needed for this agreement. We inferred the last two.
+#### Sources and convergence
 
-- **All electrons are correlated.** The article gives 12.94 million functions for UC-MRCI of
-  N₂. The count is 12.946 million with all electrons and 4.0 million with a frozen core.
-- **The fit is global.** The distances can be read from Figures 3 and 4: 19 points up to 4 Å.
-  A polynomial with nine coefficients (degree 8) through all of them gives the published values. Degree
-  9 gives 2356 cm⁻¹ for N₂.
-- **The masses are integers** (1 and 19). This raises $`\omega_e`$ of HF by 16 cm⁻¹.
+- The [archive](../benchmarks/data/fic_mrci_curves.json) contains all-electron
+  def2-TZVP curves for CAS(8,5) in HF and CAS(6,6) in N₂. The paper reports
+  12.94 million uncontracted N₂ CSFs, consistent with all-electron correlation.
+  The two **FIC** curves are ORCA 7.0.0 results. The independent output
+  reader checked the molecule, distances, active space, thresholds, frozen
+  core setting, convergence of CASSCF and FIC-MRCI and termination for all
+  40 points. Printed and archived energies differ by at most 4.75e−10 Eh.
+  Electrolites GPU FIC-MRCI on independently optimized HF orbitals at
+  0.9, 1.1, 1.5, 2.3 and 4 Å agreed with the archive to 1.61e−7 Eh.
+- The **UC** curve is Electrolites uncontracted MRCI. The old sequence
+  allowed unconverged references and did not check the CI residual. At
+  0.7 Å the old value −100.249982689 Eh changes to −100.249983979 Eh
+  after second-order orbital optimization. At 3 and 4 Å the earlier
+  CASSCF energies were −99.906547809 and −99.906972962 Eh. Following
+  the singlet continuously gives −99.907544612 and −99.906995986 Eh,
+  consistent with the corresponding ORCA CASSCF energies to 1e−9 Eh.
+  The UC energies change by −1.20033 and −0.02516 mEh. The nine-coefficient
+  HF frequency shifts from 4246.6 to 4246.4 cm⁻¹.
+- The new UC replay starts at 0.9 Å, propagates in both directions,
+  and requires converged CASSCF and a CI residual below 1e−7.
+  Independent one-thread, three-thread and A100 solves over all 20
+  points agreed within 3.08e−8 Eh. The archive stores the one-thread
+  values. A quartic Morse expansion independently checks masses, units
+  and the anharmonic correction.
 
-The published constants thus contain the error of the global fit, which misses the N₂ energies
-by 1.6 mEh (rms). The local fit (0.75 to 1.35 Å, degree 8, exact masses) is the better value for the method. It
-lowers $`\omega_e`$ by 67 cm⁻¹ for N₂ and by 92 cm⁻¹ for HF.
-`benchmarks/fic_mrci_curves.py` prints the table.
+```bash
+python -m pytest -q tests/test_fic_mrci_curves.py
+python -m benchmarks.fic_mrci_curves                 # fit only
+python -m benchmarks.fic_mrci_curves run             # fresh UC solve
+python -m benchmarks.fic_mrci_curves run --gpu
+python -m benchmarks.fic_mrci_curves --check-outputs "$SCRATCH/el-roadmap-wave1/ficn2/orca"
+```
 
-ORCA and this module agree for N₂ with a frozen core at 1.059, 1.099 and 1.139 Å within 2e-8 Eh.
+The last command is optional. It expects HF-ae-DISTANCE and N2-ae-DISTANCE
+subdirectories with c.out. Use FIC-MRCI, VeryTightSCF, NoFrozenCore,
+one singlet CASSCF root, etol 1e−9, gtol 1e−5 and AutoCI D3TPre and D4TPre
+both zero. Track the same active space along each displacement series.
 
 ## Limits
 
@@ -216,6 +253,6 @@ ORCA and this module agree for N₂ with a frozen core at 1.059, 1.099 and 1.139
 
 - [ORCA 7.0 manual, section 3.13.6](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/autoci.html#fully-internally-contracted-mrci-fic-mrci).
 - K. Sivalingam, M. Krupicka, A. A. Auer, F. Neese, J. Chem. Phys. 145, 054104 (2016),
-  [10.1063/1.4959029](https://doi.org/10.1063/1.4959029), Sec. II and Tables II and VII.
+  [10.1063/1.4959029](https://doi.org/10.1063/1.4959029), Sec. II and Tables II, VI and VII.
 - M. Saitow, Y. Kurashige, T. Yanai, J. Chem. Phys. 139, 044118 (2013),
   [10.1063/1.4816627](https://doi.org/10.1063/1.4816627), pp. 044118-7–8.

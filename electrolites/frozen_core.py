@@ -6,6 +6,7 @@ mixtures of core and valence orbitals, and freezing them gives a wrong
 correlation energy. ``check_frozen`` detects this, ``separate_core`` returns a
 reference with proper core orbitals. See docs/M5_FROZEN_CORE.md.
 """
+from math import comb
 import warnings
 
 import numpy as np
@@ -27,10 +28,25 @@ def core_mixing(fock, nfrozen, ncore, ncas, dm_active=None):
     dm_active). Only pairs of eigenvalues more than 1 Eh apart count, so
     localized or valence orbitals may be frozen.
     """
+    if (not all(isinstance(i, (int, np.integer)) and not isinstance(i, bool)
+                for i in (ncore, nfrozen, ncas))
+            or not 0 <= nfrozen <= ncore or ncas < 0):
+        raise ValueError('expected 0 <= nfrozen <= ncore and ncas >= 0')
     if not nfrozen or not ncas:
         return 0.
+    n = ncore + ncas
+    fock = np.asarray(host(fock))
+    if (fock.ndim != 2 or fock.shape[0] != fock.shape[1] or len(fock) < n
+            or np.iscomplexobj(fock) or not np.isfinite(fock[:n, :n]).all()
+            or not np.allclose(fock[:n, :n], fock[:n, :n].T, rtol=0., atol=1.e-8)):
+        raise ValueError('expected a real symmetric Fock matrix covering core and active orbitals')
     act = np.eye(ncas)
     if dm_active is not None:
+        dm_active = np.asarray(host(dm_active))
+        if (dm_active.shape != (ncas, ncas) or np.iscomplexobj(dm_active)
+                or not np.isfinite(dm_active).all()
+                or not np.allclose(dm_active, dm_active.T, rtol=0., atol=1.e-8)):
+            raise ValueError('expected a finite real symmetric active density of shape (ncas, ncas)')
         occ, act = np.linalg.eigh(dm_active)
         act = act[:, occ > DOUBLY]
     if not act.shape[1]:
@@ -60,9 +76,23 @@ def check_frozen(fock, nfrozen, ncore, ncas, dm_active=None):
 def _state(mc):
     """Active density, averaged over the roots."""
     ci = mc.ci if isinstance(mc.ci, (list, tuple)) else [mc.ci]
+    if not ci:
+        raise ValueError('expected at least one CAS state')
     w = np.asarray(getattr(mc.fcisolver, 'weights', np.full(len(ci), 1. / len(ci))))
-    return sum(x * fci.direct_spin1.make_rdm1(np.asarray(host(c)), mc.ncas, mc.nelecas)
-               for x, c in zip(w, ci))
+    if (w.shape != (len(ci),) or not np.isfinite(w).all() or np.iscomplexobj(w)
+            or (w < 0.).any() or not np.isclose(w.sum(), 1., atol=1e-8, rtol=0.)):
+        raise ValueError('expected one real nonnegative weight per state, summing to one')
+    shape = tuple(comb(mc.ncas, n) for n in mc.nelecas)
+    dm = np.zeros((mc.ncas, mc.ncas))
+    for x, c in zip(w, ci):
+        v = np.asarray(host(c))
+        if v.shape != shape or np.iscomplexobj(v) or not np.isfinite(v).all():
+            raise ValueError('a full real CI vector is required for each state')
+        v = np.asarray(v, dtype=np.float64, order='C')
+        if abs(np.linalg.norm(v) - 1.) > 1.e-6:
+            raise ValueError('a normalized CI vector is required for each state')
+        dm += x * fci.direct_spin1.make_rdm1(v, mc.ncas, mc.nelecas)
+    return dm
 
 
 def separate_core(mc, nfrozen, core=None):
@@ -76,14 +106,18 @@ def separate_core(mc, nfrozen, core=None):
     then solved again, starting from the old states. Its energy rises slightly if the
     active orbitals were not exactly doubly occupied; compare e_tot.
     """
-    ncore, ncas = int(mc.ncore), int(mc.ncas)
-    if not 0 < nfrozen <= ncore:
-        raise ValueError('nfrozen must lie between 1 and ncore')
     if not isinstance(mc, mcscf.casci.CASBase) or mc.ci is None:
         raise TypeError('need a finished PySCF CASCI or CASSCF object')
-    mo = np.array(host(mc.mo_coeff))
-    if mo.ndim != 2:
-        raise ValueError('restricted orbitals are required')
+    mo = np.array(host(mc.mo_coeff), copy=True)
+    if mo.ndim != 2 or np.iscomplexobj(mo) or not np.isfinite(mo).all():
+        raise ValueError('finite real restricted orbitals are required')
+    mo = mo.astype(np.float64, copy=False)
+    ncore, ncas = int(mc.ncore), int(mc.ncas)
+    if (not isinstance(nfrozen, (int, np.integer)) or isinstance(nfrozen, bool)
+            or not 0 < nfrozen <= ncore):
+        raise ValueError('nfrozen must lie between 1 and ncore')
+    if mo.shape[0] != mc.mol.nao_nr() or mo.shape[1] < ncore + ncas:
+        raise ValueError('expected orbitals covering all core and active functions')
     dm = _state(mc)
     occ, u = np.linalg.eigh(-dm)
     mo[:, ncore:ncore + ncas] = mo[:, ncore:ncore + ncas] @ u
@@ -96,10 +130,15 @@ def separate_core(mc, nfrozen, core=None):
         vj, vk = scf.hf.get_jk(mc.mol, d)
         v = np.linalg.eigh(c.T @ (np.asarray(host(mc.get_hcore())) + vj - .5 * vk) @ c)[1]
     else:
-        core = np.asarray(core)
+        core = np.asarray(host(core))
         if core.shape != (len(mo), nfrozen):
             raise ValueError(f'core must have the shape {(len(mo), nfrozen)}')
-        core = core / np.sqrt(np.einsum('pi,pq,qi->i', core, ovlp, core))
+        if np.iscomplexobj(core) or not np.isfinite(core).all():
+            raise ValueError('core orbitals must be finite and real')
+        norm = np.einsum('pi,pq,qi->i', core, ovlp, core)
+        if not (norm > 0.).all():
+            raise ValueError('each core orbital must have positive norm')
+        core = core / np.sqrt(norm)
         v, w, _ = np.linalg.svd(c.T @ ovlp @ core)
         if w[-1] < .9:
             raise ValueError('the given core orbitals are not in the doubly occupied space')

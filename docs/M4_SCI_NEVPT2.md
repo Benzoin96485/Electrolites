@@ -260,12 +260,14 @@ the assembly and diagonalization of the matrices.
 
 ## Limits
 
-- Real orbitals, one state at a time. No quasi-degenerate coupling, gradients,
-  densities (`nevpt2_density` needs a full CI vector) or level shifts.
+- Real orbitals. For [multiple roots, QD coupling and ORMAS references](M4_ORMAS_NEVPT2.md)
+  use `SCIQDNEVPT2`. No gradients, densities (`nevpt2_density` needs a full CI
+  vector) or level shifts.
 - The $n^6$ arrays limit the active space. The largest run has 18 orbitals.
 - The FIC metric threshold is that of `fic_nevpt2_gpu` ($10^{-6}$).
-- Not tested: transition metals, optimized selected-CI orbitals together with
-  NEVPT2, extended excited-state manifolds, more than 18 active orbitals. The results of
+- The optimized-orbital control uses two singlet roots of CH₂.
+  Transition metals, extended manifolds and more than 18 active orbitals
+  still lack coverage. The results of
   the article for FeP and the larger acenes were not reproduced.
 - For reliable relative energies compare at least two thresholds.
 

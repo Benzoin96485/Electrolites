@@ -184,9 +184,8 @@ determinants took about 12 s.
 ## Limits
 
 - At most 62 active orbitals, real orbitals, no point-group symmetry.
-- No three- and four-particle densities, therefore no NEVPT2 or CASPT2 on an
-  ORMAS reference. The perturbers of these methods also assume a complete
-  active space.
+- [SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md) use determinant strings.
+  General three- and four-particle density output and ORMAS-CASPT2 remain open.
 - No nuclear gradients: PySCF's CASSCF gradient expressions assume that all
   orbital and CI parameters are stationary. This holds with the added
   rotations (Ivanic uses the CASSCF gradient for this reason) but was not tested.

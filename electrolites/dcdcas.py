@@ -499,7 +499,9 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
         vj, vk = scf.hf.get_jk(mc.mol, np.array([dmc, dma]))
     fcore = hcore + vj[0] - .5 * vk[0]
     fock = fcore + vj[1] - .5 * vk[1]
-    check_frozen(mo.T @ fock @ mo, nfrozen, ncore, ncas, dm)
+    if nfrozen:
+        occupied = mo[:, :ncore + ncas]
+        check_frozen(occupied.T @ fock @ occupied, nfrozen, ncore, ncas, dm)
     e_core = mc.energy_nuc() + .5 * np.einsum('ij,ji', hcore + fcore, dmc)
     energies = []
     for part in (slice(0, nfrozen), slice(nfrozen, ncore), slice(ncore + ncas, None)):

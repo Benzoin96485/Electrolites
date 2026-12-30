@@ -22,8 +22,10 @@ CH2 = 'C 0 0 .1; H 0 .98 -.55; H .05 -.98 -.5'
 H2O = 'O 0 0 0; H 0 .757 .587; H 0 -.757 .587'
 HOH = 'O 0 0 0; H 0 .757 .587; H .2 -1.1 .75'           # low symmetry
 
-# the metric of all functions scaled to one, and a small threshold
-TIGHT = dict(metric='molcas', thresh=1e-10, dthresh=0.)
+# Remove null functions *before* scaling (the normal Molcas norm cutoff).
+# CH2 has symmetry-forbidden functions. Scaling roundoff to one adds
+# spurious directions with a thread-dependent rank in a selected root.
+TIGHT = dict(metric='molcas', thresh=1e-10, dthresh=1e-10)
 
 
 def field(atom, basis='sto-3g', spin=0):
@@ -31,11 +33,21 @@ def field(atom, basis='sto-3g', spin=0):
     return (scf.ROHF(mol) if spin else scf.RHF(mol)).run(conv_tol=1e-12)
 
 
-def restricted(mf, ncas, nelec, spaces, nroots=1, ss=None):
+def tight_vectors(mc):
+    # A converged energy can mask a residual in the second excited
+    # vector, which enters the NEVPT2 corrections to first order.
+    s = mc.fcisolver
+    s.conv_tol, s.conv_tol_residual = 1.e-13, 1.e-10
+    s.max_space, s.max_cycle, s.lindep = 32, 200, 1.e-20
+
+
+def restricted(mf, ncas, nelec, spaces, nroots=1, ss=None, tight=False):
     mc = mcscf.CASCI(mf, ncas, nelec)
     mc.fcisolver.nroots = nroots
     mc = ormas.restrict(mc, spaces)
     mc.fcisolver.conv_tol = 1e-13
+    if tight:
+        tight_vectors(mc)
     if ss is not None:
         fci.addons.fix_spin_(mc.fcisolver, ss=ss, shift=1.)
     mc.kernel()
@@ -93,7 +105,14 @@ def coupling(refs):
                 for i in range(m):
                     sc[name][i, j] -= (hc[i] @ v)*f
         S, B, V = ref.build('dyall')
-        psi = mrpt2_ref.first_order(S, B, V, ref.vectors(), coupled=False)
+        vec = ref.vectors()
+        # Use explicit determinant norms, independent of the string metric.
+        keep = {k: np.einsum('ij,ij->i', v, v) > TIGHT['dthresh'] for k, v in vec.items()}
+        psi = mrpt2_ref.first_order(
+            {k: s[np.ix_(keep[k], keep[k])] for k, s in S.items()},
+            {(k, col): b[np.ix_(keep[k], keep[col])] for (k, col), b in B.items()},
+            {k: v[keep[k]] for k, v in V.items()},
+            {k: v[keep[k]] for k, v in vec.items()}, coupled=False)
         fic[:, j] = [h @ psi for h in hc]
     return sc, fic
 
@@ -144,7 +163,7 @@ def test_excited_states_and_their_coupling(kind):
     """Three roots with different canonical orbitals in each."""
     mf = field(CH2)
     if kind == 'ormas':
-        mc = restricted(mf, 4, 4, [(1, 1, 2), (2, 0, 4), (1, 0, 1)], 3, ss=0)
+        mc = restricted(mf, 4, 4, [(1, 1, 2), (2, 0, 4), (1, 0, 1)], 3, ss=0, tight=True)
     else:
         mc = mcscf.CASCI(mf, 4, 4)
         mc.fcisolver = SelectedCI(mf.mol, tgen=5e-2, tvar=2e-2, nroots=3, ss=0, conv_tol=1e-13)
@@ -167,12 +186,17 @@ def test_excited_states_and_their_coupling(kind):
 def test_complete_limit():
     """One unrestricted partition is the complete active space."""
     mf = field(HOH, '6-31g')
-    mc = restricted(mf, 6, 6, [(3, 0, 6), (3, 0, 6)], 3, ss=0)
+    mc = restricted(mf, 6, 6, [(3, 0, 6), (3, 0, 6)], 3, ss=0, tight=True)
     ref = mcscf.CASCI(mf, 6, 6)
-    ref.fcisolver.nroots, ref.fcisolver.conv_tol = 3, 1e-13
+    ref.fcisolver.nroots = 3
+    tight_vectors(ref)
     ref.fix_spin_(ss=0, shift=1.)
     ref.kernel()
+    assert mc.converged and ref.converged
     assert abs(mc.e_tot-ref.e_tot).max() < 1e-9
+    for a, b in zip(mc.ci, ref.ci):
+        c = to_fci(determinant_vector(mc, a), mc.ncas, mc.nelecas)
+        assert min(np.linalg.norm(c-b), np.linalg.norm(c+b)) < 2.e-8
     for r in (0, 2):
         x = run(mc, root=r, **TIGHT)
         y = FICNEVPT2(ref, root=r)
@@ -180,9 +204,9 @@ def test_complete_limit():
         for k, v in TIGHT.items():
             setattr(y, k, v)
         y.kernel()
-        assert abs(x.e_tot-y.e_tot) < 5e-8 and abs(x.e_tot_sc-y.e_tot_sc) < 1e-8
+        assert abs(x.e_tot-y.e_tot) < 5e-10 and abs(x.e_tot_sc-y.e_tot_sc) < 5e-10
     x, y = run(mc, SCIQDNEVPT2), run(ref, QDNEVPT2, backend='cpu')
-    assert abs(x.e_tot-y.e_tot).max() < 1e-8
+    assert abs(x.e_tot-y.e_tot).max() < 5e-10
 
 
 def test_rotation_inside_a_subspace():
@@ -248,3 +272,84 @@ def test_errors():
     mc.ci = [mc.ci[0], mc.ci[0]]
     with pytest.raises(ValueError, match='orthonormal'):
         run(mc, SCIQDNEVPT2)
+
+
+def test_determinant_and_state_validation():
+    mc = restricted(field(CH2), 4, 4, [(2, 3, 4), (2, 0, 1)], 2, ss=0)
+    before = [ci.copy() for ci in mc.ci]
+    for key in ('root', 'nfrozen'):
+        for bad in (True, -1, .1, 9):
+            with pytest.raises(ValueError, match=key):
+                run(mc, **{key: bad})
+    for state in ([], [-1], [.1], [True], [2], [1, 1]):
+        with pytest.raises(ValueError, match='root'):
+            run(mc, SCIQDNEVPT2, states=state)
+    with pytest.raises(ValueError, match='backend'):
+        SCIQDNEVPT2(mc, gpu=True, backend='cpu')
+    with pytest.raises(ValueError, match='real'):
+        determinant_vector(mc, mc.ci[0].astype(complex)+1j)
+    d = determinant_vector(mc, mc.ci[0])
+    with pytest.raises(ValueError, match='missing'):
+        sci_nevpt2.transition_strings(d, d[:-1], 4, (2, 2))
+    bad = d.copy()
+    bad[0] = np.nan
+    with pytest.raises(ValueError, match='finite'):
+        sci_nevpt2.transition_strings(d, bad, 4, (2, 2))
+    with pytest.raises(ValueError, match='other electron'):
+        sci_nevpt2.transition_strings(d, d, 4, (1, 1))
+    for old, new in zip(before, mc.ci):
+        np.testing.assert_array_equal(old, new)
+
+
+@pytest.mark.parametrize('method', ['sc', 'fic'])
+def test_state_order_and_phase(method):
+    mc = restricted(field(CH2), 4, 4, [(1, 1, 2), (2, 0, 4), (1, 0, 1)], 3, ss=0, tight=True)
+    # Reordering tests the production metric. The tightened, scaled
+    # determinant comparison is exercised separately above.
+    opts = dict(contraction=method, gpu=False)
+    base = run(mc, SCIQDNEVPT2, **opts)
+    reordered = mc.copy()
+    reordered.ci = [v.copy() for v in mc.ci]
+    reordered.ci[2] *= -1
+    idx = [2, 0]
+    changed = run(reordered, SCIQDNEVPT2, states=idx, **opts)
+    # Compare raw couplings in both directions, before symmetrization.
+    signs = np.array([-1, 1])
+    expected = base.b[np.ix_(idx, idx)] * np.outer(signs, signs)
+    np.testing.assert_allclose(changed.b, expected, atol=2.e-10, rtol=0.)
+    np.testing.assert_allclose(changed.e_tot, np.linalg.eigvalsh(base.heff[np.ix_(idx, idx)]),
+                               atol=2.e-10, rtol=0.)
+    # The reference vectors and configured backend remain reusable.
+    saved = changed.b.copy()
+    changed.kernel()
+    np.testing.assert_allclose(changed.b, saved, atol=2.e-10, rtol=0.)
+    assert all(p.backend == 'cpu' for p in changed.pts)
+
+
+@pytest.mark.parametrize('kind', ['ormas', 'selected'])
+@pytest.mark.parametrize('method', ['sc', 'fic'])
+def test_gpu_roots(kind, method):
+    cp = pytest.importorskip('cupy')
+    try:
+        if not cp.cuda.runtime.getDeviceCount():
+            pytest.skip('needs CUDA')
+    except cp.cuda.runtime.CUDARuntimeError:
+        pytest.skip('needs CUDA')
+    mf = field(CH2)
+    if kind == 'ormas':
+        mc = restricted(mf, 4, 4, [(1, 1, 2), (2, 0, 4), (1, 0, 1)], 3, ss=0, tight=True)
+    else:
+        mc = mcscf.CASCI(mf, 4, 4)
+        mc.fcisolver = SelectedCI(mf.mol, tgen=5e-2, tvar=2e-2,
+                                  nroots=3, ss=0, conv_tol=1e-13)
+        mc.kernel()
+    opts = dict(contraction=method)
+    a = run(mc, SCIQDNEVPT2, gpu=False, **opts)
+    b = run(mc, SCIQDNEVPT2, gpu=True, **opts)
+    assert all(p.xp is cp for p in b.pts)
+    if method == 'fic':
+        device = run(mc, gpu=True, mo=cp.asarray(mc.mo_coeff), root=2)
+        np.testing.assert_allclose(device.e_tot, a.e_single[2], rtol=0., atol=4.e-9)
+    assert abs(a.b - np.diag(np.diag(a.b))).max() > 1.e-7
+    np.testing.assert_allclose(a.b, b.b, rtol=0., atol=4.e-9)
+    np.testing.assert_allclose(a.e_tot, b.e_tot, rtol=0., atol=4.e-9)

@@ -579,7 +579,9 @@ class _Setup:
         v = vj - .5 * vk
         fc = np.asarray(host(mc.get_hcore())) + v[0]   # h + core field
         f = fc + v[1]
-        check_frozen(mo.T @ f @ mo, nfrozen, ncore, n, self.d1)
+        if nfrozen:
+            occupied = mo[:, :ncore + n]
+            check_frozen(occupied.T @ f @ occupied, nfrozen, ncore, n, self.d1)
         for a, b in ((nfrozen, ncore), (nocc, mo.shape[1])):
             if b > a:
                 mo[:, a:b] = mo[:, a:b] @ np.linalg.eigh(

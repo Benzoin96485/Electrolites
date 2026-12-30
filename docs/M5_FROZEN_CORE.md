@@ -1,8 +1,7 @@
 # Frozen core orbitals of multireference references
 
-All multireference methods here freeze the first `nfrozen` (or `frozen`) orbitals of the
-reference. `electrolites.frozen_core` checks that these are core orbitals and repairs the
-reference if they are not.
+The methods listed below freeze the first `nfrozen` (or `frozen`) orbitals of the
+reference. `electrolites.frozen_core` diagnoses mixing with active orbitals. The caller can explicitly request a new reference and check the change in energy.
 
 ## The problem
 
@@ -10,7 +9,10 @@ The CASSCF energy does not change when an inactive orbital is rotated with an ac
 that is doubly occupied. If the active space holds, for example, the 2s orbital of fluorine
 in HF, the first orbital can become a mixture of 1s and 2s. The CASSCF energy shows no sign of it. The
 correlation energy with a frozen core is then wrong, because a part of 2s is frozen and a part
-of 1s is correlated. Without frozen orbitals the result is not affected.
+of 1s is correlated. Setting `nfrozen=0` removes this particular frozen-space
+ambiguity. An approximate treatment can still depend on the division between
+inactive and active orbitals. For occupations below two the reference energy
+itself can change.
 
 ## The check
 
@@ -37,7 +39,7 @@ Error of the frozen-core MRCI energy for HF, 6-31G, CAS(8,5):
 | clean orbitals at 3 Å, 1s and 2s rotated by 0.05 | 1.7e-3 | 0.6 |
 | the same, rotated by 0.1 | 6.8e-3 | 2.4 |
 
-The check is part of `mrci`, `fic_mrci`, `fic_nevpt`, `dcdcas`, `ac0`, `caspt2_gpu`, `caspt2k`,
+The check is part of `mrci`, `fic_mrci`, `fic_nevpt`, `dcdcas`, `ac0`, `caspt2_gpu`,
 `fic_nevpt2_gpu`, `sci_nevpt2` and `mrpt2_multistate`.
 
 ## Choosing the core orbitals
@@ -61,7 +63,12 @@ The result is a CASCI for the new orbitals, not a new CASSCF minimum.
 
 - `separate_core` needs a PySCF CASCI or CASSCF object with restricted orbitals and a full CI vector.
 - The thresholds are a choice based on the table above, not derived.
-- A mixture of core orbitals with partially occupied active orbitals is not repaired.
+- The test cannot certify the chemical identity of a frozen shell. It can
+  miss permutations of pure orbitals, mixing with other inactive orbitals,
+  and mixing with partially occupied active orbitals.
+- The returned object keeps the input solver type. Check convergence and
+  compare both energies and state identities before using the new orbitals.
+  A new orbital optimization can mix the orbitals again.
 
 ## Tests
 
