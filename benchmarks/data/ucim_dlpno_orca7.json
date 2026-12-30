@@ -1,0 +1,312 @@
+[
+  {
+    "name": "nh2",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -55.56707404421568,
+    "final": -55.710273098883,
+    "corr": -0.143199054667,
+    "iterated": {
+      "aa": -0.022237972369,
+      "bb": -0.009586596056,
+      "ab": -0.111374460308
+    },
+    "trunc": {
+      "aa": -1.6115e-08,
+      "bb": -2.025e-09,
+      "ab": -7.794e-09
+    }
+  },
+  {
+    "name": "nh2",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": false,
+    "scf": -55.56707404421568,
+    "parameter": 5.5,
+    "diagnostic": [
+      "[file orca_tools/Tool-Localization/loc_cim.cpp, line 377]: Error (ORCA_CIM): invalid input for Electrons =9 (must be even)",
+      "ORCA finished by error termination in LEANSCF"
+    ]
+  },
+  {
+    "name": "nh2",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "UHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -55.56707404421568,
+    "final": -55.73228502256,
+    "corr": -0.165210978344,
+    "t": -0.002534575
+  },
+  {
+    "name": "nh2",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "UHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": false,
+    "scf": -55.56707404421568,
+    "parameter": 5.5,
+    "diagnostic": [
+      "[file orca_tools/Tool-Localization/loc_cim.cpp, line 377]: Error (ORCA_CIM): invalid input for Electrons =9 (must be even)",
+      "ORCA finished by error termination in LEANSCF"
+    ]
+  },
+  {
+    "name": "ch2",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -38.92546697330006,
+    "final": -39.018892205293,
+    "corr": -0.093425231993,
+    "iterated": {
+      "aa": -0.019321846339,
+      "bb": -0.001791983017,
+      "ab": -0.072311402637
+    },
+    "trunc": {
+      "aa": 0.0,
+      "bb": 0.0,
+      "ab": 0.0
+    }
+  },
+  {
+    "name": "ch2",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 2,
+    "normal": false,
+    "scf": -38.92546697330006,
+    "parameter": 5.5,
+    "subsystems": 1,
+    "diagnostic": [
+      "!!!                        FATAL ERROR ENCOUNTERED               !!!",
+      "[file orca_main/main_driver_cim.cpp, line 1090]: Error (MAIN): cannot retrieve the pair energy matrix"
+    ],
+    "missing": "job_SubSYS-0000.citations.tmp"
+  },
+  {
+    "name": "ch2",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "UHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -38.92546697330006,
+    "final": -39.041139536384,
+    "corr": -0.115672563084,
+    "t": -0.001824275
+  },
+  {
+    "name": "ch2",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "UHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 2,
+    "normal": false,
+    "scf": -38.92546697330006,
+    "parameter": 5.5,
+    "subsystems": 1,
+    "diagnostic": [
+      "[file orca_main/main_driver_cim.cpp, line 1090]: Error (MAIN): cannot retrieve the pair energy matrix"
+    ]
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "RHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.0268222097893,
+    "final": -76.228267468081,
+    "corr": -0.201445258292,
+    "iterated": {
+      "rhf": -0.201445206819
+    },
+    "trunc": {
+      "rhf": -5.1473e-08
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "control": "normal",
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.02682220979038,
+    "final": -76.22802222591,
+    "corr": -0.20120001612,
+    "iterated": {
+      "aa": -0.025253003529,
+      "bb": -0.025253003529,
+      "ab": -0.150693975874
+    },
+    "trunc": {
+      "aa": -1.386e-08,
+      "bb": -1.386e-08,
+      "ab": -5.467e-09
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "control": "nofit",
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.02682220979038,
+    "final": -76.22802222591,
+    "corr": -0.20120001612,
+    "iterated": {
+      "aa": -0.025253003529,
+      "bb": -0.025253003529,
+      "ab": -0.150693975874
+    },
+    "trunc": {
+      "aa": -1.386e-08,
+      "bb": -1.386e-08,
+      "ab": -5.467e-09
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "control": "nopao",
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.02682220979038,
+    "final": -76.22802222591,
+    "corr": -0.20120001612,
+    "iterated": {
+      "aa": -0.025253003529,
+      "bb": -0.025253003529,
+      "ab": -0.150693975874
+    },
+    "trunc": {
+      "aa": -1.386e-08,
+      "bb": -1.386e-08,
+      "ab": -5.467e-09
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "control": "nopno",
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.02682220979038,
+    "final": -76.228268836149,
+    "corr": -0.201446626359,
+    "iterated": {
+      "aa": -0.025363707782,
+      "bb": -0.025363707782,
+      "ab": -0.150719210795
+    },
+    "trunc": {
+      "aa": 0.0,
+      "bb": 0.0,
+      "ab": 0.0
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "UHF",
+    "cim": false,
+    "control": "full",
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.02682220979038,
+    "final": -76.228268836149,
+    "corr": -0.201446626359,
+    "iterated": {
+      "aa": -0.025363707782,
+      "bb": -0.025363707782,
+      "ab": -0.150719210795
+    },
+    "trunc": {
+      "aa": 0.0,
+      "bb": 0.0,
+      "ab": 0.0
+    }
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-MP2",
+    "reference": "RHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 2,
+    "normal": false,
+    "scf": -76.0268222097893,
+    "parameter": 5.5,
+    "subsystems": 1,
+    "diagnostic": [
+      "!!!                        FATAL ERROR ENCOUNTERED               !!!",
+      "[file orca_main/main_driver_cim.cpp, line 1090]: Error (MAIN): cannot retrieve the pair energy matrix"
+    ],
+    "missing": "job_SubSYS-0000.citations.tmp"
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "RHF",
+    "cim": false,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.0268222097893,
+    "final": -76.240873046266,
+    "corr": -0.214050836477,
+    "t": -0.002912621
+  },
+  {
+    "name": "h2o",
+    "method": "DLPNO-CCSD(T)",
+    "reference": "RHF",
+    "cim": true,
+    "version": "7.0.0",
+    "returncode": 0,
+    "normal": true,
+    "scf": -76.0268222097893,
+    "parameter": 5.5,
+    "subsystems": 1,
+    "final": -76.24087303695,
+    "corr": -0.214050827161,
+    "t": -0.002912621
+  }
+]

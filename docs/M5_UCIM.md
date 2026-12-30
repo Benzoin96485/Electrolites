@@ -5,7 +5,9 @@ determinant in vacuum. It gives independent alpha and beta occupied domains,
 retains the virtual space of each spin, and reports signed orbital and pair
 contributions in hartree. The spin-resolved domain construction is an
 Electrolites extension of [CIM](M5_CIM.md). No open-shell ORCA preset is
-assumed. Canonical UMP2 clusters also support [analytic gradients and
+assumed. For separate-spin PAOs, PNOs and local cluster accounting see
+[UCIM with local pair spaces](M5_UCIM_DLPNO.md).
+Canonical UMP2 clusters also support [analytic gradients and
 spin-resolved relaxed densities](M5_CIM_GRAD.md#spin-resolved-ump2).
 
 ```python

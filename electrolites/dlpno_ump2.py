@@ -377,14 +377,17 @@ class DLPNO_UMP2(lib.StreamObject):
                                             f_pao=p.T @ f @ p, f_lmo=lmo.T @ f @ lmo,
                                             n=lmo.shape[1]))
 
+    def _domain_overlaps(self):
+        from .dlpno.reference_cpu import compute_doi
+        return compute_doi(self.mol, np.hstack([o.l for o in self.orb]),
+                           np.hstack([o.p for o in self.orb]), self.opt['DOI_GRID'], need_uv=False)[:2]
+
     def _domains(self):
         """Pair lists per spin class, PAO and fitting domains, distant pairs."""
-        from .dlpno.reference_cpu import compute_doi
         opt, orb, mol = self.opt, self.orb, self.mol
         bf_atom, _, atom_bfs, atom_ribfs = su.basis_maps(mol, self.auxmol)
         na, nao = orb[0].n, mol.nao
-        doi_ij, doi_iu, _ = compute_doi(mol, np.hstack([o.l for o in orb]), np.hstack([o.p for o in orb]),
-                                        opt['DOI_GRID'], need_uv=False)
+        doi_ij, doi_iu = self._domain_overlaps()
         occ, pao = (slice(0, na), slice(na, None)), (slice(0, nao), slice(nao, None))
         # paos[s][t][i]: domain of orbital i of spin s in the PAOs of spin t
         paos, ribfs, dip = [], [], []
@@ -487,6 +490,7 @@ class DLPNO_UMP2(lib.StreamObject):
         for s, t, i, j in sel.distant:
             energy = float(dipole_energy(*vec[s, i], orb[s].f_lmo[i, i], *vec[t, j],
                                          orb[t].f_lmo[j, j], centers[s][i]-centers[t][j])[0])
+            self.distant_energies[s, t, i, j] = energy
             row = self.spin_components[LABELS[s, t]]
             row['dipole'] += energy
             row['distant'] += 1
@@ -730,6 +734,8 @@ class DLPNO_UMP2(lib.StreamObject):
     def kernel(self):
         """Total energy. Components are in ``self.e``."""
         self.timings, self._relaxed, self.e, start = {}, None, {}, time.perf_counter()
+        # Unscaled unordered pair energies, also used by UCIM central rows.
+        self.distant_energies = {}
         self.gpu_stats = dict(integral_blocks=0, derivative_blocks=0, pairs=0, links=0)
         self.spin_components = {key: dict(pairs=0., pno_trunc=0., dipole=0., kept=0, distant=0)
                                 for key in LABELS.values()}
