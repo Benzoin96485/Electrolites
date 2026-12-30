@@ -388,7 +388,7 @@ including signs, nonorthogonal maps and coordinate insertions.
 Thermal Voigt profiles agree with sums of individually broadened lines
 to $2\times10^{-10}$ per eV in the small controls.
 
-The focused tests passed on CPU (46 cases) and an A100 (14 cases).
+The focused tests cover both CPU and an A100.
 They include a deliberately incomplete CVS multiplet, a spin crossing,
 an independently projected non-prefix core selection, signed gaps
 and thermal line weights. Run with single-threaded BLAS and PySCF.
@@ -418,9 +418,19 @@ hartree, with no global PySCF modification.
 
 At a 1.3 Å separation the LiH/STO-3G IP and EA gradients along the
 hydrogen coordinate are −0.08976170045 and −0.06581229841 hartree/bohr,
-matching Table 1 of the Rehn supplement. For BH⁺ at 0.90 and 0.89 Å
-the β-EA index changes from 0 to 2 and the cosine is 0.99999086.
-A displacement stencil crossing that reordering is rejected.
+matching Table 1 of the Rehn supplement. For NO⁺/6-31G at the same
+distance, the isolated lowest IP is 1.01006300 hartree with slope
++0.08023327 hartree/bohr. The Table 2 slope of −0.10577807 agrees
+with the next degenerate pair at 1.06188231 hartree. The
+[independent spin matrix and numerical derivatives](M3_RADC_GRAD.md)
+resolve this assignment. The scanner verifies the count of the lowest
+root and rejects tracking just one partner of the pair.
+
+For BH⁺ at 0.90 and 0.89 Å the β-EA index changes from 0 to 2 and the
+cosine is 0.99999086. A displacement stencil crossing that reordering
+is rejected. The earlier [ORCA 7 IP and EA probes](M1_ADC_DF.md)
+terminated with an MDCI error after printing right-hand roots. These
+failed jobs supply no reference values for the present checks.
 
 The RHF core-hole diatomic example uses LiH. In a BeH⁺/STO-3G
 CVS-IP search the bond derivative stayed negative at 1.4, 1.6, 1.8
@@ -453,7 +463,7 @@ with twice the kinetic energy to 1e-10 in atomic units.
 With distorted H₂O and NH₂ in STO-3G the 24 combinations of sector,
 spin reference, J/K fit and correlation fit include the ambiguous
 packing cases above. The largest differences from independent energies
-and numerical integration for the CPU scanner were as follows.
+and numerical integration for both CPU and A100 scans were as follows.
 
 | Directional quantity | Maximum absolute difference |
 | --- | ---: |
@@ -466,8 +476,10 @@ and numerical integration for the CPU scanner were as follows.
 Six all-active cc-pVDZ calculations use explicit spin-orbital matrices
 and a sparse independent diagonalization for IP, EA and CVS-IP of both
 molecules. They use conventional IP, fitted J/K and correlation for EA
-and fitted correlation alone for CVS-IP. The corresponding maxima are
-3.14e-11, 1.34e-8, 8.32e-8, 1.83e-11 and 3.00e-7 in the same units.
+and fitted correlation alone for CVS-IP. Across both CPU and A100 the
+corresponding maxima are 3.30e-11, 1.35e-8, 8.32e-8, 3.50e-11 and
+3.00e-7 in the same units. The CPU and A100 spin assignments agree in
+all 30 cases, with pole strengths within 4.29e-13.
 
 A separate 40-case CPU/A100 comparison with four roots per calculation
 includes both frozen and all-active valence cases. The largest differences

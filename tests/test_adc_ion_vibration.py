@@ -169,6 +169,19 @@ def test_rehn_lih_si_table_1(kind, expected):
         assert s.result is center and not s.converged
 
 
+def test_no_plus_lowest_ip_and_rejection_of_published_pair():
+    # The Rehn SI Table 2 slope matches the next pair. The isolated
+    # lower root has the opposite slope. See benchmarks.radc_grad --diagnose.
+    mol = gto.M(atom='N 0 0 0; O 0 0 1.3', basis='6-31g', charge=1, verbose=0)
+    s = checks.scanner(mol, 'ip', verify_count=True)
+    _, gradient = s(mol)
+    assert_allclose(s.result.energies[:3], [1.01006300, 1.06188231, 1.06188231],
+                    atol=7.e-9, rtol=0.)
+    assert_allclose(gradient[1, 2], .08023327, atol=7.e-9, rtol=0.)
+    with pytest.raises(ValueError, match='degenerate'):
+        checks.scanner(mol, 'ip', index=1)(mol)
+
+
 def test_signed_dyson_under_rigid_translation_and_arbitrary_phase(monkeypatch):
     mol = checks.molecule('LiH', 1.3)
     s = checks.scanner(mol, 'ip', min_weight=.15)
