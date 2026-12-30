@@ -60,7 +60,7 @@ class Coordinates:
             xp = array_module(dm1)
             return self.expand(self.pack(dm1) @ xp.asarray(k))
 
-        result = dict(hessian=h[:n, :n].reshape(n//3, 3, n//3, 3).transpose(0, 2, 1, 3),
+        result = dict(hessian=h[:n, :n].copy().reshape(n//3, 3, n//3, 3).transpose(0, 2, 1, 3),
                       fock1=self.expand(h[:n, n:].reshape(n//3, 3, -1)), response=response,
                       density_kernel=k, fixed_asymmetry=asym)
         if g is not None:

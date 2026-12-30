@@ -30,3 +30,15 @@ def volume_derivatives(surface, *, max_memory=4000.):
     first, second = s.volume()
     out = s.z.results(s.hessian+second, s.gradient+first)
     return dict(out, **s.info(), volume=surface.volume())
+
+
+def fixed_derivatives(dm, *, solvent=None, load=None, max_memory=4000.):
+    """Analytic derivatives of isodensity model energies at fixed AO density.
+
+    Supply an isodensity moist.Continuum or pressure.Pressure or both,
+    and a total AO density or two spin blocks. Private models are rebuilt.
+    The result includes energy, gradient, fock, hessian, fock1 and the
+    response to a total density perturbation as in surface_derivatives.
+    """
+    from . import _isodensity_models
+    return _isodensity_models.fixed(dm, solvent, load, max_memory)
