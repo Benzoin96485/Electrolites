@@ -59,6 +59,16 @@ def _check_qro_fock(qro_fock):
         raise ValueError("qro_fock must be 'average' or 'spin_blocks'")
 
 
+def _frozen_core(mol, nd, enabled):
+    """The chemical-core estimate applies only to doubly occupied orbitals."""
+    if not enabled or not nd:
+        return 0
+    nfc = su.count_frozen_core(mol)
+    if nfc > nd:
+        raise ValueError('More core orbitals than DOMOs, use frozen_core=False')
+    return nfc
+
+
 def _reference_fock(mfu, dm, h, xp):
     """Use the supplied spin Hamiltonian for both Fock blocks and E_ref.
 
@@ -259,8 +269,7 @@ class RefUDLPNO:
         h = su.asnumpy(mf.get_hcore())
         Fa, Fb, self.e_ref = _reference_fock(mfu, np.array([Da, Db]), h, np)
         self.Fa_ao, self.Fb_ao = Fa, Fb
-        nfc = su.count_frozen_core(mol) if self.frozen_core else 0
-        assert nfc <= nd
+        nfc = _frozen_core(mol, nd, self.frozen_core)
         self.ncore = nfc
         L = self._localize_occupied(C, S, nfc, nd, ns)
         self.nda = nd - nfc
@@ -375,7 +384,11 @@ class RefUDLPNO:
         fa, fb = np.diag(self.Fa_lmo), np.diag(self.Fb_lmo)
         dx, dy = not self.is_somo[x], not self.is_somo[y]
         Kaa = Xa.T @ Kp @ Xa
-        taa = self._divide(Kaa - Kaa.T, fa[x] + fa[y], ea, ea)
+        # Two identical spin orbitals cannot excite as a pair. A
+        # numerical antisymmetrization can leave a small spurious
+        # amplitude, or even a 0/0 for a forbidden denominator.
+        taa = (np.zeros_like(Kaa) if x == y else
+               self._divide(Kaa - Kaa.T, fa[x] + fa[y], ea, ea))
         e2 = .5 * np.sum((Kaa - Kaa.T) * taa)
         Bm = np.zeros_like(taa)
         O = np.zeros_like(taa)
@@ -383,7 +396,8 @@ class RefUDLPNO:
         amps = dict(aa=(taa, Kaa))
         if dx and dy:
             Kbb = Xb.T @ Kp @ Xb
-            tbb = self._divide(Kbb - Kbb.T, fb[x] + fb[y], eb, eb)
+            tbb = (np.zeros_like(Kbb) if x == y else
+                   self._divide(Kbb - Kbb.T, fb[x] + fb[y], eb, eb))
             e2 += .5 * np.sum((Kbb - Kbb.T) * tbb)
             Bm = U @ tbb @ U.T
             amps['bb'] = (tbb, Kbb)
@@ -1708,7 +1722,9 @@ class RefUDLPNO:
         for t in order:
             self.tno_scale[t] = opt['T_CUT_TNO_STRONG_SCALE']
             e += self.e_ijk[t]
-            if e / e_total > 0.9:
+            # E(T0) may be exactly zero, e.g. a two-electron
+            # all-alpha determinant with a zero triplet cutoff.
+            if abs(e_total) > 0. and e / e_total > 0.9:
                 break
 
     def _triples_links(self, key, keyset, *, indexed=False):
@@ -1804,9 +1820,9 @@ class RefUDLPNO:
         t = _screen_pairs(self, plan)
         self.lmp2_pnos()
         t = self._tick('lmp2_pnos', t)
-        if (plan is not None and not self.sop and
-                (getattr(self, 'stop_after', None) == 'mp2' or plan.subsystem is None)):
-            # A high-spin fragment mask can leave only SOMO diagonals.
+        if not self.sop and (plan is None or getattr(self, 'stop_after', None) == 'mp2'
+                             or plan.subsystem is None):
+            # One active electron, or screening down to SOMO diagonals.
             # Skip only the empty MP2 amplitude solve. CC must still
             # build the SOMO singles spaces and solve the T1 equations.
             e_ij = np.zeros(len(self.pl))
