@@ -67,7 +67,9 @@ Hessians give 0.377102190 and 0.397601790. For the same level-shift
 change on CPU, PySCF 2.13 gives maximum differences of 1.76e−7 and
 1.43e−6 for water and NH₂. The pressure driver changes by less than
 6e−12 in both cases. A separate RHF regression compares with a dense
-solve of the vacuum response plus the explicit volume term.
+solve of the vacuum response plus the explicit volume term. On a second
+A100 run the pressure driver changed by 1.82e−12 and 6.66e−16. The vacuum
+changes and all three column errors repeated to the displayed precision.
 
 In `gpu4pyscf/hessian/{rhf,uhf}.py`, the 1.8.1 `solve_mo1` iteration
 subtracts the level shift in the matrix product, but the last virtual
@@ -91,16 +93,21 @@ python -m benchmarks.pressure_grid_control
 python -m benchmarks.pressure_grid_control --cpu
 ```
 
+Both KS controls use 10 GPa pV, iSwiG 50 points and a (30,110)
+unpruned SCF grid. With identical CPU orbitals the maximum differences
+of the fixed-grid partial electronic Hessians and first Fock derivatives
+are 9.07e−12 Eh/bohr² and 6.40e−13 Eh/bohr respectively. The following
+comparison includes grid motion. Each entry is a maximum absolute error
+in the full matrix relative to the CPU pressure driver in Eh/bohr².
+Only the secondary response grid changes between the first two columns.
 
-A control on NH₂/6-31G UKS PBE0, 10 GPa pV, iSwiG 50 points, uses the
-`upbe0` case in [the tests](../tests/test_pressure_hessian.py). The SCF
-grid has 30 radial and 110 angular points, without pruning. On identical
-orbitals the partial electronic Hessians at fixed grid agree to 5.54e−12
-Eh/bohr² and the first Fock derivatives to 2.48e−13 Eh/bohr. With grid
-motion and the original PySCF orbital iterations the CPU nitrogen
-$xx$ component is
-0.002220222 Eh/bohr². To isolate the effect of the secondary grid, use
-the converged pressure GPU object `mf` and the CPU orbitals `cpu`.
+| Molecule and method | GPU4PySCF + pV, (50,194) | GPU4PySCF + pV, (30,110) | Pressure driver, GPU |
+|---|---:|---:|---:|
+| NH₂, UKS PBE0 | 3.48e−5 | 1.25e−7 | 9.15e−12 |
+| Water, RKS PBE | 3.18e−6 | 7.01e−9 | 4.80e−12 |
+
+To isolate the effect of the secondary grid, use the converged pressure
+GPU object `mf` and the CPU orbitals `cpu`.
 
 ```python
 import cupy as cp
@@ -116,8 +123,13 @@ for grid in (bare.cphf_grids, bare.grids):
         print(curv[0, 0, 0, 0] + 10.*GPA*mf.with_pressure.volume_hessian()[0, 0, 0, 0])
 ```
 
-GPU4PySCF 1.8.1 yields 0.002255134 with its separate (50,194) grid
-and 0.002220199 with the SCF grid. Independent GPU gradient slopes at
-0.002 and 0.001 bohr are 0.002220778 and 0.002220459. This is a
-quadrature choice. Matching the grids also reduces the maximum discrepancy
-for RKS PBE water from 3.20e−6 to 2.28e−7 Eh/bohr².
+For example, the nitrogen $xx$ component is 0.002220324 for the CPU
+pressure driver. GPU4PySCF 1.8.1 plus pV gives 0.002255134 with its
+separate (50,194) grid and 0.002220199 with the SCF grid. Independent
+GPU gradient slopes at 0.002 and 0.001 bohr are 0.002220785 and
+0.002220500. For the water O-$z$/H2-$z$ component the CPU pressure
+result is −0.210365078. The corresponding slopes are −0.210364574 and
+−0.210364952. The maximum errors in the entire displaced column
+decrease from 4.61e−7 to 1.76e−7 for NH₂ and from 8.98e−7 to 2.24e−7
+for water. The separate CPKS grid is a quadrature choice. The tighter
+agreement in the last column additionally uses the checked coupled solve.

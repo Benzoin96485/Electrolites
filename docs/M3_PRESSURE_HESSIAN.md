@@ -58,6 +58,16 @@ A signed axis permutation is a grid symmetry, whereas a general rotation of
 the molecule relative to the grid can change energies and curvatures.
 There is no translational or rotational projection of the force constants.
 
+As an independent angular test, rotate the centered water coordinates of
+[the regression](../tests/test_pressure_hessian.py) about $(2,3,1)/\sqrt{14}$.
+For angular velocity $v$ and acceleration $a$ of the atoms, the predicted
+curvature is $v^T V'' v + V'\cdot a$. At Lebedev order 11 it is 24.2166,
+−1.33715 and 23.0818 bohr³/rad² with iSwiG, SwiG and DROP respectively.
+Direct volume second differences at 0.0002 rad agree within 1.71e−5.
+Halving the angle from 0.0004 to 0.0002 rad reduces the maximum error of
+the volume-gradient slopes against $V''v$ by a factor of four in each case.
+These nonzero angular curvatures belong to the discrete quadrature.
+
 ## SvdW-DROP
 
 Set `surface_discretization_method='DROP'` in the examples. This differentiates
