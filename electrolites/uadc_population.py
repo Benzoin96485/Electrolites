@@ -214,8 +214,9 @@ def _backend(adc, *, allow_ee_df=False, energy_only=False):
     if isinstance(adc, uadc.UADC):
         xp = np
         es = getattr(adc, '_adc_es', None)
-        cvs = isinstance(es, uadc_ip_cvs.UADCIPCVS)
-        modules = {'ip': uadc_ip_cvs if cvs else uadc_ip, 'ea': uadc_ea, 'ee': uadc_ee}
+        ip_cvs = isinstance(es, uadc_ip_cvs.UADCIPCVS)
+        cvs = ip_cvs or hasattr(es, 'cvs_core_orbitals')
+        modules = {'ip': uadc_ip_cvs if ip_cvs else uadc_ip, 'ea': uadc_ea, 'ee': uadc_ee}
     elif getattr(adc, 'device', None) == 'gpu':
         import cupy as xp
         from .uadc_gpu import UADC, _equations
@@ -259,6 +260,9 @@ def _check_roots(adc, xp, es, selected):
             for a in (v, es.P, *es.X)) or not bool(xp.allclose(
                 v.T @ v, xp.eye(len(selected)), rtol=0., atol=1.e-7))):
         raise ValueError('expected finite real UADC moments and orthonormal eigenvectors')
+    if hasattr(es, 'triplet_dimension'):
+        from .radc_triplet import _check_vectors
+        _check_vectors(adc, xp, v)
     if xp is np:
         # PySCF 2.13 logs Davidson convergence without retaining the flags.
         eris = es.transform_integrals()
@@ -267,7 +271,8 @@ def _check_roots(adc, xp, es, selected):
             sigma = _uadc_ee.matvec(es, es.get_imds(eris), eris)
         else:
             sigma, _ = es.gen_matvec(eris=eris)
-        residual = np.array([np.linalg.norm(sigma(u.copy()) - e*u)
+        keep = adc.configuration_indices if hasattr(es, 'cvs_core_orbitals') else slice(None)
+        residual = np.array([np.linalg.norm((sigma(u.copy()) - e*u)[keep])
                              for u, e in zip(v.T, es.E[selected])])
     else:
         if not adc.conv[selected].all() or not bool(es.conv[selected].all()):

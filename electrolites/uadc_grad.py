@@ -152,15 +152,18 @@ def _vectors(adc, es, module, xp, positions, tol, *, check_block=False):
                 or not np.array_equal(adc.E, host(es.E))
                 or not np.array_equal(adc.U[:, positions], host(es.U[:, positions]))):
             raise RuntimeError('unconverged or changed UADC roots')
-        projection = adc._projection()
-        if projection is not None:
-            keep = xp.asarray(np.concatenate(projection))
-            core = tuple(np.asarray(c, dtype=int) for c in adc.core_orbitals)
-            if not getattr(adc, 'correlate_core', True):
-                excluded = tuple(np.flatnonzero(a) for a in adc._core_masks)
         es = copy(es)
         es.approx_trans_moments = True
         eris = _eris(es)
+    if hasattr(es, 'triplet_dimension'):
+        from .radc_triplet import _check_vectors
+        _check_vectors(adc, xp, es.U[:, positions])
+    projection = adc._projection() if xp is not np or hasattr(es, 'cvs_core_orbitals') else None
+    if projection is not None:
+        keep = xp.asarray(np.concatenate(projection))
+        core = tuple(np.asarray(c, dtype=int) for c in adc.core_orbitals)
+        if not getattr(adc, 'correlate_core', True):
+            excluded = tuple(np.flatnonzero(a) for a in adc._core_masks)
     t, g, den = spin.amplitudes(eris, (es.mo_energy_a, es.mo_energy_b), occ, excluded, xp)
     for k, row in zip(spin._PAIRS, es.t2[0], strict=True):
         if not bool(xp.allclose(t[k], xp.asarray(row[:]), rtol=1.e-9, atol=1.e-9)):
