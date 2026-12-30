@@ -9,6 +9,8 @@ from math import comb
 import numpy as np
 from numba import njit
 
+from ._ccsdtq_space import _locate
+from ._determinant_bits import _pop, _sgn
 from ._population import host
 
 
@@ -110,14 +112,16 @@ def _fields(calc, ao):
     return matrices
 
 
-def assemble(calc, op, ao, *, linear=False):
+def assemble(calc, op, ao=None, *, linear=False):
     layout = op.layout
     m, k = layout.rows, layout.size
     meta = np.array([(b.start, b.first_a, b.first_b, b.size//b.width, b.width)
                      for b in layout.blocks], dtype=np.int64)
     args = (meta, layout.width, layout.offset, *_tables(op))
-    h = np.zeros((1+len(ao), m, k))
-    _hamiltonian(*args, host(op.ab), h, *_fields(calc, ao))
+    fields = ([np.empty((0, n*n)) for n in layout.nmo]
+              if ao is None else _fields(calc, ao))
+    h = np.zeros((1+len(fields[0]), m, k))
+    _hamiltonian(*args, host(op.ab), h, *fields)
     if linear:
         return op.xp.asarray(h[:, :, :m].copy()), None
     table = _product(length(layout), layout.order, *args)
@@ -187,3 +191,57 @@ class Algebra:
             c[0] = 1.
             xp.add.at(z, i, p[r]*c[a]*s)
         return self.pair(z)-w-w.T
+
+@njit(cache=True)
+def _density_links(meta, h, width, offset, spin, n, bits, ptr):
+    """Signed k+1 indices for the action of normal-ordered one-body operators.
+
+    For an intermediate D of rank <= p+1 store <D|{p+ q}|k>. There is
+    at most one source determinant k for each D,p,q. Its rank is at
+    most p+2. Diagonal contributions count particles and holes only.
+    """
+    out = np.zeros((h, n, n), dtype=np.int32)
+    for start, ia, ib, na, nb, ra, rb in meta:
+        o, count = (ia, na) if spin == 0 else (ib, nb)
+        for a in range(o, o+count):
+            d = bits[a]
+            for p in range(n):
+                change = ((d >> p) & 1)-((bits[0] >> p) & 1)
+                if change:
+                    if spin == 0:
+                        row = start + (a-ia)*nb
+                        for j in range(nb):
+                            out[row+j, p, p] = change*(row+j+1)
+                    else:
+                        row = start + a-ib
+                        for i in range(na):
+                            out[row+i*nb, p, p] = change*(row+i*nb+1)
+                if not ((d >> p) & 1):
+                    continue
+                for q in range(n):
+                    if (d >> q) & 1:
+                        continue
+                    x = d ^ (1 << p) ^ (1 << q)
+                    sign = _sgn(d, p, q)
+                    r = _pop(bits[0] & ~x)
+                    k = _locate(bits, ptr, x)
+                    if spin == 0:
+                        base = offset[r, rb]+k*width[rb]+ib
+                        row = start+(a-ia)*nb
+                        for j in range(nb):
+                            out[row+j, p, q] = sign*(base+j+1)
+                    else:
+                        base = offset[ra, r]+ia*width[r]+k
+                        row = start+a-ib
+                        for i in range(na):
+                            out[row+i*nb, p, q] = sign*(base+i*width[r]+1)
+    return out
+
+
+def density_links(op, spin):
+    layout = op.layout
+    blocks = [b for b in layout.blocks if b.rank <= layout.order+1]
+    meta = np.array([(b.start, b.first_a, b.first_b, b.size//b.width, b.width,
+                      b.alpha, b.beta) for b in blocks], dtype=np.int64)
+    return _density_links(meta, blocks[-1].stop, layout.width, layout.offset,
+                          spin, layout.nmo[spin], op.strings[spin], layout.ptr[spin])

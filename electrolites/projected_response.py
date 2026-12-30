@@ -101,15 +101,10 @@ def _cc(h, t, alg):
     return bar[:, 0], alg.jacobian(bar)[:, 1:], hessian
 
 
-class Response:
-    """Fixed-MO projected linear response in a nondegenerate state.
+class _Ground:
+    """Ground and stationary adjoint equations, optionally with dipole response."""
 
-    Input tolerances apply to the norm of the amplitude residual and
-    to the relative residuals of each linear solve. Properties use
-    atomic units. No additional SCF calculations are performed.
-    """
-
-    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None):
+    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None, fields=False):
         from ._projected_derivatives import assemble
         self.method = _method(calc)
         for val in (tol, ground_tol):
@@ -125,13 +120,15 @@ class Response:
         xp = self.xp
         self.backend = calc.device
         self.e_tot = calc.e_tot
-        mf, mol = calc.mf, calc.mf.mol
-        with mol.with_common_orig((0., 0., 0.)):
-            ao = mol.intor('int1e_r')
-        dm = host(mf.make_rdm1())
-        if dm.ndim == 3:
-            dm = dm.sum(axis=0)
-        self.dipole = mol.atom_charges() @ mol.atom_coords()-np.einsum('ij,xij->x', dm, ao)
+        ao = None
+        if fields:
+            mf, mol = calc.mf, calc.mf.mol
+            with mol.with_common_orig((0., 0., 0.)):
+                ao = mol.intor('int1e_r')
+            dm = host(mf.make_rdm1())
+            if dm.ndim == 3:
+                dm = dm.sum(axis=0)
+            self.dipole = mol.atom_charges() @ mol.atom_coords()-np.einsum('ij,xij->x', dm, ao)
         t = calc._vector(op, calc.amplitudes)
         h, alg = assemble(calc, op, ao, linear=self.method == 'cisdt')
 
@@ -147,6 +144,17 @@ class Response:
         self.j = j[1:].copy()
         self.lam, self.adjoint_residual = _solve(xp, self.j.T, j[0], tol)
         left = xp.concatenate((xp.ones(1), self.lam))
+        if not fields:
+            self.op = op
+            if self.method == 'cisdt':
+                self.left = left.copy()
+                self.left[0] -= self.lam @ t[1:]
+                self.right = t.copy()
+                self.right[0] = 1.
+            else:
+                self.left = left @ alg.columns(op.coefficients(-t), short=True)
+                self.right = op.coefficients(t)
+            return
         self.k = hessian(left)
         self.xi = xp.empty((len(t)-1, 3))
         self.eta = xp.empty((3, len(t)-1))
@@ -155,6 +163,19 @@ class Response:
             self.dipole[i] -= float(left @ u)
             self.xi[:, i] = u[1:]
             self.eta[i] = left @ v
+
+
+class Response(_Ground):
+    """Fixed-MO projected linear response in a nondegenerate state.
+
+    Input tolerances apply to the norm of the amplitude residual and
+    to the relative residuals of each linear solve. Properties use
+    atomic units. No additional SCF calculations are performed.
+    """
+
+    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None):
+        super().__init__(calc, tol=tol, ground_tol=ground_tol, max_memory=max_memory,
+                         fields=True)
 
     def _one(self, z):
         xp = self.xp
