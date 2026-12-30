@@ -413,6 +413,15 @@ register('pressure', 'pressure',
 register('pressure_td', 'pressure_td',
          doc='[C05, G01] TDA and full TD excitations, gradients and slopes '
              'under pV and GOSTSHYP with optional LR-C-PCM on CPU and GPU.')
+register('cc2_grad', 'cc2_grad',
+         doc='[E04] Analytic CC2 nuclear gradients, orbital-relaxed dipoles and '
+             'AO densities for RHF and UHF on CPU and GPU.')
+register('projected_response', 'projected_response',
+         doc='[E05] Dense CISDT, CCSDT and CCSDTQ dipoles, complex frequency '
+             'response, oscillator strengths and C6 for small molecules.')
+register('rotor_distortion', 'rotor_distortion',
+         doc='[I13] Quartic centrifugal distortion tensor and body-frame '
+             'rotor Hamiltonian from a Hessian or harmonic force field.')
 register('cc2_response', 'cc2_response',
          doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
              'response and C6 for RHF and UHF on CPU and GPU.')

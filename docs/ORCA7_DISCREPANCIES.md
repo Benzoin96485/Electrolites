@@ -36,6 +36,25 @@ choice can be tested with `xf_occupied="all"`. The default sums over
 active occupied rows. Even the alternative leaves finite-domain errors
 of several microhartree on NH₂.
 
+## Reusing VPT2 displacements after a step change
+
+[Eight water calculations](M3_VPT2_RESTART.md#orca-700-displacement-step-control)
+finished normally, and a second set reproduced every entry. Fresh
+RHF/def2-SVP force fields at steps 0.05 and 0.10 differed in their
+fundamentals by at most 0.111 cm⁻¹. Keeping the central Hessian alone
+reproduced the fresh result. Keeping just one old displaced Hessian
+(`calc_D003.hess`) as well changed the middle band from 3981.765 to
+2425.304 cm⁻¹. The positive displacement of mode 2 was 0.05 and
+the negative displacement was −0.10.
+
+Projecting the actual displaced Hessians and using the requested
+denominator $0.10^2$ reproduced the native semidiagonal quartics to
+$6.83\times10^{-6}$ cm⁻¹. With both mode-2 Hessians from the old
+calculation, $\phi_{2222}$ was exactly one quarter of its previous
+value to printed precision. Reusing files at the same step reproduced
+the original force field. Use a fresh directory after a sampling
+change. Electrolites checks the model and step before reusing samples.
+
 ## Mixed-level near-IR intensities
 
 [Displaced GFN2-xTB controls](M3_NEARIR_XTB.md#evidence-from-orca-700)

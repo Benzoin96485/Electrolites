@@ -126,6 +126,8 @@ drivers = {
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
     'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
+    'cc2_grad': 'kernel', 'projected_response': 'Response',
+    'rotor_distortion': 'tensor',
     'cc2_response': 'CC2', 'dh_dynamic': 'polarizability',
     'cc_pcm': 'CCSD',
     'cc_magnetic': 'solve',
