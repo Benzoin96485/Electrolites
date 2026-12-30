@@ -289,6 +289,9 @@ register('mp5', 'mp5',
 register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
+register('adc_ops', 'adc_ops',
+         doc='[G08, G12] EE-ADC(2) absorption and circular dichroism for RHF and UHF, '
+             'including core spectra, second-order multipoles and transverse plane waves')
 register('adc_population', 'adc_population',
          doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
              'orbitals and doublet Dyson analysis on CPU and GPU')
@@ -486,8 +489,8 @@ register('anharmonic', 'anharmonic',
          doc='[I13, M3] Semiquartic force fields, zero-point corrections, VPT2, GVPT2 '
              'and near-IR overtones from electronic derivatives or a supplied field.')
 register('rraman', 'rraman',
-         doc='[roadmap G14/I13] Zero-temperature resonant Raman from vertical gradients '
-             'or supplied harmonic surfaces with Duschinsky mixing.')
+         doc='[roadmap G14/I13] Thermal resonance Raman from vertical gradients or '
+             'two Hessians with Duschinsky mixing, linear dipoles and CUDA spectra.')
 register('vibronic', 'vibronic',
          doc='[roadmap G14] Thermal absorption, fluorescence and radiative rates '
              'with Duschinsky mixing, linear dipole derivatives and CPU or GPU quadrature.')
@@ -599,6 +602,9 @@ register('triplet_grad', 'triplet_grad',
              'from conventional molecular RHF/RKS on CPU or GPU, including '
              'moving grids, LR-C-PCM and cavity derivatives.')
 
+register('cis_d_grad', 'cis_d_grad',
+         doc='[G05] Analytic gradients and permanent dipoles for spin-scaled '
+             'RI-CIS(D) states on a conventional RHF reference')
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
