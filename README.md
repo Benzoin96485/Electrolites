@@ -208,7 +208,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
 | EOM-CCSD, EOM-CCSD(2), RR-EOM-CCSD | RHF | [E] | — | — |
 | ADC(2) EE/IP/EA | RHF, UHF | [E] | — | — |
-| EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | — | — |
+| EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | [E], isolated states | — |
 
 ### SCF and DFT
 
@@ -225,8 +225,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | PARI (robust pair-atomic) fitting, a different approximation (energies only) | `electrolites.dflocal.density_fit(mf)` [E] | 2e-5 to 8e-5 Eh per atom from global DF. At 284 atoms, the coefficients take 0.79 GB, where global DF stores 86.4 GB |
 | [Point-group symmetry](docs/M4_SYMMETRY.md) in D2h and its subgroups | `symmetry` [E] | Symmetrized geometry, orbital and state labels, occupations per irrep in SCF, CI and CASSCF on CPU or GPU. [Unique shell quartets](docs/M4_SYMMETRY.md#exact-coulomb-and-exchange-from-unique-shell-quartets) for conventional J/K with `symmetry.adapt(mf, petite=True)` |
 | [Magnetic picture change](docs/M6_MAGNETIC_PC.md) | `magnetic_pc.magnetic_operators`, `efg_hfc.hfc` [E] | One-electron DKH1, DKH2, X2C and ZORA spin and nucleus-orbit matrices, point or Gaussian magnetization |
-| [Scalar EFG, contact and ⁵⁷Fe spectrum derivatives](docs/M6_ELECTRIC_PC_GRAD.md) | `efg_hfc.efg_grad`, `efg_hfc.gradients`, `mossbauer.gradients` [E] | DKH1/2 and X2C in vacuum. Point and Gaussian nuclei, shared electric and magnetic response on CPU and GPU. Isomer shifts require a matching fit. |
-| [Spin hyperfine response with scalar relativity](docs/M6_MAGNETIC_PC_GRAD.md) | `efg_hfc.hfc_grad` [E] | DKH1/2, X2C and ZORA in vacuum with orbital, decoupling and moving-probe response. Cartesian and selected displacement derivatives include the antisymmetric part. |
+| [Scalar EFG, contact and ⁵⁷Fe spectrum derivatives](docs/M6_ELECTRIC_PC_GRAD.md) | `efg_hfc.efg_grad`, `efg_hfc.gradients`, `mossbauer.gradients` [E] | DKH1/2 and X2C in vacuum or [equilibrium PCM](docs/M6_SCALAR_PCM_GRAD.md). Point and Gaussian nuclei, shared electric and magnetic response on CPU and GPU. Isomer shifts require a matching fit. |
+| [Spin hyperfine response with scalar relativity](docs/M6_MAGNETIC_PC_GRAD.md) | `efg_hfc.hfc_grad` [E] | DKH1/2, X2C and ZORA in vacuum or equilibrium PCM with orbital, decoupling and moving-probe response. Cartesian and selected displacement derivatives include the antisymmetric part. |
 | [Scalar DKH2, ZORA and sfX2C1e](docs/M6_DKH_ZORA.md) | `scalar_rel` [E] | Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities. [Scaled ZORA](docs/M6_DKH_ZORA.md#scaled-zora-orbital-energies) reports single-point orbital energies without changing the SCF solution. |
 | [Skala 1.1](docs/M6_SKALA.md) | `skala.ks(mol, checkpoint)` [E] | RKS and UKS, energies and analytic gradients with D3(BJ), [Polarizabilities, TDA and Casida response](docs/M6_SKALA_RESPONSE.md), [analytic Hessian and IR](docs/M6_SKALA_HESSIAN.md) and [static hyperpolarizability and Raman response](docs/M6_SKALA_CUBIC.md), [TDA gradients, dipoles and root tracking](docs/M6_SKALA_TDA_GRADIENTS.md) and [full Casida gradients and dipoles](docs/M6_SKALA_CASIDA_GRADIENTS.md). PyTorch CPU or CUDA XC, host SCF and Coulomb integrals. |
 | [SmartSCF finalizers](docs/M1_SMARTSCF.md) | `smartscf.kernel(mf, method='auto')` [E] | Orbital BFGS, augmented Hessian and Newton steps with projected DIIS, constraints and stability checks |
@@ -325,6 +325,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | GHF TDA and TDHF | `enable('ghf_td')` [E] | TDA is 4–6x faster, and TDHF is 2x faster |
 | ΔSCF with MOM/IMOM occupations, singlet spin purification, gradients, and state tracking across geometries | `enable('delta_scf')` [E] | Agrees with PySCF IMOM to 3e-10 Eh and with ORCA DeltaSCF to 5e-9 Eh |
 | EOM-IP/EA-CCSD (right and left), and singlet, triplet and spin-flip EOM-EE-CCSD. Singlet left vectors and oscillator strengths | `enable('eom')`, `mycc.ipccsd()`, `eomee_ccsd_singlet()`, `eomsf_ccsd()` [E] | IP is 7–18x, EA 11–39x and EE 49–118x faster. Properties are checked against a determinant-space reference |
+| [Spin-flip EOM-CCSD gradients](docs/M3_UEOM_SF_GRAD.md) and [optimization](docs/M3_UEOM_SF_SCANNER.md) | `ueom_sf_grad.kernel`, `ueom_sf_scanner.Scanner` [E] | Isolated roots of either spin polarization on UHF or high-spin ROHF. Relaxed densities and analytic total energy gradients. Frozen occupied orbitals allowed. |
 | [Spin-flip EOM-CCSD state tracking](docs/M3_UEOM_SF_TRACKING.md) | `ueom_sf_tracking.SFTracker(index=0)` [E] | Follow an isolated target within one ΔMₛ sector across geometries. Compare both ordered transition densities and check `accepted` before using the new index. |
 | [EOM-EE-CCSD state tracking](docs/M3_EOM_TRACKING.md) | `tracker = EETracker(index=0)` [E] | Call `tracker.update(mc, props)` at each geometry. Request `with_density=True` for RHF singlets or spin-conserving DF-UCCSD valence or CVS roots. Inspect `accepted` before using the index. |
 | [Local IP and EA EOM-CCSD](docs/M3_LOCAL_EOM.md) | `local_eom`, `local_ueom` [E] | RHF and UHF IP/EA, paired left and right roots, DLPNO back transformation and Dyson orbitals |
@@ -464,6 +465,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [S−1 with open-shell donors](docs/M3_ROCIS_LOWER.md#open-shell-donors) | `rocis_rixs.analyze(mf, window, lower=n, lower_space='contracted')` [E] | ROHF d→d spin flips in valence spectra, SOC and RIXS. One projected flip per pair, checked against FCI. ROKS takes open donors with `'contracted_external'`, without d→d flips. Compare with `'singles'` or `'complete'` for many open shells |
 | [ROCIS RIXS](docs/M3_ROCIS_RIXS.md) | `rocis_rixs.analyze(mf, orbwin)`, `rocis_rixs.spectrum` [E] | Two donor windows, resonant energy-loss or emission maps, optional SOC, polarization and interference on CPU or GPU. Natural [core-hole widths](docs/M3_ROCIS_RIXS.md#core-hole-widths) follow the L₂/L₃ character of each level. [ORCA 7 controls](docs/ORCA7_DISCREPANCIES.md#rocis-rixs). |
 | [Analytic TDA Hessians](docs/M3_TDA_HESSIAN.md) | `tda_hessian.analyze`, `tda_hessian.kernel`, `tda_hessian.gradient` [E] | Isolated singlets and triplets on CPU and [GPU](docs/M3_TDA_HESSIAN_GPU.md) with RHF, LDA, GGA, global hybrids, [range separation or τ meta-GGAs](docs/M3_TDA_HESSIAN_XC.md) in vacuum or [equilibrium and non-equilibrium LR-C-PCM](docs/M3_TDA_CPCM.md). DFT Hessians need fourth XC derivatives. |
+| [Point solute potentials in C-PCM](docs/M3_TD_POINT_POTENTIAL.md) | `td_point_potential.attach`, [`scalar_point_potential.attach`](docs/M6_SCALAR_POINT_POTENTIAL.md) [E] | Conventional RHF/RKS or UHF/UKS. Use the first for TD response, the second for scalar ground-state energy derivatives, EFG, spin and contact probes. Both keep Gaussian surface interactions. |
 | [Spin-conserving open-shell LR-C-PCM gradients and relaxed populations](docs/M3_UTD_CPCM.md) | `utd_cpcm.analyze`, `utd_cpcm.kernel`, `excited_population.densities(td, relaxed=True)` [E] | Conventional UHF/UKS TDA and full TDHF/TDDFT on CPU and GPU. Equilibrium or optical transition response and static orbital relaxation. |
 | [Singlet and triplet LR-C-PCM gradients and relaxed densities](docs/M3_TD_CPCM.md) | `td_cpcm.analyze`, `td_cpcm.kernel`, `excited_population.densities(td, relaxed=True)` [E] | Conventional RHF/RKS TDA and full TDHF/TDDFT on CPU or GPU. Separate static and optical dielectric response, explicit cavity terms and spin-resolved populations. |
 | [Triplet TDA and TDHF/TDDFT analytic gradients](docs/M3_TRIPLET_GRAD.md) | `triplet_grad.analyze`, `triplet_grad.kernel` [E] | Conventional RHF/RKS in vacuum and [LR-C-PCM](docs/M3_TRIPLET_CPCM.md) on CPU or GPU, including grid and cavity response |
@@ -658,8 +660,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   [Part 2](docs/ORCA7_COMPARISON_ORCA_ONLY.md) lists the reverse. Both were
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
-* **Remaining limitations** include COSX/RIJCOSX, fragment-dependent DLPNO gradients, spin-flip
-  EOM left vectors, SOC-TDDFT with solvent and coupled-cluster F12.
+* **Remaining limitations** include COSX/RIJCOSX, fragment-dependent DLPNO gradients,
+  same-sector spin-flip gradient matrices at degeneracy, SOC-TDDFT with solvent and coupled-cluster F12.
 
 ## Documentation map
 

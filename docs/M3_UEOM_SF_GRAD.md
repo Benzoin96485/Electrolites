@@ -4,7 +4,8 @@ The module `electrolites.ueom_sf_grad` differentiates one isolated
 spin-flip target on a converged molecular `DFUCCSD` reference. The energy
 includes the HF energy, the CCSD correlation energy and the spin-flip
 eigenvalue. The implementation uses the GPU DF-UCCSD solver and its
-orbital response kernels.
+orbital response kernels. For a path or geometry optimization,
+use the [tracked gradient scanner](M3_UEOM_SF_SCANNER.md).
 
 ## One geometry
 
