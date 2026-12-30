@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from pyscf.data import nist
 
+from _esd_backend import spectral_backend_fixture  # noqa: F401
 from benchmarks import esd_ht
 from electrolites import chiroptical, vibronic
 
@@ -14,7 +15,7 @@ FREQ = FIXTURE['frequency']
 
 
 @pytest.mark.parametrize('key', CASES)
-def test_one_mode_sum(key):
+def test_one_mode_sum(key, spectral_backend):
     row = CASES[key]
     grid = np.linspace(19000., 61000., 2101)
     fc, ht, _, rate = esd_ht.profiles(FREQ, dict(row, grid=grid))
@@ -23,10 +24,10 @@ def test_one_mode_sum(key):
     absorption = row['key'] in ('ABS', 'ECD')
     mu, d = esd_ht.moments(row)
     args = (FREQ, k, 40000.)
-    opts = dict(grid=grid, sigma=40., gamma=0., temperature=0.,
+    opts = dict(grid=grid, sigma=40., gamma=0., temperature=0., backend=spectral_backend,
                 dipole_origin='excited' if absorption else 'ground')
     if len(mu) == 3:
-        r = vibronic.spectrum(*args, mu.real, dipole_derivative=d.real, **opts)
+        r = vibronic.spectrum(*args, mu, dipole_derivative=d, **opts)
         channel = 'absorption' if absorption else 'fluorescence'
         value = r['radiative_rate']
     else:

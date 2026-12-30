@@ -43,7 +43,7 @@ sign of the circular signal.
 * `run(mf, nroots=4, state=1, grid=...)` uses a converged restricted
   HF or KS reference on CPU or GPU4PySCF. Roots are one-based. Use
   `tda=False` for full TDHF or TDDFT. Supply `hessian=` to reuse a ground
-  Hessian. The harmonic propagation runs on the host.
+  Hessian. The default harmonic propagation runs on the CPU.
 * `from_td(td, state=1, grid=...)` takes an existing singlet calculation.
   The [vertical-gradient model](M3_VIBRONIC.md) estimates the displaced
   minimum. Both moments are evaluated at the ground minimum by default.
@@ -67,6 +67,11 @@ sign of the circular signal.
   `ht_roots`, `ht_overlaps` and, for a triplet, `ht_soc_indices` and
   `ht_soc_overlaps`. Check convergence with respect to step and root
   count. Near a crossing, isolated-root derivatives may be ill-defined.
+
+For [CUDA spectral integration](M3_ESD_GPU.md) pass `spectral_backend='gpu'`
+to `run`, `from_td` or `from_soc`, or `backend='gpu'` to `spectrum`. The
+returned `spectral_backend` reports the integrator independently of the
+electronic `backend`.
 
 ## Conventions and outputs
 

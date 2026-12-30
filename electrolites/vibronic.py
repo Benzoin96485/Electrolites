@@ -9,6 +9,7 @@ from scipy.signal import zoom_fft
 from scipy.special import spherical_jn
 
 from . import _vibronic as vib
+from ._population import host
 from .vibrations import _positive, _real
 
 __all__ = ['spectrum', 'from_td', 'vertical_gradient', 'adiabatic_hessians']
@@ -18,6 +19,25 @@ _OSC = 2/(3*vib._WN)
 _RATE = (4/3)*nist.ALPHA**3*nist.HARTREE2J/(nist.HBAR*vib._WN**3)
 # Integrated cross section in cm per molecule, converted to L mol^-1 cm^-2.
 _EPS = np.pi*nist.ALPHA**2*nist.BOHR_SI*nist.AVOGADRO/(10*np.log(10.))
+
+
+def _check_backend(backend):
+    if backend not in ('cpu', 'gpu'):
+        raise ValueError("spectral backend must be 'cpu' or 'gpu'")
+
+
+def _moment(values, shape, name):
+    x = host(values)
+    x = np.asarray(x, dtype=complex if np.iscomplexobj(x) else float)
+    if x.shape != shape or not np.isfinite(x).all():
+        raise ValueError(f'expected finite {name} with shape {shape}')
+    return x
+
+
+def _pack(x):
+    # Real vibrational wavefunctions make the real and imaginary electronic
+    # components two independent squares, including their own FC-HT cross terms.
+    return np.concatenate((x.real, x.imag), axis=-1)
 
 
 def _check_origin(origin):
@@ -126,54 +146,76 @@ def _fourier(t, corr, detuning, width, *, complex_output=False):
     return out
 
 
-def _moments(t, corr, grid, e00, count):
+def _moments(t, corr, grid, e00, count, *, xp=np):
     """Integrate photon weights over the window, independently of the grid spacing."""
     # Expand nu and nu^3 in Legendre polynomials on the requested interval.
     # The transform of P_l on [-1,1] is 2 i^l j_l, regular even at t=0.
     lo, hi = grid[0], grid[-1]
     c, h = (lo+hi)/2, (hi-lo)/2
-    scale = 2*h*np.exp(1j*(c-e00)*t)
-    j0, j1, j2, j3 = (spherical_jn(order, h*t) for order in range(4))
+    scale = 2*h*xp.exp(1j*(c-e00)*t)
+    if xp is np:
+        j0, j1, j2, j3 = (spherical_jn(order, h*t) for order in range(4))
+    else:
+        from . import _vibronic_gpu
+        j0, j1, j2, j3 = _vibronic_gpu.spherical_jn(h*t)
     first = scale*(c*j0 + 1j*h*j1)
     third = scale*((c**3+c*h*h)*j0 + 3j*h*(c*c+h*h/5)*j1
                    - 2*c*h*h*j2 - .4j*h**3*j3)
-    return np.column_stack((_OSC*(first @ corr[:, :count]).real,
+    return xp.column_stack((_OSC*(first @ corr[:, :count]).real,
                             _RATE*(third @ corr[:, count:2*count]).real))
 
 
-def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sigma, *, paired=False):
+def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sigma, *,
+               paired=False, backend='cpu'):
     count = 3 if paired else 1
     stop = 70/(gamma + np.hypot(gamma, np.sqrt(70.)*sigma))
     detuning = grid-e00
-    span = max(abs(detuning)) + (2+.5*k @ k)*max(ground.max(), excited.max()) + gamma + sigma
+    span = np.max(abs(detuning)) + (2+.5*k @ k)*max(ground.max(), excited.max()) + gamma + sigma
     panels = max(4, int(np.ceil(stop*span/16)))
     nodes, weights = np.polynomial.legendre.leggauss(16)
     n = len(k)
-    block = max(1, 262144//n if overlap is None else 65536//(n*n))
+    xp = np
+    if backend == 'gpu':
+        from . import _vibronic_gpu as gpu
+        xp = gpu.cp
+        correlation = gpu.trace(ground, excited, k, mu, overlap, deriv, kt, paired=paired)
+        transform = gpu.fourier(detuning)
+        nodes, weights = xp.asarray(nodes), xp.asarray(weights)
+        # Bound each time-dependent mode vector or two-leg matrix to 64 MiB.
+        block = max(1, 4194304//(n if overlap is None else 4*n*n))
+    else:
+        block = max(1, 262144//n if overlap is None else 65536//(n*n))
+    atol = xp.asarray([1.e-12, 1.e-5])
     previous = None
     while panels <= 65536:
         width = stop/panels
-        t = width*(np.arange(panels)[:, None]+.5*(1+nodes))
+        t = width*(xp.arange(panels)[:, None]+.5*(1+nodes))
         times = t.ravel()
-        corr = np.empty((t.size, 2 if deriv is None else 2*count+2), dtype=complex)
+        corr = xp.empty((t.size, 2 if deriv is None else 2*count+2), dtype=complex)
         for start in range(0, t.size, block):
             sl = slice(start, start+block)
-            if overlap is None:
+            if xp is not np:
+                corr[sl] = correlation(times[sl])
+            elif overlap is None:
                 corr[sl] = _parallel(times[sl], ground, k, mu, deriv, kt, paired)
             else:
                 corr[sl] = _mixed(times[sl], ground, excited, overlap, mu, deriv, kt, paired)
-        damping = np.exp(-gamma*t-.5*(sigma*t)**2)
+        damping = xp.exp(-gamma*t-.5*(sigma*t)**2)
         corr *= ((width/(2*np.pi))*damping*weights).reshape(-1, 1)
-        density = _fourier(t, corr, detuning, width)
-        moments = _moments(times, corr, grid, e00, count)
+        if xp is np:
+            density = _fourier(t, corr, detuning, width)
+        else:
+            density = gpu.density(transform, t, corr, width, len(grid))
+        moments = _moments(times, corr, grid, e00, count, xp=xp)
         if previous is not None:
             old, integrals = previous
-            scale = np.max(abs(density), axis=0)
-            if (np.all(abs(density-old) <= 1e-13+1e-9*scale) and
-                    np.allclose(moments, integrals, rtol=1e-9, atol=[1e-12, 1e-5])):
+            scale = xp.max(abs(density), axis=0)
+            profiles_ok = xp.all(abs(density-old) <= 1.e-13+1.e-9*scale)
+            integrals_ok = xp.all(abs(moments-integrals) <= atol+1.e-9*abs(integrals))
+            if profiles_ok & integrals_ok:
                 if paired:
-                    return density, moments, t.size
-                return np.maximum(density, 0.), np.maximum(moments[0], 0.), t.size
+                    return host(density), host(moments), t.size
+                return host(xp.maximum(density, 0.)), host(xp.maximum(moments[0], 0.)), t.size
         previous = density, moments
         panels *= 2
     raise RuntimeError('vibronic quadrature failed to converge within 1048576 points')
@@ -188,22 +230,27 @@ def _grid(grid):
 
 def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
              temperature=298.15, gamma=50., sigma=0., excited_frequency=None,
-             duschinsky=None, dipole_derivative=None, dipole_origin='ground'):
+             duschinsky=None, dipole_derivative=None, dipole_origin='ground', backend='cpu'):
     """Thermal absorption and spontaneous emission in vacuum on a wavenumber grid.
 
     Use Q_g = J Q_e + K, displacement = sqrt(omega_g)*K in atomic units.
     The transition dipole is at the ground or excited minimum, selected by
     dipole_origin. Linear derivatives at that point are in a.u. per
-    dimensionless ground coordinate, shape (mode, xyz).
+    dimensionless ground coordinate, shape (mode, xyz). The moment and its
+    derivative can be complex and must share an electronic phase.
     gamma is Lorentz HWHM and sigma Gaussian standard deviation in cm^-1.
 
     absorption is molar absorptivity (L/mol/cm), fluorescence is emitted
     power (W per cm^-1) and rate_density is photons/s per cm^-1. Integrated
     oscillator_strength and radiative_rate (s^-1) cover the grid endpoints.
+    backend='gpu' evaluates the thermal correlations, Fourier scans and
+    finite-window moments with CuPy. Returned arrays are NumPy arrays.
     See docs/M3_VIBRONIC.md for the finite-window convention.
     """
-    ground, excited, k, mu, e00, overlap = vib.surface(
-        frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky)
+    _check_backend(backend)
+    ground, excited, k, overlap = vib.harmonic_modes(frequency, displacement, excited_frequency, duschinsky)
+    mu = _moment(transition_dipole, (3,), 'transition dipole')
+    e00 = _positive(e00, '0-0 energy')
     gamma, sigma = vib._widths(gamma, sigma)
     temperature = vib._nonnegative(temperature, 'temperature')
     grid = _grid(grid)
@@ -211,24 +258,28 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
     deriv = None
     intercept = mu
     if dipole_derivative is not None:
-        deriv = _real(dipole_derivative, 'transition dipole derivative')
-        if deriv.shape != (len(k), 3):
-            raise ValueError('expected a (mode, xyz) transition dipole derivative')
+        deriv = _moment(dipole_derivative, (len(k), 3), 'transition dipole derivative')
         if dipole_origin == 'excited':
             intercept = mu-k @ deriv
+    slope = deriv
+    if np.iscomplexobj(mu) or np.iscomplexobj(deriv):
+        intercept = _pack(intercept)
+        if deriv is not None:
+            slope = _pack(deriv)
     density, (strength, rate), points = _integrate(
-        ground, excited, k, intercept, overlap, deriv, e00, grid, _KT*temperature, gamma, sigma)
+        ground, excited, k, intercept, overlap, slope, e00, grid, _KT*temperature, gamma, sigma,
+        backend=backend)
     photons = _RATE*grid**3
     power = photons*grid*(nist.HARTREE2J/vib._WN)
     osc = _OSC*grid*density[:, 0]
     result = dict(grid=grid, e00=e00, mode_frequency=ground, excited_frequency=excited,
                   displacement=k, transition_dipole=mu, dipole_origin=dipole_origin, gamma=gamma, sigma=sigma,
-                  temperature=temperature, quadrature_points=points,
+                  temperature=temperature, quadrature_points=points, spectral_backend=backend,
                   oscillator_density=osc, absorption=_EPS*osc,
                   rate_density=photons*density[:, 1], fluorescence=power*density[:, 1],
                   oscillator_strength=float(strength), radiative_rate=float(rate))
     if deriv is not None:
-        density[:, 2:] *= mu @ mu
+        density[:, 2:] *= np.vdot(mu, mu).real
         result.update(dipole_derivative=deriv, absorption_fc=_EPS*_OSC*grid*density[:, 2],
                       fluorescence_fc=power*density[:, 3])
         for key in ('absorption', 'fluorescence'):
@@ -236,46 +287,50 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
     return result
 
 
-def _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin):
+def _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin, backend):
     result = spectrum(**model, grid=grid, temperature=temperature, gamma=gamma, sigma=sigma,
-                      dipole_derivative=dipole_derivative, dipole_origin=dipole_origin)
+                      dipole_derivative=dipole_derivative, dipole_origin=dipole_origin, backend=backend)
     result.update(info)
     return result
 
 
 def vertical_gradient(mol, hessian, excitation_energy, gradient, transition_dipole, *,
                       grid, mass=None, cutoff=0., temperature=298.15, gamma=50., sigma=0.,
-                      dipole_derivative=None, dipole_origin='ground'):
+                      dipole_derivative=None, dipole_origin='ground', backend='cpu'):
     """Use the total excited-state gradient at a ground minimum and its ground Hessian."""
+    _check_backend(backend)
     model, info = vib.gradient_model(mol, hessian, excitation_energy, gradient,
                                     transition_dipole, mass, cutoff)
-    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin)
+    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin, backend)
 
 
 def adiabatic_hessians(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
                        transition_dipole, *, grid, mass=None, temperature=298.15,
-                       gamma=50., sigma=0., dipole_derivative=None, dipole_origin='ground'):
+                       gamma=50., sigma=0., dipole_derivative=None, dipole_origin='ground', backend='cpu'):
     """Align two Cartesian minima, apply the zero-point shift and mix their modes.
 
     adiabatic_energy is the electronic gap in Hartree, excluding zero-point
     energies. Atoms must have the same ordering. Use the ground dipole frame.
     """
+    _check_backend(backend)
     model, info = vib.adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
                                       transition_dipole, mass)
-    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin)
+    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin, backend)
 
 
 def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0.,
             temperature=298.15, gamma=50., sigma=0., dipole_derivative=None, ht_step=None,
-            dipole_origin='ground'):
+            dipole_origin='ground', spectral_backend='cpu'):
     """Vertical-gradient spectra from one converged TDA or TDHF/TDDFT root.
 
     Use one-based state indices. Electronic response and the optional native
-    Hessian run on the SCF backend. Vibrational analysis runs on the host.
+    Hessian run on the SCF backend. Normal-mode analysis runs on the host.
+    spectral_backend='gpu' selects only the subsequent spectral integration.
     Set ht_step to a positive dimensionless displacement to evaluate linear
     Herzberg-Teller terms by central differences at the ground minimum or
     the estimated excited minimum (dipole_origin='excited').
     """
+    _check_backend(spectral_backend)
     _check_origin(dipole_origin)
     if ht_step is not None:
         ht_step = _positive(ht_step, 'ht_step')
@@ -292,4 +347,5 @@ def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0.,
         info.update(tracking)
         if center is not None:
             model['transition_dipole'] = info.pop('ht_center_dipole')
-    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin)
+    return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin,
+                     spectral_backend)

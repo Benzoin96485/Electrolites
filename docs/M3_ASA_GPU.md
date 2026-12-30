@@ -38,7 +38,9 @@ for Cartesian ordering and angular conventions.
   population-weighted amplitudes for each initial and final level.
 * The [CUDA path](../electrolites/_asa_gpu.py) uses double precision
   throughout. Equal-frequency parallel transitions use associated
-  Laguerre polynomials. Mixed modes use batched Gaussian contractions
+  Laguerre polynomials. The [Gaussian contractions and Fourier scans](../electrolites/_vibronic_gpu.py)
+  are shared with [thermal absorption and emission](M3_ESD_GPU.md).
+  Mixed modes use batched Gaussian contractions
   and a Hermite recurrence parallel over quadrature times and all
   coefficients of the same degree. A sparse device contraction applies
   both Herzberg–Teller vertices, retaining all nine ordered components.
