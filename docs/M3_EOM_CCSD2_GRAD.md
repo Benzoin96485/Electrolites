@@ -78,7 +78,9 @@ derivatives while retaining relaxation of both densities.
   computed external gap. Bad overlaps, nonconvergence, large root
   residuals, failed density reconstruction and orbital stationarity
   failures all raise. This path covers the unpartitioned valence model
-  without CVS or open-shell extensions.
+  without CVS or open-shell extensions. For splitting slopes, limiting
+  branches and full derivative matrices of a genuinely degenerate group,
+  see [EOM-CCSD(2) degeneracies](M3_EOM_CCSD2_DEGENERATE.md).
 
 ## Response equations
 

@@ -3,6 +3,7 @@
 See docs/M3_EOM_CCSD2_GRAD.md. All sectors use E(RHF) + E_corr(MP2)
 plus a signed eigenvalue of the unpartitioned CCSD(2) Jacobian.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 from numbers import Integral, Real
 from types import SimpleNamespace
@@ -194,7 +195,8 @@ def _select(solve, dim, index, centroid, tol):
         raise RuntimeError('ill-conditioned EOM-CCSD(2) root space')
     if not (left <= 1.e-8 and right <= 1.e-8 and cond*(left+right) < 1.e-7):
         raise RuntimeError('EOM-CCSD(2) residual too large for response')
-    return group, gap, float(w[sub].mean()), tuple(zip(vl, vr)), right, left, cond
+    return (group, gap, float(w[sub].mean()), tuple(zip(vl, vr)), right, left, cond,
+            float(np.ptp(w[sub])))
 
 
 def _response(data, mf, active, t, eri, sector, pairs, gradient, z_tol, xp):
@@ -222,6 +224,22 @@ def _response(data, mf, active, t, eri, sector, pairs, gradient, z_tol, xp):
     return host(mf.make_rdm1()+dm), de, energy, residual, skew
 
 
+@dataclass(frozen=True)
+class _Problem:
+    """Shared eigenspace with one response per ordered bra/ket functional."""
+    indices: tuple
+    gap: float
+    spread: float
+    pairs: tuple
+    right_residual: float
+    left_residual: float
+    evaluate: Callable
+    assemble: Callable
+
+    def centroid(self):
+        return self.assemble(self.evaluate(self.pairs), self.evaluate(()))
+
+
 def kernel(mf, sector='EE', index=0, *, frozen=None, density_fit=False, auxbasis=None,
            backend='gpu', gradient=True, origin=(0., 0., 0.), group_degenerate=False,
            degeneracy_tol=1.e-7, z_tol=1.e-9, max_cycle=150):
@@ -238,6 +256,12 @@ def kernel(mf, sector='EE', index=0, *, frozen=None, density_fit=False, auxbasis
     Both use analytic amplitude and RHF response. The conventional AO
     two-body derivative contractor runs on the host in either backend.
     """
+    return _prepare(mf, sector, index, frozen, density_fit, auxbasis, backend, gradient,
+                    origin, group_degenerate, degeneracy_tol, z_tol, max_cycle).centroid()
+
+
+def _prepare(mf, sector, index, frozen, density_fit, auxbasis, backend, gradient,
+             origin, group_degenerate, degeneracy_tol, z_tol, max_cycle):
     if not isinstance(sector, str) or sector.upper() not in ('EE', 'IP', 'EA'):
         raise ValueError('sector must be EE, IP or EA')
     sector = sector.upper()
@@ -276,7 +300,7 @@ def kernel(mf, sector='EE', index=0, *, frozen=None, density_fit=False, auxbasis
             mf = mf.to_gpu()
         t, corr, integrals, fit, solve = _device(mf, sector, frozen, density_fit,
                                                 auxbasis, max_cycle)
-    indices, gap, omega, pairs, rn, ln, cond = _select(
+    indices, gap, omega, pairs, rn, ln, cond, spread = _select(
         solve, dim, index, group_degenerate, degeneracy_tol)
     eri = integrals()
     del integrals, solve
@@ -289,7 +313,12 @@ def kernel(mf, sector='EE', index=0, *, frozen=None, density_fit=False, auxbasis
     nuclear = mol.atom_charges() @ (mol.atom_coords()-point)
     overlap = mol.intor_symmetric('int1e_ovlp')
 
-    def evaluate(vectors, shift, count):
+    def evaluate(vectors, diagonal=True):
+        # Every call includes the MP2 reference. An off-diagonal
+        # L_i.J.R_j has zero energy and particle number of its own.
+        norm = int(bool(vectors) and diagonal)
+        shift = norm*omega
+        count = n+norm*{'EE': 0, 'IP': -1, 'EA': 1}[sector]
         dm, de, e, residual, skew = _response(data, mf, active, t, eri, sector, vectors,
                                               gradient, z_tol, xp)
         error = abs(e-corr-shift)
@@ -301,9 +330,12 @@ def kernel(mf, sector='EE', index=0, *, frozen=None, density_fit=False, auxbasis
             raise ArithmeticError('nonfinite nuclear derivative')
         return dm, nuclear-np.einsum('xpq,pq->x', position, dm), de, error, residual, skew
 
-    dm, mu, de, err, z, skew = evaluate(pairs, omega, n+{'EE': 0, 'IP': -1, 'EA': 1}[sector])
-    ref, mu0, de0, err0, z0, skew0 = evaluate((), 0., n)
-    return Result(sector, indices, gap, float(cpu.e_tot)+corr+omega, omega, point,
-                  dm, mu, de, ref, mu0, de0, max(err, err0), max(rn, ln), max(z, z0),
-                  max(skew, skew0), mol.copy(), backend, bool(density_fit),
-                  getattr(mf, 'with_df', None) is not None, 'solver', rn, ln, cond)
+    def assemble(state, reference):
+        dm, mu, de, err, z, skew = state
+        ref, mu0, de0, err0, z0, skew0 = reference
+        return Result(sector, indices, gap, float(cpu.e_tot)+corr+omega, omega, point,
+                      dm, mu, de, ref, mu0, de0, max(err, err0), max(rn, ln), max(z, z0),
+                      max(skew, skew0), mol.copy(), backend, bool(density_fit),
+                      getattr(mf, 'with_df', None) is not None, 'solver', rn, ln, cond)
+
+    return _Problem(indices, gap, spread, pairs, rn, ln, evaluate, assemble)
