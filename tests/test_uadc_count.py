@@ -33,7 +33,7 @@ def test_triplet_determinants(name):
 def test_decompose_ms_zero(frozen):
     """S=2 has no singles. Each pair of distinct holes and particles contributes once."""
     mf = bench.rhf()
-    from electrolites.adc_vibration import _solve
+    from electrolites.adc_ee import _solve
     # With o=3, v=2 use the local packed-pair guard on both CPU
     # solvers. Native PySCF 2.13 would unpack the occupied axis.
     singlet = _solve(mf, False, list(frozen) or None, 1, 'cpu', None, 1.e-9)
