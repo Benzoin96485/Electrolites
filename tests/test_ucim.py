@@ -196,7 +196,12 @@ def test_absent_spin_and_one_electron(exact):
     x = UCIM(h3, distance=2., **opts)
     r = x.kernel()
     pairs, _ = _literal(x, exact)
-    assert r.e_corr == r.by_spin['aa'] < -1e-8
+    # e_corr sums the occupied rows first, by_spin flattens the selected
+    # entries. These two reductions can differ in the final bit.
+    spin = r.by_spin
+    assert spin['bb'] == spin['ab'] == r.e_os == 0.
+    assert spin['aa'] < -1.e-8
+    np.testing.assert_array_max_ulp(r.e_corr, spin['aa'], maxulp=4)
     np.testing.assert_allclose(r.pairs, pairs, atol=1e-10)
     empty = UCIM(h3, distance=0., **opts).kernel()
     assert empty.e_corr == 0. and not empty.outside_pairs
