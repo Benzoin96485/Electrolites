@@ -30,7 +30,8 @@ print(s["energy"][:5], s["oscillator_strength"][:5])
   The input can use RHF, UHF or high-spin ROHF, exact integrals or RI,
   and the parent's frozen orbital selections. Real, spin-conserving
   states and a nondegenerate reference-connected root are required.
-  CC3 and the CCSDT-n approximations have different residual derivatives.
+  For CC3 and CCSDT-n, [ground-state derivatives](M6_APPROX_GRAD.md)
+  use the adjoint of each approximate residual.
 * The dense matrices are intended for small systems. With `device="cuda"`,
   the host prepares the integrals, determinant links and rectangular
   Hamiltonian. CuPy builds the similarity transforms and derivatives

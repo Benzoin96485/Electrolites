@@ -97,6 +97,10 @@ It need not be the lowest root in a near-degeneracy, and a state
 orthogonal to the chosen reference cannot use this normalization.
 Truncated CI lacks size extensivity.
 
+See [CC3 and CCSDT-n derivatives](M6_APPROX_GRAD.md) and
+[CISDT and CCSDT derivatives](M6_PROJECTED_GRAD.md) for analytic
+nuclear gradients and relaxed dipoles.
+
 ## Resources and checks
 
 For CC, keeping the ket through rank five suffices for exact projection

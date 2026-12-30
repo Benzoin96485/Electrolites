@@ -55,6 +55,7 @@ and a reproduction of an experiment are separate claims.
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
 | CC2 gradients | [Gradients, dipoles and AO densities](M6_CC2_GRAD.md), including orbital relaxation on CPU and GPU | Canonical molecular RHF and UHF, exact and fitted integrals. Check the Z-vector threshold when comparing with native data. |
+| Approximate triples derivatives | [CC3 and CCSDT-1a through -4](M6_APPROX_GRAD.md) analytic nuclear gradients, dipoles and integral derivatives | Sparse adjoint on CPU and CUDA. Two-electron integral derivatives can violate the particle-number contraction. |
 | Higher-order gradients | [CISDT, CCSDT and CCSDTQ](M6_PROJECTED_GRAD.md) gradients, relaxed densities and dipoles, unrelaxed spin 1- and 2-RDMs | Molecular HF references including high-spin ROHF. Core counts for relaxed derivatives. Check memory and state identity. |
 | Higher-order electric response | [CISDT, CCSDT and CCSDTQ](M3_PROJECTED_RESPONSE.md) on CPU or CUDA | Fixed orbitals. [Iterative solves](M3_PROJECTED_KRYLOV.md) also supply stationary CC adjoints for gradients. Dense spectra reject unstable or poorly conditioned eigenbases for pole extraction. |
 | Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines and isolated P/Q/R bands with shared axes. Strengths exclude population and nuclear spin factors. |
@@ -236,7 +237,9 @@ python -m benchmarks.ccsd_damping
 python -m pytest -q -rs tests/test_{cc2_grad,projected_response,vpt2_restart,rotor_distortion,watson}.py
 python -m benchmarks.watson --scf
 python -m benchmarks.cc2_grad --gpu
-python -m pytest -q -rs tests/test_projected_grad.py tests/test_projected_krylov.py
+python -m pytest -q -rs tests/test_projected_grad.py tests/test_projected_krylov.py tests/test_projected_approx_grad.py
+python -m benchmarks.projected_approx_grad --null --cases water h6_plus
+python -m benchmarks.projected_grad --approx --gpu --finite --cases water nh2_rohf h6_plus
 python -m benchmarks.projected_krylov --gpu --finite --cases water_631g --methods ccsdtq --memory 21800
 python -m benchmarks.projected_grad --gpu --finite --cases h6 h6_plus water nh2_rohf
 python -m benchmarks.projected_response --gpu --finite --cases h4 nh2 nh2_rohf h6

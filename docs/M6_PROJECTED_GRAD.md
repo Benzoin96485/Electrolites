@@ -3,7 +3,9 @@
 [projected_grad](../electrolites/projected_grad.py) differentiates the
 converged ground-state energy of [ProjectedTriples](M5_PROJECTED_TRIPLES.md)
 or [CCSDTQ](M5_CCSDTQ.md). Use the same molecule, orbitals, active space,
-coupling and basis throughout the calculation.
+coupling and basis throughout the calculation. See [CC3 and CCSDT-n](M6_APPROX_GRAD.md)
+for analytic gradients, dipoles and the separate `integral_derivatives`
+interface for approximate triples.
 
 ```python
 from pyscf import gto, scf
