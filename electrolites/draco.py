@@ -4,8 +4,8 @@ R_I = R0_I {1 + erf[a (q_I + k q_I CN_I - b)]} with EEQ charges and the GFN2-xTB
 coordination numbers (Plett et al. 2024, Wittmann et al. 2025). ``Draco`` is
 used as ``moist.attach(mf, 'C-PCM', eps, radii=Draco(parameters))``; energies and
 gradients contain the response of the radii. Use ``Draco.from_archive()``
-for author-supplied EEQ data or ``Draco(parameters)`` for a user-defined model.
-See docs/M6_DRACO.md.
+for author-supplied EEQ or CEH data and ``Draco(parameters)`` for a user-defined
+model. See docs/M6_DRACO.md and docs/M6_DRACO_OPEN_CEH.md.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -74,12 +74,14 @@ class Draco:
 
     @classmethod
     def from_archive(cls, solvent='water', model='cpcm', *, data=None, charges='eeq',
-                     xtb=None, step=1e-3):
+                     xtb=None, tblite=None, step=1e-3):
         """Native radius formula with optional DRACO 1.0.0 data.
 
-        EEQ has analytic derivatives. CEH requests the charges and,
-        only for gradients, their numerical Jacobian from xTB 6.8.
-        Set ``xtb`` or ELECTROLITES_XTB to the executable.
+        EEQ has analytic derivatives. CEH uses xTB 6.8 by default
+        (``xtb`` or ELECTROLITES_XTB). Supply ``tblite`` instead for
+        0.8.0 CLI charges at higher precision. Both paths use the
+        molecular spin imbalance and compute a numerical Jacobian only
+        for gradients. The tblite path needs 6N extra calls per geometry.
 
         ``data`` is a local source archive or its unmodified data.f90.
         See ``electrolites.draco_data`` for the environment and cache defaults.
@@ -91,22 +93,32 @@ class Draco:
         if name == 'ceh':
             if not np.isfinite(step) or step <= 0.:
                 raise ValueError('step must be positive and finite')
-            provider = _draco_external.XTBCharges(_draco_external.program(xtb, 'XTB'), step)
-        elif name == 'eeq' and xtb is None:
+            if tblite is None:
+                provider = _draco_external.XTBCharges(_draco_external.program(xtb, 'XTB'), step)
+            elif xtb is None:
+                path = _draco_external.program(tblite, 'TBLITE')
+                provider = _draco_external.TBLiteCharges(path, step)
+            else:
+                raise ValueError('choose one CEH executable, xtb or tblite')
+        elif name == 'eeq' and xtb is None and tblite is None:
             provider = _eeq.charges
         else:
-            raise ValueError('choose EEQ or CEH charges, xtb requires CEH')
+            raise ValueError('choose EEQ or CEH charges, xtb and tblite require CEH')
         params, table = draco_data.parameters(_model(model), key == 'water', data, name)
         return cls(params, table=table, acidity=pyscf_smd.solvent_db[key][2], charges=provider)
 
     def __call__(self, mol):
         """Radii (bohr) and the function from dE/dR to the nuclear gradient (atoms, 3)."""
-        if isinstance(self.charges, _draco_external.XTBCharges) and mol.spin:
-            raise NotImplementedError('external CEH has no spin input')
+        options = dict(spin=mol.spin) if isinstance(self.charges, _draco_external.CEHCharges) else {}
         return self.evaluate([nuclear_charge(e) for e in mol.elements], mol.atom_coords(),
-                             mol.charge)
+                             mol.charge, **options)
 
-    def evaluate(self, z, x, charge=0):
+    def evaluate(self, z, x, charge=0, *, spin=0):
+        """Use elemental Z, bohr and molecular charge. Only CEH uses spin.
+
+        Pass N_alpha - N_beta for CEH. EEQ and custom charge functions
+        retain their three-argument interface.
+        """
         z, x = _eeq.geometry(z, x)
         if z.max() >= len(self.table) or not (
                 np.isfinite(self.table[z]) & (self.table[z] > 0.)).all():
@@ -117,7 +129,10 @@ class Draco:
                              'None keeps a static radius')
         rows = [self.parameters.get(i) for i in z.tolist()]
         a, b, k = np.array([(0., 0., 0.) if p is None else p[:3] for p in rows]).T
-        q, q_pull = self.charges(z, x, charge)
+        if isinstance(self.charges, _draco_external.CEHCharges):
+            q, q_pull = self.charges(z, x, charge, spin=spin)
+        else:
+            q, q_pull = self.charges(z, x, charge)
         q = np.asarray(q, dtype=float)
         if q.shape != z.shape or not np.isfinite(q).all():
             raise ValueError('the charge function must return a finite charge per atom')
@@ -201,7 +216,8 @@ class ExternalDraco:
 
     def __call__(self, mol):
         if self.charges == 'ceh' and mol.spin:
-            raise NotImplementedError('external CEH has no spin input')
+            raise NotImplementedError('standalone DRACO CEH has no spin input. '
+                                      'Use the parameter archive with xTB or tblite CEH')
         z, x = _eeq.geometry([nuclear_charge(e) for e in mol.elements], mol.atom_coords())
         if z.max() > (88 if self.model == 'smd' else 94):
             raise ValueError('element outside the DRACO static radius table')
@@ -244,12 +260,13 @@ class _CDS:
 
 
 def attach(mf, solvent='water', model='cpcm', *, eps=None, data=None,
-           charges='eeq', executable=None, xtb=None, step=1e-3, **settings):
+           charges='eeq', executable=None, xtb=None, tblite=None, step=1e-3, **settings):
     """Attach DRACO to a molecular mean field, including CDS for SMD.
 
     The default is analytic EEQ with the external parameter file of
     ``Draco.from_archive``. For CEH, supply ``xtb`` or set
-    ELECTROLITES_XTB for the external charges. Passing ``executable``
+    ELECTROLITES_XTB. Alternatively ``tblite`` selects the higher-precision
+    0.8.0 CLI. Both use ``mf.mol.spin``. Passing ``executable``
     instead selects ``ExternalDraco`` for the entire radius calculation.
     ``step`` is the numerical CEH or external radius displacement in bohr.
 
@@ -262,11 +279,12 @@ def attach(mf, solvent='water', model='cpcm', *, eps=None, data=None,
     name, key = _model(model), _solvent(solvent)
     charges = charges.lower()
     if executable is not None:
-        if data is not None or xtb is not None:
+        if data is not None or xtb is not None or tblite is not None:
             raise ValueError('external DRACO supplies its own parameters and charges')
         radii = ExternalDraco(key, name, charges=charges, executable=executable, step=step)
     else:
-        radii = Draco.from_archive(key, name, data=data, charges=charges, xtb=xtb, step=step)
+        radii = Draco.from_archive(key, name, data=data, charges=charges,
+                                   xtb=xtb, tblite=tblite, step=step)
     if eps is None:
         eps = pyscf_smd.solvent_db[key][5]
     if name == 'smd':
