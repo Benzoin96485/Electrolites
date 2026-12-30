@@ -13,7 +13,7 @@ from scipy.special import erf
 
 from . import drop
 from ._population import array_module, host
-from ._pressure_response import checked_solver
+from ._pressure_response import checked_solver, gpu_response
 from .pressure import GPA, _step
 
 
@@ -230,25 +230,6 @@ def _with_fock(inner_h1, mf, v, grid1):
     return make_h1
 
 
-def _with_response(inner_response, mf, dm):
-    """GPU4PySCF's MO-based CPHF calls get_veff_resp_mo, not SCF.gen_response."""
-    xp = array_module(mf.mo_coeff)
-
-    def get_veff_resp_mo(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
-        v = inner_response(mol, dms, mo_coeff, mo_occ, hermi=hermi, **kwargs)
-        total = dms if dms.ndim == 3 else dms[0]+dms[1]
-        dv = mf.with_pressure.response(dm, total)
-
-        def project(c, w):
-            return (c.T @ dv @ c[:, w > 0]).reshape(len(total), -1)
-
-        if mo_occ.ndim == 1:
-            return v+project(mo_coeff, mo_occ)
-        return v+xp.hstack([project(c, w) for c, w in zip(mo_coeff, mo_occ)])
-
-    return get_veff_resp_mo
-
-
 class PressureHessian(lib.StreamObject):
     """Total SCF Hessian. The inner method supplies the electronic response."""
 
@@ -296,13 +277,14 @@ class PressureHessian(lib.StreamObject):
         self.de_pressure = self.de = self.response_residual = None
         settings['solve_mo1'] = checked_solver(self)
         xp = array_module(mf.mo_coeff)
-        v = grid1 = None
+        v = grid1 = reaction = None
         grid2 = 0.
         if model.gostshyp:
             dm = mf.make_rdm1()
             partial, v = model.fixed_derivatives(dm)
-            if xp is not np:
-                settings['get_veff_resp_mo'] = _with_response(self.inner.get_veff_resp_mo, mf, dm)
+
+            def reaction(total):
+                return model.response(dm, total)
         else:
             partial = model.pv*GPA*volume_hessian(model)
         if getattr(self, 'grid_response', False):
@@ -314,8 +296,11 @@ class PressureHessian(lib.StreamObject):
                 # The native moving-grid Hessian rebuilds whole atomic grids.
                 raise NotImplementedError('GPU pressure Hessians need grid response support '
                                           'and no density pruning (small_rho_cutoff=0)')
+        if xp is not np:
+            gpu_response(self.inner, mf, settings, reaction)
         if v is not None or grid1 is not None:
-            settings['make_h1'] = _with_fock(self.inner.make_h1, mf, v, grid1)
+            h1 = settings.get('make_h1', self.inner.make_h1)
+            settings['make_h1'] = _with_fock(h1, mf, v, grid1)
         # Evaluate all coordinates before taking subblocks. Some backends
         # require all atoms or silently disregard a subset.
         # GPU4PySCF normally solves CPKS on a coarser, independent SG-1

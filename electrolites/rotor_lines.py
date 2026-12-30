@@ -67,23 +67,61 @@ def _operator(j, mu, same, linear):
     return op
 
 
-def _shell(b, tau, j, limit):
-    """Eigenstates for one M and maximum |<V>/<Hrigid>| over this J."""
+def _exchange_tensor(tau, axis):
+    """Check C2 invariance and remove numerical noise in forbidden entries."""
+    if (len(tau) != 3 or not isinstance(axis, Integral) or isinstance(axis, bool)
+            or not 0 <= axis <= 2):
+        raise ValueError('exchange_axis must be a principal axis (0, 1, 2) of a nonlinear rotor')
+    sign = np.full(3, -1)
+    sign[axis] = 1
+    odd = np.einsum('a,b,c,d->abcd', sign, sign, sign, sign) < 0
+    if abs(tau[odd]).max() > 1.e-8*abs(tau).max():
+        raise ValueError('distortion tensor breaks the specified half-turn symmetry')
+    return np.where(odd, 0., tau)
+
+
+def _half_turn(j, axis):
+    """Orthonormal even and odd bases of the exchange rotation, J>0.
+
+    Rotation by pi about a gives (-1)^K. About b it sends K to -K with
+    phase (-1)^J. About c the phase is (-1)^(J-K). All use integer J.
+    """
+    u = np.eye(2*j+1)
+    if axis == 0:
+        even = np.arange(-j, j+1) % 2 == 0
+        return u[:, even], u[:, ~even]
+    phase = (-1)**j
+    if axis == 2:
+        phase *= (-1)**np.arange(1, j+1)
+    a, b = u[:, j+1:], phase*u[:, j-1::-1]
+    pair = [(a+b)/np.sqrt(2), (a-b)/np.sqrt(2)]
+    pair[j % 2] = np.column_stack([u[:, j], pair[j % 2]])
+    return pair
+
+
+def _shell(b, tau, j, limit, axis):
+    """Blocks (energies, eigenvectors, parity) for one M, plus max |<V>/<Hrigid>|."""
     if j == 0:
-        return np.zeros(1), np.ones((1, 1)), 0.
+        return [(np.zeros(1), np.ones((1, 1)), 1)], 0.
     if len(b) == 2:
         jj = j*(j+1)
         h = b.mean()*jj
         v = tau[0, 0, 0, 0]*jj**2/4
         fraction = abs(v/h)
-        value, vectors = np.array([h+v]), np.ones((1, 1))
+        blocks = [(np.array([h+v]), np.ones((1, 1)), 1)]
     else:
         h, v = rd._operators(b, tau, rd._angular(j))
         fraction = abs(eigvalsh(v, h)).max()
-        value, vectors = np.linalg.eigh(h+v)
+        if axis is None:
+            blocks = [(*np.linalg.eigh(h+v), 1)]
+        else:
+            blocks = []
+            for parity, u in zip((1, -1), _half_turn(j, axis)):
+                value, vectors = np.linalg.eigh(u.T @ (h+v) @ u)
+                blocks.append((value, u @ vectors, parity))
     if not np.isfinite(fraction) or fraction > limit:
         raise ValueError(f'quartic fraction {fraction:.3g} exceeds {limit:g} at J={j}')
-    return value, vectors, fraction
+    return blocks, fraction
 
 
 def _groups(energy, tol):
@@ -145,32 +183,49 @@ def _input(terms, rotational, distortion):
     return b, tau
 
 
-def _levels(b, tau, max_j, limit, etol):
+def _levels(b, tau, max_j, limit, etol, axis):
     energies, widths, degeneracy, js, fractions, shells = [], [], [], [], [], []
+    parity = []
+    if axis is not None:
+        tau = _exchange_tensor(tau, axis)
     previous = None
     for j in range(max_j+1):
-        e, v, fraction = _shell(b, tau, j, limit)
+        blocks, fraction = _shell(b, tau, j, limit, axis)
         # Follow the two shell extrema before any resolution grouping.
         # Individual inner levels can cross on an asymmetric top.
-        if previous is not None and (e[0] <= previous[0] or e[-1] <= previous[-1]):
+        low = min(e[0] for e, _, _ in blocks)
+        high = max(e[-1] for e, _, _ in blocks)
+        if previous is not None and (low <= previous[0] or high <= previous[1]):
             raise ValueError(f'rotational shell reaches centrifugal turnover at J={j}')
-        previous = e
+        previous = low, high
         fractions.append(fraction)
-        tol = max(etol, 64*np.finfo(float).eps*e[-1])
-        first, counts, centres, spread = _groups(e, tol)
-        current = (v, first, len(energies))
-        energies.extend(centres)
-        widths.extend(spread)
-        degeneracy.extend(counts*(2*j+1))
-        js.extend([j]*len(first))
-        shells.append(current)
+        tol = max(etol, 64*np.finfo(float).eps*high)
+        # Group within each symmetry block, then restore energy order.
+        groups = []
+        for e, v, sign in blocks:
+            for i, n, centre, spread in zip(*_groups(e, tol)):
+                groups.append((centre, spread, sign, v[:, i:i+n]))
+        groups.sort(key=lambda x: x[0])
+        start = len(energies)
+        counts = []
+        for centre, spread, sign, v in groups:
+            energies.append(centre)
+            widths.append(spread)
+            parity.append(sign)
+            counts.append(v.shape[1])
+            degeneracy.append(v.shape[1]*(2*j+1))
+            js.append(j)
+        vectors = np.column_stack([g[3] for g in groups])
+        shells.append((vectors, np.cumsum([0]+counts[:-1]), start))
     energy, js = np.array(energies), np.array(js)
     levels = dict(j=js, energy=energy, width=np.array(widths), degeneracy=np.array(degeneracy))
+    if axis is not None:
+        levels.update(exchange_axis=int(axis), parity=np.array(parity))
     return levels, shells, np.array(fractions)
 
 
 def spectrum(terms, dipole, max_j, *, frame='body', rotational=None, distortion=True,
-             max_fraction=.1, energy_tol=0., strength_tol=1.e-14):
+             max_fraction=.1, energy_tol=0., strength_tol=1.e-14, exchange_axis=None):
     """Compute positive-frequency pure rotational electric dipole lines.
 
     Supply the unreduced output of rotor_distortion.tensor or an equivalent
@@ -191,13 +246,15 @@ def spectrum(terms, dipole, max_j, *, frame='body', rotational=None, distortion=
     degeneracies and three laboratory polarizations, in (e bohr)^2. Lines
     of strength <= strength_tol times |dipole|^2 are discarded. Nuclear
     spin weights, temperature and higher-order dipole terms are excluded.
+    For a nonlinear top, exchange_axis=0, 1 or 2 resolves even and odd
+    levels under a half turn about a, b or c even at exact degeneracy.
     """
     max_j, limit, etol, stol = _settings(max_j, distortion, max_fraction,
                                          energy_tol, strength_tol)
     b, tau = _input(terms, rotational, distortion)
     linear = len(b) == 2
     mu = _dipole(terms, dipole, frame, linear)
-    levels, shells, fractions = _levels(b, tau, max_j, limit, etol)
+    levels, shells, fractions = _levels(b, tau, max_j, limit, etol, exchange_axis)
     energy, js = levels['energy'], levels['j']
     pairs = []
     for j in range(1, max_j+1):
@@ -256,7 +313,7 @@ def _common_frame(lower, upper, linear, tau):
 
 def band(lower, upper, origin, dipole, max_j, *, frame='body',
          lower_rotational=None, upper_rotational=None, distortion=True,
-         max_fraction=.1, energy_tol=0., strength_tol=1.e-14):
+         max_fraction=.1, energy_tol=0., strength_tol=1.e-14, exchange_axis=None):
     """Resolve one isolated vibrational band into spin-free P, Q and R lines.
 
     origin is the positive J=0 band energy in hartree. The real vibrational
@@ -269,7 +326,8 @@ def band(lower, upper, origin, dipole, max_j, *, frame='body',
     every initial level has a complete sum over final strengths. Energies in
     lower_levels and upper_levels are relative to the corresponding band
     origin. A resolved line with a nonpositive absorption energy is an error.
-    See spectrum() for the other units, thresholds and level conventions.
+    See spectrum() for units, thresholds and exchange_axis. The same
+    half turn must be a symmetry of both manifolds.
     """
     origin = an._number(origin, 'origin')
     if origin == 0:
@@ -283,8 +341,8 @@ def band(lower, upper, origin, dipole, max_j, *, frame='body',
     linear = len(bl) == 2
     tu = _common_frame(lower, upper, linear, tu)
     mu = _dipole(lower, dipole, frame, linear)
-    initial, left, fl = _levels(bl, tl, max_j, limit, etol)
-    final, right, fu = _levels(bu, tu, max_j+1, limit, etol)
+    initial, left, fl = _levels(bl, tl, max_j, limit, etol, exchange_axis)
+    final, right, fu = _levels(bu, tu, max_j+1, limit, etol, exchange_axis)
     pairs = []
     for j, src in enumerate(left):
         if j:
@@ -320,7 +378,7 @@ def band(lower, upper, origin, dipole, max_j, *, frame='body',
 
 
 def fundamental(ff, mode, max_j, *, distortion=True, max_fraction=.1,
-                energy_tol=0., strength_tol=1.e-14):
+                energy_tol=0., strength_tol=1.e-14, exchange_axis=None):
     """Single isolated fundamental of an anharmonic.force_field, mode zero-based.
 
     Use the default GVPT2 state space to check isolation before combining
@@ -356,5 +414,6 @@ def fundamental(ff, mode, max_j, *, distortion=True, max_fraction=.1,
     bv = b0-vib['alpha'][i]/an.CM
     result = band(t, t, energy[i], vib['moment'][i], max_j, frame='cartesian',
                   lower_rotational=b0, upper_rotational=bv, distortion=distortion,
-                  max_fraction=max_fraction, energy_tol=energy_tol, strength_tol=strength_tol)
+                  max_fraction=max_fraction, energy_tol=energy_tol, strength_tol=strength_tol,
+                  exchange_axis=exchange_axis)
     return dict(result, mode=i, state_weight=weight)

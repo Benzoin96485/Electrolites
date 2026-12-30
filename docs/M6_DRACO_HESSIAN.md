@@ -230,8 +230,9 @@ Two backend details matter for DFT.
   XC contraction in the MO response. In synthetic DF-TPSS water on
   A100, repeated products for the same density batch differed by up to
   6.08e−5. The [existing analysis](README_mgga_repro.md) covers the
-  in-place contraction. Here RKS uses the SCF AO response on plain
-  density arrays and projects the resulting potential to MOs.
+  in-place contraction. On the unpatched path [the shared
+  driver](M3_RKS_HESSIAN_RESPONSE.md) uses the RKS meta-GGA SCF AO
+  response on plain density arrays and projects the potential to MOs.
   This response already includes the equilibrium solvent once. The
   repeated product discrepancy was then below 3e−15 and the Hessian
   differed from CPU by less than 5e−10 Eh/bohr². No global patch or
