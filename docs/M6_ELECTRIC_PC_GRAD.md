@@ -42,8 +42,9 @@ using `hfc_grad` separately. `dV`, `dV_el` and `dV_nuc` are traceless
 symmetric EFG tensors in atomic units per coordinate. `drho0` is in
 bohr⁻⁴ for a Cartesian derivative.
 
-Real, all-electron molecular RHF/RKS and UHF/UKS in vacuum are supported
-on PySCF and GPU4PySCF. Use `mf.to_gpu()` for an already converged
+Real, all-electron molecular RHF/RKS and UHF/UKS in vacuum or with
+[equilibrium PCM](M6_SCALAR_PCM_GRAD.md) are supported on PySCF and
+GPU4PySCF. Use `mf.to_gpu()` for an already converged
 reference or wrap the device mean field before the SCF. Scalar
 Hamiltonian and response linear algebra run on the orbital backend.
 The derivative AO expansion, libcint calls and per-site records use
@@ -62,11 +63,11 @@ Hessian drivers. The XC grid follows the atoms by default.
   Gaussian charge distribution. The other nuclei enter as point charges,
   as in [the static EFG](M1_EFG_HFC_BS.md). No derivative of a nuclear
   radius or fitted calibration parameter is included.
-* The scalar route excludes solvent, ECPs, external fields, two-electron
-  picture change, nonlocal XC and general ROHF response. The one-electron
-  HF case uses the actual occupied spin channel and the virtual block of
-  the core Hamiltonian. The original [nonrelativistic path](M3_EFG_HFC_GRAD.md)
-  still supports equilibrium PCM with point nuclei.
+* The scalar route excludes frozen solvent, ECPs, external fields,
+  two-electron picture change, nonlocal XC and general ROHF response.
+  The one-electron vacuum HF case uses the actual occupied spin channel
+  and the virtual block of the core Hamiltonian. In PCM use
+  `scf.uhf.UHF(mol)` so the reference iterates the solvent.
 
 ## Electric adjoints
 

@@ -3630,6 +3630,30 @@ support a model and grid effect. They give no reason to replace the
 default Gaussian potential or to classify the difference as an ORCA
 gradient error.
 
+The [point solute potential](M3_TD_POINT_POTENTIAL.md) is now an
+explicit choice before SCF. It does not improve every observable.
+For the same CH₂ PBE0 TDA root at level 3, the total excited-state energy
+discrepancy increases from 1.80e−6 to 5.38e−6 Eh while the gradient
+discrepancy decreases from 1.82e−3 to 1.30e−4 Eh/bohr.
+
+## C-PCM versus magnetic components in aqueous FeF₃
+
+[Twenty-four water displacements](M6_SCALAR_POINT_POTENTIAL.md#fef₃-in-water-against-orca-700)
+allow the two effects to be tested separately. At 110 angular points per
+sphere a point solute potential with the same Gaussian surface interaction
+reduces the largest energy difference across NR, DKH2 with point or
+finite nuclei, and X2C from 5.76e−5 to 1.24e−8 Eh. The static Fe EFG
+difference drops from 5.33e−5 to 1.16e−8 a.u.
+
+The DKH2 symmetric spin-dipole slope still differs by 8.48e−5 bohr⁻⁴.
+Applying the [printed-component diagnostic](M6_MAGNETIC_PC_SANDHOEFER.md)
+from vacuum to both sets of solvated DKH2 densities reduces the largest
+difference in all six symmetric entries to 1.09e−7 bohr⁻⁴. NR and X2C
+direct spin-dipole differences on this system are below 1.21e−8 bohr⁻⁴.
+This transfers a previous diagnostic to another system and environment.
+The rotation test in vacuum is the stronger evidence of a problem with
+the printed magnetic components. The production tensor stays unchanged.
+
 ## Unrestricted RPA vectors in orca_2json
 
 In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),

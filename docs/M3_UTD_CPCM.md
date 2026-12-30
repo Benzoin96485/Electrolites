@@ -6,6 +6,8 @@ spin populations. [utd_cpcm](../electrolites/utd_cpcm.py) also computes
 the analytic nuclear derivative of the total solvated state energy
 $E_0+\omega$. Both accept TDA, TDHF and TDDFT solutions on CPU or GPU.
 Use [td_cpcm](M3_TD_CPCM.md) for spin-adapted closed-shell states.
+The default uses the native solute integrals. To evaluate the potential
+at the surface centers use [td_point_potential](M3_TD_POINT_POTENTIAL.md).
 
 ## Example
 
@@ -249,12 +251,12 @@ populations in this case.
 The [ORCA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html)
 distinguishes the solute potential vector and the interaction matrix
 of surface charges. Following [the solvent correlation benchmark](M3_SOLVENT_CORR.md),
-the CPU-only `--point` diagnostic takes the point limit of the solute
-potential integrals, including their derivatives. It keeps the **same**
-PySCF Gaussian surface, switching functions and $K$ and $K_u$. The
-context temporarily replaces the two modules' integral bindings.
-Use it in an isolated benchmark process. Production calculations always
-use their native potential integrals.
+the `--point` control evaluates the solute potential at those positions,
+including the corresponding derivatives. It keeps the **same**
+Gaussian surface, switching functions, $K$ and $K_u$. The original
+CPU comparisons below used a temporary diagnostic. The benchmark now
+uses [independent point-potential instances](M3_TD_POINT_POTENTIAL.md)
+on CPU or GPU. The native potential is still the default.
 
 CH₂ has 220 matching points at order 17. Their coordinates agree within
 2.27e−8 bohr. For optical UHF full response, comparing with the exported
@@ -339,19 +341,16 @@ python -m benchmarks.utd_cpcm_orca --water --point hf-s1-opt hf-t1-opt pbe0-s1-e
 python -m benchmarks.utd_cpcm ch2-pbe0-tda-opt-2 ch2-pbe0-rpa-eq-2 ch2-uhf-rpa-opt-2 nh2-pbe0-rpa-opt-1 --basis def2-svp --level 3 --order 17 --fd axis --fields all --step .0001
 ```
 
-Repeat the last command with `--point` for the diagnostic. For the water
-derivative comparison execute the following in its own CPU process.
+Repeat the last command with `--point` for the point model. For water,
+both models can run in the same process.
 
 ```python
-from contextlib import nullcontext
 from benchmarks.td_cpcm import benchmark
-from benchmarks.utd_cpcm_orca import point_potential
 
-for control in (nullcontext(), point_potential()):
-    with control:
-        row = benchmark('water-hf-s1-opt', basis='def2-svp', level=3,
-                        order=17, fd='axis', partitions=True, field=True, optical=True)
-        print(max(abs(item['error']) for item in row['checks']))
+for point in (False, True):
+    row = benchmark('water-hf-s1-opt', basis='def2-svp', level=3, point=point,
+                    order=17, fd='axis', partitions=True, field=True, optical=True)
+    print(max(abs(item['error']) for item in row['checks']))
 ```
 
 To regenerate the external data, choose two new scratch directories.

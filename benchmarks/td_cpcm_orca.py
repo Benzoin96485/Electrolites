@@ -126,7 +126,7 @@ def collect(base):
                 field_z=FIELDS, probes=_fields(base, cases))
 
 
-def compare(name, reference, *, gpu=False):
+def compare(name, reference, *, gpu=False, point=False):
     import numpy as np
     from pyscf import gto
     from electrolites import excited_population, td_cpcm
@@ -138,7 +138,7 @@ def compare(name, reference, *, gpu=False):
     state = int(root[1])
     mol = gto.M(atom=ATOMS['water'], basis='def2-svp', verbose=0)
     td = solve(mol, method=method, tda=mode == 'tda', singlet=root.startswith('s'),
-               equilibrium=mode != 'opt', order=17, level=2, gpu=gpu)
+               equilibrium=mode != 'opt', order=17, level=2, gpu=gpu, point=point)
     result = td_cpcm.analyze(td, state)
     # These isolated water states have a single dominant configuration in
     # canonical orbital order. Reject a root interchange before comparing.
@@ -177,7 +177,10 @@ if __name__ == '__main__':
     mode.add_argument('--compare', action='store_true')
     mode.add_argument('--fields', action='store_true', help='check archived dipoles against ORCA energy slopes')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--point', action='store_true')
     args = parser.parse_args()
+    if args.point and not args.compare:
+        parser.error('--point requires --compare')
     if args.write:
         args.write.mkdir(parents=True)
         decks = dict(inputs())
@@ -192,7 +195,10 @@ if __name__ == '__main__':
             output.write(json.dumps(data, indent=1, allow_nan=False)+'\n')
     elif args.compare:
         for case, ref in json.loads(ARCHIVE.read_text())['cases'].items():
-            print(json.dumps(compare(case, ref, gpu=args.gpu), allow_nan=False), flush=True)
+            result = compare(case, ref, gpu=args.gpu, point=args.point)
+            if args.point:
+                result['point'] = True
+            print(json.dumps(result, allow_nan=False), flush=True)
     elif args.fields:
         for case, ref in json.loads(ARCHIVE.read_text())['probes'].items():
             print(json.dumps(dict(case=case, error=field_error(ref), **ref), allow_nan=False))
