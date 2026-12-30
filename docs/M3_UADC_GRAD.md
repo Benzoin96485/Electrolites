@@ -113,7 +113,8 @@ projector on that subspace. In charged sectors we verify that the
 compressed alpha projector $V^T P_\alpha V$ is idempotent. This
 rejects incomplete mixtures of spin partners even if their total
 electron counts happen to be integers. Individual slopes at degeneracies can
-depend on the perturbation direction. A search can still miss a lower
+depend on the perturbation direction. The [matrix derivative](M3_ADC_DEGENERATE.md)
+gives these slopes for a specified tangent. A search can still miss a lower
 state. Vary the number of roots and inspect `indices` and `gap` along
 a path. Spin labels describe particle counts and $M_s$. Examine the
 quality of the reference because [charged](https://doi.org/10.1063/5.0097333)

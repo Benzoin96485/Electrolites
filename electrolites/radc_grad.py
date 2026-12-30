@@ -3,6 +3,7 @@
 Call kernel(adc, index=0) after a converged restricted ADC(2) solve with
 at least one additional root above the desired state. See docs/M3_RADC_GRAD.md.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 from numbers import Integral, Real
 
@@ -194,7 +195,24 @@ def _group(adc, es, index, group_degenerate, tol):
     return tuple(sorted(map(int, indices))), gap
 
 
-def _validate(adc, es, xp, indices, tol):
+def _block_residual(vectors, errors, tol, xp):
+    """Largest projected residual over *all* normalized linear combinations.
+
+    The errors are (M - mean_omega) v, with the same CVS reduction as
+    the single-column checks. Work in their native Euclidean residual
+    norm. The physical spin metric is applied separately for the response.
+    """
+    w, q = xp.linalg.eigh(vectors.T @ vectors)
+    if not float(w[0]) > 1.e-16:
+        raise ValueError('linearly dependent ADC roots')
+    y = xp.column_stack(errors) @ (q/xp.sqrt(w))
+    bound = float(xp.sqrt(xp.linalg.eigvalsh(y.T @ y)[-1]))
+    if not bound <= tol:
+        raise RuntimeError(f'ADC block residual {bound:.3g} exceeds {tol:.3g}')
+    return bound
+
+
+def _validate(adc, es, xp, indices, tol, *, check_block=False):
     """Check the actual residual in the selected space, then normalize there."""
     o, v = es._nocc, es._nvir
     eris = (adc._conventional(False) if xp is not np and adc.with_df is None
@@ -225,9 +243,15 @@ def _validate(adc, es, xp, indices, tol):
         raise ValueError('inconsistent MP1 doubles, orbitals or fit')
     sigma = es.matvec(es.get_imds(eris), eris)
     residual = 0.
+    if check_block:
+        omega = float(np.mean(es.E[list(indices)]))
+        errors = []
     for i in indices:
         u = xp.asarray(es.U[:, i])
         y = sigma(u.copy())-es.E[i]*u
+        if check_block:
+            z = y+(es.E[i]-omega)*u
+            errors.append(space.reduce(z) if space else z)
         if space:
             if float(xp.linalg.norm(u-space.expand(space.reduce(u)))) > 1.e-8:
                 raise ValueError('vector outside the selected CVS space')
@@ -237,6 +261,9 @@ def _validate(adc, es, xp, indices, tol):
             raise RuntimeError(f'ADC residual {norm:.3g} exceeds {tol:.3g}')
         residual = max(residual, norm)
     vectors = normalize(es.method_type, _full_vectors(es, indices, xp), o, v, xp)
+    if check_block:
+        bound = _block_residual(xp.asarray(es.U[:, list(indices)]), errors, tol, xp)
+        residual = max(residual, bound)
     return vectors, g, denom, excluded, core, residual
 
 
@@ -248,6 +275,20 @@ def _settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z
     if not all(isinstance(x, Real) and not isinstance(x, bool) and np.isfinite(x) and x > 0
                for x in (degeneracy_tol, root_tol, z_tol)):
         raise ValueError('use positive finite tolerances')
+
+
+@dataclass(frozen=True)
+class _Problem:
+    """Prepared and validated root space shared by scalar and matrix derivatives."""
+    indices: tuple
+    gap: float
+    root_residual: float
+    vectors: object
+    evaluate: Callable[[object], tuple]
+    assemble: Callable[[tuple, tuple], _Result]
+
+    def centroid(self):
+        return self.assemble(self.evaluate(self.vectors), self.evaluate(None))
 
 
 def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate=False,
@@ -263,6 +304,12 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     its derivatives for CVS with correlate_core=False, keeping the same
     excitation matrix. Frozen orbitals remain frozen in either mode.
     """
+    return _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
+                    root_tol, z_tol, reference).centroid()
+
+
+def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
+             root_tol, z_tol, reference, *, check_block=False):
     _settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     mf, es, xp = _reference(adc)
     mol = adc.mol
@@ -273,7 +320,8 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     if not np.isfinite(point).all():
         raise ValueError('use a finite dipole origin in bohr')
     indices, gap = _group(adc, es, index, group_degenerate, degeneracy_tol)
-    vectors, g, denom, excluded, core, res = _validate(adc, es, xp, indices, root_tol)
+    vectors, g, denom, excluded, core, res = _validate(
+        adc, es, xp, indices, root_tol, check_block=check_block)
     corr = float(es.e_corr)
     reference_t = None
     if reference == 'all-active' and len(excluded):
@@ -288,7 +336,8 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     nuclear = mol.atom_charges() @ (mol.atom_coords()-point)
     s = mol.intor_symmetric('int1e_ovlp')
 
-    def evaluate(u, shift, count):
+    def evaluate(u):
+        shift, count = (0., n) if u is None else (omega, n+delta)
         dm, de, energy, z, skew = response(adc, mf, g, denom, excluded, core, u,
                                            gradient, z_tol, xp, reference_t)
         error = abs(energy-corr-shift)
@@ -300,11 +349,14 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
             raise ArithmeticError('nonfinite nuclear derivative')
         return dm, nuclear-np.einsum('xpq,pq->x', electronic, dm), de, error, z, skew
 
-    dm, mu, de, err, z, skew = evaluate(vectors, omega, n+delta)
-    ref, mu0, de0, err0, z0, skew0 = evaluate(None, 0., n)
-    label = ('CVS-' if len(core) else '') + kind.upper()
-    return Result(label, indices, gap, float(adc.scf_energy+corr)+omega, omega,
-                  point, dm, mu, de, ref, mu0, de0, max(err, err0), res,
-                  max(z, z0), max(skew, skew0), mol.copy(), 'cpu' if xp is np else 'gpu',
-                  adc.with_df is not None, getattr(mf, 'with_df', None) is not None,
-                  reference)
+    def assemble(state, ground):
+        dm, mu, de, err, z, skew = state
+        ref, mu0, de0, err0, z0, skew0 = ground
+        label = ('CVS-' if len(core) else '') + kind.upper()
+        return Result(label, indices, gap, float(adc.scf_energy+corr)+omega, omega,
+                      point, dm, mu, de, ref, mu0, de0, max(err, err0), res,
+                      max(z, z0), max(skew, skew0), mol.copy(), 'cpu' if xp is np else 'gpu',
+                      adc.with_df is not None, getattr(mf, 'with_df', None) is not None,
+                      reference)
+
+    return _Problem(indices, gap, res, vectors, evaluate, assemble)
