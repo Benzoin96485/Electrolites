@@ -10,6 +10,8 @@ current fixed-frame Fock response and supports the
 [spin-block QRO option](HFLD_QRO.md).
 The [ORCA 7 comparison](DLPNO_HFC_ORCA7.md) documents a substantial
 difference between small positive and zero PNO cuts for planar radicals.
+The [memory audit](DLPNO_HFC_MEMORY.md) gives protected single-GPU
+commands, complete H₂CO⁺ tensor records and a two-GPU validation path.
 
 ~~~python
 from pyscf import gto, scf, df
@@ -157,7 +159,9 @@ A100 tests include truncated UHF/QRO and ROHF NH₂ and a full-space
 triplet CH₂. They compare both densities, EFGs and all hyperfine tensor
 components with the CPU results. The tests also check real device
 integrals and the absence of nuclear integral derivative work.
-They compare a fresh density to a CC restart from a saved PNO checkpoint.
+With two GPUs the NH₂ QRO test also splits CCSD residual rows across
+both devices and checks the same properties against the CPU solver.
+A separate test compares a fresh density to a CC restart from a saved PNO checkpoint.
 The near-planar, slightly pyramidal CH₃ test uses both frozen-core QRO
 choices and compares each energy and density with its own UCCSD control.
 

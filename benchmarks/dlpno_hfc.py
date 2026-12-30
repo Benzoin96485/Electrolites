@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
 
 import numpy as np
 from pyscf import df, gto, scf
@@ -107,18 +108,47 @@ def native(name, cut, root, orca):
     return row
 
 
-def evaluate(mf, driver, qro_fock, *, strict=False):
+def evaluate(mf, driver, qro_fock, *, strict=False, profile=False):
     from electrolites import dlpno_hfc
+    if driver == 'canonical':
+        from benchmarks.dlpno_hfc_fields import canonical
+        from electrolites import efg_hfc
+        energy, dm = canonical(mf, df.autoaux(mf.mol), qro_fock=qro_fock)
+        hfc = efg_hfc.hfc(mf, dm=dm, verbose=0)
+        efg = efg_hfc.efg(mf, dm=dm, verbose=0)
+        return dict(energy=energy, a_iso=[i['A_iso'] for i in hfc],
+                    hfc=[i['A'].tolist() for i in hfc], efg=[i['V'].tolist() for i in efg])
     gpu = driver == 'gpu'
     options = dict(uhf_stability=None) if gpu else {}
     if strict:
         options.update(E_CONVERGENCE=2e-12, R_CONVERGENCE=2e-11, MAXITER=220)
+    start = time.perf_counter()
     r = dlpno_hfc.kernel(mf, pno='full', auxbasis=df.autoaux(mf.mol), driver=driver,
                          qro_fock=qro_fock, backend='cupy' if gpu else 'numpy', **options)
     a = r.hfc['unrelaxed']
-    return dict(energy=r.e_tot, a_iso=[i['A_iso'] for i in a],
-                hfc=[i['A'].tolist() for i in a],
-                efg=[i['V'].tolist() for i in r.efg['unrelaxed']])
+    record = dict(energy=r.e_tot, a_iso=[i['A_iso'] for i in a],
+                  hfc=[i['A'].tolist() for i in a],
+                  efg=[i['V'].tolist() for i in r.efg['unrelaxed']])
+    if profile:
+        import resource
+        import sys
+        info = r.diagnostics['unrelaxed']
+        cc = info['ccsd']
+        operator = cc.get('operator', {})
+        sources = info.get('ccsd_sources', {})
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        record['profile'] = dict(
+            seconds=time.perf_counter()-start,
+            process_peak_rss_mib=rss/(2**20 if sys.platform == 'darwin' else 1024),
+            electron_error=info['electron_error'].tolist(), energy_error=float(info['energy_error']),
+            adjoint_residual=float(cc['adjoint_residual']), reused_root=bool(cc['reused_root']),
+            primal_iterations=int(cc['primal_iterations']), variables=int(cc['variables']),
+            primal_residual=float(cc['primal_residual']), iterations=int(cc['iterations']),
+            root_check={k: float(v) for k, v in (cc.get('root_check') or {}).items()},
+            operator={k: int(v) for k, v in operator.items() if k.endswith('_bytes')},
+            sources={k: int(sources[k]) for k in ('external_blocks', 'external_bytes',
+                     'external_max_rank', 'external_fallbacks', 'reduced_domains') if k in sources})
+    return record
 
 
 def main():
@@ -128,13 +158,19 @@ def main():
     parser.add_argument('--orca', type=Path, help='run ORCA in a fresh directory under --native')
     parser.add_argument('--controls', action='store_true',
                         help='include the NH2 and planar CH3 core, singles and smaller-cut controls')
-    parser.add_argument('--driver', choices=('cpu', 'gpu', 'none'), default='none')
+    parser.add_argument('--driver', choices=('cpu', 'gpu', 'canonical', 'none'), default='none')
     parser.add_argument('--strict', action='store_true', help='tighten the parent CC solve')
+    parser.add_argument('--profile', action='store_true',
+                        help='record diagnostics and process peak RSS, use one molecule per run')
     parser.add_argument('--qro-fock', choices=('average', 'spin_blocks'), default='spin_blocks')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if args.orca and not args.native:
         parser.error('--orca requires --native')
+    if args.profile and args.driver not in ('cpu', 'gpu'):
+        parser.error('--profile requires a local cpu or gpu driver')
+    if args.profile and len(args.molecules) != 1:
+        parser.error('--profile requires a fresh process for each molecule')
     results = {}
     for name in args.molecules:
         if args.native:
@@ -148,7 +184,9 @@ def main():
               ref['1e-11']['energy']-ref['0']['energy'])
         if args.driver != 'none':
             value = row[args.driver] = evaluate(mean_field(name), args.driver, args.qro_fock,
-                                                strict=args.strict)
+                                                strict=args.strict, profile=args.profile)
+            if args.profile:
+                print(name, json.dumps(value['profile'], allow_nan=False))
             for key in ('energy', 'a_iso', 'hfc', 'efg'):
                 print(name, key, 'max error', np.max(abs(np.subtract(value[key], ref['0'][key]))))
     if args.output:

@@ -55,3 +55,33 @@ def test_whole_space_pair_loss(name):
     elif name == 'ch3_pyramidal':
         assert r['parity'] is None
         assert r['loss'] < 1e-8
+
+
+def test_h2co_complete_space_gpu_and_canonical_archive():
+    archive = json.loads(ARCHIVE.with_name('dlpno_hfc_h2co.json').read_text())
+    canonical = archive['canonical']
+    native = json.loads(ARCHIVE.read_text())[archive['molecule']]['0']
+    for rank in (64, 77):
+        record = archive[f'gpu_rank_{rank}']
+        p = record['profile']
+        table = p['operator']
+        assert table['device_bytes'] == sum(table[k+'_bytes'] for k in
+                                            ('workspace', 'fixed', 'scatter', 'table'))
+        assert table['table_tile_bytes'] == 32 << 20
+        assert p['sources']['external_max_rank'] == rank
+        assert p['reused_root'] and p['primal_iterations'] == 0
+        assert abs(p['root_check']['energy_error']) < 1e-12
+        assert max(p['primal_residual'], p['adjoint_residual']) < 5e-11
+        assert np.max(abs(np.asarray(p['electron_error']))) < 1e-13
+        assert p['monitor_max_rss'] <= p['peak_rss'] < 49
+        for key, tol, native_tol in (('energy', 4e-12, 1.19e-7), ('a_iso', 3.6e-8, 8.84e-4),
+                                     ('hfc', 3.8e-8, 9.32e-4), ('efg', 7.1e-11, 1.49e-6)):
+            np.testing.assert_allclose(record[key], canonical[key], atol=tol, rtol=0.)
+            np.testing.assert_allclose(record[key], native[key], atol=native_tol, rtol=0.)
+        for key in ('hfc', 'efg'):
+            tensor = np.asarray(record[key])
+            assert tensor.shape == (len(archive['atoms']), 3, 3)
+            np.testing.assert_array_equal(tensor, tensor.swapaxes(1, 2))
+            expected = record['a_iso'] if key == 'hfc' else 0.
+            np.testing.assert_allclose(tensor.trace(axis1=1, axis2=2)/3, expected,
+                                       atol=1e-12, rtol=0.)
