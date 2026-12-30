@@ -363,7 +363,8 @@ class Response:
     two: object = field(repr=False)
     overlap: object = field(repr=False)
     diagnostics: dict
-    anchor: RootAnchor = field(default=None, repr=False)
+    # ct_mcpdft_grad.Response adds required grid fields positionally.
+    anchor: RootAnchor | None = field(default=None, repr=False, kw_only=True)
 
     def make_rdm1(self, ao_repr=False):
         """Relaxed spin-summed one-electron derivative, including CASSCF response."""
@@ -542,7 +543,8 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
         raise RuntimeError('DCD-CAS(2) derivative violates electron conservation')
     state = RootAnchor(mol.copy(), c[:, :ncore+ncas].copy(), block.ci[..., root].copy(),
                        ncore, ncas, block.nelec, root)
-    return Response(mol.copy(), c, float(block.e_tot[root]), one, two, -.5 * _sym(f), info, state)
+    return Response(mol.copy(), c, float(block.e_tot[root]), one, two, -.5 * _sym(f), info,
+                    anchor=state)
 
 
 def gradient(mc, *, atmlst=None, **options):
