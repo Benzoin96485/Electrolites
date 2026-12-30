@@ -150,6 +150,11 @@ class Pressure(lib.StreamObject):
             self.build()
         return self.surface.volume()
 
+    def volume_hessian(self):
+        """Analytic volume Hessian, (atom, atom, xyz, xyz) in bohr."""
+        from ._pressure_hessian import volume_hessian
+        return volume_hessian(self)
+
     # ---- three-center overlaps ------------------------------------------
     def _aux(self, block):
         """s shells G_i and p shells grad G_i on a block of active points."""
@@ -470,7 +475,12 @@ class SCFWithPressure:
     PCM = _first('PCM')
     SMD = _first('SMD')
     x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
-    Hessian = _missing('the analytic Hessian')
+
+    def Hessian(self):
+        """Total analytic nuclear Hessian including static pressure."""
+        from ._pressure_hessian import PressureHessian
+        return PressureHessian(self)
+
     TDA = TDHF = TDDFT = CasidaTDDFT = _missing('linear-response TDDFT')
     MP2 = CISD = CCSD = CASCI = CASSCF = _missing('a correlated method')
 
