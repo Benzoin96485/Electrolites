@@ -57,7 +57,7 @@ def _channels(valence, core_orbitals, restricted):
             raise ValueError('freeze every selected core in the valence ADC solve')
         active[list(group)] = True
         holes = ~host(mask)[:no][active[:no]]
-        channels.append(_Channel(tuple(sorted(group)), active, holes, int(active[no:].sum())))
+        channels.append(_Channel(tuple(sorted(map(int, group))), active, holes, int(active[no:].sum())))
     return channels
 
 
@@ -173,6 +173,27 @@ def _project(es, eris, channels, both, nroots):
     return residual[:nroots], e[nroots] if k > nroots else np.inf
 
 
+def _integrals(adc, ao2mo, restricted):
+    """Transform only blocks needed by the strict ADC(2) secular problem.
+
+    In PySCF the EE ground-to-excited moments trigger a four-virtual
+    transform. This private core solve uses no ground-to-excited moments.
+    Its MP amplitudes were already supplied by the full valence solve.
+    """
+    adc.approx_trans_moments = True
+    if adc.with_df is not None:
+        return ao2mo.transform_integrals_df(adc)
+    n = max(_tuple(adc._nmo, restricted))
+    nao = adc.mol.nao
+    # Use the parent kernel's in-core memory estimate conservatively.
+    pairs = nao*(nao+1)//2
+    mb = (max(pairs**2, n**4)+(n*(n+1)//2)**2)*(8 if restricted else 16)/1.e6
+    if adc._scf._eri is None or (not adc.incore_complete
+                                 and mb+lib.current_memory()[0] >= adc.max_memory):
+        return ao2mo.transform_integrals_outcore(adc)
+    return ao2mo.transform_integrals_incore(adc)
+
+
 @dataclass(frozen=True)
 class _Projected:
     """CPU neutral core eigenpairs for mixed transitions only."""
@@ -221,6 +242,7 @@ def solve(valence, core_orbitals, nroots, include_double_core):
                       else (uadc.UADC, uadc_ee.UADCEE, uadc_ao2mo))
     adc = cls(valence._scf, frozen=frozen)
     adc.method, adc.method_type = 'adc(2)', 'ee'
+    adc.max_memory, adc.incore_complete = valence.max_memory, valence.incore_complete
     adc.e_corr, adc.with_df = source.e_corr, source.with_df
     # The strict EE secular problem uses only first-order doubles.
     # Preserve second-order singles as well for the mixed property operator.
@@ -228,12 +250,7 @@ def solve(valence, core_orbitals, nroots, include_double_core):
     s, t = _pad((source.t1[0], source.t2[0]), channels, phases, np)
     adc.t1, adc.t2 = (s, None), (t, None)
     es = ee(adc)
-    if adc.with_df is not None:
-        eris = ao2mo.transform_integrals_df(adc)
-    elif adc._scf._eri is None:
-        eris = ao2mo.transform_integrals_outcore(adc)
-    else:
-        eris = ao2mo.transform_integrals_incore(adc)
+    eris = _integrals(adc, ao2mo, restricted)
     residual, edge = _project(es, eris, channels, include_double_core, nroots)
     return _Projected(es, core, include_double_core, residual, edge)
 

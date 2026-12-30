@@ -214,3 +214,55 @@ def test_water_dipole_selection():
     assert x['absorption_ev'][1] == pytest.approx(532.083, abs=.001)
     assert x['f_velocity'][1] < 1.e-18
     assert x['f_semiclassical'][1] > 1.e-12
+
+
+@pytest.mark.parametrize('charge', [0, 1])
+@pytest.mark.parametrize('outcore', [False, True])
+def test_host_secular_integrals(charge, outcore, monkeypatch):
+    from electrolites import _adc_core_valence as cv
+    mf = reference(charge)
+    if outcore:
+        mf._eri = None
+    a = valence(mf, tuple(range(7)))
+    project = cv._project
+    seen = []
+
+    def checked(es, eris, *args):
+        # Strict mixed transitions need no vvvv particle ladder or
+        # second-order doubles ground amplitudes.
+        assert es.t2[1] is None
+        for key in ('vvvv', 'vvvv_p', 'VVVV_p', 'vVvV_p'):
+            assert getattr(eris, key, None) is None
+        seen.append(es)
+        return project(es, eris, *args)
+
+    monkeypatch.setattr(cv, '_project', checked)
+    c = adc_ops.core_states(a, ((0, 1), (0, 1)) if charge else (0, 1), nroots=1)
+    assert seen == [c._adc_es] and not a._adc_es.approx_trans_moments
+    x = adc_ops.core_valence(a, c, 'all', return_density=True, origin=ORIGIN, multipoles=True)
+    delta = determinant_errors(mf, x, (2, 3, 4, 5, 6))
+    assert max(delta.values()) < 1.e-7
+
+
+def test_noninteracting_spectator_limit():
+    # Keep canonical HF orbitals and orbital energies but turn off the
+    # normal-ordered fluctuation potential in the post-HF problem.
+    mf = rhf('O 0 0 0; H 0 .757 .586; H 0 -.757 .586')
+    mf._eri = np.zeros_like(mf._eri)
+    a = solver(mf, 1, frozen=(0,))
+    b = adc_ops.core_states(a, (0,), 2)
+    x = adc_ops.core_valence(a, b, return_density=True)
+    # The initial singlet excites 4 -> 5. The final excitations are
+    # 0 -> 5 and 0 -> 6. The one-electron operator connects only the
+    # common-spectator pair and each spin contributes half its density.
+    u, v = a._adc_es.U[6, 0], b.U[0, 0]
+    assert_allclose(abs(u*v), 1., atol=1.e-14)
+    density = -u*v*np.outer(mf.mo_coeff[:, 4], mf.mo_coeff[:, 0])
+    assert_allclose(x['transition_density'][0], density, atol=1.e-14)
+    for s in (0, 1):
+        assert_allclose(x['spin_transition_density'][s, 0], .5*density, atol=1.e-14)
+    assert_allclose(x['transition_density'][1], 0., atol=1.e-14)
+    gap = mf.mo_energy[4]-mf.mo_energy[0]
+    moment = mf.mo_coeff[:, 0] @ mf.mol.intor('int1e_r') @ mf.mo_coeff[:, 4]
+    assert_allclose(x['energy'][0], gap, atol=1.e-14)
+    assert_allclose(x['f_length'], [2*gap*(moment @ moment)/3, 0.], atol=1.e-14)
