@@ -13,7 +13,7 @@ AUX = 'cc-pvdz-ri'
 TIGHT = dict(E_CONVERGENCE=1e-12, R_CONVERGENCE=1e-11, MAXITER=200)
 
 
-def canonical(mf, auxbasis, *, field=None, frozen=0):
+def canonical(mf, auxbasis, *, field=None, frozen=0, qro_fock='spin_blocks'):
     """Conventional UCCSD on the frozen ROHF or QRO determinant.
 
     Use RI two-electron integrals and the exact determinant J/K. A field
@@ -22,7 +22,7 @@ def canonical(mf, auxbasis, *, field=None, frozen=0):
     unrelaxed Lambda density as well.
     """
     mol = mf.mol
-    c = qro(mf, qro_fock='spin_blocks')[0] if np.ndim(mf.mo_occ) == 2 else mf.mo_coeff
+    c = qro(mf, qro_fock=qro_fock)[0] if np.ndim(mf.mo_occ) == 2 else mf.mo_coeff
     n = mol.nelec
     dm = np.array([c[:, :k] @ c[:, :k].T for k in n])
     vhf = scf.UHF(mol).get_veff(mol, dm)

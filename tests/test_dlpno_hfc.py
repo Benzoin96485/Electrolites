@@ -128,6 +128,43 @@ def test_selected_frozen_core_is_the_canonical_one():
     assert abs(old.dm['unrelaxed']-exact).max() > 1e-6
 
 
+@pytest.mark.parametrize('mode', ['average', 'spin_blocks'])
+def test_unrelaxed_uses_exact_parent_frame(mode, monkeypatch):
+    from electrolites.dlpno import open_gradient, open_orbitals
+
+    # Almost planar methyl with a small distortion and a frozen 1s orbital.
+    mol = gto.M(atom='C 0 0 0; H 0 1.079 .01; H .934 -.54 -.005; H -.93 -.55 .02',
+                spin=1, basis='6-31g', verbose=0)
+    mf = _scf(mol)
+    ref_e, ref_dm = canonical(mf, AUX, frozen=1, qro_fock=mode)
+    solver = dlpno_hfc._solver(mf, 'full', True, AUX, 'cpu', dict(qro_fock=mode, **TIGHT))
+    solver.kernel()
+    assert abs(solver.e['tot']-ref_e) < 1e-9
+    xyz = solver.orb.C_lmo.copy()
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('unrelaxed density must not reoptimize the orbitals')
+
+    monkeypatch.setattr(open_gradient, 'stationary_boys', unexpected)
+    monkeypatch.setattr(open_orbitals, '_boys', unexpected)
+    monkeypatch.setattr(open_orbitals, '_uhf', unexpected)
+    method = solver.nuc_grad_method(level='ccsd')
+    _, _, response, energy = method.replay(fixed_pnos=True)
+    np.testing.assert_array_equal(response.orb.C_lmo.v, xyz)
+    assert method.diagnostics['fixed_frame']
+    assert abs(method.diagnostics['energy_error']) < 1e-9
+    with pytest.raises(ValueError, match='unrelaxed'):
+        response.density(energy, relaxed=True)
+    with pytest.raises(ValueError, match='orbital response'):
+        response.gradient(energy, [0])
+    np.testing.assert_allclose(response.density(energy), ref_dm, rtol=0, atol=2e-8)
+    np.testing.assert_array_equal(solver.orb.C_lmo, xyz)
+    monkeypatch.setattr(solver.mf, 'converged', False)
+    with pytest.raises(RuntimeError, match='converged'):
+        method.replay(fixed_pnos=True)
+    assert method.energy is None and not method.diagnostics
+
+
 def test_analytic_tensors_as_scalar_energy_derivatives():
     # An independent contact operator and two mixed derivatives of 1/r.
     for kind, observable, expected, values in controls():

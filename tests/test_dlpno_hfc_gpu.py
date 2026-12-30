@@ -43,3 +43,23 @@ def test_device_response(name):
             np.testing.assert_allclose(h['A'], d['A'], rtol=0, atol=5e-5)
         for h, d in zip(cpu.efg[k], dev.efg[k]):
             np.testing.assert_allclose(h['V'], d['V'], rtol=0, atol=2e-7)
+
+
+def test_unrelaxed_from_cc_checkpoint(tmp_path, monkeypatch):
+    from electrolites.dlpno import checkpoint
+
+    mol = gto.M(atom='N 0 0 0; H .08 .84 .59; H .01 -.78 .61',
+                spin=1, basis='6-31g', verbose=0)
+    mf = scf.UHF(mol).run(conv_tol=1e-12, conv_tol_grad=1e-10, max_cycle=200)
+    path = str(tmp_path/'pnos')
+    monkeypatch.setenv('DLPNO_CKPT_PNO', path)
+    r = dlpno_hfc.kernel(mf, 'normal', driver='gpu', backend='cupy', auxbasis=AUX,
+                         uhf_stability=None, frozen_core=True, qro_fock='average', **TIGHT)
+    monkeypatch.delenv('DLPNO_CKPT_PNO')
+    loaded = checkpoint.load(path)
+    assert 'tot' not in loaded.e
+    assert abs(loaded.resume_cc()-r.e_tot) < 1e-10
+    dm, info = dlpno_hfc.densities(loaded, backend='cupy', integral_backend='local',
+                                   ri_backend='gpu')
+    assert info['unrelaxed']['fixed_frame']
+    np.testing.assert_allclose(dm['unrelaxed'], r.dm['unrelaxed'], rtol=0, atol=2e-8)

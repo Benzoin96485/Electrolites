@@ -300,7 +300,7 @@ def _boys(mol, c, lmo, s, r, name, diagnostics, minimum=None):
 class OrbitalInputs:
     """Primitive AO inputs and contractions of their relaxed derivatives."""
 
-    def __init__(self, base, diagnostics, *, dense_ri=True):
+    def __init__(self, base, diagnostics, *, dense_ri=True, fixed_frame=False):
         from pyscf import df
         mol, mf = base.mol, base.mf
         self.mol = mol
@@ -321,6 +321,16 @@ class OrbitalInputs:
         if dense_ri:
             self.leaves.update(b=ad.Variable(df.incore.aux_e2(
                 mol, self.auxmol, 'int3c2e')), m=ad.Variable(base.J2c))
+        if fixed_frame:
+            # An unrelaxed spin field differentiates neither the
+            # determinant nor the localized orbitals. Keep the exact
+            # parent frame, including the chosen frozen-core boundary.
+            self.c = ad.Variable(c0)
+            self.lmo = ad.Variable(np.asarray(base.orb.C_lmo))
+            self.f = fixed
+            self.energy = ad.Variable(np.asarray(base.e_ref))
+            diagnostics['fixed_frame'] = True
+            return
         if base.reference == 'qro':
             self.uhf_coeff = np.asarray(mf.mo_coeff)
             uf = ad.Variable(np.asarray(mf.get_fock(dm=mf.make_rdm1())))

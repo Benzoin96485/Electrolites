@@ -31,14 +31,18 @@ def _validate(mf, localizer):
         raise NotImplementedError('Mixed DF-J and exact exchange response is unsupported')
 
 
-def _host_inputs(solver, *, dense_ri=True):
+def _host_inputs(solver, *, dense_ri=True, fixed_frame=False):
     """Keep the energy driver's domains and the selected localization basin."""
     base = copy(solver)
     base.orb = copy(solver.orb)
-    l = base.orb.C_lmo
-    base._energy_lmo = l
-    base.orb.C_lmo = np.hstack([stationary_boys(base.mol, block)
-                                for block in (l[:, :base.nda], l[:, base.nda:])])
+    localized = base.orb.C_lmo
+    base._energy_lmo = localized
+    # A fixed-orbital field holds the parent LMOs exactly as used by
+    # its energy. Stationarizing them would also invalidate an otherwise
+    # usable transported CC guess.
+    if not fixed_frame:
+        blocks = localized[:, :base.nda], localized[:, base.nda:]
+        base.orb.C_lmo = np.hstack([stationary_boys(base.mol, block) for block in blocks])
     if hasattr(base, '_orbital_reference'):
         base._orbital_reference = base.orb
     # Rebuild in PySCF AO ordering, independent of device storage/parking.
@@ -99,7 +103,7 @@ class OpenShellGradients:
         kind = self.integral_backend or ('local' if local_parent or self.ri_backend else 'dense')
         if kind == 'dense' and (local_parent or self.ri_backend):
             raise ValueError('A local energy or explicit ri_backend requires a local RI replay')
-        base = _host_inputs(solver, dense_ri=kind == 'dense')
+        base = _host_inputs(solver, dense_ri=kind == 'dense', fixed_frame=fixed_pnos)
         ri = None
         if kind == 'local':
             from .local import _ri_provider
@@ -124,8 +128,8 @@ class OpenShellGradients:
     def replay(self, atmlst=None, *, fixed_pnos=False):
         """Return the solver, atoms, response and energy of the converged parent.
 
-        With fixed PNOs the response omits motion of the pair spaces
-        within each PAO domain for unrelaxed first-order properties.
+        For unrelaxed first-order properties the fixed-PNO replay holds
+        the reference, localized and pair orbitals at the energy values.
         """
         parent = self.base
         self.profile = {}

@@ -120,6 +120,7 @@ class OpenAdjoint(RefUDLPNO2):
     _dual = AdjointDLPNO._dual
     _dipole_energy = AdjointDLPNO._dipole_energy
     _response_replay = True
+    _fixed_frame = False
 
     def __init__(self, base, level, diagnostics, *, ri=None, backend='numpy'):
         if getattr(base, 'fragment_plan', None) is not None:
@@ -160,7 +161,8 @@ class OpenAdjoint(RefUDLPNO2):
                                and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'
                                and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'
                                and os.environ.get('DLPNO_OPEN_CCSD_BLOCKS', '1') == '1')
-        self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
+        self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None,
+                                    fixed_frame=self._fixed_frame)
 
     def setup(self):
         inputs = self.inputs
@@ -811,6 +813,15 @@ class FixedPNOAdjoint(OpenAdjoint):
     The full Fock response in each fixed space remains active.
     """
 
+    _fixed_frame = True
     _sc_pair = rebind(OpenAdjoint._sc_pair, _prefix_space=_prefix_space)
     recompute_pnos = rebind(OpenAdjoint.recompute_pnos, _prefix_space=_prefix_space)
     _somo_singles_spaces = rebind(OpenAdjoint._somo_singles_spaces, _retained_space=_retained_space)
+
+    def density(self, energy, *, relaxed=False):
+        if relaxed:
+            raise ValueError('A fixed-frame replay only gives an unrelaxed density')
+        return super().density(energy, relaxed=False)
+
+    def gradient(self, energy, atoms):
+        raise ValueError('Nuclear gradients require an orbital response')
