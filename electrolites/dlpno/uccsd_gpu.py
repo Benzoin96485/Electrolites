@@ -412,8 +412,8 @@ class UCCSDGPU:
         self.pair_domains = getattr(u, 'pair_domains', None)
         self.sop = list(u.sop)
         self.sidx = {k: n for n, k in enumerate(self.sop)}
-        I = np.array([k[0] for k in self.sop])
-        J = np.array([k[1] for k in self.sop])
+        I = np.array([k[0] for k in self.sop], dtype=np.int64)
+        J = np.array([k[1] for k in self.sop], dtype=np.int64)
         self.sp_of = pl.ij[self.lmo[I], self.lmo[J]]
         self.LT = Layout(self.nvs[self.sp_of, self.spin[I]], self.nvs[self.sp_of, self.spin[J]])
         self.dii = pl.ij[self.lmo, self.lmo]
@@ -1447,7 +1447,7 @@ class UCCSDGPU:
             if project is not None:
                 project(R)
             sprof('update')
-            rn = _rnorm(R1, R)
+            rn = _rnorm(R1, R) if self.sop else _rnorm(R1)
             # the update makes several amplitude-sized temporaries: the pool's
             # cached blocks (fragmented by the residual) back to the driver
             # first (the full mimochrome quintet ran out of memory here)

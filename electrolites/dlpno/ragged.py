@@ -94,7 +94,9 @@ class Layout:
         self.shapes = [(int(k >> 20), int(k & ((1 << 20) - 1))) for k in uk]
         order = np.argsort(inv, kind='stable')
         counts = np.bincount(inv, minlength=len(uk))
-        self.members = np.split(order, np.cumsum(counts)[:-1])
+        # np.split([], []) gives one phantom group. A singles-only
+        # UCC problem has zero double blocks, shapes and storage slots.
+        self.members = np.split(order, np.cumsum(counts)[:-1]) if self.n else []
         self.slot = np.empty(self.n, dtype=np.int64)
         for m in self.members:
             self.slot[m] = np.arange(len(m))
