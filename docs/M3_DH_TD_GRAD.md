@@ -8,6 +8,8 @@ and their difference for both TDA and full TDDFT. The derivative
 includes orbital and eigenvector relaxation, the shifted and
 unshifted denominators, the fitted integrals and auxiliary metric,
 the XC kernel and the movement of the integration grid.
+For open shells the same driver accepts [spin-conserving UKS
+roots](M3_UDH_TD_GRAD.md) and returns spin-resolved densities.
 
 ## Usage
 
@@ -200,8 +202,8 @@ nuclear-repulsion terms at unit weight.
   Coulomb and exchange integrals in vacuum. Ground-state and excited
   perturbations are both evaluated with auxiliary fitting. The
   auxiliary Coulomb metric must be full rank. Fitted SCF or response,
-  solvent, open shells, orbital localization and geometry-dependent
-  window changes are outside this interface.
+  solvent, orbital localization and geometry-dependent window changes
+  are outside this interface.
 * The selected response matrix is built on the same backend even
   when the input roots come from an iterative solver. For $m$ pairs
   the dense adjoint needs $O(m^2)$ storage and $O(m^3)$ time.

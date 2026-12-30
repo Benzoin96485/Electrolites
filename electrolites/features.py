@@ -298,9 +298,12 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('adc_degenerate', 'adc_degenerate',
+         doc='[G12, G15] Derivative matrices and directional splittings in '
+             'complete degenerate ADC(2) subspaces on CPU and GPU')
 register('adc_ops', 'adc_ops',
          doc='[G06, G08, G12] EE-ADC(2) absorption and circular dichroism from ground '
-             'or excited states, RHF and UHF, including core spectra and plane waves')
+             'or excited states, including plane waves, matched core–valence spectra and XES')
 register('adc_population', 'adc_population',
          doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
              'orbitals and doublet Dyson analysis on CPU and GPU')
@@ -401,6 +404,9 @@ register('moist', 'moist',
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
          doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
+register('pressure_td', 'pressure_td',
+         doc='[C05, G01] TDA and full TD excitations, gradients and slopes '
+             'under pV and GOSTSHYP with optional LR-C-PCM on CPU and GPU.')
 register('cc_pcm', 'cc_pcm',
          doc='[C06] Canonical CCSD in PCM and SMD with equilibrium gradients, '
              'including PTE, PTE(S), PTES and PTED.')
@@ -637,7 +643,10 @@ register('utd_hessian', 'utd_hessian',
              'vacuum and LR-C-PCM on CPU and GPU')
 register('utd_response', 'utd_response',
          doc='[G01, I13] Spin-conserving open-shell excited-state multipoles, '
-             'spin-dependent fields, dipole derivatives and IR')
+             'spin-dependent fields, IR, Raman and first hyperpolarizabilities')
+register('xc_threshold', 'xc_threshold',
+         doc='[G01, I12] Per-calculation LibXC density cutoffs for '
+             'high-order spin-dependent response on CPU and GPU.')
 register('utd_cpcm', 'utd_cpcm',
          doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
              'charge and spin densities for TDA and full TDHF/TDDFT')
@@ -662,7 +671,9 @@ register('triplet_grad', 'triplet_grad',
 
 register('dh_td_grad', 'dh_td_grad',
          doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
-             'TDA and TDDFT with a conventional RKS parent and fitted doubles')
+             'TDA and TDDFT with conventional RKS or UKS parents and fitted doubles')
+register('udh_td_grad', 'udh_td_grad',
+         doc='[G05] Spin-resolved UKS double-hybrid TD gradients and permanent dipoles')
 register('ucis_d_grad', 'ucis_d_grad',
          doc='[G05] Analytic gradients and static dipoles for spin-conserving '
              'RI-CIS(D) states on a conventional UHF reference')
@@ -715,7 +726,7 @@ register('xas', 'xas',
 register('ops', 'ops',
          doc='[roadmap G06, G08] One-photon absorption and ECD for restricted '
              'and unrestricted references, including CIS/TDA excited-state '
-             'transitions and full X,Y restricted quadratic response. '
+             'transitions and spin-conserving full X,Y quadratic response. '
              'Multipoles and transverse plane waves on CPU or GPU.')
 
 register('fod', 'fod',

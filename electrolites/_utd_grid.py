@@ -32,14 +32,16 @@ def _kernels(mf, kind, rho, q, slater):
     """Flatten (spin, variable) after computing fully spin-polarized derivatives."""
     xp = array_module(rho)
     ni = mf._numint
+    code = mf.xc
     raw = rho[:, 0] if kind == 'LDA' else rho
     if xp is not np and not slater:
         # GPU Libxc stops at KXC. Contract the two transition indices on
         # the host, so the full spin LXC tensor is never transferred.
+        code = getattr(ni, '_electrolites_host_xc', code)
         ni = numint.NumInt()
         ni.omega = mf._numint.omega
         raw = host(raw)
-    values = ni.eval_xc_eff(mf.xc, raw, deriv=3 if slater else 4, xctype=kind, spin=1)
+    values = ni.eval_xc_eff(code, raw, deriv=3 if slater else 4, xctype=kind, spin=1)
     dim, ng = q.shape
     v, f, k = [xp.asarray(t).reshape((dim,)*i+(ng,)) for i, t in enumerate(values[1:4], 1)]
     kp = xp.einsum('ijkg,kg->ijg', k, q)

@@ -17,7 +17,8 @@ def _slater(mf):
         if mf._numint.libxc is not gpu_xc:
             return False
     try:
-        _, terms = libxc.parse_xc(mf.xc)
+        code = getattr(mf._numint, '_electrolites_threshold_code', mf.xc)
+        _, terms = libxc.parse_xc(code)
     except KeyError:
         # PySCF can register a Libxc functional under a user-defined name.
         # Such names have no expression in the built-in functional parser.
@@ -232,15 +233,17 @@ def _kernels(mf, kind, rho, p, singlet, slater):
     """Charge and even/odd spin derivatives, contracted with the transition."""
     xp = array_module(rho)
     ni = mf._numint
+    code = mf.xc
     density = rho
     if xp is not np and not slater:
         # GPU4PySCF currently provides through KXC. Keep the full spin
         # LXC tensor on the host, transferring only its spin projection.
+        code = getattr(ni, '_electrolites_host_xc', code)
         ni = numint.NumInt()
         ni.omega = mf._numint.omega
         density = host(rho)
     spin = array_module(density).stack((density, density))*.5
-    values = ni.eval_xc_eff(mf.xc, spin, deriv=3 if slater else 4, xctype=kind, spin=1)
+    values = ni.eval_xc_eff(code, spin, deriv=3 if slater else 4, xctype=kind, spin=1)
     e, v, f, k = values[:4]
     sign = 1. if singlet else -1.
     fc = .5*(f[0, :, 0]+f[0, :, 1])

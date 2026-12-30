@@ -131,7 +131,7 @@ def _expand_cvs(vectors, occ, vir, ncvs):
     return np.vstack(parts)
 
 
-def _vectors(adc, es, module, xp, positions, tol):
+def _vectors(adc, es, module, xp, positions, tol, *, check_block=False):
     """Recheck the selected ADC residual and the MP1 spin blocks."""
     occ, vir = es._nocc, es._nvir
     excluded = ((), ())
@@ -169,9 +169,15 @@ def _vectors(adc, es, module, xp, positions, tol):
         raise ValueError('inconsistent UADC correlation energy')
     sigma = module.matvec(es, module.get_imds(es, eris), eris)
     residual = 0.
+    if check_block:
+        omega = float(host(es.E)[positions].mean())
+        errors = []
     for i in positions:
         a = es.U[:, i]
         image = sigma(a.copy())-es.E[i]*a
+        if check_block:
+            z = image+(es.E[i]-omega)*a
+            errors.append(z[keep] if keep is not None else z)
         if keep is not None:
             outside = a.copy()
             outside[keep] = 0.
@@ -186,14 +192,17 @@ def _vectors(adc, es, module, xp, positions, tol):
     w, q = xp.linalg.eigh(vectors.T @ vectors)
     if not float(w[0]) > max(1.e-16, 1.e-8*float(w[-1])):
         raise ValueError('linearly dependent ADC roots')
+    if check_block:
+        bound = radc_grad._block_residual(vectors, errors, tol, xp)
+        residual = max(residual, bound)
     vectors = vectors @ ((q/xp.sqrt(w)) @ q.T)
     if native:
         vectors = _expand_cvs(vectors, occ, vir, es.ncvs)
     return vectors, t, g, den, excluded, core, residual
 
 
-def _change(es, vectors, xp):
-    """Require the selected charged subspace to be invariant under spin projection."""
+def _change(es, vectors, xp, *, complete=True):
+    """Spin counts for a complete subspace or a normalized vector inside it."""
     if es.method_type == 'ee':
         return 0., 0.
     # The alpha sector comprises the first singles and the adjacent
@@ -203,9 +212,11 @@ def _change(es, vectors, xp):
     singles = vectors[:i]
     doubles = vectors[i+j:i+j+i*(i-1)//2*a+i*j*b]
     p = singles.T @ singles + doubles.T @ doubles
-    if not bool(xp.allclose(p @ p, p, atol=1.e-7, rtol=0.)):
-        raise ValueError('incomplete or mixed charged spin manifold')
-    n, alpha = vectors.shape[1], round(float(xp.trace(p)))
+    n, alpha = vectors.shape[1], float(xp.trace(p))
+    if complete:
+        if not bool(xp.allclose(p @ p, p, atol=1.e-7, rtol=0.)):
+            raise ValueError('incomplete or mixed charged spin manifold')
+        alpha = round(alpha)
     sign = -1 if ip else 1
     return sign*alpha/n, sign*(n-alpha)/n
 
@@ -220,6 +231,12 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     or 'charge'. The reference='all-active' option restores MP2 core pairs
     for CVS-EE with correlate_core=False, leaving the secular matrix fixed.
     """
+    return _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
+                    root_tol, z_tol, reference).centroid()
+
+
+def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
+             root_tol, z_tol, reference, *, check_block=False):
     radc_grad._settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     xp, es, module, label = uadc_population._backend(adc, energy_only=True)
     mf = _reference(adc, es, xp, gradient)
@@ -233,7 +250,8 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     if order[-1] in cluster and len(energies) < dim:
         raise ValueError('request a buffer root above the selected state or group')
     positions = np.sort(cluster)
-    vectors, t, g, den, excluded, core, res = _vectors(adc, es, module, xp, positions, root_tol)
+    vectors, t, g, den, excluded, core, res = _vectors(
+        adc, es, module, xp, positions, root_tol, check_block=check_block)
     delta = _change(es, vectors, xp)
     corr, reference_t = float(es.e_corr), None
     if reference == 'all-active' and any(map(len, excluded)):
@@ -249,7 +267,11 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     nuclear = mol.atom_charges() @ (mol.atom_coords()-point)
     overlap = mol.intor_symmetric('int1e_ovlp')
 
-    def evaluate(u, shift, count):
+    def evaluate(u):
+        shift, count = 0., mf.nelec
+        if u is not None:
+            change = delta if u is vectors else _change(es, u, xp, complete=False)
+            shift, count = omega, np.asarray(count)+change
         dm, de, energy, z, skew = response(adc, mf, t, g, den, excluded, core, u,
                                            gradient, z_tol, xp, reference_t)
         error = abs(energy-corr-shift)
@@ -262,10 +284,15 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
             raise ArithmeticError('nonfinite nuclear derivative')
         return dm, nuclear-np.einsum('xpq,spq->x', electronic, dm), de, error, z, skew
 
-    dm, mu, de, err, z, skew = evaluate(vectors, omega, np.asarray(mf.nelec)+delta)
-    ref, mu0, de0, err0, z0, skew0 = evaluate(None, 0., mf.nelec)
-    return Result(label.removesuffix('-UADC(2)'), tuple(map(int, positions)), gap,
-                  float(adc.scf_energy+corr)+omega, omega, point, dm, mu, de, ref, mu0, de0,
-                  max(err, err0), res, max(z, z0), max(skew, skew0), mol.copy(),
-                  'cpu' if xp is np else 'gpu', adc.with_df is not None,
-                  getattr(mf, 'with_df', None) is not None, reference, delta)
+    indices = tuple(map(int, positions))
+
+    def assemble(state, ground):
+        dm, mu, de, err, z, skew = state
+        ref, mu0, de0, err0, z0, skew0 = ground
+        return Result(label.removesuffix('-UADC(2)'), indices, gap,
+                      float(adc.scf_energy+corr)+omega, omega, point, dm, mu, de, ref, mu0, de0,
+                      max(err, err0), res, max(z, z0), max(skew, skew0), mol.copy(),
+                      'cpu' if xp is np else 'gpu', adc.with_df is not None,
+                      getattr(mf, 'with_df', None) is not None, reference, delta)
+
+    return radc_grad._Problem(indices, gap, res, vectors, evaluate, assemble)
