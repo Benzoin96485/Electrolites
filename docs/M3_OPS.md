@@ -110,6 +110,20 @@ when the wavelength is short compared with the molecule. Translating
 the origin adds only a phase, so this calculation has no origin parameter
 internally.
 
+At long wavelengths the real part of the Fourier AO pair vanishes
+as k². Subtracting the individual Gaussian derivative products directly
+can then corrupt the circular difference even when their total absorption
+is accurate. For k below a step h, the code interpolates Re(FT)/k² and
+Im(FT)/k as even functions of k. It uses a cubic in k² with samples at
+0, h, 2h and 3h. The zero limits follow from the first spatial moment
+of the AO gradient and the AO gradient itself. Each real AO component
+is interpolated before applying any complex density. The step is at
+most 0.0005 bohr⁻¹ and shrinks for extended or diffuse bases. At h the
+interpolant matches the direct Fourier integral. An intercentre Gaussian
+test exercises both sides of the switch, the two opposite directions
+and complex densities. This also affects
+[excited-state circular strengths](M3_ADC_ESA.md#long-wavelength-check).
+
 Both routes support real, all-electron, nonrelativistic RHF/RKS singlets
 and spin-conserving UHF/UKS roots. Use TDA or full X,Y TDHF/TDDFT
 in vacuum with spherical functions and

@@ -207,8 +207,10 @@ into orbitals absent from the correlated window.
 
 Use real canonical RHF, all-electron molecular spherical bases in vacuum,
 a positive orbital gap and an isolated positive TDA root. The Coulomb
-metric must admit full-rank Cholesky. This interface excludes UHF, RKS,
-fitted reference J/K, full $X,Y$ response, solvent, degenerate root
+metric must admit full-rank Cholesky. The same API dispatches a
+spin-conserving [UHF calculation](M3_UCIS_D_GRAD.md) to the unrestricted
+implementation. Both exclude KS, fitted reference J/K, full $X,Y$
+response, solvent, degenerate root
 manifolds and derivatives of discrete window changes. A window crossing
 or state swap requires a fresh state assignment.
 

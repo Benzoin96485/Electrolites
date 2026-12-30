@@ -12,8 +12,9 @@ as the array module: ``radc_amplitudes``, ``radc_ee``, ``radc_ip`` and
 CuPy, whose ``lib.einsum`` is ``cupy.einsum`` and whose ``unpack_eri_1`` is
 the identity (``ovvv`` is kept unpacked).  The algebra is then PySCF's
 term for term -- the same intermediates, the same M_ab, the same sigma
-vector -- with every array on the device.  The eigensolver is a device
-block Davidson with PySCF's convergence test and preconditioner: PySCF's
+vector -- with every array on the device.  The eigensolver works in an
+orthonormal spin-adapted space on the device. Small blocks are solved
+in full and larger ones by a symmetric block Davidson. PySCF's
 host ``davidson_nosym1`` on o^2 v^2-long vectors was 95 % of an ADC(2)-EE
 run (alanine dipeptide: 400 of 425 s in its subspace projections). By
 default MO integrals come from ``fastmp2``'s exact half transformation.
@@ -39,9 +40,9 @@ representation, ISR): ``approx_trans_moments=False`` uses the full
 second-order ADC(2) ISR moments, with the second-order doubles amplitudes
 ``t2_2`` that need the vvvv ladder on the MP1 amplitudes. Fitting builds
 this in virtual slabs. ``approx_trans_moments=True`` omits second-order
-amplitudes. With conventional EE integrals the default (``None``) takes
-the full moments when the vvvv block fits in 40 % of free device memory,
-else the approximation, with a warning. Fitted EE defaults to full moments.
+amplitudes. With conventional EE integrals the ladder is evaluated
+by AO exchange without a four-virtual array. The default (``None``)
+requests full moments with either conventional or fitted integrals.
 IP/EA moments need only the second-order singles ``t1_2`` (no vvvv) and are
 always full by default.  Energies do not depend on this choice.
 
@@ -178,8 +179,7 @@ EA = _transplant(_ea, _extra)
 
 
 class _ERIs:
-    """oooo, ovoo, oovv, ovvo, ovvv (unpacked) on the device; vvvv in
-    PySCF's ``(ac, bd)`` layout when ``with_vvvv``."""
+    """Device blocks and an optional AO exchange handle for the vvvv action."""
 
     def __init__(self, adc, with_vvvv=False, transform=None):
         from electrolites import fastmp2
@@ -200,15 +200,10 @@ class _ERIs:
         self.oooo = cp.ascontiguousarray(oonn[:, :, :no, :no])
         self.oovv = cp.ascontiguousarray(oonn[:, :, no:, no:])
         oonn = None
-        self.vvvv = None
+        self.vvvv = self.Lov = self.Lvv = None
         if with_vvvv:
-            nv = orbv.shape[1]
-            vvvv = transform(orbv, orbv, orbv, orbv)
-            self.vvvv = cp.ascontiguousarray(
-                vvvv.reshape(nv, nv, nv, nv).transpose(0, 2, 1, 3)
-            ).reshape(nv * nv, nv * nv)
-            vvvv = None
-        self.Lov = self.Lvv = None
+            from ._adc_exchange import Exchange
+            self.Lvv = Exchange(adc.mol, orbv).spin(0)
 
 
 def _es_class(kind):
@@ -223,88 +218,62 @@ def _es_class(kind):
     return GPU
 
 
-def _davidson(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
-              max_space, log):
-    """Block Davidson for the lowest roots of the ADC matrix on the device.
-    PySCF's ADC matrix is not symmetric in its spin-adapted doubles basis,
-    so, as ``davidson_nosym1``: the projected matrix is diagonalised as a
-    general one (on the host: it is at most max_space wide), complex pairs
-    are dropped, the right Ritz vectors are kept, PySCF's convergence test
-    (energy change < tol and residual < tol_residual) and diagonal
-    preconditioner."""
-    def orth(vs, basis):
-        # normalise first, so that the 1e-7 test below measures linear
-        # dependence, not the size of the correction: an absolute test
-        # dropped the corrections of roots with |r| ~ 1e-8 and the
-        # residuals stalled there (glycine EE, all 50 cycles)
-        out = []
-        for v in vs:
-            v = v / cp.linalg.norm(v)
-            for _ in range(2):
-                if basis is not None and len(basis):
-                    v = v - basis.T @ (basis @ v)
-                for u in out:
-                    v = v - u * (u @ v)
-            nrm = cp.linalg.norm(v)
-            if nrm > 1e-7:
-                out.append(v / nrm)
-        return out
+def _solve_physical(es, action, diagonal, nroots, guess):
+    """Find the low spectrum in an orthonormal spin-adapted basis.
 
-    nwant = len(x0)              # roots tracked (nroots + spare guesses)
-    V = cp.stack(orth(list(x0), None))
-    # PySCF's sigma functions may work in place on their argument: copies
-    AV = cp.stack([matvec(v.copy()) for v in V])
-    e_last = None
-    conv = numpy.zeros(nroots, dtype=bool)
-    X = V[:nroots]
-    for it in range(max_cycle):
-        H = cp.asnumpy(V @ AV.T)
-        w, c = numpy.linalg.eig(H)
-        real = numpy.where(abs(w.imag) < 1e-3)[0]
-        w, c = w[real].real, c[:, real].real
-        order = numpy.argsort(w)[:nwant]
-        w, c = w[order], cp.asarray(c[:, order])
-        X = c.T @ V
-        AX = c.T @ AV
-        nrm = cp.linalg.norm(X, axis=1)
-        X /= nrm[:, None]
-        AX /= nrm[:, None]
-        wd = cp.asarray(w)
-        R = AX - wd[:, None] * X
-        rnorm = cp.asnumpy(cp.linalg.norm(R, axis=1))
-        if e_last is not None and len(e_last) == len(w):
-            de = abs(w - e_last)
-        else:
-            de = numpy.ones(len(w))
-        # In a two-orbital problem the initial guesses already span the
-        # full space. An exact eigenpair needs no second Ritz iteration.
-        conv = ((de < tol) | (rnorm < 1.e-12)) & (rnorm < tol_residual)
-        log.debug('ADC Davidson %d  space %d  |r| %s  dE %s', it, len(V),
-                  rnorm, de)
-        e_last = w
-        if conv[:nroots].all():
-            break
-        new = []
-        # corrections for the wanted roots only; the spare Ritz vectors stay
-        # in the space (and survive restarts) so that a lower root missed
-        # by the guess can still enter
-        for k in numpy.where(~conv[:nroots])[0]:
-            d = wd[k] - diag
-            d = cp.where(abs(d) < 1e-8, 1e-8, d)
-            new.append(R[k] / d)
-        if len(V) + len(new) > max_space:
-            # restart on the Ritz vectors, orthonormalised
-            q, r_ = cp.linalg.qr(X.T)
-            V = q.T
-            AV = cp.linalg.solve(r_.T, AX)
-        new = orth(new, V)
-        if not new:
-            break
-        Vn = cp.stack(new)
-        AVn = cp.stack([matvec(v.copy()) for v in Vn])
-        V = cp.vstack([V, Vn])
-        AV = cp.vstack([AV, AVn])
-    return conv[:nroots], e_last[:nroots], cp.asnumpy(X[:nroots])
+    The full EE tensor includes an unphysical antisymmetric (ia,jb)
+    sector. Both it and the non-Euclidean doubles metric must be dealt
+    with before using symmetric Ritz values or a mixed trial vector.
+    """
+    from ._radc_space import _Space
+    from .uadc_gpu import _integer, _orth, _solve_block
+
+    if not all(_integer(n) and n >= 1 for n in (nroots, es.max_cycle, es.max_space)):
+        raise ValueError('nroots, max_cycle and max_space must be positive integers')
+    if not all(numpy.isfinite(x) and x > 0 for x in (es.conv_tol, es.tol_residual)):
+        raise ValueError('use positive finite ADC convergence tolerances')
+    space = _Space.valence(es.method_type, es._nocc, es._nvir).device()
+    if nroots > space.size:
+        raise ValueError(f'nroots exceeds the physical {es.method_type} dimension {space.size}')
+    if guess is not None:
+        t = cp.asarray(guess)
+        if t.ndim == 1 and nroots == 1:
+            t = t[None, :]
+        if t.shape == (space.full, nroots):
+            t = t.T
+        if (t.shape != (nroots, space.full) or t.dtype.kind not in 'fiu'
+                or not bool(cp.isfinite(t).all())):
+            raise ValueError(f'guess requires {nroots} real finite vectors of length {space.full}')
+        guess = cp.stack([space.reduce(v) for v in t.astype(cp.float64, copy=False)])
+        if len(_orth(guess, None)) != nroots:
+            raise ValueError('dependent ADC guesses after spin projection')
+
+    def sigma(v):
+        return space.reduce(action(space.expand(v)))
+
+    # D is diagonal in a spin-coupled doubles basis since the orbital
+    # energy sums are invariant under exchange. The singles are unchanged.
+    diag = cp.concatenate((diagonal[space.singles], diagonal[space.first]))
+    if not bool(cp.isfinite(diag).all()):
+        raise ArithmeticError('nonfinite ADC diagonal')
+    sizes = (len(space.singles), len(space.first))
+    # Keep additional eigenpairs active, including their correction
+    # directions. A single symmetry-pure Ritz vector may have a vanishing
+    # residual even with a lower root absent from the trial space.
+    count = min(nroots+2, space.size)
+    w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0])
+    if not bool(cp.isfinite(w).all() & cp.isfinite(y).all() & cp.isfinite(res).all()):
+        raise ArithmeticError('nonfinite ADC eigenpair')
+    es.guard_energies = cp.asnumpy(w[nroots:])
+    es.guard_residuals = cp.asnumpy(res[nroots:])
+    es.guard_converged = cp.asnumpy(conv[nroots:])
+    if not es.guard_converged.all():
+        logger.warn(es, 'Additional ADC roots unconverged. Check the low spectrum with more roots.')
+    es.residual = cp.asnumpy(res[:nroots])
+    u = numpy.empty((space.full, nroots))
+    for i in range(nroots):
+        u[:, i] = cp.asnumpy(space.expand(y[i]))
+    return cp.asnumpy(w[:nroots]), u, cp.asnumpy(conv[:nroots])
 
 
 def _es_kernel(es, nroots, guess, eris):
@@ -313,37 +282,14 @@ def _es_kernel(es, nroots, guess, eris):
 
 
 def _es_kernel_impl(es, nroots, guess, eris):
-    """``radc.kernel`` with the device Davidson (PySCF's host Davidson on
-    o^2 v^2 vectors was 95 % of an ADC(2)-EE run)."""
+    """``radc.kernel`` with a symmetric spin-adapted device eigensolver."""
     from pyscf.data.nist import HARTREE2EV
     log = logger.new_logger(es)
     imds = es.get_imds(eris)
     diag = cp.asarray(es.get_diag(imds, eris))
     sigma = es.matvec(imds, eris)
-    # spare guesses: a nonsymmetric Davidson started on exactly nroots unit
-    # vectors can converge onto a higher root (water EA, 4th root)
-    nwant = min(len(diag), nroots + max(3, nroots // 2))
-    if guess is None:
-        idx = cp.argsort(diag)[:nwant]
-        x0 = cp.zeros((nwant, len(diag)))
-        x0[cp.arange(nwant), idx] = 1.
-    else:
-        x0 = cp.asarray(numpy.asarray(guess)).reshape(nroots, -1)
-    # trial vectors and their products live on the device: cap the space
-    # by the free memory (two arrays of max_space vectors)
-    free = cp.cuda.runtime.memGetInfo()[0] + \
-        cp.get_default_memory_pool().free_bytes()
-    room = int(.5 * free // (2 * 8 * len(diag)))
-    max_space = max(es.max_space, 4 * nroots) + nwant
-    if room < max_space:
-        if room < 2 * nwant:
-            raise MemoryError(f'ADC Davidson: {room} trial vectors of '
-                              f'{len(diag)} fit on the device')
-        log.warn('ADC Davidson: subspace capped at %d vectors (memory)', room)
-        max_space = room
-    conv, e, U = _davidson(sigma, x0, diag, nroots, es.conv_tol,
-                           es.tol_residual, es.max_cycle, max_space, log)
-    es.E, es.U, es.conv = e, U.T.copy(), conv
+    e, es.U, conv = _solve_physical(es, sigma, diag, nroots, guess)
+    es.E, es.conv = e, conv
     es.P = es.X = None
     if es.compute_properties:
         # PySCF's get_properties on device arrays (it renormalises U in
@@ -393,22 +339,8 @@ class RADC(_radc.RADC):
         self.imds.t2_1_vvvv = None
 
     def _full_moments(self, log):
-        """Default to full moments. Check dense vvvv memory for conventional EE."""
-        if not self.compute_properties:
-            return False
-        if self.approx_trans_moments is not None:
-            return not self.approx_trans_moments
-        if self.method_type.lower() != 'ee' or self.with_df is not None:
-            return True          # no dense vvvv required
-        nv = self._nvir
-        free = cp.cuda.runtime.memGetInfo()[0] + \
-            cp.get_default_memory_pool().free_bytes()
-        if 8. * nv**4 < .4 * free:
-            return True
-        log.warn('ADC(2) properties: the vvvv block (%.1f GB) does not fit; '
-                 'transition moments without the second-order doubles '
-                 '(approx_trans_moments=True)', 8. * nv**4 / 1e9)
-        return False
+        """Full ISR moments by default for conventional and fitted calculations."""
+        return self.compute_properties and not self.approx_trans_moments
 
     def transform_integrals(self):
         if self.with_df is not None:
