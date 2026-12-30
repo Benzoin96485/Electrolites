@@ -35,6 +35,37 @@ print(f['energy_ev'], f['f_length'], f['R_velocity_cgs'])
   `spectrum` applies Gaussian broadening. A `mf` from GPU4PySCF runs the
   charges, matrices and eigensolver on the GPU.
 
+### Solvent-polarized orbitals
+
+Run the ground-state SCF in the solvent, then explicitly request the
+orbital contribution in `analyze` or `matrices`.
+
+```python
+from pyscf import dft, gto, solvent
+from electrolites import stda
+
+mol = gto.M(atom='S 0 0 0; H .06 1.01 .89; H -.08 -1.05 .8', basis='def2-svp')
+mf = dft.RKS(mol, xc='pbe0').PCM()
+mf.with_solvent.set(method='C-PCM', eps=80.151)
+mf.run()
+r = stda.analyze(mf, solvent='orbitals', tda=False, ethresh=12.)
+print(r['solvent'], r['energy_ev'])
+```
+
+Grimme [4a, §§V.G–H] uses COSMO in the SCF step, including ε = 78 for
+polyalanine. We use the same prescription for C-PCM and for the B matrix
+of [4b]. The field changes the orbital energies and Löwdin charges.
+The kernels, selection rule and property operators keep their vacuum
+forms. There is no solvent response to the transition density, excited-state
+relaxation or extra solvent energy added to a root. The result records
+`mode='orbitals'`, `method`, `eps` and `linear_response=False` under `solvent`.
+
+A solvated reference requires the explicit option. Use a converged, unfrozen
+C-PCM or COSMO SCF on the same molecule. Rebuild and rerun the SCF after
+changing the solvent. This example uses the PySCF surface defaults. See
+[the controls below](#orca-700-solvent-controls) for the separate calculation
+with the ORCA cavity settings.
+
 ## Equations
 
 Orbitals $`i,j`$ are occupied and $`a,b`$ virtual. The atomic charges use the Löwdin
@@ -146,8 +177,9 @@ including N and Pb. Without the factor the ORCA roots are not reproduced.
 
 ## Validation
 
-Except for ORCA, all checks use arbitrary round hardness values. They
-test the equations and the code, not the accuracy of the method.
+The original vacuum checks below use arbitrary round hardness values.
+The solvent tests also evaluate the atom sums with independently transcribed
+Table III hardnesses. These checks measure implementation agreement.
 
 | Check | Result |
 |---|---|
@@ -161,6 +193,9 @@ test the equations and the code, not the accuracy of the method.
 | Rotation, translation and inversion (H₂O₂) | below 1e-7 Eh, the sign of R inverts |
 | Two water molecules 1e5 Å apart | local roots twice, charge transfer at gap − 1/R, 1e-6 Eh |
 | Ne atom | gap − $`a_x\eta_A`$, below 1e-9 Eh |
+| H₂S singlet C-PCM, triplet COSMO and PH₂ doublet C-PCM vs literal sums | A and B within 1e-11 Eh, roots within 1e-9 Eh |
+| H₂S C-PCM at ε = 1 vs independently converged gas phase | below 1e-8 Eh |
+| H₂S C-PCM and PH₂ COSMO, GPU vs CPU on the same orbitals | A, B and shifts within 1e-11 Eh, roots and strengths within 1e-9 in atomic units |
 
 ### ORCA 7.0.0
 
@@ -183,10 +218,187 @@ Strengths are summed over roots closer than 0.01 eV. One case changes all three
 selection settings (`EThresh 12`, `PThresh 1e-5`, `PTLimit 18`). No parameter was
 fitted. With the misprinted N value, formamide roots differ by up to 0.13 eV.
 
+### ORCA 7.0.0 solvent controls
+
+`benchmarks/data/stda_solvent_orca7.npz` contains the inputs, one set of
+canonical orbitals per distinct SCF, configuration counts by spin and the
+line tables. **52 simplified calculations** include repeated solvent
+switches (440 roots, 300 in the 32 distinct vacuum and water spectra).
+There are also **24 conventional calculations** on H₂S to check the
+switches themselves. All use spherical def2-SVP with no RI or frozen core.
+The water controls use the native C-PCM cavity, ε = 80.151 and 110 Lebedev
+directions per atom before screening. Four of them use the COSMO dielectric
+function (`CPCMC(Water)`). The geometries are test structures.
+
+| Molecule | SCF | Simplified spectra | EThresh (eV) |
+|---|---|---|---|
+| H₂S | PBE0 | singlet and triplet | 12 |
+| PH₂ | unrestricted PBE0 | spin-conserving doublet reference | 13 |
+| SiH₂ | HF | singlet | 18 |
+| HOCl | CAM-B3LYP | singlet | 12 |
+| HSSeH | PBE0 | singlet, nonplanar | 12 |
+| HOBr | ωB97X | singlet | 12 |
+
+Both simplified methods use the [orbital window](#orbital-window) and
+`PThresh 1e-4`, except PH₂ with `PThresh 1e-5` and `PTLimit 18`. The
+tests check the six heavier elements against [6, Table III]. Replay uses
+the stored orbitals directly, without attaching a solvent solver.
+Independent replay uses live SCF references and converges all 14 SCFs
+again with level 5 DFT grids and [point potentials](M3_TD_POINT_POTENTIAL.md)
+for water, using the printed radii, `lebedev_order=17`,
+`width_table='jpcb2005'` and `switch_cutoff=1e-7`. It checks the number of
+surviving surface points. No reference orbitals seed these SCFs. The
+convergence settings are `conv_tol=1e-10` and `conv_tol_grad=1e-7`.
+
+For the two additional `CPCMC` ground states (H₂S and PH₂), the benchmark
+sets $\epsilon_{\rm eff}=(2\epsilon+1)/3$ on the same point-potential
+surface. This gives the COSMO factor
+$1-1/\epsilon_{\rm eff}=(\epsilon-1)/(\epsilon+1/2)$ in the C-PCM solve
+[1, Eq. (2.112)]. It is a static field identity. The native COSMO tests
+above use the backend's COSMO setting directly.
+
+The table reports upper bounds on the observed absolute differences from
+ORCA across CPU and A100 runs, rounded up to three significant digits.
+All parameters, primary and selected counts and root counts agree.
+Only the strengths are grouped for separations below 0.01 eV.
+
+| Quantity | ORCA orbitals | Independently converged |
+|---|---|---|
+| Excitation energy (eV) | 6.33e−5 | 2.15e−4 |
+| Oscillator strength, length / velocity | 6.67e−6 / 5.33e−5 | 8.25e−5 / 5.37e−5 |
+| Rotatory strength, length / velocity (10⁻⁴⁰ cgs) | 1.10e−3 / 1.20e−3 | 1.93e−3 / 2.46e−3 |
+
+The independent SCFs differ from ORCA by at most 9.02e−5 Eh in total
+energy and 6.65e−4 eV in orbital energies. The HOBr vacuum calculation
+gives the largest excitation residual and HSSeH in vacuum the largest
+velocity-gauge rotatory strength residual. The fixed-orbital test separates
+the simplified equations from differences in the ground-state engines.
+
+#### Reproduce the switches
+
+1. Run `python -m benchmarks.stda_solvent --inputs DIR` with a new directory.
+   The following deck is `h2s-TDA-off/calc.inp`. Set `TDA false` for full
+   TD-DFT, or replace the `TDA` and `NRoots` lines with `Mode sTDA` or
+   `Mode sTDDFT`, `EThresh 12` and `PThresh 1e-4` for the simplified runs.
+
+```text
+! PBE0 def2-SVP NoRI NoFrozenCore NoAutoStart VeryTightSCF DefGrid3 CPCM(Water)
+%cpcm
+ num_leb 110
+end
+%tddft
+ TDA true
+ NRoots 5
+ LRCPCM 0
+end
+*xyz 0 1
+S 0 0 0
+H .06 1.01 .89
+H -.08 -1.05 .8
+*
+```
+
+2. For the index controls use `CPCM` in place of `CPCM(Water)` and add
+   `epsilon 80.151` and `refrac 1.0` or `refrac 1.6` to `%cpcm`. For LR
+   use `LRCPCM 1` and `CPCMEq false` (optical) or `true` (equilibrium).
+   Also try `LRCPCM 0` with both values of `CPCMEq`, and compare
+   `LRCPCM -1` with omitted switches. Run `orca calc.inp > calc.out` and
+   `orca_2json calc.gbw` in each generated subdirectory. Retain `calc.json`,
+   `calc.cpcm` for solvated runs and conventional `calc.property.txt` and
+   `calc.cis` files. Check normal termination and the same SCF energy
+   (−399.12305317422516 Eh for H₂S with C-PCM scaling), MO coefficients
+   and eigenvalues within each set of matched controls.
+3. Inspect the last Davidson `Lowest Energy`, the `LR-CPCM` header or
+   `CPCM SOLVENT SHIFT` and `Making difference densities`, then compare
+   `CALCULATED SOLVENT SHIFTS`, the absorption table, `DE(CIS)`,
+   `$CIS_Energies` and `FINAL SINGLE POINT ENERGY` against the SCF.
+4. `python -m benchmarks.stda_solvent --collect DIR` checks the inputs
+   and outputs and writes `DIR/stda_solvent_orca7.npz`. For the following
+   commands add `--archive DIR/stda_solvent_orca7.npz` to use a fresh
+   archive. Without it the bundled data suffice.
+
+```sh
+python -m benchmarks.stda_solvent
+python -m benchmarks.stda_solvent --independent
+python -m benchmarks.stda_solvent --gpu
+python -m benchmarks.stda_solvent --gpu --independent
+python -m benchmarks.stda_solvent --shifts
+```
+
+#### What changes at fixed ground-state polarization
+
+**Simplified modes.** The lowest H₂S singlet moves from 6.392905 to
+6.839878 eV (sTDA) and 6.392921 to 6.839876 eV (sTD-DFT) from gas to
+water. With C-PCM scaling all eight wet choices give identical printed line
+tables per method. PH₂ also gives identical tables with default, off,
+optical and equilibrium switches. With COSMO scaling, H₂S instead gives
+6.836803 and 6.836807 eV. There is no printed LR or post-solve shift in
+these simplified runs. This supports the orbital prescription within the
+tested modes and precision. It gives no evidence for a separate LR term.
+
+**Conventional modes.** The [ORCA 7 manual, §5.7.7](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#including-solvation-effects-via-lr-cpcm-theory)
+describes `LRCPCM 0` as turning CPCM off for TD-DFT after the solvated SCF.
+The keyword table (§5.7.23) lists `LRCPCM -1`, `CPCMEq false`
+and `CPCMAfterSOC false`. The [native %cpcm block, §2.14](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html)
+specifies ε and the refractive index. We found no separate switch for
+the fast term in those tables. [DoSolv in §5.12.3](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ihfsmr.html#solvation-correction)
+belongs to `%mdci` for IH-FSMR-CCSD.
+
+In 7.0.0 `LRCPCM 0` disables the LR kernel but **still adds a solvent
+correction after the Davidson solve**. ORCA labels it “fast” by default
+and with `CPCMEq false`, and “slow” with `CPCMEq true`. The final first
+singlet energies in eV show the distinction.
+
+| Setting at ε = 80.151 | TDA | TD-DFT |
+|---|---|---|
+| LR off, n = 1.0 | 7.144919 | 7.125296 |
+| LR off, n = 1.3328, CPCMEq omitted or false | 6.921133 | 6.876330 |
+| LR off, n = 1.6 | 6.832897 | 6.778165 |
+| LR off, n = 1.3328, CPCMEq true | 6.639271 | 6.562752 |
+| Automatic, LRCPCM −1 or optical LR, n = 1.3328 | 7.131417 | 7.112634 |
+| Equilibrium LR, n = 1.3328 | 7.114241 | 7.096418 |
+
+With LR off, the unshifted first Davidson energy stays at 0.262570944428
+or 0.261849814332 Eh and all five response vectors are unchanged across
+the three indices and both `CPCMEq` settings within each method. At
+n = 1.3328 with `CPCMEq` omitted ORCA prints first
+shifts of −0.0082240 and −0.0091493 Eh. The reported `DE(CIS)` values
+0.254346986 and 0.252700494 Eh already include these shifts.
+
+The `--shifts` diagnostic independently checks this interpretation. The
+`calc.cis` reader is specific to the five conventional H₂S singlets in
+these decks. It checks the printed weights and the normalization
+$\mathrm{Tr}(P^\mathsf{T}M)=1$ of $P=X+Y$, $M=X-Y$ ($P=M=X$ in TDA).
+With occupied and virtual coefficients $C_o,C_v$, build the unrelaxed
+difference density
+
+```math
+\Delta D=\tfrac12\sum_{Z\in(P,M)}
+  (C_v Z^\mathsf{T} Z C_v^\mathsf{T}-C_o Z Z^\mathsf{T} C_o^\mathsf{T}).
+```
+
+Using its point potential $v$ and the surface interaction matrix $S$ of
+§2.14, $-\tfrac12(1-1/\epsilon_*)v^\mathsf{T}S^{-1}v$ reproduces 20 fast
+and 10 slow nonzero printed shifts to 4.8e−8 Eh and their changes in
+property-file energies relative to n = 1 to 2.27e−12 Eh. Here $\epsilon_*=n^2$ by
+default and $\epsilon_*=80.151$ when `CPCMEq true`. This identifies a
+discrepancy in the documented scope of the switch. The diagnostic is
+confined to the benchmark and leaves all excitation drivers unchanged.
+
+Additional manual checks outside the archive start from the deck above.
+Changing `%tddft` to `%cis` gives the same 6.921133 eV. Omitting `TDA true`
+and using `NRoots 1` as in §5.7.7 still gives a fast shift and 6.921103 eV.
+Replacing `CPCM(Water)` with bare `CPCM` gives ε = ∞ and n = 1.3300.
+With only `epsilon 80.151` added, n stays at 1.3300. The sample values
+`epsilon 80.0` and `refrac 1.0` in the §2.14 keyword list should not be
+assumed to be the runtime defaults.
+
 ### Printed energies
 
-PBE0 with the def-TZVP basis at the TPSS-D3(BJ)/def2-TZVP geometry, in eV. Ref. [4a] uses 8 eV. Ref. [4b] does
-not state the value for its table, and 10 eV fits. Our columns are without and with the ORCA orbital window.
+PBE0 with the def-TZVP basis at the TPSS-D3(BJ)/def2-TZVP geometry, in eV.
+Ref. [4a] uses 8 eV. Ref. [4b] does not state the value for Table 2.
+We use 10 eV, as in its helicene and fullerene spectra. Our columns are
+without and with the ORCA orbital window.
 
 | Root | TDA here / [4a] | sTDA, all MOs | sTDA, window | [4a] | sTD-DFT, all MOs | sTD-DFT, window | [4b] |
 |---|---|---|---|---|---|---|---|
@@ -201,8 +413,8 @@ not state the value for its table, and 10 eV fits. Our columns are without and w
 | Acetamide, n→π* | 5.730 / 5.67 | 5.821 | 5.822 | 5.73 | | | |
 
 With the window, 12 of 14 values agree within 0.03 eV. The weak naphthalene root is 0.10 eV too low, and we
-do not know why. Our acetamide geometry is not that of the article, as TDA shows. Sulfur, phosphorus and
-porphyrin cases were not run.
+do not know why. Our acetamide geometry is not that of the article, as TDA shows.
+The porphyrin cases were not run.
 For bimane with CAM-B3LYP we obtain 4.162 eV where the article prints 3.972 eV. Our geometry was not
 verified against the article, so this 0.19 eV is unexplained.
 
@@ -210,6 +422,28 @@ ORCA evaluates the magnetic dipole about the coordinate origin, while
 its electric origin is the center of mass. The comparison uses `origin=(0, 0, 0)`.
 The default here is the center of mass, which shifts the length-gauge rotatory strengths.
 The velocity gauge does not depend on it.
+
+### Sulfur and phosphorus in the published tables
+
+`python -m benchmarks.stda_literature` (optionally `--gpu`) recomputes the
+lowest singlets of CH₂S and P₄. It contains the coordinates from our
+TPSS-D3(BJ)/def2-TZVP geometry optimizations in ORCA 7.0.0. We used
+`def2/J TightOpt VeryTightSCF DefGrid3` for optimization and PBE0/TZVP
+for the spectra, with no RI or frozen core. We used the window below,
+`PThresh 1e-4`, 8 eV for sTDA and 10 eV for sTD-DFT as above. Energies
+are in eV. Use `--conventional` for the PySCF TDA control on the same
+geometry and basis.
+
+| Root | TDA PySCF / ORCA / [4a] | sTDA here / ORCA / [4a] | sTD-DFT here / ORCA / [4b] |
+|---|---|---|---|
+| CH₂S ¹A₂ | 2.2635 / 2.2634 / 2.26 | 2.0885 / 2.0885 / 2.09 | 2.0885 / 2.0885 / 2.09 |
+| P₄ ¹T₁ | 5.2939 / 5.2940 / 5.29 | 5.3166 / 5.3162 / 5.31 | 5.3097 / 5.3099 / 5.31 |
+
+The references are [4a, Table I, entries 2 and 7] and [4b, Table 2, entries
+1 and 5]. For P₄ we compare the centroid of three spatial components.
+Configuration selection can lift degeneracies [4a, §III]. Our CPU sTDA
+values span 5.3158–5.3173 eV, so the centroid differs from the printed
+5.31 eV by about 0.007 eV. No empirical adjustment was made.
 
 ### Orbital window
 
@@ -234,14 +468,20 @@ gap, but give no formula. The [printed energies](#printed-energies) agree with t
 
 ## Range and limits
 
-* RHF, UHF, RKS and UKS, spherical all-electron basis, in vacuum. ROHF,
-  ECPs, X2C, solvents, ghost atoms and periodic systems raise an error.
+* RHF, UHF, RKS and UKS, spherical all-electron basis, in vacuum or with
+  the explicit SCF solvent option above. ROHF, ECPs, X2C, MM charges,
+  ghost atoms and periodic systems raise an error.
 * No spin flip, gradients or frozen orbitals.
 * A and B are dense. Memory grows with the square of the number of
-  configurations. `max_memory` (MB) stops oversized runs.
+  selected configurations. `max_memory` (MB) checks estimated charge and
+  dense matrix storage. `block_size` bounds both dimensions of each
+  configuration-pair block, including perturbative selection. Its atom
+  intermediates scale as the atom count times `block_size` squared.
 * sTD-DFT requires a positive definite A − B and raises an error otherwise.
-* Not tested: molecules with elements beyond Ne, double hybrids, ωB97,
-  LC-BLYP and ωB97X-D3 roots against ORCA, and more than 38 atoms.
+* Molecular checks beyond Ne cover Si, P, S, Cl, Se and Br. The full
+  hardness table does not establish molecular accuracy for other elements.
+  Double hybrids, ωB97, LC-BLYP and ωB97X-D3 roots against ORCA, and
+  systems of more than 38 atoms remain untested.
 
 The CPU and GPU agree within 1e-11 Eh for the matrix elements (PBE0 water and
 UKS OH). For the 38-atom example of the ORCA manual (CAM-B3LYP/def2-SVP, 406 AOs,
@@ -250,7 +490,8 @@ UKS OH). For the 38-atom example of the ORCA manual (CAM-B3LYP/def2-SVP, 406 AOs
 
 ## References
 
-1. ORCA 7.0 manual, sec. 5.7.9, [Simplified TDA and TD-DFT](https://orca-manual.mpi-muelheim.mpg.de/contents/spectroscopyproperties/tddft.html).
+1. ORCA 7.0 manual, [§5.7, TD-DFT and simplified modes](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
+   and [§2.14, Implicit solvation](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 2. [User guide of the stda program](https://www.chemie.uni-bonn.de/grimme/de/software/stda/stda_manual.pdf/@@download/file/stda_manual.pdf), eqs. 3–7 and sec. 3.3.2.
 3. [ADF documentation, excitation energies](https://www.scm.com/doc/ADF/Input/Excitation_energies.html), section on sTDA and sTDDFT.
 4. (a) sTDA: S. Grimme, J. Chem. Phys. 138, 244104 (2013), [doi:10.1063/1.4811331](https://doi.org/10.1063/1.4811331).

@@ -155,7 +155,7 @@ drivers = {
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
     'ueom_sf_degenerate': 'kernel',
     'td_point_potential': 'attach', 'scalar_point_potential': 'attach',
-    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze',
+    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze', 'stda': 'analyze',
 }
 electrolites.enable(*drivers)
 for feature, driver in drivers.items():

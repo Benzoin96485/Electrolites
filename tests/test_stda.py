@@ -1,7 +1,7 @@
 """sTDA and sTD-DFT against explicit sums, exact limits and invariances.
 
-The hardness values here are arbitrary round numbers. They exercise the
-equations and are not literature values.
+The explicit vacuum checks use arbitrary round hardnesses. The solvent
+checks use the rounded Table III values independently of the built-in table.
 """
 import numpy as np
 import pytest
@@ -44,11 +44,11 @@ def radical():
     return _run('O 0 0 0; H 0 .3 .93', 'pbe0', spin=1)
 
 
-def _explicit(mf, singlet=True):
+def _explicit(mf, singlet=True, hardness=ETA):
     """Literal double sums over atoms for every pair of configurations."""
     mol = mf.mol
     ax, alpha, beta = stda.parameters(mf)
-    eta = [2*ETA[mol.atom_symbol(i)]/HARTREE2EV for i in range(mol.natm)]
+    eta = [2*hardness[mol.atom_symbol(i)]/HARTREE2EV for i in range(mol.natm)]
     slices = mol.aoslice_by_atom()[:, 2:]
     xyz = mol.atom_coords()
     loewdin = np.linalg.inv(lo.orth.lowdin(mf.get_ovlp()))
@@ -340,3 +340,99 @@ def test_errors(water, radical):
         stda.analyze(_run('O 0 0 0; H 0 .3 .93', spin=1).to_rhf().set(converged=True), ETA)
     with pytest.raises(ValueError, match='converged'):
         stda.analyze(scf.RHF(water.mol), ETA)
+
+
+@pytest.mark.parametrize('atom,spin,singlet,method', [
+    ('S', 0, True, 'C-PCM'), ('S', 0, False, 'COSMO'), ('P', 1, True, 'C-PCM')])
+def test_polarized_explicit_sums(atom, spin, singlet, method, monkeypatch):
+    mol = gto.M(atom=atom+' 0 0 0; H .06 1.01 .89; H -.08 -1.05 .8',
+                spin=spin, basis='sto-3g', verbose=0)
+    mf = dft.KS(mol, xc='pbe0').PCM()
+    mf.with_solvent.set(method=method, eps=78., lebedev_order=11)
+    mf.grids.level = 1
+    mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+    assert mf.converged and mf.scf_summary['e_solvent'] < -1.e-4
+    # Grimme (2013), Sec. V.G: solvent in SCF, no response to a transition.
+    def unexpected(*args, **kwargs):
+        pytest.fail('solvent response evaluated in a simplified matrix')
+
+    monkeypatch.setattr(mf.with_solvent, '_B_dot_x', unexpected)
+    expected = dict(H=6.4300, P=4.7258, S=5.2960)
+    config, a, b = _explicit(mf, singlet, expected)
+    options = dict(solvent='orbitals', singlet=singlet, block_size=7, **FULL)
+    got = stda.matrices(mf, **options)
+    assert got['solvent'] == dict(mode='orbitals', method=method, eps=78., linear_response=False)
+    assert np.array_equal(got['configurations'], config)
+    assert abs(got['a']-a).max() < 1.e-11 and abs(got['b']-b).max() < 1.e-11
+    for tda, matrix in ((True, a), (False, np.block([[a, b], [-b, -a]]))):
+        result = stda.analyze(mf, tda=tda, **options)
+        ev = np.linalg.eigvals(matrix)
+        assert abs(ev.imag).max() < 1.e-10
+        assert abs(result['energy']-np.sort(ev.real)[-len(a):]).max() < 1.e-9
+        assert result['solvent'] == got['solvent']
+
+
+def test_limit_and_solvent_guards():
+    mol = gto.M(atom='S 0 0 0; H .06 1.01 .89; H -.08 -1.05 .8', basis='sto-3g', verbose=0)
+    bare = scf.RHF(mol).run(conv_tol=1.e-12)
+    mf = bare.PCM()
+    with pytest.raises(ValueError, match='rerun SCF'):
+        stda.matrices(mf, solvent='orbitals', **FULL)
+    mf.with_solvent.set(eps=1., lebedev_order=11)
+    mf.run(conv_tol=1.e-12)
+    ref = stda.analyze(bare, **FULL)
+    limit = stda.analyze(mf, solvent='orbitals', **FULL)
+    assert abs(ref['energy']-limit['energy']).max() < 1.e-8
+    assert 'solvent' not in ref
+    with pytest.raises(NotImplementedError, match='orbitals'):
+        stda.analyze(mf, **FULL)
+    with pytest.raises(ValueError, match='solvated SCF'):
+        stda.matrices(bare, solvent='orbitals')
+    with pytest.raises(ValueError, match='linear response'):
+        stda.analyze(mf, solvent='lr')
+    mf.with_solvent.eps = 78.
+    with pytest.raises(ValueError, match='dielectric'):
+        stda.matrices(mf, solvent='orbitals')
+    mf.with_solvent.build()
+    with pytest.raises(ValueError, match='rerun SCF'):
+        stda.matrices(mf, solvent='orbitals')
+    mf.with_solvent.kernel(mf.make_rdm1())
+    with pytest.raises(ValueError, match='stale solvent energy'):
+        stda.matrices(mf, solvent='orbitals')
+    mf.with_solvent.frozen = True
+    with pytest.raises(ValueError, match='frozen'):
+        stda.matrices(mf, solvent='orbitals')
+    mf.with_solvent.method = 'SMD'
+    with pytest.raises(NotImplementedError, match='C-PCM'):
+        stda.matrices(mf, solvent='orbitals')
+
+
+def test_cosmo_static_scaling():
+    # ORCA manual Eq. (2.112), used to match the CPCMC controls.
+    mol = gto.M(atom='S 0 0 0; H .06 1.01 .89; H -.08 -1.05 .8', basis='sto-3g', verbose=0)
+    eps = 6.5
+    roots = []
+    for method, dielectric in [('COSMO', eps), ('C-PCM', (2*eps+1)/3)]:
+        mf = scf.RHF(mol).PCM()
+        mf.with_solvent.set(method=method, eps=dielectric, lebedev_order=11)
+        mf.run(conv_tol=1.e-12)
+        roots.append(stda.analyze(mf, solvent='orbitals', tda=False, **FULL)['energy'])
+    assert abs(roots[0]-roots[1]).max() < 1.e-9
+
+
+def test_configuration_tiles(monkeypatch, radical):
+    ref = stda.matrices(radical, ETA, ethresh=20., pthresh=2.e-5)
+    original = stda._Integrals.rows
+    shapes = []
+
+    def rows(self, *args, **kwargs):
+        for i, j, v, w in original(self, *args, **kwargs):
+            shapes.append(v.shape)
+            yield i, j, v, w
+
+    monkeypatch.setattr(stda._Integrals, 'rows', rows)
+    small = stda.matrices(radical, ETA, ethresh=20., pthresh=2.e-5, block_size=4)
+    assert np.max(shapes) == 4 and len(shapes) > 10
+    assert np.array_equal(ref['configurations'], small['configurations'])
+    for name in ('a', 'b', 'pt_shift'):
+        assert abs(ref[name]-small[name]).max() < 1.e-13

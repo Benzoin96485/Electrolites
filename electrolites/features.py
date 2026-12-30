@@ -594,6 +594,9 @@ register('dh_td', 'dh_td',
              'independent RI-J or RI-JK parents, spin-component and opposite-spin scaling, '
              'frozen cores and spin-resolved orbital selections.')
 
+register('stda', 'stda',
+         doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
+             'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '
