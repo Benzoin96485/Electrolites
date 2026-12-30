@@ -655,16 +655,18 @@ class LocalRIBlocks(ReferenceBlocks):
         self.counts['shared_'+name+'_reads'] = self.counts.get('shared_'+name+'_reads', 0)+1
         return value.reshape(index_arrays(key, self.shapes[name])[0].shape)
 
-    def pullback(self, bars, *, coefficients_only=False):
+    def pullback(self, bars, *, coefficients_only=False, nuclear=True):
         """Local RI/metric forces and sources for the orbital adjoints.
 
         No AO three-center density is formed over the full molecule.
         The remaining global two-index transformations are the reference
-        orbital/PAO transformations, and are reported separately.
+        orbital/PAO transformations, and are reported separately. A
+        one-electron field needs no nuclear derivatives of the AO or
+        metric integrals. In that case the second return value is None.
         """
         base = self.base
         start = time.perf_counter()
-        force = np.zeros((base.mol.natm, 3))
+        force = np.zeros((base.mol.natm, 3)) if nuclear else None
         coefficient_bars = {kind: np.zeros_like(matrix) for kind, matrix in self.maps.coefficients.items()}
         orbital_bars = {} if coefficients_only else {
             name: np.zeros_like(value) for name, value in self.orbital_sources.items()}
@@ -673,6 +675,8 @@ class LocalRIBlocks(ReferenceBlocks):
             if not np.any(bar):
                 continue
             name, _ = token
+            if not nuclear and name == 'metric':
+                continue
             key = self.selections[token]
             if name in orbital_bars:
                 np.add.at(orbital_bars[name], key, bar)
@@ -771,7 +775,7 @@ class LocalRIBlocks(ReferenceBlocks):
             h[kind1][:, :, p1] += np.einsum('nj,Qij->Qni', coefficients[kind2][:, p2], density)
             h[kind2][:, :, p2] += np.einsum('mi,Qij->Qmj', coefficients[kind1][:, p1], density)
         raw = self.raw(ao_atoms, [atom])
-        gamma = None if self.derivative_tile_ao else np.zeros_like(raw)
+        gamma = None if force is None or self.derivative_tile_ao else np.zeros_like(raw)
         self.counts['largest_backtransform_ao'] = max(self.counts.get('largest_backtransform_ao', 0), len(rows))
         self.counts['peak_local_density_bytes'] = max(self.counts.get('peak_local_density_bytes', 0),
                                                      (0 if gamma is None else gamma.nbytes)
@@ -782,6 +786,8 @@ class LocalRIBlocks(ReferenceBlocks):
             coefficient_bars[kind][np.ix_(rows, selected)] += gradient
             if gamma is not None:
                 gamma += .5*np.einsum('mi,Qni->mnQ', coefficients[kind], h[kind], optimize=True)
+        if force is None:
+            return
         if gamma is None:
             self._contract_ip1(atom, ao_atoms, coefficients, h, force)
             return

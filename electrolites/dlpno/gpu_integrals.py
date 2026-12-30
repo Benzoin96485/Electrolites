@@ -130,7 +130,7 @@ class GPULocalRIBlocks(LocalRIBlocks):
             h[kind1][:, :, p1] += cp.einsum('nj,Qij->Qni', coeff[kind2][:, p2], density)
             h[kind2][:, :, p2] += cp.einsum('mi,Qij->Qmj', coeff[kind1][:, p1], density)
         raw = cp.asarray(self.raw(ao_atoms, [atom]))
-        gamma = None if self.derivative_tile_ao else cp.zeros_like(raw)
+        gamma = None if force is None or self.derivative_tile_ao else cp.zeros_like(raw)
         self.counts['largest_backtransform_ao'] = max(self.counts.get('largest_backtransform_ao', 0), len(rows))
         self.counts['peak_local_density_bytes'] = max(self.counts.get('peak_local_density_bytes', 0),
                                                      (0 if gamma is None else gamma.nbytes)
@@ -141,6 +141,8 @@ class GPULocalRIBlocks(LocalRIBlocks):
             coefficient_bars[kind][np.ix_(rows, selected)] += gradient.get()
             if gamma is not None:
                 gamma += .5*cp.einsum('mi,Qni->mnQ', coeff[kind], h[kind], optimize=True)
+        if force is None:
+            return
         if gamma is None:
             del raw
             self._contract_ip1(atom, ao_atoms, coeff, h, force)

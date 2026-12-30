@@ -19,6 +19,7 @@ from .open_orbitals import OrbitalInputs, implicit
 from .open_overlap import mp2_row, spin_overlap, triples_residual
 from .open_source_window import source_window
 from .open_transpose import OverlapTranspose
+from .ref_uhf import _prefix_space, _retained_space
 from .ref_uhf2 import RefUDLPNO2, _ring_singles
 from .reference_cpu import rebind
 
@@ -693,6 +694,52 @@ class OpenAdjoint(RefUDLPNO2):
             energy = energy + _singles(self.inputs, self.ncore)
         return energy
 
+    def _reverse_correlation(self, energy, boundary, blocks):
+        """Derivatives at the orbital boundary and at the listed RI blocks."""
+        check = getattr(self, '_cc_source_check', None)
+        inputs = boundary + list(blocks.values())
+        if check is not None:
+            inputs.append(check.x)
+        linear = ad.Linearization([energy], inputs)
+        self.diagnostics['correlation_graph'] = dict(linear.statistics)
+        with self._source_window or nullcontext() as window:
+            if check is None:
+                gradients = linear([np.ones_like(energy.v)], release_graph=True, source_window=window)
+            else:
+                gradients = check.sweep(linear, np.ones_like(energy.v), window)
+        if window is not None:
+            self.diagnostics['correlation_graph']['source_window'] = dict(window.stats)
+        return gradients[:len(boundary)], dict(zip(blocks, gradients[len(boundary):]))
+
+    def density(self, energy, *, relaxed):
+        """Alpha/beta AO density, the derivative of the energy with respect to
+        a spin-dependent one-electron field.
+
+        The field enters through the Fock matrices only. Without ``relaxed``
+        the sweep stops at the reference and localized orbitals. Otherwise the
+        frozen-core, localization, QRO and SCF conditions respond as well.
+        """
+        inputs = self.inputs
+        boundary = [inputs.f]
+        if relaxed:
+            boundary += [self.e_ref, inputs.c, self.orb.C_lmo, self.orb.C_pao]
+        if self.ri is None:
+            seeds = ad.gradients(energy, boundary)
+        else:
+            seeds, blocks = self._reverse_correlation(energy, boundary,
+                                                      self.ri.leaves if relaxed else {})
+        if relaxed:
+            if self.ri is not None:
+                coefficients, _ = self.ri.pullback(blocks, coefficients_only=True, nuclear=False)
+                seeds[3] += coefficients['lmo']
+                seeds[4] += coefficients['pao']
+                self.ri.clear_cache()
+            fields = [inputs.leaves[k] for k in ('f', 'uf') if k in inputs.leaves]
+            bar = sum(ad.Linearization(boundary, fields)(seeds))
+        else:
+            bar = seeds[0]
+        return inputs.det_dm + (bar+bar.transpose(0, 2, 1))*.5
+
     def gradient(self, energy, atoms):
         leaves = self.inputs.leaves
         start = time.perf_counter()
@@ -705,28 +752,13 @@ class OpenAdjoint(RefUDLPNO2):
             # arrive before any of these implicit equations is solved.
             boundary = [self.orb.C_lmo, self.orb.C_pao, self.inputs.c,
                         self.inputs.f, self.e_ref, leaves['s'], leaves['r']]
-            blocks = self.ri.leaves
-            check = getattr(self, '_cc_source_check', None)
-            inputs = boundary + list(blocks.values())
-            if check is not None:
-                inputs.append(check.x)
-            linear = ad.Linearization([energy], inputs)
-            self.diagnostics['correlation_graph'] = dict(linear.statistics)
-            with self._source_window or nullcontext() as window:
-                if check is None:
-                    gradients = linear([np.ones_like(energy.v)], release_graph=True, source_window=window)
-                else:
-                    gradients = check.sweep(linear, np.ones_like(energy.v), window)
-            if window is not None:
-                self.diagnostics['correlation_graph']['source_window'] = dict(window.stats)
-            seeds = gradients[:len(boundary)]
+            seeds, blocks = self._reverse_correlation(energy, boundary, self.ri.leaves)
             self._tick('correlation_reverse', start)
-            coefficients, local = self.ri.pullback(
-                dict(zip(blocks, gradients[len(boundary):])), coefficients_only=True)
+            coefficients, local = self.ri.pullback(blocks, coefficients_only=True)
             seeds[0] += coefficients['lmo']
             seeds[1] += coefficients['pao']
             force = local[atoms]
-            del gradients, linear, coefficients
+            del blocks, coefficients
             self.ri.clear_cache()
             start_orb = time.perf_counter()
             bars = ad.Linearization(boundary, list(leaves.values()))(seeds)
@@ -768,3 +800,17 @@ OpenAdjoint._reference_vv = rebind(RefUDLPNO2._B_vv, **_namespace)
 OpenAdjoint._reference_fov = rebind(RefUDLPNO2._f_ov, **_namespace)
 OpenAdjoint._reference_matrices = rebind(RefUDLPNO2._cc_matrices, **_namespace)
 OpenAdjoint._reference_density = rebind(RefUDLPNO2._pair_density_pno, **_namespace)
+
+
+class FixedPNOAdjoint(OpenAdjoint):
+    """Hold the PNO eigenvectors of both generations fixed for a property.
+
+    The eigensolver already returns untracked primal vectors. Use the
+    reference prefix and selection routines to omit their rotations in
+    both the truncated energy correction and the retained CC orbitals.
+    The full Fock response in each fixed space remains active.
+    """
+
+    _sc_pair = rebind(OpenAdjoint._sc_pair, _prefix_space=_prefix_space)
+    recompute_pnos = rebind(OpenAdjoint.recompute_pnos, _prefix_space=_prefix_space)
+    _somo_singles_spaces = rebind(OpenAdjoint._somo_singles_spaces, _retained_space=_retained_space)

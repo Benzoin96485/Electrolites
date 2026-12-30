@@ -60,6 +60,21 @@ def _check_qro_fock(qro_fock):
         raise ValueError("qro_fock must be 'average' or 'spin_blocks'")
 
 
+def _reference_fock(mfu, dm, h, xp):
+    """Use the supplied spin Hamiltonian for both Fock blocks and E_ref.
+
+    mfu is a fresh J/K builder for the common spatial determinant. Its
+    own hcore can differ from that of the parent in a finite field.
+    """
+    shape = dm.shape[1:]
+    if h.shape not in (shape, (2, *shape)) or not np.isrealobj(h) or not np.isfinite(h).all():
+        raise ValueError('Expected a finite real AO Hamiltonian or two spin blocks')
+    ha, hb = h if h.ndim == 3 else (h, h)
+    vhf = mfu.get_veff(mfu.mol, dm)
+    energy = mfu.energy_tot(dm=dm, h1e=xp.asarray(h), vhf=vhf)
+    return ha + su.asnumpy(vhf[0]), hb + su.asnumpy(vhf[1]), float(energy)
+
+
 def qro(mf_uhf, *, qro_fock='average'):
     """Return spatial quasi-restricted orbitals (C, nd, ns) on the host.
 
@@ -225,9 +240,7 @@ class RefUDLPNO:
         if getattr(mf, 'with_df', None) is not None:
             mfu = mfu.density_fit(auxbasis=mf.with_df.auxbasis)
         h = su.asnumpy(mf.get_hcore())
-        vhf = mfu.get_veff(mol, np.array([Da, Db]))
-        Fa, Fb = h + su.asnumpy(vhf[0]), h + su.asnumpy(vhf[1])
-        self.e_ref = float(mfu.energy_tot(dm=np.array([Da, Db]), vhf=vhf))
+        Fa, Fb, self.e_ref = _reference_fock(mfu, np.array([Da, Db]), h, np)
         self.Fa_ao, self.Fb_ao = Fa, Fb
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         assert nfc <= nd
@@ -1733,6 +1746,9 @@ class RefUDLPNO:
 
     # ------------------------------------------------------------------
     def kernel(self):
+        # A response reuses a completed parent when e['tot'] exists.
+        # Invalidate that marker before setup or any new validation.
+        self.e = {}
         opt = self.opt
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
@@ -1779,6 +1795,7 @@ class RefUDLPNO:
     def resume_cc(self):
         """continue a run restored from a checkpoint written after the CC
         PNOs (``checkpoint.load``)."""
+        self.e = {key: value for key, value in self.e.items() if key == 'lmp2'}
         return self._after_pnos(time.perf_counter())
 
     def _after_pnos(self, t):
