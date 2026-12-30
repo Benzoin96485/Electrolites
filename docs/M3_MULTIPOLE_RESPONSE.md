@@ -6,6 +6,9 @@ share the same dipole and quadrupole operators. Use
 and [velocity response](M3_VELOCITY_RESPONSE.md) for momentum, modified
 velocity and mixed length–velocity tensors at all three frequency types.
 
+For isolated singlet and triplet CIS/TDA states, see the
+[excited-state static response](M3_TDA_RESPONSE.md).
+
 ## Usage and scope
 
 ```python

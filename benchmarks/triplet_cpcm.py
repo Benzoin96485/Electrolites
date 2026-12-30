@@ -42,7 +42,7 @@ def _point_gpu_tdhf(td, xp):
 def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=False,
           eps=80.151, optical=1.3328**2, surface='ISWIG', order=11, level=1,
           perturbation=None, iterative=False, nstates=4, point=False, width_table='jcp2005',
-          switch_cutoff=None):
+          switch_cutoff=None, diis=True):
     """Rebuild the entire PCM-SCF and response problem, without any gradient code."""
     mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS[method])
     xp = np
@@ -53,6 +53,8 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
     if method != 'hf':
         mf.grids.level = level
         mf.small_rho_cutoff = 0
+    if not diis:
+        mf.diis = False
     if perturbation is not None:
         h = xp.asarray(mf.get_hcore()) + xp.asarray(perturbation)
         mf.get_hcore = lambda *args: h

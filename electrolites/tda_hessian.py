@@ -13,7 +13,7 @@ __all__ = ['analyze', 'kernel', 'gradient']
 
 
 def _product(a, b):
-    """Pairwise Frobenius contractions of nuclear derivatives."""
+    """Pairwise Frobenius contractions of first derivatives."""
     return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
 
 
@@ -149,8 +149,10 @@ def _stationary(mf, r, p, singlet, t, explicit):
     """Integral curvature and transition potential at fixed TDA vector."""
     d, z, w = r.ground, r.difference, r.weighted
     s1, h1, z1, p1 = explicit
-    d1, r1, q1, w1 = [_change(t, m) for m in (d, z, p, w)]
-    mixed = _product(d1+r1, h1)+_product(d1, z1)+2*_product(q1, p1)-_product(w1, s1)
+    d1, r1, q1 = [_change(t, m) for m in (d, z, p)]
+    mixed = _product(d1+r1, h1)
+    if s1 is not None:
+        mixed += _product(d1, z1)+2*_product(q1, p1)-_product(_change(t, w), s1)
     s = mf.get_ovlp()
     f, fz = _potential(mf, array_module(d).stack((d, z)), r.exchange)
     f += mf.get_hcore()
@@ -164,13 +166,15 @@ def _stationary(mf, r, p, singlet, t, explicit):
     mixed += _product(r1, v1)
     h += 2*_product(q1, tq)
     h += mixed+mixed.T
-    h += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
-    return h, tp, p1+tq
+    if s1 is not None:
+        h += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
+        tq += p1
+    return h, tp, tq
 
 
-def _prepare(td, state, block_size, root_tol, max_memory, *, second):
+def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0):
     td, amps, solvent, work = _td_reference.prepare(
-        td, state, block_size, root_tol, max_memory, second=second)
+        td, state, block_size, root_tol, max_memory, second=second, nfields=nfields)
     mf = td._scf
     xp, _, _, plus, _, _ = amps
     charge = None
@@ -185,6 +189,10 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     solver = solve_adjoint if second and xp is not np else None
     r = _td_response.quadratic(td, amps, block_size=block_size, root_tol=root_tol,
                                tol=1e-12, solvent=solvent, orbital_solver=solver)
+    if nfields:
+        if solvent is not None:
+            solvent.potentials(r.ground, r.difference, np.sqrt(2.)*r.plus)
+        return None, mf, plus, r, work, solvent, charge
     g = triplet_grad._contract(td, r, block_size)[0]
     if solvent is not None:
         g += host(solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus))
@@ -215,11 +223,18 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     See docs/M3_TDA_HESSIAN.md, docs/M3_TDA_HESSIAN_GPU.md and
     docs/M3_TDA_POINT_HESSIAN.md.
     """
+    return _second(td, state, min_gap, block_size, root_tol, max_memory)
+
+
+def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None):
+    """Common variation for nuclear derivatives or fixed-AO linear fields."""
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
         raise ValueError('use a positive finite min_gap')
+    fixed = fields is not None
     g, mf, plus, r, work, solvent, charge = _prepare(
-        td, state, block_size, root_tol, max_memory, second=True)
+        td, state, block_size, root_tol, max_memory, second=True,
+        nfields=len(fields) if fixed else 0)
     mol, energy, kind = mf.mol, r.excitation, r.kind
     x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
     xp = array_module(mf.mo_coeff)
@@ -228,14 +243,22 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     eo, ev = e[occ > 0], e[occ == 0]
     s = mf.get_ovlp()
     with _origin(mol):
-        explicit = _integrals(p).first(mf, r.ground, r.difference, p, r.exchange, td.singlet)
-        s1, f1 = explicit[:2]
-        f1 = f1.copy()
         if kind:
             from . import _tda_grid
-            f1 += _tda_grid.first(mf, kind, r.ground, block_size)
-        if solvent is not None:
-            f1 += solvent.fock1()
+        if fixed:
+            # The perturbation changes only the one-electron Hamiltonian.
+            # Keep the supplied matrices separate from the induced Fock terms.
+            explicit = None, fields, None, None
+            s1, f1 = xp.zeros_like(fields), fields.copy()
+            g = host(xp.einsum('xij,ij->x', fields, r.ground+r.difference))
+        else:
+            explicit = _integrals(p).first(mf, r.ground, r.difference, p, r.exchange, td.singlet)
+            s1, f1 = explicit[:2]
+            f1 = f1.copy()
+            if kind:
+                f1 += _tda_grid.first(mf, kind, r.ground, block_size)
+            if solvent is not None:
+                f1 += solvent.fock1()
         operator = None
         reused = charge is not None
         if xp is np:
@@ -245,12 +268,12 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
         t = (o1 @ o.T+v1 @ v.T) @ s
         h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit)
         if kind:
-            hxc, txc, txc1 = _tda_grid.second(mf, r, p, td.singlet, t, block_size)
+            hxc, txc, txc1 = _tda_grid.second(mf, r, p, td.singlet, t, block_size, fixed=fixed)
             h += hxc
             trans += txc
             trans1 += txc1
         if solvent is not None:
-            hpcm, tpcm, tpcm1 = solvent.second(t)
+            hpcm, tpcm, tpcm1 = solvent.second(t, fixed=fixed)
             h += hpcm
             trans += tpcm
             trans1 += tpcm1
@@ -262,20 +285,31 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
         response, gap, cptd = _excitation(td, energy, x, rhs, min_gap, root_tol, operator)
     h += response
     asymmetry = float(abs(h-h.T).max())
-    if not xp.isfinite(h).all() or not np.isfinite(cp+cptd) or max(cp, cptd, asymmetry) > 1e-7:
+    if (not np.isfinite(g).all() or not xp.isfinite(h).all() or not np.isfinite(cp+cptd)
+            or max(cp, cptd, asymmetry) > 1e-7):
         raise RuntimeError(f'inconsistent TDA Hessian or response residual {asymmetry=} {cp=} {cptd=}')
-    hessian = (.5*(h+h.T)).reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
+    hessian = .5*(h+h.T)
+    if not fixed:
+        hessian = hessian.reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
     result = dict(hessian=host(hessian), gradient=g, energy=float(mf.e_tot)+energy, excitation=energy,
                   backend='cpu' if xp is np else 'gpu',
                   state=int(state), spin='singlet' if td.singlet else 'triplet', separation=gap,
                   root_residual=r.root_residual, orbital_residual=r.orbital_residual,
                   cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work)
+    if fixed:
+        ground_gradient = host(xp.einsum('xij,ij->x', fields, r.ground))
+        ground_hessian = host(_product(fields, _change(t, r.ground)))
+        result.update(ground_gradient=ground_gradient, ground_hessian=ground_hessian,
+                      excitation_gradient=g-ground_gradient,
+                      excitation_hessian=result['hessian']-ground_hessian)
     if xp is not np:
-        terms = ['one_electron_integrals', 'nuclear_repulsion', 'gradient_assembly']
+        terms = ['one_electron_integrals']
+        if not fixed:
+            terms.extend(['nuclear_repulsion', 'gradient_assembly'])
         if kind and not _tda_grid._slater(mf):
             terms.append('spin_xc_through_lxc')
         if solvent is not None:
-            if not solvent.point:
+            if not fixed and not solvent.point:
                 terms.append('nucleus_surface_integrals')
             terms.append('surface_ao_integral_staging')
         result.update(device=int(c.device.id), host_terms=terms, reused_cpscf=reused)
