@@ -1,0 +1,30 @@
+{
+  "node": {
+    "keywords": "TCutDO 0",
+    "corr": -0.656471608819
+  },
+  "nofit": {
+    "keywords": "TCutMKN 0",
+    "corr": -0.656487680465
+  },
+  "noboth": {
+    "keywords": "TCutDO 0 TCutMKN 0",
+    "corr": -0.656487680465
+  },
+  "nopno": {
+    "keywords": "TCutPNO 0",
+    "corr": -0.656843094869
+  },
+  "nocoef": {
+    "keywords": "TCutC 0",
+    "corr": -0.656471608819
+  },
+  "nomknp": {
+    "keywords": "TCutMKN 0 TCutPNO 0",
+    "corr": -0.656859209874
+  },
+  "full": {
+    "keywords": "TCutDO 0 TCutMKN 0 TCutPNO 0 TCutC 0 FCut 0",
+    "corr": -0.656859209874
+  }
+}
