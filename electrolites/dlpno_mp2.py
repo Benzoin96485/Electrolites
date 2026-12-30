@@ -74,8 +74,11 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     plus ``singles`` for open shells (see the module docstring).
     ``fragments`` and ``pair_levels`` apply to RHF and ROHF/QRO doubles.
     The pair level ``'hf'`` excludes an RHF pair, including its dipolar tail.
-    Open-shell singles remain global. Fragment gradients are unavailable.
+    Open-shell singles remain global. Closed-shell fragment gradients
+    are available via direct response or a local adjoint.
     """
+
+    _standalone_mp2 = True
 
     def __init__(self, mf, pno='normal', auxbasis=None, frozen_core=True,
                  singles=True, **kw):
@@ -96,6 +99,7 @@ class DLPNO_MP2(DLPNO_CCSD_T):
         return hasattr(self.solver, 'e_ref')
 
     def kernel(self):
+        self.e, self.fragment_energies, self.solver = {}, None, None
         self.solver = s = self.build_solver()
         s.kernel()
         self.e = e = dict(s.e)

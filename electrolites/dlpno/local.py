@@ -280,11 +280,12 @@ class LocalGradients:
         hf_force = mf.nuc_grad_method().kernel() if reference is None else reference.hf_gradient()
         self._record('hf_gradient', t)
         self.components = dict(hf=hf_force[atoms], local_ri=local_force[atoms], orbital=orbital_force[atoms])
-        self.de = sum(self.components.values())
+        result = sum(self.components.values())
         if reference is not None:
             self.diagnostics['gpu_reference'] = reference.info
-        if not np.isfinite(self.de).all():
+        if not np.isfinite(result).all():
             raise FloatingPointError('Nonfinite local DLPNO gradient')
+        self.de = result
         return self.de
 
     def energy_and_gradient(self, atmlst=None):
@@ -314,6 +315,7 @@ class LocalGradients:
 
     def kernel(self, atmlst=None):
         import os
+        self.de, self.components = None, {}
         if os.environ.get('DLPNO_RESIDENT_OVERLAP_LIFECYCLE','0')=='1':
             from .resident_lifecycle import gradient_scope
             with gradient_scope(self):
@@ -384,6 +386,9 @@ class LocalGradients:
                                   triples_primal_backend=self.triples_primal_backend,
                                   checkpoint_pnos=self.checkpoint_pnos)
         energy = state.kernel()
+        if getattr(base, 'fragment_plan', None) is not None:
+            from .fragment_response import check_terms
+            check_terms(state, self.energy_tolerance)
         target = 'lmp2' if self.level == 'mp2' else ('ccsd' if self.level == 'ccsd' else 'corr')
         if shared_forward:
             from .adjoint import host
@@ -394,7 +399,7 @@ class LocalGradients:
             error = None
         else:
             error = float(energy.v)-base.e[target]
-            if abs(error) > self.energy_tolerance:
+            if not np.isfinite(error) or abs(error) > self.energy_tolerance:
                 raise RuntimeError(f'Local adjoint energy differs from {target} by {error:.3e} Eh; '
                                    'use the same coefficient supports for energy and gradient')
         self._record('energy_graph', t)

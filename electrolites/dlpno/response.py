@@ -163,8 +163,11 @@ class ResponseDLPNO(RefDLPNO):
         centers = einsum('mi,xmn,ni->ix', cl, r, cl, optimize=True)
         lp = einsum('mi,xmn,nu->ixu', cl, r, p, optimize=True)
         energy = self._dual(np.zeros((self.n, self.n)))
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(self.n, dtype=bool))
+        if hasattr(self, '_fragment_tail'):
+            mask = ~(self._fragment_tail | self._fragment_tail.T)
+        else:
+            mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
+                    | np.eye(self.n, dtype=bool))
         needed = np.where(np.any(~mask, axis=0))[0]
         ds, es = {}, {}
         for i in needed:
@@ -327,6 +330,9 @@ class ResponseDLPNO(RefDLPNO):
         return np.sum(self.e_ijk)
 
     def kernel(self):
+        if getattr(self, 'fragment_plan', None) is not None:
+            from .fragment_response import replay
+            return replay(self)
         opt = self.opt
         self.setup()
         mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else

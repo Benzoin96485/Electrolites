@@ -46,6 +46,8 @@ from electrolites.features import attach
 
 
 class DLPNO_CCSD_T:
+    _standalone_mp2 = False
+
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, integral_backend='dense', uhf_stability='check',
                  fragments=None, pair_levels=None, no_triples_fragments=None, led=False,
@@ -161,13 +163,15 @@ class DLPNO_CCSD_T:
     run = kernel
 
     def nuc_grad_method(self, method='auto', **kwargs):
-        if 'fragments' in self.opts:
-            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
         if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
+            if 'fragments' in self.opts:
+                raise NotImplementedError('Fragment gradients require a closed-shell reference')
             if method not in ('auto', 'adjoint'):
                 raise ValueError('Open-shell DLPNO gradients require the adjoint method')
             from electrolites.dlpno.open_gradient import OpenShellGradients
             return OpenShellGradients(self, **kwargs)
+        if 'fragments' in self.opts and not self._standalone_mp2:
+            raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2')
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
         if method == 'adjoint':

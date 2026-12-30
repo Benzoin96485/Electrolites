@@ -1,0 +1,195 @@
+"""Rebuild RHF multi-level DLPNO energies at displaced geometries.
+
+No derivative information is passed to the displaced calculations. A
+stationary localized solution is used only as the initial guess. Reject a
+change of branch instead of reporting it as a gradient error.
+"""
+import argparse
+from copy import copy
+import json
+from pathlib import Path
+
+import numpy as np
+from pyscf import gto, scf
+from scipy.optimize import linear_sum_assignment
+
+from electrolites.dlpno.reference_cpu import CPUDLPNO, minimum_boys
+from electrolites.dlpno.ref_rhf import RefDLPNO
+from electrolites.dlpno.setup import contract_to_atoms, count_frozen_core, pivoted_cholesky
+
+
+TRIMER = ('H 0 0 0; H .075 .103 .758; H .446 1.91 1.53; H 1.14 2.04 1.29; '
+          'H -.192 -.54 3.74; H .195 -.36 4.35')
+WATER_H2 = 'O 0 0 0; H 0 .76 .59; H .07 -.75 .57; H .68 .41 2.34; H 1.34 .19 2.66'
+DIMER = 'O 0 0 0; H 0 0 .96; H .93 0 -.24; O .13 .05 2.9; H .8 .4 3.3; H -.8 .4 3.3'
+CONVERGENCE = dict(E_CONVERGENCE=1e-11, R_CONVERGENCE=1e-10, MAXITER=150)
+STRESS = dict(T_CUT_PRE=0., T_CUT_DO_IJ=0., T_CUT_PAIRS_MP2=0.,
+              T_CUT_TRACE_MP2=0., T_CUT_ENERGY_MP2=0., MIN_PNOS=1,
+              T_CUT_PNO_MP2=3e-5, T_CUT_MKN=.008, T_CUT_DO=.013,
+              T_CUT_MKN_PRE=.02, F_CUT=0.)
+TAIL = dict(T_CUT_PRE=.1, T_CUT_DO_IJ=.5)
+MIX = {(0, 0): dict(T_CUT_PNO_MP2=1e-7), (1, 1): dict(T_CUT_PNO_MP2=1e-5),
+       (0, 1): dict(T_CUT_PNO_MP2=1e-9, T_CUT_MKN=0., T_CUT_DO=0.),
+       (1, 2): dict(T_CUT_PAIRS_MP2=.2), (0, 2): TAIL, (2, 2): 'hf'}
+
+
+def problem(case):
+    if case == 'trimer':
+        geom, groups, levels = TRIMER, [[0, 1], [2, 3], [4, 5]], MIX
+    elif case == 'water_h2':
+        geom, groups = WATER_H2, [[0, 1, 2], [3, 4]]
+        levels = {(0, 0): dict(T_CUT_PNO_MP2=1e-6), (1, 1): 'hf',
+                  (0, 1): dict(T_CUT_PNO_MP2=1e-8, T_CUT_DO=.04)}
+    elif case == 'dimer':
+        geom, groups = DIMER, [[0, 1, 2], [3, 4, 5]]
+        levels = {(0, 0): 'loose', (0, 1): 'tight', (1, 1): 'very_tight'}
+    else:
+        raise ValueError(case)
+    mol = gto.M(atom=geom, basis='def2-svp', verbose=0)
+    opts = {} if case == 'dimer' else STRESS
+    return mol, dict(auxbasis='def2-svp-ri', fragments=groups, pair_levels=levels,
+                     **CONVERGENCE, **opts)
+
+
+def solve(mol, opts, *, driver='cpu', reference=None):
+    mf = scf.RHF(mol).run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=100)
+    if not mf.converged:
+        raise RuntimeError('RHF failed to converge')
+    nc = count_frozen_core(mol) if opts.get('frozen_core', True) else 0
+    c = mf.mo_coeff[:, nc:mol.nelectron//2]
+    if reference is not None:
+        cross = gto.intor_cross('int1e_ovlp', mol, reference.mol) @ reference.orb.C_lmo
+        u, _, vh = np.linalg.svd(c.T @ cross)
+        c = c @ u @ vh
+    cl, _ = minimum_boys(mol, c, adaptive_step=True)
+    if reference is not None:
+        overlap = cross.T @ cl
+        i, j = linear_sum_assignment(-abs(overlap))
+        if np.min(abs(overlap[i, j])) < .95:
+            raise RuntimeError('Different localization minimum')
+        cl = cl[:, j]*np.sign(overlap[i, j])
+    if driver == 'cpu':
+        obj = CPUDLPNO(mf, triples=None, c_lmo=cl, **opts)
+        obj.stop_after = 'mp2'
+    elif driver == 'gpu':
+        from electrolites.dlpno_mp2 import DLPNO_MP2
+        obj = DLPNO_MP2(mf, c_lmo=cl, **opts)
+    else:
+        raise ValueError(driver)
+    obj.kernel()
+    return obj
+
+
+def topology(s):
+    """Include the selected PAO columns within each domain and all MP2 links."""
+    p = s.fragment_plan
+    f = p.lmo_fragments
+    plan = copy(p)
+    crude = object.__new__(RefDLPNO)
+    crude.__dict__ = dict(vars(s))
+    vars(crude).pop('riatoms', None)
+    plan.set_pairs(crude, p.mask, crude=True)
+
+    def pivots(dom):
+        if not len(dom):
+            return ()
+        metric = s.orb.S_pao[np.ix_(dom, dom)]
+        scale = 1/np.sqrt(metric.diagonal())
+        ids = pivoted_cholesky(metric*scale[:, None]*scale[None, :], s.opt['S_CUT'])
+        return tuple(sorted(dom[ids]))
+
+    def domains(state):
+        return tuple((tuple(a), pivots(a), tuple(b)) for a, b in zip(state.pao, state.ribfs))
+
+    tail = np.triu(~p.mask & (p.levels[np.ix_(f, f)] != 'hf'), 1)
+    centers = np.flatnonzero((tail | tail.T).any(axis=0))
+    dipole = []
+    for i in centers:
+        dom = contract_to_atoms(np.flatnonzero(abs(s.doi_iu[i]) > s.opt['T_CUT_DO_PRE']),
+                                s.bf_atom, s.atom_bfs)
+        dipole.append((tuple(dom), pivots(dom)))
+    links = []
+    for i, j in s.pl.pairs:
+        if i > j:
+            continue
+        for k in np.union1d(s.pl.neighbors(i), s.pl.neighbors(j)):
+            if s.pl.ij[k, j] >= 0 and i != k and abs(s.orb.F_lmo[i, k]) > s.opt['F_CUT']:
+                links.append((i, j, k, j))
+            if s.pl.ij[i, k] >= 0 and j != k and abs(s.orb.F_lmo[k, j]) > s.opt['F_CUT']:
+                links.append((i, j, i, k))
+    return dict(labels=tuple(f), initial=tuple(crude.pl.pairs), retained=tuple(s.pl.pairs),
+                distant=tuple(zip(*np.where(tail))), dipole_domains=tuple(dipole),
+                crude=domains(crude), refined=domains(s), links=tuple(links),
+                ranks=tuple(s.X[p].shape[1] for p in range(len(s.pl))))
+
+
+def differences(s, opts, direction, steps, *, driver='cpu'):
+    signature = topology(s)
+    for h in steps:
+        solutions = []
+        for sign in (1, -1):
+            x = s.mol.atom_coords()+sign*h*direction
+            mol = s.mol.copy().set_geom_(x, unit='Bohr')
+            result = solve(mol, opts, reference=s, driver=driver)
+            a = getattr(result, 'solver', result)
+            branch = topology(a)
+            changed = [k for k in branch if branch[k] != signature[k]]
+            if changed:
+                raise RuntimeError(f'At displacement {sign*h} the following selections changed {changed}')
+            solutions.append(a)
+        plus, minus = solutions
+        terms = {k: (v-minus.fragment_plan.pair_terms[k])/(2*h)
+                 for k, v in plus.fragment_plan.pair_terms.items()}
+        yield h, (plus.e['tot']-minus.e['tot'])/(2*h), terms
+
+
+def check(case, driver, steps=None):
+    mol, opts = problem(case)
+    calc = solve(mol, opts, driver=driver)
+    s = getattr(calc, 'solver', calc)
+    signature = topology(s)
+    gpu = driver == 'gpu'
+    direct = calc.nuc_grad_method(method='direct', backend='cupy' if gpu else 'numpy')
+    g = direct.kernel()
+    pieces = direct.fragment_gradients
+    adjoint = calc.nuc_grad_method(method='adjoint', backend='cupy' if gpu else 'numpy',
+                                   ri_backend='gpu' if gpu else 'cpu')
+    ga = adjoint.kernel()
+    direction = np.random.default_rng(344).normal(size=g.shape)
+    direction /= np.linalg.norm(direction)
+    exact = float(np.sum(g*direction))
+    parts = {k: np.einsum('ijax,ax->ij', v, direction) for k, v in pieces.pair_terms.items()}
+    errors = []
+    if steps is None:
+        steps = (1e-4, 5e-5, 2.5e-5) if case == 'dimer' else (8e-4, 4e-4, 2e-4)
+    for h, fd, terms in differences(s, opts, direction, steps, driver=driver):
+        errors.append(dict(step=h, energy_derivative=fd, total_error=fd-exact,
+                           max_pair_errors={k: float(np.max(abs(terms[k]-x)))
+                                            for k, x in parts.items()}))
+    return dict(case=case, driver=driver, energy=float(s.e['tot']),
+                labels=[int(i) for i in signature['labels']], ranks=signature['ranks'],
+                links=len(signature['links']), gradient=g.tolist(),
+                max_adjoint_error=float(np.max(abs(ga-g))),
+                translation=float(np.max(abs(g.sum(axis=0)))),
+                torque=float(np.max(abs(np.cross(mol.atom_coords(), g).sum(axis=0)))),
+                projected_derivative=exact, pair_derivatives={k: v.tolist() for k, v in parts.items()},
+                finite_differences=errors)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('case', choices=('trimer', 'water_h2', 'dimer'))
+    p.add_argument('--driver', choices=('cpu', 'gpu'), default='cpu')
+    p.add_argument('--output', type=Path)
+    p.add_argument('--steps', nargs='+', type=float, help='positive displacements in bohr')
+    args = p.parse_args()
+    if args.steps and not all(np.isfinite(h) and h > 0 for h in args.steps):
+        p.error('--steps must be finite and strictly positive')
+    text = json.dumps(check(args.case, args.driver, args.steps), indent=2, allow_nan=False)
+    print(text)
+    if args.output:
+        args.output.write_text(text+'\n')
+
+
+if __name__ == '__main__':
+    main()

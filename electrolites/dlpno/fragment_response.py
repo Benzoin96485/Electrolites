@@ -1,0 +1,171 @@
+"""Closed-shell multi-level response on the parent energy's discrete branch.
+
+The direct and adjoint solvers share this orchestration. Only the direct
+solver has all directional derivatives available for the pair ledger.
+The adjoint forms a single scalar objective for all fragments together.
+"""
+from copy import copy
+from dataclasses import dataclass
+import os
+
+import numpy as np
+
+from .dual import Dual
+
+
+def _host(a):
+    return a.get() if hasattr(a, 'get') else np.asarray(a)
+
+
+@dataclass
+class FragmentGradients:
+    """Total-energy derivatives, in Hartree/bohr.
+
+    Reference shape (natom, 3) for the requested atoms. The first two
+    indices of each pair term select an upper-triangular fragment pair.
+    Every entry includes derivatives with respect to *all* requested
+    atoms, including atoms outside the two fragments.
+    """
+
+    atmlst: tuple
+    reference: np.ndarray
+    pair_terms: dict
+    lmo_fragments: np.ndarray
+
+    @classmethod
+    def empty(cls, plan, atoms, hf):
+        return cls(tuple(atoms), hf.copy(),
+                   {k: np.zeros(a.shape+hf.shape) for k, a in plan.pair_terms.items()},
+                   plan.lmo_fragments.copy())
+
+    @property
+    def pairs(self):
+        return sum(self.pair_terms.values())
+
+    @property
+    def correlation(self):
+        return self.pairs.sum(axis=(0, 1))
+
+    @property
+    def total(self):
+        return self.reference+self.correlation
+
+
+def _record(state, name, i, j, values):
+    """Read primal and tangent values only for diagnostics and reporting."""
+    plan = state.fragment_plan
+    state.fragment_values[name] = plan._matrix(i, j, _host(values.v))
+    if isinstance(values, Dual):
+        state.fragment_derivatives[name] = plan._matrix(i, j, _host(values.d))
+
+
+def _validate(state):
+    parent = state._base
+    plan = parent.fragment_plan
+    if getattr(parent, 'sparse_pairs', False):
+        raise NotImplementedError('Fragment gradients require the standard integral backend')
+    if (plan.subsystem is not None or plan.strong_model != 'projected'
+            or parent.opt['LMP2_MODE'] != 'iterative'):
+        raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
+    if state.level != 'mp2' or getattr(parent, 'stop_after', None) != 'mp2':
+        raise NotImplementedError('Fragment gradients require a standalone RHF DLPNO-MP2 energy')
+    if 'tot' not in parent.e:
+        raise RuntimeError('A completed fragment energy is required')
+    if not hasattr(state, '_direction'):
+        # These alternate pair builders have their own global PNO rank tests.
+        for key in ('DLPNO_PNO_BATCH_DEVICES', 'DLPNO_RESIDENT_REGION_DEVICES'):
+            if os.environ.get(key):
+                raise NotImplementedError(f'Fragment gradients do not support {key}')
+
+
+def check_terms(state, tolerance):
+    expected = state._base.fragment_plan.pair_terms
+    if state.fragment_values.keys() != expected.keys():
+        raise RuntimeError('Fragment energy components changed during response')
+    error = np.max([np.max(abs(state.fragment_values[k]-v), initial=0.)
+                    for k, v in expected.items()])
+    if not np.isfinite(error) or error > tolerance:
+        raise RuntimeError(f'Replayed fragment energies differ by up to {error:.3e} Eh')
+    state.diagnostics['fragments']['max_energy_error'] = float(error)
+
+
+def _screen(state):
+    plan, parent = state.fragment_plan, state._base
+    # The parent already resolved DOI and dipole bounds by pair. HF
+    # exclusions have neither a distant correction nor a crude MP2 term.
+    tail = state._fragment_tail
+    dip = state.dip_e[tail]
+    state.de_dipole = dip.sum()
+    _record(state, 'dipole', *np.where(tail), dip)
+
+    plan.set_pairs(state, plan.mask, crude=True)
+    crude = state.sc_mp2_pair_energies() if len(state.pl) else state._dual(np.zeros(0))
+    selected = plan.select(_host(crude.v), 'T_CUT_PAIRS_MP2')
+    keep = np.zeros_like(plan.mask)
+    keep[plan.i[selected], plan.j[selected]] = True
+    if not np.array_equal(keep, parent.pl.ij >= 0):
+        raise RuntimeError('Fragment MP2 pair selection changed during response')
+    omitted = ~selected
+    off = crude[omitted]
+    state.de_lmp2_eliminated = off.sum()
+    _record(state, 'sc_lmp2', plan.i[omitted], plan.j[omitted], off)
+
+    plan.set_pairs(state, keep, crude=False)
+    if state.pl.pairs != parent.pl.pairs:
+        raise RuntimeError('Fragment MP2 pair order changed during response')
+    if hasattr(state, '_direction'):
+        # The adjoint reads the parent's occupied Fock matrix directly.
+        # The tangent reconstructs it and must select the same links.
+        cut = state.opt['F_CUT']
+        before = np.abs(parent.orb.F_lmo) > cut
+        after = np.abs(_host(state.orb.F_lmo.v)) > cut
+        if not np.array_equal(before, after):
+            raise RuntimeError('Fragment MP2 coupling cut changed during response')
+    for key in ('pao', 'ribfs'):
+        if any(not np.array_equal(x, y) for x, y in
+               zip(getattr(state, key), getattr(parent, key), strict=True)):
+            raise RuntimeError(f'Fragment {key} domains changed during response')
+    state.diagnostics['fragments'] = dict(
+        lmo_fragments=plan.lmo_fragments.tolist(), retained=len(state.pl),
+        eliminated=int(omitted.sum()), distant=int(tail.sum()))
+
+
+def replay(state):
+    """Rebuild each pair in its own domains without mutating the parent ledger."""
+    _validate(state)
+    parent = state._base
+    # set_pairs replaces the current i, j and pair_options. A numerical
+    # amplitude solve can also write pair terms, so give it private storage.
+    state.fragment_plan = plan = copy(parent.fragment_plan)
+    plan.pair_terms, plan.orbital_pairs = {}, {}
+    plan.led_requested = False
+    # A GPU energy also stores auxiliary-atom indices. The reference
+    # equations below use auxiliary basis indices and make their own lists.
+    vars(state).pop('riatoms', None)
+    state.fragment_values, state.fragment_derivatives = {}, {}
+    labels = plan.lmo_fragments
+    active = plan.levels[np.ix_(labels, labels)] != 'hf'
+    state._fragment_tail = np.triu(active & ~plan.mask, 1)
+    state.setup()
+    _screen(state)
+
+    if len(state.pl):
+        state.lmp2_pnos()
+        ranks = [x.shape[1] for x in state.X]
+        if ranks != [x.shape[1] for x in parent.X]:
+            raise RuntimeError('Fragment MP2 PNO ranks changed during response')
+        state.diagnostics['fragments']['mp2_ranks'] = ranks
+        eij = state.lmp2_iterations()
+    else:
+        # All HF, or a surviving dipole / eliminated-pair correction
+        # without a coupled amplitude space.
+        state.de_pno = eij = state._dual(np.zeros(0))
+        state.e_lmp2 = state.de_pno_total = state._dual(0.)
+        state.diagnostics['fragments']['mp2_ranks'] = []
+    _record(state, 'lmp2_iter', plan.i, plan.j, eij)
+    _record(state, 'pno_trunc', plan.i, plan.j, state.de_pno)
+    state.e.update(lmp2_iter=state.e_lmp2, pno_trunc=state.de_pno_total,
+                   sc_lmp2=state.de_lmp2_eliminated, dipole=state.de_dipole)
+    state.e['lmp2'] = (state.e_lmp2 + state.de_lmp2_eliminated
+                       + state.de_dipole + state.de_pno_total)
+    return state.e['lmp2']

@@ -1,0 +1,243 @@
+# Analytic nuclear gradients for multi-level DLPNO
+
+RHF DLPNO-MP2 can use the [same fragment rules as the energy](M2_MULTILEVEL_DLPNO.md).
+The result is the derivative of **one coupled system** in Hartree/bohr.
+A pair rule changes the local approximation for two occupied orbitals.
+In particular, an HF-only fragment can still feel a correlation force
+through the whole-system SCF orbitals, localization and fitting basis.
+
+## Using the gradient
+
+```python
+from electrolites.dlpno_mp2 import DLPNO_MP2
+
+# Converged closed-shell mf, with three two-atom fragments.
+rules = dict(fragments=[[0, 1], [2, 3], [4, 5]],
+             pair_levels={(0, 0): 'tight', (0, 1): dict(T_CUT_PNO_MP2=1e-9),
+                          (2, 2): 'hf'})
+mp = DLPNO_MP2(mf, **rules)
+mp.kernel()
+reverse = mp.nuc_grad_method(method='adjoint', backend='cupy', ri_backend='gpu')
+g = reverse.kernel()
+
+# Direct response also resolves the correlation gradient by fragment.
+direct = mp.nuc_grad_method(method='direct', backend='numpy')
+g_subset = direct.kernel(atmlst=[4, 1])
+pieces = direct.fragment_gradients
+assert pieces.atmlst == (4, 1)
+print(pieces.reference, pieces.pairs[0, 1], pieces.total)
+```
+
+For a CPU-only run use the reference solver for the energy as well.
+It takes a PySCF RHF reference.
+
+```python
+from electrolites.dlpno.reference_cpu import CPUDLPNO
+
+mp = CPUDLPNO(mf, triples=None, **rules)
+mp.stop_after = 'mp2'
+mp.kernel()
+g = mp.nuc_grad_method(method='adjoint').kernel()
+```
+
+`pieces.pair_terms[name][a,b,r,x]` accumulates the derivative with
+respect to component `x` on the atom `pieces.atmlst[r]` for the
+unordered fragment pair `a <= b`. Lower triangles vanish. Both orders
+of an off-diagonal orbital pair are already accounted for. The sum
+of all matrices is `pieces.pairs`, its sum over fragments is
+`pieces.correlation`, and adding `pieces.reference` gives the total.
+A single reverse solve differentiates the sum directly. Its
+`components` split the force contractions (HF, local RI and orbital)
+and do not resolve individual fragment objectives.
+
+## Differentiated energy
+
+On the parent's discrete branch each non-HF orbital pair contributes
+at the same stage in the energy and response.
+
+| Stage | Energy and response |
+|---|---|
+| `dipole` | Unordered distant pairs. Differentiate the full spin-weighted dipole formula, including the distance, direction, transition moments, orbital denominators and prescreen PAO spaces. |
+| `sc_lmp2` | Crude-domain semicanonical MP2 for pairs eliminated at the pair's own `T_CUT_PAIRS_MP2`. |
+| `lmp2_iter` | Ordered iterative MP2 pairs on refined PAO and fitting domains. Differentiate occupied Fock couplings and overlaps between differently sized pair spaces. |
+| `pno_trunc` | Difference of the semicanonical pair energy before and after projection. Both projected amplitudes and the retained subspace respond. |
+
+HF pairs enter none of these sums or the coupled amplitude equations.
+All-HF therefore gives the whole-system RHF energy and gradient.
+An empty iterative pair list can also carry nonzero `dipole` or
+`sc_lmp2` terms. Returning RHF unconditionally in that case would lose
+those contributions.
+
+For example, the occupied coupling to a retained neighboring pair
+`kj` in the `ij` MP2 residual is
+`-F[i,k] S[ij,kj] T[kj] S[ij,kj].T`. Its derivative includes the
+changes of all four factors. The tangent solves the coupled residual
+Jacobian for each direction. The reverse path solves its transpose for
+the total-energy objective and contracts derivatives of local RI blocks
+and the relaxed orbital densities. Both use the same per-pair prescreen
+and refined domains, PNO selection and coupling envelope. Neither
+forms a sum of independent single-level gradient runs.
+
+The response checks the surviving ordered pair list, domains, PNO ranks
+and every fragment energy matrix against the parent. The direct driver
+also verifies that the derivative matrices reconstruct its total for
+the requested atoms. Changing the discrete decisions changes the
+piecewise-defined energy. The derivative at a crossing is not defined
+by these checks. Inspect the population matrix when a bond spans two
+fragments, and compare independently rebuilt displaced calculations
+before attributing a large residual to the analytic response.
+
+## Scope and sources
+
+Use a real, converged nonrelativistic all-electron RHF reference and
+stationary Boys orbitals. Core freezing is global. The energy uses the
+standard dense RI backend and iterative LMP2. A local adjoint can
+differentiate that energy with on-demand RI blocks. The separate
+sparse local **energy** backend, semicanonical-only PNO construction,
+HFLD subsystem projections, open shells and triples are outside this
+gradient interface. Alternate GPU PNO batch and resident-region
+builders with global rank tests are rejected. The direct CuPy path
+still uses host AO derivatives, orbital response, primal amplitude
+solves and Krylov control. The adjoint supports separately selected
+tensor and RI acceleration as in [the local gradient guide](DLPNO_LOCAL_ADJOINT.md).
+
+- [ORCA 7 MP2 manual, §§3.10.13–14](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/MP2.html)
+  documents geometry-dependent localization, multi-level gradients,
+  HF-only and custom pair thresholds. These are the model controls used
+  here. Electrolites has its own presets, screening and localizers.
+- [Pinski et al. (2015)](https://doi.org/10.1063/1.4926879) give the
+  local pair energy model. [Pinski and Neese (2019)](https://doi.org/10.1063/1.5086544)
+  treat the truncation and prescreen contributions in Eqs. 12–14,
+  PNO rotations in Eqs. 57–64 and localized orbital response in
+  Eqs. 80–85. The implementation differentiates the Electrolites
+  equations on the selected branch, including its additional crude
+  semicanonical elimination.
+- [Sparta et al. (2017)](https://pubmed.ncbi.nlm.nih.gov/28590754/)
+  is background on the multi-level model. Only its abstract was
+  available for this check. No unpublished threshold rule is inferred
+  from it.
+
+## Reproduction
+
+```bash
+python -m benchmarks.dlpno_fragment_gradient trimer
+python -m benchmarks.dlpno_fragment_gradient trimer --driver gpu
+python -m benchmarks.dlpno_fragment_gradient water_h2
+python -m benchmarks.dlpno_fragment_gradient dimer
+python -m pytest -q tests/test_dlpno_fragment_gradient.py
+python -m benchmarks.dlpno_fragment_orca /scratch/new-folder --orca /path/to/orca --response
+```
+
+The displaced calculations independently run SCF, minimize the Boys
+functional and select the local spaces again. The central LMOs provide
+an initial guess by polar projection and an overlap-based permutation
+and sign convention. Each displacement must preserve assignments,
+crude, distant and retained pair lists, PAO columns and Cholesky
+pivots, fitting supports, Fock coupling links and retained ranks.
+The normalized Cartesian direction uses NumPy seed 344. Steps are in
+bohr. The energy and every fragment matrix are differenced separately.
+The ORCA diagnostic writes a fresh directory per case and also accepts
+archived outputs when `--orca` is omitted.
+
+## MP2 numerical checks
+
+The tests use def2-SVP and def2-SVP/C (PySCF `def2-svp-ri`). GPU rows
+use an A100 for the parent energy, direct tensor response, and adjoint
+tensor and RI operations. CPU-only runs also passed with CuPy and
+GPU4PySCF imports blocked. Differences are in Hartree/bohr. The first
+error is the maximum Cartesian difference between direct and adjoint.
+The last two are the largest absolute errors against the three
+independent displacements in the total and in *any one* pair term.
+
+| System | Ordered pairs | PNO ranks | MP2 links | Response error | Total FD | Pair FD |
+|---|---:|---:|---:|---:|---:|---:|
+| (H₂)₃ CPU | 4 | 10–19 | 6 | 2.31e-13 | 1.05e-10 | 2.52e-11 |
+| (H₂)₃ GPU | 4 | 10–19 | 6 | 3.13e-13 | 9.59e-11 | 7.91e-11 |
+| H₂O···H₂ CPU | 24 | 14–25 | 108 | 9.63e-13 | 8.33e-9 | 4.16e-11 |
+| H₂O···H₂ GPU | 24 | 14–25 | 108 | 8.74e-12 | 8.37e-9 | 2.26e-9 |
+| (H₂O)₂ CPU | 64 | 20–36 | 504 | 1.04e-10 | 6.55e-9 | 5.06e-9 |
+
+The trimer uses three nonuniform retained fragment pairs, one HF
+diagonal, one distant interaction and one crude-screen elimination.
+Its four matrices all have nonzero derivatives. With steps 0.0008,
+0.0004 and 0.0002 the CPU signed total errors were +1.05e-10,
++2.00e-11 and +2.33e-11. Direct CPU and GPU gradients differ by
+3.52e-13 for the trimer and 6.08e-14 for water–hydrogen. An additional
+uncut test retains all 27 virtuals on every pair and uses canonical
+PySCF DF-MP2 energies as the independent limit. Tests also remove all
+diagonal pairs, disable Fock links, permute fragment labels and check
+the three distinct cases with no remaining iterative amplitudes.
+
+The water dimer uses Loose, Tight and VeryTight presets and the usual
+global frozen core. With `dimer --steps 8e-4 4e-4 2e-4` the branch
+check stopped at −0.0004 bohr. In the first diagonal LMO pair the
+selected orthogonalization columns 24 and 26 exchanged, in both
+crude and refined spaces. A separate +0.0002 check changed columns
+5, 14, 24 and 26. The atom and auxiliary lists were unchanged.
+Equal ranks alone would miss this change. The table uses 0.0001,
+0.00005 and 0.000025 bohr along the same direction, which kept all
+selections fixed. Translation and torque residuals were below
+3.5e-11 Hartree/bohr and 3.0e-10 Hartree.
+
+## Native ORCA 7.0.0 checks
+
+The independent input generator uses RHF, NoFrozenCore, VeryTightSCF,
+NoRI, NoCOSX, NoSym and fresh serial runs. These controls use the
+occupation-only cutoffs from the MP2 chapter, not the stress rules
+above. Normal uses 1e-8 and Tight uses 1e-9. The mixed case puts
+Tight on (1,1) and (1,2), HF on (3,3) and a distant correction on
+(1,3), in ORCA's one-based numbering. The dense controls expand
+domains and tighten occupations and coupling screens to 1e-12,
+with 1e-10 for the two designated mixed pairs.
+
+| (H₂)₃ input | Local minus ORCA energy (Eh) | Max gradient difference | With tight Z solves |
+|---|---:|---:|---:|
+| HF by excluding all pairs vs ordinary RHF | +6.00e-11 | 7.72e-9 | |
+| Only (1,1) correlated | +1.24e-10 | 2.85e-7 | |
+| Uniform Normal | +2.02e-6 | 3.59e-6 | 3.26e-6 |
+| Mixed | +2.00e-6 | 3.48e-6 | 3.23e-6 |
+| Expanded domains | −1.61e-10 | 1.99e-7 | 7.40e-9 |
+| Expanded domains, mixed | −6.19e-11 | 1.93e-7 | 7.43e-9 |
+
+### Residual from the response solve
+
+The last column changes only `%method Z_Tol 1e-10 end` and
+`%mp2 ZLoc_Tol 1e-10 end` on the native side. `--response` selects
+the largest default discrepancy for each case, keeps that component
+fixed, and differences fresh **ORCA energies** at 0.001 and 0.0005
+bohr. The script checks printed pair counts and average map sizes
+for each displacement. These averages cannot establish identical
+individual domains. In the expanded mixed case (atom index 3, x),
+the two differences were −0.0039528860 and −0.0039527650. The
+Richardson estimate was −0.0039527247. Default ORCA gave
+−0.0039525343, tight ORCA −0.0039527227, and Electrolites
+−0.0039527271. This is consistent with finite response tolerance.
+The public output alone does not separate the two Z solvers' effects.
+
+### Residual from local approximations
+
+In the uniform case, both implementations retained 24.2 PAOs per
+unordered pair on average, but ORCA printed 60.7 auxiliary functions
+and 14.5 PNOs versus 56.0 and 13.5 locally. Tightening only
+`TCutC` left the printed ORCA energy unchanged. Tightening only
+`TCutDO` to 1e-12 on both sides gave 30 PAOs each with a 2.03e-6 Eh
+energy difference. Tightening only `TCutMKN` gave 84 auxiliary
+functions each and a 6.66e-8 Eh difference. The regular-cutoff
+residual is therefore sensitive to fitting domains even when all
+PAOs are retained.
+
+### Empty pair list in the native gradient
+
+Both (H₂)₃ and H₂O···H₂···He were run with `HFFragInter {* *}`
+and with all six unordered fragment pairs explicitly listed. Both
+forms gave zero included pairs and zero correlation. In all four
+gradient runs, ORCA reported a file-open failure for
+`test.TLMP2_0.tmp.proc0` while forming the unrelaxed density. No
+`.engrad` was produced, despite process return code zero. The
+script checks normal termination and output files separately.
+With the wildcard and an energy-only request, the results were
+−3.380976813358 and −79.941014709992 Eh, equal to the respective
+RHF controls. Omitting just (1,1) from the HF list left 1 and 15
+orbital pairs and both gradients completed. These controls point
+to a zero-pair boundary in this build. They do not identify the
+internal file lifecycle or imply a problem for nonempty pair lists.

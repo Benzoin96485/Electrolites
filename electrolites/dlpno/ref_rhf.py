@@ -165,7 +165,11 @@ class RefDLPNO:
 
     def nuc_grad_method(self, method='direct', **kwargs):
         if getattr(self, 'fragment_plan', None) is not None:
-            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
+            if (getattr(self, 'stop_after', None) != 'mp2'
+                    or kwargs.get('level', 'auto') not in ('mp2', 'auto')):
+                raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2')
+            if kwargs.get('level', 'auto') == 'auto':
+                kwargs['level'] = 'mp2'
         if method == 'adjoint':
             from .local import LocalGradients
             return LocalGradients(self, **kwargs)
@@ -1113,6 +1117,7 @@ class RefDLPNO:
         opt = self.opt
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
+            self.e = {}
             plan.check_method(self, open_shell=False)
         self.setup()
         t = _screen_pairs(self, plan)
