@@ -14,7 +14,7 @@ from pyscf.dft import numint
 
 from ._nuclear_response import _coupled, _origin
 from ._polar_response import _orbitals
-from ._population import host, real_array
+from ._population import array_module, host, real_array
 
 __all__ = ['magnetizability', 'spin_rotation', 'rotational_g']
 
@@ -42,8 +42,6 @@ def _reference(mf, tol, max_cycle):
         from pyscf.dft import libxc
         if libxc.needs_laplacian(mf.xc):
             raise NotImplementedError('functionals of the density Laplacian')
-        if xp is not np:
-            raise NotImplementedError('meta-GGA magnetic response needs a CPU reference')
     omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
     if omega < 0:
         raise NotImplementedError('short-range exact exchange')
@@ -75,11 +73,11 @@ def _blocks(mf, deriv, naux):
         yield r, weights[start:start+size], ao if deriv else ao[None]
 
 
-def _london_factors(r, centers):
+def _london_factors(r, centers, xp=np):
     """g (3, grid, nao) and A (field, gradient, grid, nao) of the kets."""
-    g = .5*np.cross(centers, r[:, None]).transpose(2, 0, 1)
+    g = .5*xp.cross(centers, r[:, None]).transpose(2, 0, 1)
     d = r[:, None]-centers
-    a = np.zeros((3, 3, *d.shape[:2]))
+    a = xp.zeros((3, 3, *d.shape[:2]))
     for i in range(3):
         j, k = (i+1) % 3, (i+2) % 3
         # (e_i x d)_j = -d_k, (e_i x d)_k = d_j
@@ -137,27 +135,43 @@ def _xc_first(mf, co, fac, kind, centers):
     return out
 
 
-def _current(phi, p, q, fac):
+def _current(phi, p, q, fac, xp=np):
     """First-order physical current from the imaginary parts of the orbitals."""
-    return fac*(np.einsum('pi,xpi->xp', phi[0], q) - np.einsum('pi,xpi->xp', p, phi[1:]))
+    return fac*(xp.einsum('pi,xpi->xp', phi[0], q) - xp.einsum('pi,xpi->xp', p, phi[1:]))
+
+
+def _xc_grid(mf, co, fac, kind, xp):
+    """Weighted potentials and, for the Dobson term, v_tau/rho."""
+    if xp is not np:
+        from ._london_tau import LondonTau
+        for r, ao, v, ratio in LondonTau(mf, xp)._blocks():
+            yield r, ao, [ao @ c for c in co], v, ratio
+        return
+    for r, w, ao in _blocks(mf, int(kind != 'LDA'), 24):
+        phi = [ao @ c for c in co]
+        rho, vxc = _potential(mf, phi, fac, kind)
+        v = vxc*w
+        ratio = [_current_weight(n, u) for n, u in zip(rho, v)] if kind == 'MGGA' else None
+        yield r, ao, phi, v, ratio
 
 
 def _xc_second(mf, co, fac, kind, centers):
     """Second GIAO derivative of the XC energy at fixed density matrix."""
-    out = np.zeros((3, 3))
-    for r, w, ao in _blocks(mf, int(kind != 'LDA'), 24):
-        g, a = _london_factors(r, centers)
-        phi = [np.einsum('xpm,mi->xpi', ao, c, optimize=True) for c in co]
-        rho, vxc = _potential(mf, phi, fac, kind)
+    xp = array_module(mf.mo_coeff) if kind == 'MGGA' else np
+    centers = xp.asarray(centers)
+    co = [xp.asarray(c) for c in co]
+    out = xp.zeros((3, 3))
+    for r, ao, phi, potentials, ratio in _xc_grid(mf, co, fac, kind, xp):
+        g, a = _london_factors(r, centers, xp)
         for s, c in enumerate(co):
-            v = vxc[s]*w
+            v = potentials[s]
             f = phi[s]
             p = -(g*ao[0]) @ c
             if kind != 'LDA':
-                q = np.array([(a[i]*ao[0]-g[i]*ao[1:]) @ c for i in range(3)])
+                q = xp.stack([(a[i]*ao[0]-g[i]*ao[1:]) @ c for i in range(3)])
             if kind == 'MGGA':
-                j = [_current(f, p[i], q[i], fac) for i in range(3)]
-                jw = _current_weight(rho[s], v)
+                j = [_current(f, p[i], q[i], fac, xp) for i in range(3)]
+                jw = ratio[s]
             for i in range(3):
                 for k in range(i+1):
                     gg = g[i]*g[k]
@@ -167,11 +181,12 @@ def _xc_second(mf, co, fac, kind, centers):
                     if kind != 'LDA':
                         qq = (a[i]*(g[k]*ao[0])+a[k]*(g[i]*ao[0])-gg*ao[1:]) @ c
                         d = pp*f[1:]+f[0]*qq+p[i]*q[k]+p[k]*q[i]
-                        val += 2*np.einsum('xp,xpi->', v[1:4], d)
+                        val += 2*xp.einsum('xp,xpi->', v[1:4], d)
                     if kind == 'MGGA':
-                        val += np.einsum('p,xpi->', v[4], f[1:]*qq+q[i]*q[k])
-                        val -= np.einsum('p,xp,xp->', jw, j[i], j[k])/fac
+                        val += xp.einsum('p,xpi->', v[4], f[1:]*qq+q[i]*q[k])
+                        val -= xp.einsum('p,xp,xp->', jw, j[i], j[k])/fac
                     out[i, k] += fac*val
+    out = host(out)
     return np.tril(out)+np.tril(out, -1).T
 
 
@@ -270,7 +285,7 @@ def _second_order(mf, co, energies, fac, exchange, centers):
     return .5*(out+out.T)
 
 
-def _first_order(mf, xp, exchange, tol, max_cycle):
+def _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm=None):
     """Solve the magnetic equations. Work in the full occupied space per spin."""
     from ._vcd import _fock, _jk
 
@@ -284,23 +299,32 @@ def _first_order(mf, xp, exchange, tol, max_cycle):
     energies = [e[w > 0] for e, w in zip(energy, occ)]
     centers = _centers(mol)
     f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
+    if f1_pcm is not None:
+        f1 += xp.asarray(f1_pcm)
     if omega and alpha != hyb:
         dm = host(mf.make_rdm1())
         with mol.with_range_coulomb(omega):
             k = _jk(mol, dm[None] if restricted else dm, True, np)[1]
         f1 = f1 - (alpha-hyb)/fac*xp.asarray(k)
-    solver = mf
-    if kind == 'MGGA':
+    kernel = None
+    if kind == 'MGGA' and xp is not np:
+        from ._london_tau import LondonTau
+        from .nmr import magnetic_kernel
+        tau = LondonTau(mf, xp)
+        f1 += tau.fock()
+        kernel = magnetic_kernel(mf, tau)
+    elif kind == 'MGGA':
         f1 = f1 + _xc_first(mf, co, fac, kind, centers)
-        solver = SimpleNamespace(gen_response=lambda hermi: _dobson_response(mf, co, fac))
+        kernel = _dobson_response(mf, co, fac)
     elif omega and xp is not np:
-        solver = SimpleNamespace(gen_response=lambda hermi: _exchange_response(mf, exchange, fac))
+        kernel = _exchange_response(mf, exchange, fac)
     sb = xp.asarray(-mol.intor_asymmetric('int1e_igovlp', 3))
     soo = [o.T @ sb @ o for o in co]
     oo = [-.5*s for s in soo]
     h = [f @ o - (sb @ o)*e for o, e, f in zip(co, energies, f1)]
     rhs = [v.T @ a for v, a in zip(cv, h)]
-    u, induced, residual = _coupled(solver, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
+    u, induced, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                                    kernel=kernel)
     curvature = np.zeros((3, 3))
     first = []
     for o, v, a, b, r, s, e, x, w in zip(co, cv, h, rhs, induced, soo, energies, u, oo):
@@ -322,11 +346,17 @@ def _langevin(mol, dm, origin):
     return -.25*(np.eye(3)*rr.trace()-rr)
 
 
-def _tensor(mf, xp, exchange, tol, max_cycle):
+def _tensor(mf, xp, exchange, tol, max_cycle, pcm=None):
     with _origin(mf.mol):
-        first = _first_order(mf, xp, exchange, tol, max_cycle)
+        f1_pcm = None
+        if pcm is not None:
+            from ._magnetic_pcm import response
+            f1_pcm, e2_pcm = response(*pcm)
+        first = _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm)
         explicit = _second_order(mf, first.co, first.energies, first.fac, exchange,
                                  first.centers)
+        if pcm is not None:
+            explicit += .5*(e2_pcm+e2_pcm.T)
     return first, -.5*(first.curvature+first.curvature.T), -explicit
 
 
@@ -374,7 +404,17 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     its complement, the paramagnetic part. The response and explicit parts
     are the terms with and without first-order orbitals in the London basis.
     Tensors are in atomic units. isotropic_si is in 1e-30 J/T^2.
+
+    An equilibrium C-PCM reference includes the London phase of the
+    solvent potential. The scalar surface charge has zero first magnetic
+    derivative for the real references supported here.
     """
+    pcm = None
+    if getattr(mf, 'with_solvent', None) is not None:
+        from ._magnetic_pcm import prepare
+        bare, state = prepare(mf)
+        pcm = (mf, state)
+        mf = bare
     xp, exchange = _reference(mf, tol, max_cycle)
     mol = mf.mol
     if origin is None:
@@ -384,7 +424,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     origin = real_array(np, host(origin), 'origin')
     if origin.shape != (3,):
         raise ValueError('origin must be three coordinates in bohr')
-    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle)
+    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle, pcm)
     total = response+explicit
     dia = _langevin(mol, _density(first), origin)
     iso = total.trace()/3
