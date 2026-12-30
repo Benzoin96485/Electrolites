@@ -201,7 +201,7 @@ def _integrals(adc, ao2mo, restricted):
 
 @dataclass(frozen=True)
 class _Projected:
-    """CPU neutral core eigenpairs for mixed transitions only."""
+    """CPU neutral core eigenpairs for mixed transitions and scattering."""
     _adc_es: object
     core_orbitals: tuple
     include_double_core: bool
@@ -367,7 +367,8 @@ def data(valence, core, vi, ci, grouped, tol):
     return v, c, channels, phases
 
 
-def densities(valence, core, matched, pairs, spin):
+def vectors(valence, core, matched):
+    """Normalized common-space rows for both mixed lines and coherent paths."""
     from . import adc_ops
     v, c, channels, phases = matched
     xp, es, restricted, *_ = v
@@ -388,4 +389,10 @@ def densities(valence, core, matched, pairs, spin):
     if not restricted and not bool(xp.allclose(vectors @ vectors.T, xp.eye(len(vectors)),
                                                rtol=0., atol=1.e-7)):
         raise ValueError('expected orthogonal unrestricted EE vectors')
-    return _adc_esa.densities(c.es, xp, restricted, vectors, pairs, spin=spin)
+    return vectors
+
+
+def densities(valence, core, matched, pairs, spin):
+    v, c = matched[:2]
+    return _adc_esa.densities(c.es, v.xp, v.restricted, vectors(valence, core, matched),
+                              pairs, spin=spin)

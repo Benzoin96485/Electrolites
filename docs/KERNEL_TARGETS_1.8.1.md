@@ -1895,6 +1895,10 @@ attempted in this round.  On hardware where fp32 throughput exceeds fp64
 
 ### 13.26 Rank 26 — I3: conventional MP2's (ia|jb) build (`electrolites/fastmp2.py`)
 
+The [single-root accuracy controls](M1_ERI_SINGLE_ROOT.md) now cover
+near-coincident Gaussian products and both signs of range separation.
+The following historical profile predates the local s/p evaluation.
+
 Profiled first (`benchmarks/mp2_ovov_probe.py`, CUDA events around each
 `GINTfill_int2e` block): at alanine dipeptide/def2-SVP the integrals are
 0.07 s of the 8.6 s build.  The rest is the eight `einsum` chains per
@@ -1931,10 +1935,12 @@ Measured (RHF → RMP2, `path_anatomy.py --feature mp2 --patch all`, A100 80 GB;
 | alanine dipeptide / def2-TZVP | 382 | 128.7 → **4.54 s (28x)** | 128.2 → 4.06 s | 134.1 → 9.9 s |
 | penicillin V / def2-SVP | 430 | 470.1 → **8.55 s (55x)** | 469.3 → 8.08 s | 473.9 → 12.4 s |
 
-Correlation energies agree to 1e-14 Eh; the ovov elements to 2e-14
-(`tests/test_mp2.py`: glycine/def2-TZVP against the stock build with the
-automatic batch, 5 per batch and the host-resident result; water RMP2
-against PySCF's CPU MP2, 5e-11).  **40 GB**: with 40 GB held by a raw
+At the time of this profile, correlation energies agreed to 1e-14 Eh
+and the ovov elements to about 2e-14 for identical AO integrals.
+`tests/test_mp2.py` retains this check on glycine/def2-TZVP with all
+three batch layouts. The [later single-root correction](M1_ERI_SINGLE_ROOT.md)
+also compares to CPU integrals on identical orbitals. Water RMP2
+agrees with PySCF CPU MP2 within 5e-11 Eh. **40 GB**: with 40 GB held by a raw
 allocation, the stock build is out of memory at penicillin V (reproducing
 §12.4) and the patched one finishes in 10.2 s in 5 batches.
 

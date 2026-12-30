@@ -733,6 +733,27 @@ settings in numerical slopes. It cannot isolate a defect in either
 program's doubles equations. See the [step, radial and solver
 controls](M3_UDH_TD_GRAD.md#largest-lc-difference).
 
+## Doubles shifts and the second-order velocity table
+
+In [59 pairs of native calculations](M3_DH_TD_STRENGTH.md#paired-orca-700-spectra)
+covering 322 roots, the change in the ORCA 7.0.0 dipole oscillator
+strengths is consistent with changing the energy while keeping the
+parent moments fixed. The maximum residual was 9.22e-10 across the two
+gauges. Root reordering occurs in 18 pairs, so the comparison tracks
+the original state number.
+
+The column headed “Origin Independent, Velocity” in the *second-order*
+tables has a separate issue. In planar formaldehyde, for the third
+singlet, shifting the origin along z by 0.6 Å changed the corrected
+value from 0.00973265766829 to 0.00973280221915. Either pure transverse
+shift of the same size changed it by less than 4e-13. Dipole and plane
+wave columns remained stable. The Electrolites second-order velocity
+value was 0.00973269790860 throughout. The [24 origin and rotation
+controls](M3_DH_TD_STRENGTH.md#second-order-velocity-table) include
+an empirical fit to the signed increments and a separate test set.
+The internal cause remains open. Production moments use the tensor
+contractions without an axis-specific term.
+
 ## CIS(D) energy slopes and the parent eigenvector threshold
 
 In the [water and formaldehyde controls](M3_CIS_D_GRAD.md#why-the-davidson-settings-matter),
@@ -772,6 +793,49 @@ ORCA 7.0.0 and 1.58e-10 versus adcc. The independently reconstructed
 reduces the first discrepancy below 9.67e-8. The result is consistent
 with the same sensitivity as in the nondegenerate RI controls.
 The production matrix remains Hermitian.
+
+## Triplet targeting and missing low roots in ADC(2)
+
+The [ORCA 7 STEOM documentation](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/steom.html)
+defines `DoTriplet` in that context. The [ADC2 section](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+does not establish the same option for ADC2. Our
+[45-deck audit](../benchmarks/radc_triplet_orca.py) finds that ORCA
+7.0.0 accepts `%mdci DoTriplet true` for closed-shell ADC2. The
+observed absorption lines were all labelled `0-1A -> n-1A`, including
+with `DoLeft true`. For the matching STEOM controls on water and
+formaldehyde the same switch adds a triplet block with $⟨S^2⟩=2$.
+Water probes of `DoSinglet false`, `Triplets true` and `Mult 3` in
+that ADC2 block stopped in parsing (exit code 11).
+
+For H₂/cc-pVDZ the first ADC2 gap with the flag was 0.514996 Eh,
+with length oscillator strength 0.555405468. The independent adcc
+singlet is 0.51499446 Eh. The first spin-projected triplet is
+0.38878372 Eh and electric-dipole forbidden. For water the corresponding
+numbers are 0.307088 Eh, 0.029557665, 0.30708717 Eh and 0.28258028 Eh.
+The [projected triplets](M3_RADC_TRIPLET.md) agreed with adcc across
+28 cc-pVDZ/RI roots within 3.06e-15 Eh on common integrals.
+
+Formaldehyde also shows a root-window effect in the native ADC2 output.
+In hartree, with the same geometry and integral settings throughout,
+
+| `NRoots` | Default | `DoTriplet true` |
+| ---: | --- | --- |
+| 2 | 0.148410, 0.344366 | 0.148410, 0.356225 |
+| 3 | 0.148410, 0.344366, 0.356225 | 0.148410, 0.290306, 0.356225 |
+| 4, 6, 8, 10, 12 (first four) | 0.148410, 0.290306, 0.344366, 0.356225 | same four |
+
+Using the fitted PySCF integrals, adcc finds singlets at 0.14840969,
+0.29030623, 0.34436400 and 0.35619026 Eh. An independent Schur inertia
+calculation counts 0, 1, 2, 3 and 4 singlets below 0.10, 0.20, 0.30,
+0.35 and 0.36 Eh. The first triplets are 0.12800242, 0.22546058 and
+0.27375085 Eh. These controls support missed low **singlets** in the
+short native windows. The precise initialization of ORCA's iterative
+solve is unknown. The data do not establish a documented ADC2 triplet
+option or explain every last-digit difference between integral fits.
+
+The [native outputs reduced to numbers and input hashes](../benchmarks/data/radc_triplet_orca7.json)
+and [spin controls](../benchmarks/data/radc_triplet_adcc.json) are
+reproducible with the commands in the [method note](M3_RADC_TRIPLET.md).
 
 ## ADC(2) energies and charged-state completion
 

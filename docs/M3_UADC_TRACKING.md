@@ -13,7 +13,9 @@ For spin-adapted RHF references use [RADCTracker](M3_RADC_CHARGED.md).
 
 Use real UHF orbitals and full moments
 (`compute_properties=True`, `approx_trans_moments=False`). The Electrolites
-backend also accepts [fitted ADC integrals](M1_ADC_DF.md). Keep the same
+backend and PySCF valence EE tracker accept [fitted ADC integrals](M1_ADC_DF.md).
+For tracked gradients, IR and vibronic spectra see
+[EE-ADC(2) vibrations](M3_ADC_VIBRATION.md). Keep the same
 correlation model and auxiliary basis throughout a scan. Pass the parent
 solver after `kernel`. The tracker leaves the solver and root order intact.
 Tracking is an Electrolites extension. The [ORCA ADC2 method
