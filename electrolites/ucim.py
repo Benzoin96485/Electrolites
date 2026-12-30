@@ -5,7 +5,7 @@
     print(r.e_corr, r.by_spin, r.e_occ)
 
 Alpha and beta have independent localized occupied and virtual spaces.
-The central spin orbital, not a spatial orbital, owns each ordered share.
+Each central spin orbital owns its ordered shares.
 See docs/M5_UCIM.md for definitions, controls and the scope of the model.
 """
 from dataclasses import dataclass
@@ -96,8 +96,8 @@ class Job:
 def _pair_block(xp, ov, eo, ev, rot, s, u, t1, t2):
     """One ordered share per LMO pair. Stream slabs of the first virtual.
 
-    Like spins use 1/4 <ij||ab> t_ij^ab. For unlike spins the swapped
-    virtual order contributes equally, giving 1/2 (ia|jb) t_ij^ab.
+    Like spins use 1/4 <ij||ab> tau_ij^ab. For unlike spins the swapped
+    virtual order contributes equally, giving 1/2 (ia|jb) tau_ij^ab.
     """
     left, right = ov[s], ov[u]
     ni, nj, na, nb = len(eo[s]), len(eo[u]), len(ev[s]), len(ev[u])
@@ -301,10 +301,61 @@ def _reference(mf):
     return xp, c, eps, no
 
 
+def _dipole_pairs(xp, centers, near, data, slab_bytes=16 << 20):
+    """Direct spin-pair tails. Batch the second orbital, padding only
+    virtual transitions. Return the symmetric energy and forced inclusions.
+    A GPU sends back at most one vector per first orbital.
+    """
+    n = len(centers)
+    count = np.zeros(n, dtype=int)
+    out, force = np.zeros((n, n)), np.zeros((n, n), dtype=bool)
+    for i, (dipole, gap) in data.items():
+        if np.isfinite(gap).all() and np.isfinite(dipole).all():
+            count[i] = len(gap)
+    width = int(count.max(initial=0))
+    d = np.zeros((n, 3, width))
+    e = np.full((n, width), np.inf)
+    for i in np.flatnonzero(count):
+        d[i, :, :count[i]], e[i, :count[i]] = data[i]
+    d, e = xp.asarray(d), xp.asarray(e)
+    for i in range(n-1):
+        j = np.flatnonzero(~near[i, i+1:])+i+1
+        if not len(j):
+            continue
+        r = centers[i]-centers[j]
+        r2 = (r*r).sum(axis=1)
+        valid = (r2 >= 1.e-24) & (count[j] > 0) & (count[i] > 0)
+        force[i, j[~valid]] = force[j[~valid], i] = True
+        j = j[valid]
+        if not len(j):
+            continue
+        r, r2 = xp.asarray(r[valid]), xp.asarray(r2[valid])
+        a = count[i]
+        block = max(1, slab_bytes//(8*a*int(count[j].max())))
+        val = xp.empty(len(j))
+        di = d[i, :, :a]
+        for first in range(0, len(j), block):
+            s = slice(first, first+block)
+            k, b = xp.asarray(j[s]), count[j[s]].max()
+            dj = d[k, :, :b]
+            # I-3 R R^T/R^2 acting on the three components of d_i.
+            projected = di-3*(r[s]/r2[s, None])[:, :, None]*(r[s] @ di)[:, None, :]
+            dot = projected.swapaxes(1, 2) @ dj
+            den = e[i, :a, None]+e[k, None, :b]
+            # A padded transition has zero dipole and infinite gap.
+            bad = den.min(axis=(1, 2)) <= 0.
+            den = xp.where(bad[:, None, None], 1., den)
+            val[s] = xp.where(bad, xp.nan, -(dot*dot/den).sum(axis=(1, 2))/r2[s]**3)
+        v = host(val)
+        bad = ~np.isfinite(v)
+        force[i, j[bad]] = force[j[bad], i] = True
+        out[i, j[~bad]] = out[j[~bad], i] = v[~bad]
+    return out, force
+
+
 def _dipoles(x, r):
     """Direct spin-pair dipole energies for the non-neighbours only."""
     from .dlpno.options import make_options
-    from .dlpno_ump2 import dipole_energy
     xp = np
     if x.gpu:
         import cupy as xp
@@ -317,17 +368,9 @@ def _dipoles(x, r):
         atoms = np.unique(x.ao_atom[x.doi_virtual[i] > opts['T_CUT_DO_PRE']])
         v, e = space.virtual(np.flatnonzero(np.isin(x.ao_atom, atoms)), opts['S_CUT'])
         d = space.lmo[:, k] @ r @ v
-        data[i] = xp.asarray(d), xp.asarray(e), space.fock[k, k]
-    for i, j in zip(*np.where(np.triu(~x.near, k=1))):
-        rij = centers[i]-centers[j]
-        if np.linalg.norm(rij) < 1e-12 or min(data[i][1].size, data[j][1].size) == 0:
-            x.near[i, j] = x.near[j, i] = True
-            continue
-        energy, _, gaps = dipole_energy(*data[i], *data[j], xp.asarray(rij))
-        if not bool(xp.isfinite(energy)) or float(gaps.min()) <= 0.:
-            x.near[i, j] = x.near[j, i] = True
-            continue
-        x.dipole[i, j] = x.dipole[j, i] = float(energy)
+        data[i] = d, e-space.fock[k, k]
+    x.dipole, force = _dipole_pairs(xp, centers, x.near, data)
+    x.near |= force
 
 
 class UCIM(cim.CIM):

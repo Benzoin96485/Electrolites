@@ -341,3 +341,39 @@ def test_local_virtual_ao_and_auxiliary_domains(gpu):
     ref = UCIM(he, auxbasis=AUX).kernel()
     assert abs(r.e_corr-2*ref.e_corr) < 1e-9
     assert r.e_ss == 0.
+
+@pytest.mark.parametrize('gpu', [False, pytest.param(True, marks=pytest.mark.skipif(
+    not _gpu(), reason='needs a GPU'))])
+def test_dipole_ragged_batches_and_unsafe_pairs(gpu):
+    from electrolites.ucim import _dipole_pairs
+    xp = np
+    if gpu:
+        import cupy as xp
+    rng = np.random.default_rng(7754)
+    n = 15
+    c = 8*rng.normal(size=(n, 3))
+    c[0] = c[2]
+    near = np.eye(n, dtype=bool)
+    near[1, 6] = near[6, 1] = True
+    data = {i: (rng.normal(size=(3, m)), rng.uniform(.4, 2., m))
+            for i, m in enumerate(rng.integers(1, 9, size=n))}
+    data[1] = np.empty((3, 0)), np.empty(0)
+    data[3][1][0] = -.65
+    data[4][1][0] = np.nan
+    data[5][0][0, 0] = np.inf
+    expected, force = np.zeros_like(near, dtype=float), np.zeros_like(near)
+    for i, j in zip(*np.where(np.triu(~near, k=1))):
+        d, e = data[i]
+        b, f = data[j]
+        r = c[i]-c[j]
+        den = e[:, None]+f
+        if (not den.size or not (r @ r) or not (den > 0.).all()
+                or not np.isfinite(d).all() or not np.isfinite(b).all()):
+            force[i, j] = force[j, i] = True
+            continue
+        v = d.T @ (np.eye(3)-3*np.outer(r, r)/(r @ r)) @ b
+        expected[i, j] = expected[j, i] = -np.sum(v*v/den)/(r @ r)**3
+    for cap in (8, 2400, 16 << 20):
+        out, unsafe = _dipole_pairs(xp, c, near, data, cap)
+        np.testing.assert_array_equal(unsafe, force)
+        np.testing.assert_allclose(out, expected, atol=1e-18, rtol=5e-14)

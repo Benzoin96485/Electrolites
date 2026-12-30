@@ -60,7 +60,9 @@ print(z.parts, z.by_spin, z.t_by_spin)
   A positive `ao_cut` additionally drops atoms from the RI integral build
   when every retained MO coefficient on them is below the cutoff.
   Both numerical experiments use the definitions here. The historical
-  Guo et al. truncation parameters require additional primary sources.
+  truncation parameters of [Guo et al. (2014)](https://doi.org/10.1021/jp501976x)
+  and [Guo et al. (2018)](https://doi.org/10.1063/1.5021898) require
+  their original articles.
 
 ## Spin-pair convention
 
@@ -206,6 +208,26 @@ use the selected backend. `x.jobs()` exposes independent cluster jobs with
 `job.solve()`. `kernel(workers=2)` runs two host processes. With a device
 reference, `kernel(workers=[0,1])` selects two distinct visible GPUs.
 Omit `workers` for sequential execution in the current process.
+
+The dipole sum batches the second orbital for each first orbital and
+transfers at most one vector of energies back per first orbital. Padding
+uses zero transition dipoles and infinite gaps. Slabs target 16 MiB
+per pair-product array, with at least one pair per slab. The
+[synthetic timing control](../benchmarks/ucim_dipole.py), run with
+`python -m benchmarks.ucim_dipole --gpu`, uses 112 centers, 6,188
+omitted pairs and 2–20 virtual transitions per center. In two runs
+after a small warm-up, times in seconds were
+
+| Backend | Scalar loop | Batched | Maximum absolute pair difference |
+| --- | ---: | ---: | ---: |
+| Single host thread | 0.143–0.148 | 0.0172–0.0174 | 2.78e−17 |
+| A100 | 3.21–3.70 | 0.0947–0.107 | 5.56e−17 |
+
+These timings cover the pair sum after transition construction. Absolute
+times depend on the system and device load. Across the 32 UMP2 and 32
+UCCSD(T) molecular controls, replacing the scalar loop changed total
+energies by at most $2.1\times10^{-15}$ Eh on the device and by zero at
+the stored precision on the host.
 
 ## Native controls
 
