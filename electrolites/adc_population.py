@@ -62,8 +62,9 @@ def _check_roots(es, indices):
             r = es.residual[list(indices)]
             if not np.isfinite(r).all() or np.any(r > es.tol_residual):
                 raise RuntimeError('requested ADC root exceeds the residual tolerance')
-    else:
-        # PySCF 2.13 logs the convergence flags without storing them.
+    # Reapply the host EE action even when the local solver has kept
+    # convergence flags. A changed E or U invalidates a stored residual.
+    if not hasattr(es, 'conv') or (es.method_type == 'ee' and array_module(es.t2[0]) is np):
         action, _ = es.gen_matvec(eris=es.transform_integrals())
         for i in indices:
             v = es.U[:, i]

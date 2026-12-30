@@ -20,7 +20,7 @@ def _cuda():
 @pytest.mark.parametrize('uhf,fit', [(False, False), (False, True), (True, False), (True, True)])
 def test_same_electronic_model_and_signed_stencil(uhf, fit, monkeypatch):
     from electrolites import _radc_relax
-    from electrolites import adc_gpu, adc_vibration, uadc_gpu
+    from electrolites import adc_gpu, adc_ee, uadc_gpu
 
     mol = uadc_grad.radical() if uhf else radc_grad.water()
     frozen = ((0, 1), ()) if uhf else (0, 1)
@@ -33,7 +33,7 @@ def test_same_electronic_model_and_signed_stencil(uhf, fit, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('unexpected conventional or CPU ADC route')
 
-    monkeypatch.setattr(adc_vibration, '_eigenpairs', forbidden)
+    monkeypatch.setattr(adc_ee, '_eigenpairs', forbidden)
     if fit:
         monkeypatch.setattr(adc_gpu.RADC, '_conventional', forbidden)
         monkeypatch.setattr(uadc_gpu, '_device_transform', forbidden)

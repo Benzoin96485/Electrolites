@@ -4,7 +4,9 @@ The two eigensystems share one ground-state wavefunction. No core-hole
 configuration occurs in a valence vector. The ISR property operator acts
 in the union of the two spaces. See docs/M3_ADC_CORE_VALENCE.md.
 """
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, field
+from functools import partial
 from numbers import Integral
 
 import numpy as np
@@ -114,13 +116,10 @@ def _pad(amplitudes, channels, phases, xp):
 
 
 def _unrestricted(channels, both):
-    start, indices = 0, []
-    for count, _, particles in _blocks(channels):
-        nv = len(particles)
-        use = count > 0 if both else count == 1
-        indices.append((start+np.flatnonzero(use)[:, None]*nv+np.arange(nv)).ravel())
-        start += len(count)*nv
-    rows = np.concatenate(indices)
+    core = tuple(c.holes for c in channels)
+    rows = np.concatenate(_uadc_ee.projector(tuple(map(len, core)),
+                                             tuple(c.nv for c in channels), core, both))
+    start = sum(len(count)*len(particles) for count, _, particles in _blocks(channels))
 
     def expand(vector):
         x = np.zeros(start)
@@ -207,7 +206,25 @@ class _Projected:
     include_double_core: bool
     residual: np.ndarray
     _next: float
+    _parent: object = field(repr=False, compare=False)
     correlate_core = False
+
+    def _count_parent(self):
+        """Rebuild this projection with the same padded ground amplitudes."""
+        restricted = isinstance(self._parent, radc.RADC)
+        a = copy(self._parent)
+        a._adc_es = self._adc_es
+        a.include_double_core = self.include_double_core
+        a.correlate_core = self.correlate_core
+        a.core_orbitals = self.core_orbitals
+        core = _tuple(self.core_orbitals, restricted)
+        active = _tuple(a.get_frozen_mask(), restricted)
+        occ = _tuple(a._nocc, restricted)
+        a._core_masks = tuple(np.isin(np.flatnonzero(m)[:n], group)
+                              for m, n, group in zip(active, occ, core, strict=True))
+        ao2mo = radc_ao2mo if restricted else uadc_ao2mo
+        a.transform_integrals = partial(_integrals, copy(self._parent), ao2mo, restricted)
+        return a
 
     @property
     def E(self):
@@ -219,11 +236,17 @@ class _Projected:
 
 
 def solve(valence, core_orbitals, nroots, include_double_core):
-    from . import adc_ops
+    from . import adc_ops, radc_triplet
     if (not isinstance(nroots, Integral) or isinstance(nroots, bool) or nroots < 1
             or not isinstance(include_double_core, (bool, np.bool_))):
         raise ValueError('use positive integer nroots and boolean include_double_core')
     restricted = isinstance(valence, radc.RADC)
+    triplet = isinstance(valence, radc_triplet._Triplet)
+    if triplet:
+        # The public triplet solve uses spatial MO indices. Also accept
+        # its two identical spin lists for a round trip with core_orbitals.
+        if isinstance(core_orbitals, (list, tuple, np.ndarray)) and np.ndim(core_orbitals) == 1:
+            core_orbitals = (core_orbitals, core_orbitals)
     channels = _channels(valence, core_orbitals, restricted)
     core = _unpack([c.indices for c in channels], restricted)
     frozen = _unpack([c.frozen for c in channels], restricted)
@@ -232,11 +255,17 @@ def solve(valence, core_orbitals, nroots, include_double_core):
     xp, source, _, method, *_ = adc_ops._states(valence, None, True, 1.e-8)
     if 'CVS' in method or getattr(source, 'f_ov', None) is not None:
         raise ValueError('use a canonical valence EE-ADC(2) solve')
-    if xp is not np:
-        from . import radc_cvs, uadc_xas
-        cls = radc_cvs.CVSEE if restricted else uadc_xas.CVSEE
-        adc = cls(valence._scf, core_orbitals=core, frozen=frozen,
-                  correlate_core=False, include_double_core=include_double_core)
+    if triplet or xp is not np:
+        if triplet:
+            if core[0] != core[1] or (frozen and frozen[0] != frozen[1]):
+                raise ValueError('triplet CVS requires identical alpha and beta core selections')
+            adc = radc_triplet._new(valence._scf, frozen, xp is not np, True, core[0], False,
+                                    include_double_core)
+        else:
+            from . import radc_cvs, uadc_xas
+            cls = radc_cvs.CVSEE if restricted else uadc_xas.CVSEE
+            adc = cls(valence._scf, core_orbitals=core, frozen=frozen,
+                      correlate_core=False, include_double_core=include_double_core)
         adc.with_df = valence.with_df
         adc.max_space, adc.max_cycle = 80, 180
         adc.conv_tol, adc.tol_residual = 1.e-12, 1.e-9
@@ -257,7 +286,7 @@ def solve(valence, core_orbitals, nroots, include_double_core):
     es = ee(adc)
     eris = _integrals(adc, ao2mo, restricted)
     residual, edge = _project(es, eris, channels, include_double_core, nroots)
-    return _Projected(es, core, include_double_core, residual, edge)
+    return _Projected(es, core, include_double_core, residual, edge, adc)
 
 
 def _same_molecule(a, b):
@@ -345,9 +374,11 @@ def _cpu_states(core, indices, group, tol):
 
 
 def data(valence, core, vi, ci, grouped, tol):
-    from . import adc_ops
+    from . import adc_ops, radc_triplet
     if not hasattr(core, 'core_orbitals') or core.correlate_core:
         raise ValueError('use neutral CVS-EE roots with correlate_core=False')
+    if isinstance(valence, radc_triplet._Triplet) != isinstance(core, radc_triplet._Triplet):
+        raise ValueError('use triplet solves for both legs of a triplet-to-triplet spectrum')
     v = adc_ops._states(valence, vi, grouped, tol)
     xp, es, restricted, method, *_ = v
     if 'CVS' in method or getattr(es, 'f_ov', None) is not None:

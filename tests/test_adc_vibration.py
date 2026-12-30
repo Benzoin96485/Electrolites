@@ -265,22 +265,22 @@ def test_independent_energy_field_and_isr_differences(name, fit):
     assert error['transition'] < 1.e-6
 
 
-def test_scanner_model_and_independent_count(monkeypatch):
-    from electrolites import radc_count
-    mol = radc_grad.water()
-    scan = av.Scanner(scf.RHF(mol), verify_count=True, backend='cpu')
+@pytest.mark.parametrize('uhf', [False, True])
+def test_scanner_model_and_independent_count(monkeypatch, uhf):
+    from electrolites import radc_count, uadc_count
+    mol = uadc_grad.radical() if uhf else radc_grad.water()
+    counter = uadc_count if uhf else radc_count
+    scan = av.Scanner((scf.UHF if uhf else scf.RHF)(mol), verify_count=True, backend='cpu')
     scan(mol)
     point = scan.result
     with monkeypatch.context() as context:
-        context.setattr(radc_count, 'below', lambda *args: {'count': [0, 2]})
+        context.setattr(counter, 'below', lambda *args: {'count': [0, 2]})
         with pytest.raises(RuntimeError, match='root count'):
             scan(mol)
     assert scan.result is point and not scan.converged
     scan.auxbasis = adc_df.RI
     with pytest.raises(ValueError, match='new scanner'):
         scan(mol)
-    with pytest.raises(NotImplementedError, match='require RHF'):
-        av.Scanner(scf.UHF(uadc_grad.radical()), verify_count=True)
 
 
 @pytest.mark.parametrize('uhf', [False, True])

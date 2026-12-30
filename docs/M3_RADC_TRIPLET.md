@@ -2,7 +2,8 @@
 
 `electrolites.radc_triplet.solve` targets the $M_S=0$ component of
 each triplet from a real, canonical RHF reference. It supports valence
-EE-ADC(2), conventional or fitted correlation integrals, frozen occupied
+and [core-excited triplets](M3_RADC_TRIPLET_CVS.md), conventional
+or fitted correlation integrals, frozen occupied
 and virtual orbitals, and host or CUDA execution. It needs the neutral
 UADC equations in PySCF 2.13. adcc and ORCA are optional benchmark programs.
 

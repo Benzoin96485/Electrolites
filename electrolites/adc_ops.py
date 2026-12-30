@@ -154,7 +154,10 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
     selected = selection.selected
     if np.any(e[selected] <= 0.):
         raise ValueError('optical absorption requires positive transition energies')
-    if getattr(es, 'truncated_multiplet', False) and len(e)-1 in selected:
+    cut = getattr(es, 'truncated_multiplet', False)
+    if hasattr(es, 'triplet_dimension'):
+        cut = cut or es.next_energy-e[-1] <= degeneracy_tol
+    if cut and len(e)-1 in selected:
         label = 'triplet' if hasattr(es, 'triplet_dimension') else 'CVS'
         raise ValueError(f'incomplete degenerate {label} group, increase nroots')
     if restricted:
@@ -162,6 +165,12 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
     else:
         uadc_population._check_roots(adc, xp, es, selected)
     return selection
+
+
+def _reference(es, restricted):
+    if hasattr(es, 'triplet_dimension'):
+        return dict(reference='RHF', multiplicity=3, ms=0)
+    return dict(reference='RHF' if restricted else 'UHF')
 
 
 def _optical(mol, energy, point, xp, rho, multipoles, semiclassical, angular_points, slices):
@@ -211,8 +220,8 @@ def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=
     if group_degenerate:
         _collapse(result, slices)
     # e_ev is the line energy consumed by ecd.spectrum.
-    result.update(groups=groups, method=method, reference='RHF' if restricted else 'UHF',
-                  e_ev=result['energy_ev'])
+    result.update(groups=groups, method=method, e_ev=result['energy_ev'],
+                  **_reference(es, restricted))
     return result
 
 
@@ -336,7 +345,7 @@ def transient(adc, initial=0, *, indices=None, origin='mass', multipoles=True,
                   initial_groups=tuple(i for _, i, _ in lines),
                   final_groups=tuple(j for _, _, j in lines),
                   skipped_groups=skipped, root_energy=e.copy(), e_ev=result['energy_ev'],
-                  method=method, reference='RHF' if restricted else 'UHF')
+                  method=method, **_reference(es, restricted))
     return result
 
 
@@ -347,8 +356,10 @@ def core_states(valence, core_orbitals, nroots=3, *, include_double_core=False):
     for UHF). Each selected core must be frozen in valence. All other frozen
     orbitals are spectators in both solves. The ground amplitudes exclude
     selected cores in both cases. Include two-core-hole doubles only with
-    include_double_core=True. The CPU result provides E and U for mixed
-    lines and adc_rixs. On GPU the native CVSEE solver is returned.
+    include_double_core=True. With radc_triplet.solve, pass spatial MO
+    indices to get a full triplet CVS solver on either backend. Otherwise
+    the CPU result provides E and U for mixed lines and adc_rixs, while
+    the GPU result is a native CVSEE solver.
     """
     from . import _adc_core_valence
     return _adc_core_valence.solve(valence, core_orbitals, nroots, include_double_core)
@@ -426,7 +437,7 @@ def core_valence(valence, core, initial=0, *, direction='absorption', valence_in
                   final_groups=tuple(j for _, _, j in lines),
                   core_energy=ce.copy(), valence_energy=ve.copy(), e_ev=result['energy_ev'],
                   direction=direction, method='CVS-EE/EE-ADC(2)', core_orbitals=core.core_orbitals,
-                  include_double_core=core.include_double_core, reference='RHF' if restricted else 'UHF')
+                  include_double_core=core.include_double_core, **_reference(es, restricted))
     return result
 
 

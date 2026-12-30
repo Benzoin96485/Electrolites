@@ -276,3 +276,10 @@ requested $10^{-9}$. The single-root controls therefore refine the
 same PySCF action with `lindep=1.e-26` and report both residuals.
 In this case refinement changed the energy by $5.62\times10^{-10}$
 hartree and brought the residual below $10^{-14}$.
+
+To verify the lowest physical levels independently of the iterative
+solver, pass the completed parent to
+[`radc_count.audit`](M1_RADC_LOWEST.md#core-projections). For example,
+`radc_count.audit(ee, nroots=2)` checks the first two singlet energies
+and additional reported members of the boundary group. The check uses
+the same correlation, active-space and double-core choices as the solve.
