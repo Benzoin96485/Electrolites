@@ -32,6 +32,11 @@ def test_independent_determinants(name, fit):
     target = np.stack([d.beta(*p) for p in bench.PAIRS])
     assert abs(result['beta']-target).max() < 2.e-7
     assert abs(q.e_tot-d.e_tot) < 2.e-10
+    term = bench.third_terms(q, d)
+    assert abs(term['singles']-term['commutator_singles']) < 1.e-9
+    assert abs(term['doubles']-term['commutator_doubles']) < 1.e-9
+    if name == 'h4':
+        assert term['singles'] < -4.e-4
     assert result['solver'] == 'direct' and result['backend'] == 'cpu'
     assert max(result[k] for k in ('residual', 'adjoint_residual', 'amplitude_residual')) < 1.e-9
 

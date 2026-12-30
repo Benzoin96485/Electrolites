@@ -154,6 +154,23 @@ def fields(q, d, full=False):
                 alpha_error=abs(np.array(alpha)-expected).max(axis=(1, 3, 4)).tolist())
 
 
+def third_terms(q, d):
+    """Test the G sign with three identical static z-directed responses."""
+    from benchmarks._cc2_quadratic_determinants import _second
+    from electrolites import cc2_quadratic as qr
+    c = q.cc
+    response = c.solve(q.xi, [0j], *q._settings)[0][0j][2]
+    x = qr._Direction(c, response, None)
+    _, vo, m, _ = qr._pair(c, x, x)
+    g1 = 3*qr._dot(x.g, m)
+    g2 = 3*qr._dot(x.z, vo)
+    _, _, singles = d._leg(0.)
+    z = singles[2]
+    col = _second(d.hhat, z, z, z[:, 0])-z @ _second(d.hhat, z, z)
+    return dict(singles=g1, doubles=g2, commutator_singles=d.upper @ col,
+                commutator_doubles=d.doubles @ col)
+
+
 def slopes(q, d, pair=(.072+.013j, .05+.01j)):
     """Compare analytic frequency derivatives with real and imaginary increments."""
     u, v = pair
@@ -180,7 +197,8 @@ def controls(name, fit=None, field=False, slope=False, refine=True):
     q, d, fock = dense(name, fit, refine=refine)
     result = hyperpolarizability(q, PAIRS)
     ref = np.stack([d.beta(*p) for p in PAIRS])
-    data = dict(case=name, fit=fit, fock=fock, error=abs(result['beta']-ref).max(),
+    data = dict(case=name, fit=fit, fock=fock, third=third_terms(q, d),
+                error=abs(result['beta']-ref).max(),
                 maximum=abs(ref).max(), energy=abs(q.e_tot-d.e_tot))
     if field:
         data.update(fields=fields(q, d, full=True))
