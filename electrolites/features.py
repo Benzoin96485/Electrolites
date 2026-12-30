@@ -289,6 +289,9 @@ register('mp5', 'mp5',
 register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
+register('radc_grad', 'radc_grad',
+         doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
+             'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
 register('adc_ops', 'adc_ops',
          doc='[G08, G12] EE-ADC(2) absorption and circular dichroism for RHF and UHF, '
              'including core spectra, second-order multipoles and transverse plane waves')
@@ -596,6 +599,12 @@ register('excited_population', 'excited_population',
              'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
              'for conventional RHF/RKS and UHF/UKS on CPU or GPU.')
 
+register('utd_hessian', 'utd_hessian',
+         doc='[G01, G02] Analytic UHF and UKS TDA or full TD Hessians in '
+             'vacuum and LR-C-PCM on CPU and GPU')
+register('utd_response', 'utd_response',
+         doc='[G01, I13] Spin-conserving open-shell excited-state multipoles, '
+             'spin-dependent fields, dipole derivatives and IR')
 register('utd_cpcm', 'utd_cpcm',
          doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
              'charge and spin densities for TDA and full TDHF/TDDFT')
@@ -618,6 +627,9 @@ register('triplet_grad', 'triplet_grad',
              'from conventional molecular RHF/RKS on CPU or GPU, including '
              'moving grids, LR-C-PCM and cavity derivatives.')
 
+register('dh_td_grad', 'dh_td_grad',
+         doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
+             'TDA and TDDFT with a conventional RKS parent and fitted doubles')
 register('cis_d_grad', 'cis_d_grad',
          doc='[G05] Analytic gradients and permanent dipoles for spin-scaled '
              'RI-CIS(D) states on a conventional RHF reference')
@@ -667,7 +679,8 @@ register('xas', 'xas',
 register('ops', 'ops',
          doc='[roadmap G06, G08] One-photon absorption and ECD for restricted '
              'and unrestricted references, including CIS/TDA excited-state '
-             'transitions. Multipoles and transverse plane waves on CPU or GPU.')
+             'transitions and full X,Y restricted quadratic response. '
+             'Multipoles and transverse plane waves on CPU or GPU.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '

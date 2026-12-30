@@ -7,8 +7,9 @@ from . import _td_grid, _td_response
 from ._population import array_module, real_array
 
 
-def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False):
-    """Separate a native unrestricted LR-C-PCM reference from its fields."""
+def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False,
+            second=False, nfields=0, fixed=False, max_memory=None, spectrum_only=False):
+    """Validate an unrestricted reference and separate any LR-C-PCM fields."""
     from . import _tda_cpcm, _td_reference
     xp = array_module(c)
     if xp is np:
@@ -27,7 +28,9 @@ def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False
         raise ValueError('inconsistent TDA or full TD solver and X/Y amplitudes')
     if getattr(td, 'wfnsym', None) is not None:
         raise NotImplementedError('use the full response space without a symmetry filter')
-    bare, solvent = _tda_cpcm.prepare(td, unrestricted=True)
+    bare, solvent = td, None
+    if getattr(td._scf, 'with_solvent', None) is not None:
+        bare, solvent = _tda_cpcm.prepare(td, unrestricted=True)
     mf = bare._scf
     _td_response._check_environment(bare)
     if (not isinstance(mf.max_memory, Real) or isinstance(mf.max_memory, bool)
@@ -44,24 +47,39 @@ def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False
         raise ValueError('nonorthonormal unrestricted reference orbitals')
     kind, exchange = _td_response._functional(mf)
     pairs = sum(k*(n-k) for k in mf.mol.nelec)
-    work = _td_reference._workspace(mf, pairs, kind, block_size, False, bool(exchange), max_cycle)
+    work = _td_reference._workspace(mf, pairs, kind, block_size, second, bool(exchange), max_cycle,
+                                    nfields=nfields, fixed=fixed, full=not tda)
     work += 8.e-6*40*n*n
-    if derivatives:
-        work += solvent.workspace(False)
-    else:
-        g = solvent.size
-        work += 8.e-6*(4*g*g+3*g*n*n+10*g)
-    if work > mf.max_memory:
+    if second:
+        m = nfields+(0 if fixed else 3*mf.mol.natm)
+        # Two independent orbital frames and both AO spin responses.
+        work += 8.e-6*(48*m*n*n+6*pairs*pairs+8*m*pairs+128*n*n)
+        if kind:
+            from . import _tda_grid
+            _tda_grid.check(mf, fixed=fixed)
+            work += 8.e-6*block_size*(16*m*n+220*m+4800)
+    elif spectrum_only:
+        # Refine just the first derivative without requiring fourth XC
+        # derivatives, Becke Hessians or second surface-integral batches.
+        work += 8.e-6*(24*pairs*pairs+12*min(pairs, 32)*n*n+128*n*n)
+    if solvent is not None:
+        if derivatives or second:
+            work += solvent.workspace(second, nfields=nfields, fixed=fixed)
+        else:
+            g = solvent.size
+            work += 8.e-6*(4*g*g+3*g*n*n+10*g)
+    if work > (mf.max_memory if max_memory is None else max_memory):
         raise MemoryError(f'estimated TD response workspace {work:.1f} MB exceeds max_memory')
     if xp is not np:
         from . import _tda_gpu
         _tda_gpu.check_memory(work)
-    solvent.build()
-    solvent.check_ground(mf)
+    if solvent is not None:
+        solvent.build()
+        solvent.check_ground(mf)
     return bare, solvent, work
 
 
-def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle):
+def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle, solve):
     """Solve one coupled system, including occupied and virtual spectators."""
     gap = xp.concatenate([g.ravel() for g in gaps])
     source = xp.concatenate([a.ravel() for a in rhs])
@@ -82,8 +100,11 @@ def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle):
     def aop(z):
         return (potential(density(z))/gap).reshape(z.shape)
 
-    b = (-source/gap).reshape(1, -1)
-    z = _td_response._adjoint(aop, b, tol, max_cycle, xp).ravel()
+    if solve is None:
+        b = (-source/gap).reshape(1, -1)
+        z = _td_response._adjoint(aop, b, tol, max_cycle, xp).ravel()
+    else:
+        z = solve(source[None])[0]
     d = density(z)
     residual = float(abs(source + gap*z + potential(d)).max())
     if not np.isfinite(residual) or residual > max(1e-8, 20*tol):
@@ -102,7 +123,7 @@ def _frozen(c, energy, active, source, xp):
 
 def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
                block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6, solvent=None,
-               derivatives=False):
+               derivatives=False, separate_weights=False, orbital_solver=None):
     """Return the spin AO correction and both unpreconditioned residuals.
 
     Input amplitudes and densities have already passed the shape, reality
@@ -187,7 +208,7 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
             mf, kind, densities['ground'], .5*plus_dm, xp, block_size)
     for b, v, o, f in zip(rhs, virtual, occupied, f0):
         b += 2*v.T @ f @ o
-    z, residual = _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle)
+    z, residual = _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle, orbital_solver)
     if derivatives:
         # The symmetric part of the derivative with respect to orbital
         # columns multiplies -dS. Include the occupied and virtual gap
@@ -198,5 +219,5 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
         columns += (f0+response(z)) @ densities['ground']
         weighted += c @ ct @ columns
         w = .5*(weighted+weighted.swapaxes(1, 2))
-        return z + frozen, residual, err, w.sum(axis=0)
+        return z + frozen, residual, err, w if separate_weights else w.sum(axis=0)
     return z + frozen, residual, err

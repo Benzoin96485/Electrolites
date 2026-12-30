@@ -47,8 +47,9 @@ def _nuclear(td, state, offset, options):
     return other, grad['gradient'].ravel(), moment, grad['energy']
 
 
-def differences(td, state, result, electric, options, fd, records=None):
+def differences(td, state, result, electric, options, fd, records=None, *, drivers=None):
     """Two nuclear/field step sizes with fresh SCF, TD, relaxed density and forces."""
+    nuclear, prepare, gradient_fn, track = drivers or (_nuclear, solve, _gradient, overlap)
     mol = td.mol
     h = _curvature(result)
     apt = result['dipole_derivative'].reshape(-1, 3)
@@ -73,14 +74,14 @@ def differences(td, state, result, electric, options, fd, records=None):
                 for sign in (1, -1):
                     shift = sign*delta*d
                     if mode == 'nuclear':
-                        other, gradient, moment, energy = _nuclear(td, state, shift, options)
+                        other, gradient, moment, energy = nuclear(td, state, shift, options)
                         value = np.hstack((gradient, moment))
                     else:
                         op = np.einsum('x,xij->ij', shift, ops)
-                        other = solve(mol, perturbation=op, **options)
+                        other = prepare(mol, perturbation=op, **options)
                         energy = float(other._scf.e_tot)+float(other.e[state-1])-nuclei @ shift
                         if not d[3:].any():
-                            gradient, density = _gradient(other, state, derivative, shift[:3],
+                            gradient, density = gradient_fn(other, state, derivative, shift[:3],
                                                           return_density=True)
                             forces.append(-gradient)
                         else:
@@ -89,7 +90,7 @@ def differences(td, state, result, electric, options, fd, records=None):
                             dm = excited_population.densities(other, state, relaxed=True)['relaxed']
                             density = host(dm.sum(axis=0))
                         value = np.einsum('xij,ij->x', ops, density)-nuclei
-                    tracked = overlap(td, other, state)
+                    tracked = track(td, other, state)
                     minimum, count = min(minimum, tracked), count+1
                     slopes.append(value)
                     values.append(energy)
@@ -119,10 +120,14 @@ def benchmark(case, *, fd='none', records=None, **kwargs):
     td = solve(build.args[0], **options)
     result = td_response.vibrational(td, state, origin=ORIGIN)
     electric = td_response.analyze(td, state, origin=ORIGIN)
+    return report(case, td, state, result, electric, options, fd, records, kwargs.get('basis', 'sto-3g'))
+
+
+def report(case, td, state, result, electric, options, fd, records, basis, drivers=None):
     def residual(r):
         return max(r['cptd_residual'], r['cpscf_residual'], r['asymmetry'])
 
-    row = dict(case=case, backend=result['backend'], basis=kwargs.get('basis', 'sto-3g'),
+    row = dict(case=case, backend=result['backend'], basis=basis,
                point=options['point'], gap=result['separation'], root=result['root_number'],
                residual=max(residual(result), residual(electric)), energy=result['energy'],
                gradient=result['gradient'].tolist(), hessian=_curvature(result).tolist(),
@@ -131,7 +136,7 @@ def benchmark(case, *, fd='none', records=None, **kwargs):
                block_error=max(_max(result['dipole_dipole']+electric['hessian'][:3, :3]),
                                _max(result['dipole']+electric['gradient'][:3])))
     if fd != 'none':
-        row['checks'] = differences(td, state, result, electric, options, fd, records)
+        row['checks'] = differences(td, state, result, electric, options, fd, records, drivers=drivers)
     return row
 
 
