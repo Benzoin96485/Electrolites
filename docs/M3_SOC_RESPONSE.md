@@ -338,8 +338,9 @@ uses `coupling='projected'`, the model that reproduces the ORCA couplings.
   points per sphere, so the cavity discretization can explain this. A
   common cavity was not tested.
 - **A missed root.** With four roots, TDHF in ORCA returns 0.360605 Eh as
-  S4 of HOBr. With 8 or 12 roots it finds an additional singlet at
-  0.353964 Eh, as our dense solver does. The comparison omits this root.
+  S4 of HOBr. With 5, 6, 8 or 12 roots it finds an additional singlet at
+  0.353964 Eh, as our dense solver does. The projected comparison omits
+  this root only for this four-root input. See the [root-count audit](ORCA7_DISCREPANCIES.md#hobr-tdhf-root-selection-before-spinorbit-coupling).
 - H2CS has a triplet instability in TDHF. ORCA stops there with an error
   and so does our dense solver.
 

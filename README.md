@@ -419,6 +419,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 
 | capability | how | validation and timing |
 |---|---|---|
+| [Spin-forbidden moments and SOC response](docs/M3_SOC_RESPONSE.md) | `soc_response.moments(triplets)`, `soc_response.mix(singlets, triplets)` [E] | Length and velocity, first-order lifetimes and X/Y state interaction with linear-response solvent. Full two-electron Breit–Pauli for RHF in vacuum. |
 | Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Projected SOC with two excited-state dipole models for full response. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
 | [Magnetic circular dichroism](docs/M3_MCD.md) from restricted TD or CAS spin–orbit states | `mcd.run`, `mcd.from_cas`, `mcd.analyze`, `mcd.spectrum` [E] | Signed fields, Boltzmann weights, oriented and powder spectra in two dipole gauges and with plane waves. 37 ORCA 7 inputs and 24 broadened spectra. Use `convention='orca7'` for the TD comparison. |
 | [Correlated CAS magnetism](docs/M5_CAS_MAGNETIC.md) | `cas_magnetic.CASReference.interaction` [E] | Diagonal and multistate scalar Hamiltonians in a common CAS basis. Magnetic operators at CAS level |
@@ -684,7 +685,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Remaining limitations** include COSX26, COS-BUPO/J, fragment-dependent DLPNO gradients,
-  same-sector spin-flip gradient matrices at degeneracy, SOC-TDDFT with solvent and coupled-cluster F12.
+  same-sector spin-flip gradient matrices at degeneracy, open-shell SOC between different
+  multiplicities and open-shell local CC-F12.
 
 ## Documentation map
 

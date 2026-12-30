@@ -3620,6 +3620,38 @@ within 4.81e−10 Eh/bohr. The derivative of the ORCA energies differs
 by 1.84e−5 Eh/bohr. The checks support the projected solution for this
 state and leave the source of the difference open.
 
+## HOBr TDHF root selection before spin–orbit coupling
+
+**Reproduced in ORCA 7.0.0.** Use the `hobr-hf-rpa-exact` input in
+[the projected SOC controls](../benchmarks/data/soc_response_orca7.json)
+with `NRoots` set to 3, 4, 5, 6, 8 or 12 in separate clean directories.
+RHF/def2-SVP, no RI, no frozen orbitals, `MaxDim 25`, `RTol 1.e-9` and
+the molecular coordinates are identical. Every run terminates normally
+at the same RHF energy (−2647.4151585301606 Eh). The table concerns
+spin-free **singlets** before the SOC matrix is built.
+
+| Requested | ORCA fourth root, Eh | ORCA fifth root, Eh | Largest singlet residual |
+|---:|---:|---:|---:|
+| 3 | — | — | 3.16e−10 |
+| 4 | 0.3606054982 | — | 1.24e−10 |
+| 5 | 0.3539638777 | 0.3606054982 | 3.92e−10 |
+| 6 | 0.3539638777 | 0.3606054982 | 5.62e−10 |
+| 8 | 0.3539638776 | 0.3606054982 | 1.02e−10 |
+| 12 | 0.3539638776 | 0.3606054982 | 9.65e−10 |
+
+`python -m benchmarks.soc_hobr_roots` compares the [recorded values](../benchmarks/data/soc_hobr_roots.json)
+against a full TDHF solve from MO integrals and applies the independent
+direct AO response to the resulting X and Y vectors. The maximum AO
+residual is 1.45e−11. Every reported energy has a distinct dense match
+within 5.2e−9 Eh. The four-root run returns dense states 1, 2, 3 and 5.
+A small residual checks the states found but cannot establish that all
+lower roots were found. The internal cause is unknown.
+
+For the four-root SOC matrix comparison only, the benchmark projects
+onto these same four singlets. The production dense solver retains the
+lower fourth root. Re-extract from `root3/calc.out` through `root12/calc.out`
+for the six counts above using `--extract DIRECTORY`.
+
 ## Quadrupole strengths and coherent scattering with SOC
 
 * Rebuilding [76 Ti⁴⁺ and Cu²⁺ velocity strengths](M4_CAS_XRAY_E2.md#soc-velocity-quadrupole-discrepancy)

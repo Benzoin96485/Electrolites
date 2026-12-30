@@ -195,6 +195,9 @@ register('stability', 'stability',
 register('smartscf', 'smartscf',
          doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
              'with frozen orbitals, subspace constraints and stability checks')
+register('soc_response', 'soc_response',
+         doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
+             'Full two-electron Breit-Pauli response for RHF in vacuum.')
 register('symmetry', 'symmetry',
          doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
              'and optional unique shell quartets for conventional J/K')
