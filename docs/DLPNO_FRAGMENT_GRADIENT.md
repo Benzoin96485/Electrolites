@@ -393,6 +393,17 @@ It cannot establish a unique internal implementation, per-fragment
 frozen-core semantics or open-shell or CCSD settings. Independent
 three-step CPU checks for the two mixed rows gave maximum total
 errors of 1.06e-10 and 6.77e-9 Hartree/bohr, respectively.
+The corresponding A100 checks gave 9.21e-10 and 6.82e-9. The
+direct CPU/GPU maximum differences were 7.06e-13 and 1.36e-12.
+
+With `checkpoint_pnos=True` the adjoint rebuilds individual pair
+subspaces in the reverse sweep. Each detached view must carry its
+pair's effective cuts, including the conversion to ordered occupation
+units. The same snapshot is used by the optional parallel worker.
+Single-GPU checkpointed gradients agreed with the direct reference
+on atom 1 within 1.71e-13 for the mixed gross/unordered trimer and
+5.10e-13 for the two-cut CCSD trimer. The tests additionally inspect
+every serialized pair's effective cuts.
 
 ```bash
 python -m benchmarks.dlpno_fragment_conventions /scratch/new-controls --orca /path/to/orca

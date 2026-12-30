@@ -762,6 +762,10 @@ def _checkpointed_pair_build(self, p, name):
     view = SimpleNamespace(**{key: getattr(self, key) for key in names})
     view._K_pao = MethodType(self._K_pao.__func__, view)
     scalar = name == '_sc_mp2_pair_energy'
+    if not scalar and getattr(self, 'fragment_plan', None) is not None:
+        # A detached view has no mutable plan. Snapshot this pair's
+        # effective occupation and completeness cuts for both sweeps.
+        view.opt = self.fragment_plan.mp2_pair_options(p)
     evaluate = rebind(getattr(RefDLPNO, name), **dict(_names, np=self.numeric))
 
     def forward():
