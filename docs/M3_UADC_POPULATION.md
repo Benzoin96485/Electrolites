@@ -3,8 +3,9 @@
 `electrolites.uadc_population.solve` analyzes selected spin-conserving
 EE, IP, EA, CVS-IP and CVS-EE roots from [Electrolites UADC](M1_UADC_GPU.md),
 [CVSIP](M1_UADC_CVS.md), [CVSEE](M1_UADC_XAS.md) or a molecular [PySCF UADC](https://pyscf.org/user/adc.html)
-calculation. It uses real, fixed-orbital state densities in the full AO
-basis. See also [closed-shell EE and EOM](M3_EOM_POPULATION.md) and
+calculation. It defaults to real fixed-orbital state densities in the
+full AO basis. Pass `relaxed=True` for [energy-derivative densities](M3_UADC_GRAD.md)
+on a canonical UHF reference. See also [closed-shell EE and EOM](M3_EOM_POPULATION.md) and
 [closed-shell IP, EA and CVS-IP](M3_RADC_CHARGED.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 documents a closed-shell ADC2 implementation with EOM-like moments.
@@ -56,15 +57,26 @@ should be treated as read-only.
 
 ## Densities and particle numbers
 
-`ground` and `excited` are the reference and final alpha/beta AO
+By default, `ground` and `excited` are the reference and final alpha/beta AO
 one-particle densities of shape `(2, nao, nao)`. They include the
 original frozen occupied columns, even with different frozen occupied
-and virtual sets in each spin. Frozen terms cancel from
+and virtual sets in each spin. In this fixed-orbital pair the frozen terms cancel from
 `difference = excited - ground`. The effective-operator conventions are
 those of [Stahl and Sokolov, Eqs. (6), (7), (12), (13)](https://arxiv.org/pdf/2403.06241)
 for EE and [Stahl, Banerjee and Sokolov, Eqs. (20), (25), (26)](https://arxiv.org/pdf/2204.13164)
-for charged states. `fixed_ground` and `fixed_excited` refer to the
-same two densities. Orbital response is unavailable.
+for charged states. `fixed_ground` and `fixed_excited` always refer
+to these fixed-orbital densities.
+
+With `solve(adc, relaxed=True)`, `ground` and `excited` instead hold
+the derivatives of the matched MP2 and state energies with respect to
+one-electron perturbations. The orbital response includes rotations
+between frozen and active orbitals. `analyze()` and `ndo()` follow the
+chosen state densities. Set `relaxed=False` on either method to inspect
+the saved fixed pair. Transition moments and Dyson orbitals keep their
+ISR definitions. Compute a higher buffer root and use tightly converged
+references. The response adds a solve for each distinct selected group.
+For energy-only solvers or fitted CPU derivatives, use
+[`uadc_grad.kernel(adc, gradient=False).analyze()`](M3_UADC_GRAD.md).
 
 The total energy in hartree is `energy = scf_energy + e_corr + excitation`.
 Here `excitation` always means the reported ADC energy including its

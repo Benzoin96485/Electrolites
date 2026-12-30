@@ -8,6 +8,8 @@ For the restricted implementation see [RADC](M1_ADC_PROPERTIES_ECD.md).
 For [spin-resolved populations](M3_UADC_POPULATION.md) use a completed
 solve with full transition moments. The analysis includes EE natural
 transition orbitals and distinguishes IP/EA pole weights from density changes.
+For [relaxed densities, static dipoles and nuclear gradients](M3_UADC_GRAD.md)
+an energy-only solve suffices.
 
 ## Example
 

@@ -10,6 +10,7 @@ absorption with an excited electron in the virtual space, use
 [CVS-EE-UADC(2)](M1_UADC_XAS.md).
 For a closed-shell RHF reference, [CVS-IP-RADC(2)](M1_RADC_CVS.md)
 returns one spin-summed line per doublet.
+For spin-resolved energy derivatives see [UADC gradients](M3_UADC_GRAD.md).
 
 This is an extension to [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
