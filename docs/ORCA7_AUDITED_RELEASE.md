@@ -26,6 +26,7 @@ and a reproduction of an experiment are separate claims.
 | Magnetic properties | [Scalar DKH, X2C and ZORA hyperfine operators](M6_MAGNETIC_PC.md) and the spin tensor with point or Gaussian magnetization | One-electron terms only. The ket derivative agrees with independent four-component checks. [The full-text and covariance checks](M6_MAGNETIC_PC_SANDHOEFER.md) identify specific ORCA 7.0.0 output differences. |
 | Two-electron picture change | [Scalar X2C Coulomb RHF/UHF](M6_X2C_COULOMB.md) with field and nuclear derivatives. Full RKB checks and 624 displaced SCFs. | The one-electron projector stays fixed during each calculation. No spin-dependent interaction, Gaunt, Breit or DFT terms. ORCA's scalar one-electron model is only a baseline. |
 | Molecular mean-field X2C | [Scalar Dirac–Coulomb RHF/UHF](M6_X2C_MEAN_FIELD.md), polar decoupling of the converged molecular Fock operator and 768 displaced SCFs | Uses the supplied basis for both components and retains all scalar repulsion terms. Spinor DHF controls are exact in concentric s bases. |
+| Spinor X2C | [Complex Dirac–Coulomb stationary solutions and stability](M6_X2C_SPINOR.md), 912 displaced SCFs, matched four-component energies and gradients, CPU and CUDA | Uses a common spatial basis. An unrestricted solution can converge at a saddle. Stability eliminates the negative branch before testing the electronic curvature. |
 | Spin-orbit hyperfine response | [Direct spin and orbital derivative](M6_X2C_MAGNETIC_RESPONSE.md) with spin-linear one- and two-electron sources | Collinear UHF with rotations into both branches. Verified with 84 signed complex SCFs. Two-spin interactions, Gaunt and Breit are omitted. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
@@ -310,6 +311,9 @@ python -m benchmarks.cosmors_conformers --gpu
 python -m benchmarks.cosmors --gpu "acetone in water" "methanol in water"
 python -m pytest -q -rs tests/test_x2c_mean_field*.py tests/test_x2c_magnetic_response*.py
 python -m benchmarks.x2c_mean_field --oh-rotation
+python -m pytest -q -rs tests/test_x2c_spinor*.py
+python -m benchmarks.x2c_spinor --scan
+python -m benchmarks.x2c_spinor --stabilize --label oh
 python -m pytest -q -rs tests/test_adc_ion*.py tests/test_stda_grad*.py
 python -m pytest -q -rs tests/test_draco*.py
 # The molecular comparison below needs the optional DRACO 1.0.0 archive.

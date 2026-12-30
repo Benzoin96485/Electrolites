@@ -213,6 +213,9 @@ register('x2c_coulomb', 'x2c_coulomb',
 register('x2c_mean_field', 'x2c_mean_field',
          doc='[B02] Molecular mean-field X2C from the scalar Dirac-Coulomb '
              'RHF/UHF equations with nuclear gradients, fields and spin tensors')
+register('x2c_spinor', 'x2c_spinor',
+         doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
+             'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
 register('x2c_magnetic_response', 'x2c_magnetic_response',
          doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
              'one- and two-electron SOC and both energy branches')

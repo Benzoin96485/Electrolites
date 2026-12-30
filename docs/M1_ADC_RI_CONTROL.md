@@ -38,7 +38,7 @@ Across six fits (cc-pV{D,T,Q}Z/C and def2-{SVP,TZVP,QZVPP}/C), the
 two CPU implementations agree within 3.9e−14 Eh and 3.1e−11 in
 oscillator strength over 18 roots. The largest residual of the ordered
 prediction relative to ORCA is 4.44e−9 Eh. ORCA's EOM-like transition
-moments, described in [`5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2),
+moments, described in [section 5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2),
 are outside this strength comparison.
 
 Removing `DTol` from the tight deck changes the printed EOM threshold
@@ -51,8 +51,8 @@ The residuals discussed here refer to tight runs.
 
 ## Ordered product test
 
-For the Hermitian construction see [Herbst et al., `2](https://arxiv.org/pdf/1910.07757#page=4)
-and [Rehn, `3.4, Eqs. 3.63 and 3.70–75](https://archiv.ub.uni-heidelberg.de/volltextserver/19871/1/Dissertation_Dirk_Robert_Rehn.pdf#page=46).
+For the Hermitian construction see [Herbst et al., section 2](https://arxiv.org/pdf/1910.07757#page=4)
+and [Rehn, section 3.4, Eqs. 3.63 and 3.70–75](https://archiv.ub.uni-heidelberg.de/volltextserver/19871/1/Dissertation_Dirk_Robert_Rehn.pdf#page=46).
 In particular Eq. 3.72 contains two energy denominators with equal
 weight. Define real spatial-orbital quantities in chemists' notation
 

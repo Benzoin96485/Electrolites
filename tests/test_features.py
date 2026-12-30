@@ -166,6 +166,7 @@ drivers = {
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators', 'x2c_coulomb': 'solve',
     'x2c_mean_field': 'solve', 'x2c_magnetic_response': 'analyze',
+    'x2c_spinor': 'solve',
     'dkh_hfc': 'analyze',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
