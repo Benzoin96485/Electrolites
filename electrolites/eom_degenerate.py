@@ -5,7 +5,7 @@ selection projects IP or EE as in cvs_grad. See docs/M3_EOM_DEGENERATE.md.
 """
 
 from dataclasses import dataclass
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 
@@ -128,6 +128,52 @@ class Result:
         g = self.relative_gradient_matrix if relative else self.gradient_matrix
         return np.einsum('ki,ijax,jk->kax', np.linalg.inv(v), g, v)
 
+    def squared_gap_modes(self, *, rtol=1.e-8, atol=1.e-16):
+        """Return signed coefficients and orthonormal Cartesian axes for two roots.
+
+        For a displacement d, the squared first-order splitting equals
+        sum_k weights[k] * (axes[k] dot d)**2. A negative coefficient
+        identifies a direction with complex first-order eigenvalues. Use
+        unweighted Cartesian displacements in bohr. The absolute cutoff
+        and returned weights have units (Eh/bohr)**2.
+        """
+        if len(self.indices) != 2:
+            raise ValueError('squared gap modes require exactly two degenerate roots')
+        if not all(isinstance(x, Real) and not isinstance(x, bool)
+                   and np.isfinite(x) and x >= 0. for x in (atol, rtol)) or rtol >= 1.:
+            raise ValueError('require finite atol >= 0 and 0 <= rtol < 1')
+        a, b = self.gradient_matrix[0]
+        c, d = self.gradient_matrix[1]
+        # The discriminant is (a-d)^2 + (b+c)^2 - (b-c)^2. Compress
+        # its three vectors before diagonalizing to avoid a (3N)^2 array.
+        if not np.isrealobj(self.gradient_matrix) or not np.isfinite(self.gradient_matrix).all():
+            raise ValueError('expected finite real derivative matrices')
+        x = np.stack((a-d, b+c, b-c), axis=-1).reshape(-1, 3)
+        q, r = np.linalg.qr(x)
+        h = (r * np.array([1., 1., -1.])) @ r.T
+        weights, u = np.linalg.eigh(h)
+        # A badly scaled similarity transformation can cause cancellation.
+        # Do not resolve signs below the roundoff scale of this factorization.
+        noise = 64.*np.finfo(float).eps*np.sum(r*r)
+        cutoff = max(atol, rtol*np.max(abs(weights)), noise)
+        keep = np.flatnonzero(abs(weights) > cutoff)[::-1]
+        axes = (q @ u[:, keep]).T.reshape(len(keep), *a.shape)
+        return weights[keep], axes
+
+    def branching_plane(self, *, rtol=1.e-8, atol=1.e-16):
+        """Return two positive gap slopes and axes at a real rank-two splitting.
+
+        Equal slopes leave the choice of axes within the plane arbitrary.
+        A rank-deficient or indefinite squared gap has no such plane.
+        Cutoffs apply to squared slopes as in squared_gap_modes().
+        """
+        weights, axes = self.squared_gap_modes(rtol=rtol, atol=atol)
+        if np.any(weights < 0.):
+            raise ValueError('complex first-order slopes in the negative gap modes')
+        if len(weights) != 2:
+            raise ValueError('a real branching plane requires two independent splitting modes')
+        return np.sqrt(weights), axes
+
 
 def _options(indices, basis):
     try:
@@ -191,7 +237,7 @@ def _matrices(backend, mc, eris, gpu, u, sector, core, sub, dual, jr1, tol):
     err = np.empty((m, m))
 
     def unpack(v):
-        return v if gpu and sector == 'EE' else roots.unpack(mc, u, sector, v)
+        return v if gpu and sector in ('EE', 'SF') else roots.unpack(mc, u, sector, v)
 
     for j in range(m):
         r = unpack(sub.right[j])
@@ -214,7 +260,7 @@ def _matrices(backend, mc, eris, gpu, u, sector, core, sub, dual, jr1, tol):
     trace = np.trace(d, axis1=-2, axis2=-1)
     if u:
         trace = trace.sum(axis=-1)
-    expected = np.eye(m)*(count + {'IP': -1, 'EA': 1, 'EE': 0}[sector])
+    expected = np.eye(m)*(count + {'IP': -1, 'EA': 1, 'EE': 0, 'SF': 0}[sector])
     if not np.isfinite(g).all() or not np.isfinite(d).all() or not np.isfinite(err).all():
         raise RuntimeError('nonfinite EOM subspace response')
     if np.max(abs(trace-expected)) > 1e-6 or np.max(abs(err)) > 1e-6:

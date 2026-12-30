@@ -64,6 +64,17 @@ def eigenspace(matrix, indices):
 
 
 def _operator(mc, eris, u, gpu, sector):
+    if sector == 'SF':
+        import cupy as cp
+        from . import dfueom
+
+        obj = mc.EOMEESpinFlip()
+        imds = obj.make_imds()
+
+        def spin_flip(rows, left):
+            return dfueom._sigma_batch(obj, imds, rows, left=left)[1]
+
+        return cp, spin_flip
     if sector != 'EE':
         xp, _, action = (charged._device(mc, u, sector) if gpu
                          else charged._host(mc, u, sector, eris))
@@ -92,8 +103,13 @@ def _operator(mc, eris, u, gpu, sector):
 
 
 def solve(mc, eris, u, gpu, sector, indices, kept, full, basis, core):
-    """Assemble the restricted Jacobian and check both physical actions."""
-    n, m = len(kept), len(indices)
+    """Assemble the restricted Jacobian and check both physical actions.
+
+    The SF projector consists of three disjoint slices in a packed
+    spin sector. Delay expanding them until after the memory estimate.
+    """
+    n = int(sum(sl.stop-sl.start for sl in kept)) if sector == 'SF' else len(kept)
+    m = len(indices)
     full = int(full)
     if indices[-1] >= n:
         raise ValueError('root indices exceed the dimension of this sector')
@@ -102,7 +118,9 @@ def solve(mc, eris, u, gpu, sector, indices, kept, full, basis, core):
     mb = 8e-6 * (10*n*n + (4*batch + 8*m)*full + 2*m*m*mc.mol.nao**2)
     if mb > mc.max_memory:
         raise MemoryError(f'complete EOM subspace solve needs about {mb:.0f} MB')
-    if isinstance(kept, range):
+    if sector == 'SF':
+        kept = np.concatenate([np.arange(sl.start, sl.stop) for sl in kept])
+    elif isinstance(kept, range):
         kept = np.arange(n)
     xp, action = _operator(mc, eris, u, gpu, sector)
     host = np.asarray if xp is np else xp.asnumpy

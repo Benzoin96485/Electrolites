@@ -47,6 +47,11 @@ def molecule(case):
 
 def reference(case, mol, potential=None, initial=None):
     method, fit = CASES[case][2:4]
+    return hf_reference(mol, method, fit, potential, initial)
+
+
+def hf_reference(mol, method, fit, potential=None, initial=None):
+    """Tight canonical reference for the independent SF energy controls."""
     mf = getattr(scf, method)(mol)
     if fit:
         mf = mf.density_fit(auxbasis='weigend')
