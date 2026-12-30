@@ -1,0 +1,539 @@
+{
+  "program": "ORCA 7.0.0",
+  "theory": "HF/def2-SVP, DRACO",
+  "units": "atoms Angstrom, radii bohr, energies Eh, gradients Eh/bohr",
+  "cases": {
+    "ceh-cpcm-water-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "cpcm",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 80.151,
+      "radii": [
+        2.184855136,
+        2.488313579,
+        2.504430052
+      ],
+      "energy": -75.975340292339,
+      "dielectric": -0.01740775603376,
+      "cds": 0.0,
+      "points": 403,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-cpcm-water-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "cpcm",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 80.151,
+      "radii": [
+        3.333003341,
+        2.003359815,
+        2.437920768,
+        3.187408722
+      ],
+      "energy": -188.149294818777,
+      "dielectric": -0.15159793885442,
+      "cds": 0.0,
+      "points": 516,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-cpcm-water-ammonium": {
+      "name": "ammonium",
+      "charge": 1,
+      "mult": 1,
+      "atoms": "N .04 0 .015; H .59 .59 .59; H .59 -.59 -.59; H -.6 .59 -.59; H -.59 -.59 .60",
+      "model": "cpcm",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 80.151,
+      "radii": [
+        3.366618537,
+        2.202523202,
+        2.176723225,
+        2.102775773,
+        2.12867763
+      ],
+      "energy": -56.637493802539,
+      "dielectric": -0.1419257307356,
+      "cds": 0.0,
+      "points": 570,
+      "ceh": [
+        -0.06342471,
+        0.24641385,
+        0.25628167,
+        0.28558614,
+        0.27514305
+      ]
+    },
+    "ceh-smd-water-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "smd",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 78.355,
+      "radii": [
+        2.443467986,
+        2.180643305,
+        2.188110392
+      ],
+      "energy": -75.976933191365,
+      "dielectric": -0.02201537416349,
+      "cds": 0.00230637453465,
+      "points": 411,
+      "soln": 1.3328,
+      "soln25": 1.3323,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-smd-water-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "smd",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 78.355,
+      "radii": [
+        3.29042941,
+        2.475150816,
+        2.444470866,
+        2.589203205
+      ],
+      "energy": -188.146933783753,
+      "dielectric": -0.15591004260294,
+      "cds": 0.00607049848682,
+      "points": 536,
+      "soln": 1.3328,
+      "soln25": 1.3323,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-smd-water-ammonium": {
+      "name": "ammonium",
+      "charge": 1,
+      "mult": 1,
+      "atoms": "N .04 0 .015; H .59 .59 .59; H .59 -.59 -.59; H -.6 .59 -.59; H -.59 -.59 .60",
+      "model": "smd",
+      "solvent": "water",
+      "charges": "ceh",
+      "eps": 78.355,
+      "radii": [
+        3.560980856,
+        2.004840869,
+        1.991640337,
+        1.957550141,
+        1.968843509
+      ],
+      "energy": -56.633938173907,
+      "dielectric": -0.14309879225346,
+      "cds": 0.00468463158188,
+      "points": 470,
+      "soln": 1.3328,
+      "soln25": 1.3323,
+      "ceh": [
+        -0.06342471,
+        0.24641385,
+        0.25628167,
+        0.28558614,
+        0.27514305
+      ]
+    },
+    "ceh-cpcm-methanol-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "cpcm",
+      "solvent": "methanol",
+      "charges": "ceh",
+      "eps": 33.428,
+      "radii": [
+        2.183600746,
+        2.011530496,
+        2.02505528
+      ],
+      "energy": -75.980647265226,
+      "dielectric": -0.02416164639352,
+      "cds": 0.0,
+      "points": 421,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-cpcm-methanol-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "cpcm",
+      "solvent": "methanol",
+      "charges": "ceh",
+      "eps": 33.428,
+      "radii": [
+        3.213820274,
+        1.93091383,
+        2.359037882,
+        2.731677413
+      ],
+      "energy": -188.145555889438,
+      "dielectric": -0.14860180578337,
+      "cds": 0.0,
+      "points": 522,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-smd-methanol-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "smd",
+      "solvent": "methanol",
+      "charges": "ceh",
+      "eps": 32.613,
+      "radii": [
+        2.510498269,
+        2.068497896,
+        2.087892725
+      ],
+      "energy": -75.978628378853,
+      "dielectric": -0.02329636565984,
+      "cds": 0.00173835328572,
+      "points": 420,
+      "soln": 1.3288,
+      "soln25": 1.3265,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-smd-methanol-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "smd",
+      "solvent": "methanol",
+      "charges": "ceh",
+      "eps": 32.613,
+      "radii": [
+        3.099718983,
+        2.239366687,
+        2.710285328,
+        3.056235851
+      ],
+      "energy": -188.137726975289,
+      "dielectric": -0.14615282408958,
+      "cds": 0.00771341504914,
+      "points": 536,
+      "soln": 1.3288,
+      "soln25": 1.3265,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-cpcm-acetonitrile-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "cpcm",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 36.763,
+      "radii": [
+        3.901556674,
+        2.011530496,
+        2.02505528
+      ],
+      "energy": -75.969923680125,
+      "dielectric": -0.01009945286876,
+      "cds": 0.0,
+      "points": 250,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-cpcm-acetonitrile-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "cpcm",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 36.763,
+      "radii": [
+        3.213820274,
+        3.648869758,
+        4.076993809,
+        2.731677413
+      ],
+      "energy": -188.110103920072,
+      "dielectric": -0.10504132202453,
+      "cds": 0.0,
+      "points": 469,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-cpcm-acetonitrile-ammonium": {
+      "name": "ammonium",
+      "charge": 1,
+      "mult": 1,
+      "atoms": "N .04 0 .015; H .59 .59 .59; H .59 -.59 -.59; H -.6 .59 -.59; H -.59 -.59 .60",
+      "model": "cpcm",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 36.763,
+      "radii": [
+        4.096827933,
+        1.719576666,
+        1.697233923,
+        1.638378994,
+        1.658107741
+      ],
+      "energy": -56.617878654419,
+      "dielectric": -0.12226757609495,
+      "cds": 0.0,
+      "points": 194,
+      "ceh": [
+        -0.06342471,
+        0.24641385,
+        0.25628167,
+        0.28558614,
+        0.27514305
+      ]
+    },
+    "ceh-smd-acetonitrile-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "smd",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 35.688,
+      "radii": [
+        4.023768919,
+        2.068497896,
+        2.087892725
+      ],
+      "energy": -75.969410074567,
+      "dielectric": -0.00883932942408,
+      "cds": -0.0005975881606,
+      "points": 246,
+      "soln": 1.3442,
+      "soln25": 1.3416,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-smd-acetonitrile-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "smd",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 35.688,
+      "radii": [
+        3.099718983,
+        3.752637337,
+        4.223555978,
+        3.056235851
+      ],
+      "energy": -188.106214554244,
+      "dielectric": -0.10170807346092,
+      "cds": 0.00079581080289,
+      "points": 445,
+      "soln": 1.3442,
+      "soln25": 1.3416,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-smd-acetonitrile-ammonium": {
+      "name": "ammonium",
+      "charge": 1,
+      "mult": 1,
+      "atoms": "N .04 0 .015; H .59 .59 .59; H .59 -.59 -.59; H -.6 .59 -.59; H -.59 -.59 .60",
+      "model": "smd",
+      "solvent": "acetonitrile",
+      "charges": "ceh",
+      "eps": 35.688,
+      "radii": [
+        3.98395681,
+        1.650186303,
+        1.618332158,
+        1.534674993,
+        1.562673302
+      ],
+      "energy": -56.620023433153,
+      "dielectric": -0.12649312358477,
+      "cds": 0.00206014648796,
+      "points": 194,
+      "soln": 1.3442,
+      "soln25": 1.3416,
+      "ceh": [
+        -0.06342471,
+        0.24641385,
+        0.25628167,
+        0.28558614,
+        0.27514305
+      ]
+    },
+    "ceh-cpcm-dmso-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "cpcm",
+      "solvent": "dmso",
+      "charges": "ceh",
+      "eps": 47.381,
+      "radii": [
+        4.23560366,
+        2.011530496,
+        2.02505528
+      ],
+      "energy": -75.967357779817,
+      "dielectric": -0.00720686644518,
+      "cds": 0.0,
+      "points": 195,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-cpcm-dmso-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "cpcm",
+      "solvent": "dmso",
+      "charges": "ceh",
+      "eps": 47.381,
+      "radii": [
+        3.213820274,
+        3.982916743,
+        4.411040795,
+        2.731677413
+      ],
+      "energy": -188.103314506044,
+      "dielectric": -0.09777497790469,
+      "cds": 0.0,
+      "points": 439,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    },
+    "ceh-smd-dmso-water": {
+      "name": "water",
+      "charge": 0,
+      "mult": 1,
+      "atoms": "O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46",
+      "model": "smd",
+      "solvent": "dmso",
+      "charges": "ceh",
+      "eps": 46.826,
+      "radii": [
+        4.31801599,
+        2.068497896,
+        2.087892725
+      ],
+      "energy": -75.968487645529,
+      "dielectric": -0.00664248837199,
+      "cds": -0.00163709720586,
+      "points": 194,
+      "soln": 1.417,
+      "soln25": 1.4773,
+      "ceh": [
+        -0.28365146,
+        0.14496037,
+        0.13869109
+      ]
+    },
+    "ceh-smd-dmso-formate": {
+      "name": "formate",
+      "charge": -1,
+      "mult": 1,
+      "atoms": "C .1 0 0; O 1.13 .55 .05; O -1.05 .72 0; H -.02 -1.12 .1",
+      "model": "smd",
+      "solvent": "dmso",
+      "charges": "ceh",
+      "eps": 46.826,
+      "radii": [
+        3.099718983,
+        4.046884408,
+        4.517803049,
+        3.056235851
+      ],
+      "energy": -188.103013977937,
+      "dielectric": -0.0958483008684,
+      "cds": -0.00152483001566,
+      "points": 421,
+      "soln": 1.417,
+      "soln25": 1.4773,
+      "ceh": [
+        0.07433761,
+        -0.26286108,
+        -0.69719103,
+        -0.11428549
+      ]
+    }
+  }
+}

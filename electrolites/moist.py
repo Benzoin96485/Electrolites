@@ -6,6 +6,8 @@ SS(V)PE, DPCM, LPB (ionic solution), NLE (nonlocal) and SLIC (nonlinear).
 ``gsolv`` computes a solvation free energy from a gas-phase and a solution run.
 Equations: ``docs/M3_MOIST.md``.
 """
+from copy import copy
+
 import numpy as np
 from pyscf import df, lib, scf
 from pyscf.data import nist
@@ -382,12 +384,14 @@ class _Interface:
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
-            'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds'}
+            'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
+            'width_table', 'switch_cutoff'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
              kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
-             radii=None, scheme=None, isovalue=None, nonelectrostatic=None):
+             radii=None, scheme=None, isovalue=None, nonelectrostatic=None,
+             width_table='jcp2005', switch_cutoff=None):
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -434,6 +438,12 @@ class _Continuum:
                 raise ValueError('radii replaces radii_table, vdw_scale and r_probe')
             if cavity.upper() not in ('DROP', 'ISWIG'):
                 raise ValueError('radii needs the DROP or ISWIG cavity')
+        if width_table != 'jcp2005' or switch_cutoff is not None:
+            if cavity.upper() != 'ISWIG' or radii is None:
+                raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
+            from ._cpcm_widths import scale
+            scale(width_table, gen_grid.LEBEDEV_ORDER[lebedev_order], switch_cutoff)
+        self.width_table, self.switch_cutoff = width_table, switch_cutoff
         self.radii, self.scheme, self.isovalue = radii, scheme, isovalue
         if isinstance(nonelectrostatic, str):
             nonelectrostatic = {'solvent': nonelectrostatic}
@@ -448,7 +458,7 @@ class _Continuum:
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
-            'radii', 'scheme', 'isovalue', 'nonelectrostatic')})
+            'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff')})
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -467,8 +477,11 @@ class _Continuum:
         if self.nonelectrostatic is None:
             return {'energy': 0., 'gradient': 0.}
         if self.cds is None or gradient and 'gradient' not in self.cds:
-            self.cds = nonelectrostatic.solvation(self.mol, gradient=gradient,
-                                                  **self.nonelectrostatic)
+            if callable(self.nonelectrostatic):
+                self.cds = self.nonelectrostatic(self.mol, gradient=gradient)
+            else:
+                self.cds = nonelectrostatic.solvation(self.mol, gradient=gradient,
+                                                      **self.nonelectrostatic)
         return self.cds
 
     def _make_model(self, xp, s):
@@ -501,7 +514,8 @@ class _Continuum:
             self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng,
             method=self.surface_discretization_method, table=self.radii_table,
             scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
-            scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=xp)
+            scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=xp,
+            width_table=self.width_table, switch_cutoff=self.switch_cutoff)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
         self.model = self._make_model(xp, s)
@@ -820,6 +834,14 @@ def _mixin(base):
     where = 'on this cavity'
 
     class SCFWithContinuum(base):
+        def as_scanner(self):
+            # PySCF scanners shallow-copy the SCF attributes. Resetting a
+            # shared solvent would move the parent's surface and CDS too.
+            scanner = super().as_scanner()
+            if scanner is not self and scanner.with_solvent is self.with_solvent:
+                scanner.with_solvent = copy(self.with_solvent)
+            return scanner
+
         def undo_solvent(self):
             name = self.with_solvent.__class__.__name__
             obj = lib.view(self, lib.drop_class(self.__class__, SCFWithContinuum, name))
@@ -875,7 +897,10 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         The isodensity surface follows the density in every SCF cycle.
     isovalue : its density in atomic units, 0.001 by default.
     nonelectrostatic : solvent name or arguments of ``nonelectrostatic.solvation``, for
-        cavitation and dispersion energies. They enter the solvent energy.
+        cavitation and dispersion energies. A callable (mol, gradient=False)
+        can supply geometry-only terms such as SMD CDS. It returns a dict
+        with energy (Eh) and, on request, gradient (Eh/bohr, atoms by 3).
+        These terms enter the solvent energy and are cleared on reset.
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
     scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
         see ``drop.SCHEMES``.
@@ -884,6 +909,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     radii : geometry-dependent radii instead of the table,
         a function of the molecule that returns the radii of the atoms (bohr) and a
         function from dE/dR to the nuclear gradient.
+    width_table, switch_cutoff : per-atom ISWIG surfaces can use jcp2005
+        (default) or jpcb2005 widths and a fixed minimum switching factor
+        instead of a threshold on area.
     point_potential : couple point instead of Gaussian charges to the solute.
 
     Apply density fitting before this call, and a pressure model after it.
