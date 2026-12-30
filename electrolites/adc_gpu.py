@@ -15,8 +15,10 @@ term for term -- the same intermediates, the same M_ab, the same sigma
 vector -- with every array on the device.  The eigensolver is a device
 block Davidson with PySCF's convergence test and preconditioner: PySCF's
 host ``davidson_nosym1`` on o^2 v^2-long vectors was 95 % of an ADC(2)-EE
-run (alanine dipeptide: 400 of 425 s in its subspace projections).  The MO integrals come from
-``fastmp2``'s half transformation (exact, as PySCF's incore ones).
+run (alanine dipeptide: 400 of 425 s in its subspace projections). By
+default MO integrals come from ``fastmp2``'s exact half transformation.
+``.density_fit(auxbasis)`` selects the GPU correlation fit described in
+``docs/M1_ADC_DF.md`` independently of SCF fitting.
 
 ADC(2) for EE (singlets), IP and EA.  ADC(2)-x and ADC(3) need the vvvv
 ladder in the ADC matrix and are not enabled here.
@@ -35,11 +37,11 @@ item 7) are PySCF's, evaluated on the device after the Davidson:
 Order of the transition moments (PySCF's intermediate state
 representation, ISR): ``approx_trans_moments=False`` uses the full
 second-order ADC(2) ISR moments, with the second-order doubles amplitudes
-``t2_2`` that need the vvvv ladder on the MP1 amplitudes (one (vv|vv)
-integral block, ``8 v^4`` bytes on the device);
-``approx_trans_moments=True`` drops ``t2_2`` (PySCF's approximation).  For
-EE the default (``None``) takes the full moments when the vvvv block fits in
-40 % of the free device memory, else the approximation, with a warning.
+``t2_2`` that need the vvvv ladder on the MP1 amplitudes. Fitting builds
+this in virtual slabs. ``approx_trans_moments=True`` omits second-order
+amplitudes. With conventional EE integrals the default (``None``) takes
+the full moments when the vvvv block fits in 40 % of free device memory,
+else the approximation, with a warning. Fitted EE defaults to full moments.
 IP/EA moments need only the second-order singles ``t1_2`` (no vvvv) and are
 always full by default.  Energies do not depend on this choice.
 
@@ -61,6 +63,7 @@ from pyscf.adc import radc_ee as _ee
 from pyscf.adc import radc_ip as _ip
 from pyscf.adc import radc_ea as _ea
 from pyscf.lib import logger
+from electrolites import _adc_df
 from electrolites.uadc_gpu import UADC as UADC
 
 
@@ -138,6 +141,8 @@ class _Lib(types.ModuleType):
 
 
 class _AO2MO(types.ModuleType):
+    calculate_chunk_size = staticmethod(_adc_df.calculate_chunk_size)
+
     def __init__(self):
         super().__init__('radc_ao2mo_on_cupy')
 
@@ -158,13 +163,14 @@ def _transplant(mod, extra=None):
     ns = {'__name__': 'electrolites.adc_gpu.' + mod.__name__.rsplit('.')[-1],
           '__file__': mod.__file__}
     exec(compile(src, mod.__file__, 'exec'), ns)
-    ns.update(np=_NP, lib=_LIB, radc_ao2mo=_A2M)
+    ns.update(np=_NP, lib=_LIB, radc_ao2mo=_A2M, dfadc=_adc_df)
     if extra:
         ns.update(extra)
     return types.SimpleNamespace(**ns)
 
 
-AMP = _transplant(_amp)
+AMP = _transplant(_amp, dict(contract_ladder=_adc_df.contract_ladder,
+                             _create_t2_h5cache=_DictH5))
 _extra = {'radc_amplitudes': AMP}
 EE = _transplant(_ee, _extra)
 IP = _transplant(_ip, _extra)
@@ -269,7 +275,9 @@ def _davidson(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
             de = abs(w - e_last)
         else:
             de = numpy.ones(len(w))
-        conv = (de < tol) & (rnorm < tol_residual)
+        # In a two-orbital problem the initial guesses already span the
+        # full space. An exact eigenpair needs no second Ritz iteration.
+        conv = ((de < tol) | (rnorm < 1.e-12)) & (rnorm < tol_residual)
         log.debug('ADC Davidson %d  space %d  |r| %s  dE %s', it, len(V),
                   rnorm, de)
         e_last = w
@@ -361,10 +369,12 @@ def _es_kernel_impl(es, nroots, guess, eris):
 
 class RADC(_radc.RADC):
     """PySCF's ``RADC`` (ADC(2): EE, IP, EA) with integrals, amplitudes and
-    sigma vectors on the device."""
+    sigma vectors on the device. Call density_fit(auxbasis) to fit the
+    correlation integrals independently of the HF reference."""
 
     compute_amplitudes = AMP.compute_amplitudes
     compute_energy = AMP.compute_energy
+    density_fit = _adc_df.density_fit
 
     def __init__(self, mf, frozen=None, method_type='ee', method='adc(2)',
                  compute_properties=False, approx_trans_moments=None):
@@ -375,16 +385,20 @@ class RADC(_radc.RADC):
         self.method = method
         self.compute_properties = compute_properties
         self.approx_trans_moments = approx_trans_moments
+        self._clear()
+
+    def _clear(self):
+        self.e_corr = self.t1 = self.t2 = self._adc_es = None
+        self.imds.t2_1_vvvv = None
 
     def _full_moments(self, log):
-        """resolve ``approx_trans_moments=None``: full ADC(2) moments when
-        the vvvv block fits in 40 % of the free device memory."""
+        """Default to full moments. Check dense vvvv memory for conventional EE."""
         if not self.compute_properties:
             return False
         if self.approx_trans_moments is not None:
             return not self.approx_trans_moments
-        if self.method_type.lower() != 'ee':
-            return True          # IP/EA: only the second-order singles
+        if self.method_type.lower() != 'ee' or self.with_df is not None:
+            return True          # no dense vvvv required
         nv = self._nvir
         free = cp.cuda.runtime.memGetInfo()[0] + \
             cp.get_default_memory_pool().free_bytes()
@@ -395,30 +409,94 @@ class RADC(_radc.RADC):
                  '(approx_trans_moments=True)', 8. * nv**4 / 1e9)
         return False
 
+    def transform_integrals(self):
+        if self.with_df is not None:
+            return _adc_df.build(self)
+        return super().transform_integrals()
+
+    def kernel_gs(self):
+        """Compute the same device reference amplitudes as kernel()."""
+        return self._kernel(1, None, None, ground_only=True)
+
     def kernel(self, nroots=1, guess=None, eris=None):
+        return self._kernel(nroots, guess, eris)
+
+    def compute_dyson_mo(self):
+        """Return IP or EA Dyson orbitals as AO-by-root columns."""
+        if self._adc_es is None:
+            raise RuntimeError('run the RADC kernel first')
+        if self._adc_es.method_type == 'ee':
+            raise ValueError('Dyson amplitudes require IP or EA')
+        if self._adc_es.X is None:
+            raise ValueError('run with compute_properties=True')
+        return cp.asnumpy(cp.asarray(self.mo_coeff) @ cp.asarray(self._adc_es.X))
+
+    def _check_fitted_reference(self, nroots, eris):
+        from pyscf import scf
+
+        if (not isinstance(self._scf, scf.hf.RHF) or self._scf.istype('KohnShamDFT')
+                or self._scf.istype('ROHF') or self.mol.spin
+                or hasattr(self.mol, 'lattice_vectors') or self.ncvs is not None):
+            raise NotImplementedError('DF-RADC requires molecular closed-shell RHF without CVS')
+        if not self._scf.converged:
+            raise RuntimeError('converge the RHF reference before DF-RADC')
+        if not numpy.isrealobj(self.mo_coeff) or not numpy.isrealobj(self.mo_energy):
+            raise NotImplementedError('DF-RADC requires real RHF orbitals')
+        no, nv = self._nocc, self._nvir
+        occ = numpy.arange(len(self.mo_occ)) < self.mol.nelectron // 2
+        if (not numpy.array_equal(self.mo_occ, 2 * occ)
+                or self.mo_coeff.shape != (self.mol.nao, no + nv)
+                or self.mo_energy.shape != (no + nv,)
+                or not numpy.isfinite(self.mo_coeff).all() or not numpy.isfinite(self.mo_energy).all()
+                or not numpy.isfinite(self.scf_energy)):
+            raise ValueError('DF-RADC requires finite occupied-first RHF orbitals with 0/2 occupations')
+        if min(no, nv) < 1 or self.mo_energy[no:].min() - self.mo_energy[:no].max() <= 1.e-12:
+            raise ValueError('DF-RADC requires a positive occupied-virtual gap')
+        if not isinstance(self.compute_properties, (bool, numpy.bool_)) or (
+                self.approx_trans_moments is not None
+                and not isinstance(self.approx_trans_moments, (bool, numpy.bool_))):
+            raise ValueError('set compute_properties and approx_trans_moments with booleans')
+        dim = {'ee': no*nv, 'ip': no, 'ea': nv}[self.method_type] * (1 + no*nv)
+        if (not isinstance(nroots, (int, numpy.integer)) or isinstance(nroots, bool)
+                or not 1 <= nroots <= dim):
+            raise ValueError(f'nroots must be a positive integer no greater than {dim}')
+        if eris is not None:
+            raise NotImplementedError('DF-RADC builds its own device MO integrals')
+
+    def _kernel(self, nroots, guess, eris, *, ground_only=False):
+        self._clear()
         self.method = self.method.lower()
-        if self.method != 'adc(2)':
-            raise NotImplementedError('GPU ADC: adc(2) only')
+        self.method_type = self.method_type.lower()
+        if self.method != 'adc(2)' or self.method_type not in ('ee', 'ip', 'ea'):
+            raise NotImplementedError('GPU RADC supports adc(2) for ee, ip and ea')
+        _adc_df.check_fit(self)
+        if self.with_df is not None:
+            self._check_fitted_reference(nroots, eris)
         log = logger.new_logger(self)
         user_approx = self.approx_trans_moments
         full = self._full_moments(log)
         self.approx_trans_moments = not full
-        if eris is None:
-            eris = _ERIs(self, with_vvvv=full and self.method_type == 'ee')
         host_e = self.mo_energy
-        self.mo_energy = cp.asarray(host_e)
         try:
+            if self.with_df is not None:
+                eris = self.transform_integrals()
+            elif eris is None:
+                eris = _ERIs(self, with_vvvv=full and self.method_type == 'ee')
+            self.mo_energy = cp.asarray(host_e)
             self.e_corr, self.t1, self.t2 = AMP.compute_amplitudes_energy(
                 self, eris=eris, verbose=self.verbose)
             self.e_corr = float(self.e_corr)
             log.note('MP2 correlation energy of reference state (a.u.) = '
                      '%.8f', self.e_corr)
-            es = _es_class(self.method_type.lower())(self)
+            if ground_only:
+                return self.e_corr, self.t1, self.t2
+            es = _es_class(self.method_type)(self)
             es.compute_properties = self.compute_properties
             e, v, p, x = es.kernel(nroots, guess, eris)
         finally:
             self.mo_energy = host_e
-            self.approx_trans_moments = (user_approx if user_approx is not None
-                                         else self.approx_trans_moments)
+            # Preserve the requested automatic choice across changes of
+            # sector, integral type, or compute_properties on the same solver.
+            self.approx_trans_moments = user_approx
         self._adc_es = es
         return e, v, p, x
