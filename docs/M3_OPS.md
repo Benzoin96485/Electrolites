@@ -127,7 +127,9 @@ and complex densities. This also affects
 Both routes support real, all-electron, nonrelativistic RHF/RKS singlets
 and spin-conserving UHF/UKS roots. Use TDA or full X,Y TDHF/TDDFT
 in vacuum with spherical functions and
-conventional SCF integrals. The reduced Casida operator is unsupported.
+conventional SCF integrals. These routes require the full operator.
+For excited-state absorption, `ops.transient` can use converged X,Y
+amplitudes returned by a Casida solver because it rebuilds the operator.
 AO integrals, including the Fourier transform, run on CPU. Orbital and
 transition-density contractions run on the SCF device. The angular batch
 targets 64 MiB for the complex AO tensor, with a minimum of one direction.
@@ -136,7 +138,8 @@ With `multipoles=True` both routes also return `R_length` and `R_velocity`
 in atomic units and the corresponding `_cgs` arrays in 10⁻⁴⁰ esu² cm².
 See [localized cores and transient spectra](M3_TRANSIENT.md) for
 site selection and excited-state CIS/TDA intensities,
-[quadratic response](M3_TD_ESA.md) for full X,Y state-to-state spectra and
+the [restricted](M3_TD_ESA.md) and [unrestricted](M3_UTD_ESA.md)
+quadratic response guides for full X,Y state-to-state spectra, and
 [ECD](M1_ADC_PROPERTIES_ECD.md) for the restricted rotatory strength conventions.
 See [finite-field MCD and magnetic response](M3_MCD.md) for restricted
 TD and CAS spin-orbit models. Spin-orbit core windows remain open.
