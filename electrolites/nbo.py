@@ -282,9 +282,9 @@ def _prepare(obj, dm):
     mol, mf = (obj, None) if isinstance(obj, mole.MoleBase) else (obj.mol, obj)
     if dm is None and mf is None:
         raise ValueError('pass an SCF object or a density')
-    raw = mf.make_rdm1() if dm is None else dm
     if mf is not None and dm is None and not getattr(mf, 'converged', True):
         raise ValueError('converge the SCF or supply an explicit density')
+    raw = mf.make_rdm1() if dm is None else dm
     d = host(spin_dm(SimpleNamespace(mol=mol), raw)[1])
     ndim = raw[0].ndim + 1 if isinstance(raw, (tuple, list)) else raw.ndim
     return mol, mf, d.sum(axis=0)[None] if ndim == 2 else d

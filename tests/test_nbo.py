@@ -498,8 +498,9 @@ def test_errors(amine):
         nbo.npa(mf.mol)
     with pytest.raises(ValueError, match='electrons'):
         nbo.nbo(mf, .97 * mf.make_rdm1())
-    with pytest.raises(ValueError, match='converge'):
-        nbo.npa(scf.RHF(mf.mol).set(max_cycle=1).run())
+    for incomplete in (scf.RHF(mf.mol), scf.RHF(mf.mol).set(max_cycle=1).run()):
+        with pytest.raises(ValueError, match='converge'):
+            nbo.npa(incomplete)
     with pytest.raises(ValueError, match='off-diagonal'):
         nbo.delete(mf, r, elements=[(1, 1)])
     with pytest.raises(ValueError, match='range'):

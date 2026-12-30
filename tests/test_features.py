@@ -144,6 +144,7 @@ drivers = {
     'ailft': 'ailft', 'ailft_shells': 'two_shell', 'ailft_three': 'three_shell',
     'ac0': 'analyze',
     'ct_mcpdft_grad': 'response',
+    'nbo': 'npa', 'ncs': 'ncs',
     'nmr': 'orbital_shielding', 'pnmr': 'from_tensors',
     'nmr_spectrum': 'simulate', 'cas_magnetic': 'CASReference',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',

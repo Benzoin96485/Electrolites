@@ -496,6 +496,10 @@ register('raman_uks', 'raman_uks',
              '(raman_uks.eval_raman_intensity)')
 register('ssc', 'ssc_gpu',
          doc='[O2] NMR spin-spin coupling (RHF/RKS) on the GPU (ssc_gpu.SSC)')
+register('nbo', 'nbo',
+         doc='[J02] Natural populations, bond orbitals and NLMOs, deletion energies and .47 export.')
+register('ncs', 'ncs',
+         doc='[J02] GIAO chemical shielding contributions by natural bond orbital and atom.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level.')

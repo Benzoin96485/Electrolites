@@ -63,6 +63,7 @@ and a reproduction of an experiment are separate claims.
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [scalar-relativistic spin derivatives](M6_MAGNETIC_PC_GRAD.md), [electric and spectral response with picture change](M6_ELECTRIC_PC_GRAD.md), [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), [scalar point potentials](M6_SCALAR_POINT_POTENTIAL.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. ORCA stops after printing the CI roots in the tests. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
+| Natural populations and shieldings | [NAO, NPA, NBO, NLMO and deletion](M3_NBO.md) plus [GIAO contributions](M3_NCS.md) | CPU partition of CPU or GPU references. No external NBO binary used. Formaldehyde O xx contributions still differ by 11.0–12.5 ppm from the 1997 example. |
 | Iron spectra and atomic populations | [Mössbauer calibration](M3_MOSSBAUER_WATER.md), [spectrum derivatives](M3_MOSSBAUER_GRAD.md), [heavy-atom Hirshfeld](M3_HIRSHFELD_HEAVY.md) and [MBIS](M3_MBIS_ECP.md) | Check calibration family, basis, PCM, electronic state and auxiliary Coulomb fit. The 109 Hirshfeld profiles cover atomic numbers 1–105 and 109–112. |
 | Local dispersion | [DID, atomic LED/HFLD, VV10 and cube output](M3_ADLD_DID.md), [open-shell QRO choices](HFLD_QRO.md), [single-SOMO HFLD](HFLD_NEV.md) | The default uses spin-average QROs. Compare the optional spin blocks at fixed thresholds. TightPNO and individual VV10 atomic values still differ. |
 | Fragment analysis | [Double-hybrid EDA](M3_EDA_DH.md), [RI-MP2 in a PCM field](M3_SOLVENT_CORR.md), [D3/D4 atomic dispersion](M3_ADLD.md) | The reaction field is the SCF reference field. CCSD solvent response is outside this comparison. The local dispersion tests are listed separately. |
@@ -100,6 +101,8 @@ python -m pytest -q -rs tests/test_scaled_zora.py tests/test_scalar_rel.py
 python -m pytest -q -rs tests/test_trah.py tests/test_csf_rohf.py tests/test_csf_cepa0.py
 python -m pytest -q -rs tests/test_smartscf.py tests/test_smartscf_gpu.py
 python -m benchmarks.smartscf_orca
+python -m pytest -q -rs tests/test_nbo.py tests/test_ncs.py
+python -m benchmarks.ncs_audit
 python -m pytest -q -rs tests/test_magnetic_pc.py tests/test_magnetic_pc_gpu.py
 python -m benchmarks.magnetic_pc
 python -m pytest -q -rs tests/test_magnetic_pc_grad.py tests/test_magnetic_pc_grad_gpu.py
