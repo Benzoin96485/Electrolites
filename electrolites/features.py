@@ -298,6 +298,9 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('adc_vibration', 'adc_vibration',
+         doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
+             'semianalytic Hessians, IR and vibronic dipole derivatives')
 register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
