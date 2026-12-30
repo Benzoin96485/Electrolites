@@ -42,6 +42,18 @@ gap_gradient = excited.gradient() - r.gradient()
 print(excited.diagnostics["bias_ratio_bound"])
 ```
 
+For a density-fitted calculation replace the Hartree–Fock line above by
+`mf = scf.RHF(mol).density_fit(auxbasis='weigend').run(conv_tol=1.e-13)`.
+Use the resulting DF-CASSCF object and explicitly pass its fit through
+the response.
+
+```python
+r = response(mc, root=1, order=2, density_fit=mc.with_df)
+g = r.gradient()
+parts = r.df_terms(atmlst=[1])
+print(parts["auxiliary"] + parts["metric"])
+```
+
 The CPU energy solver [dcdcas2](M5_DCDCAS.md) supplies the dressed
 eigenpairs. Its original `make_rdm1(spin)` still gives the zeroth-order
 remixed CAS density. The relaxed density above is the derivative of the
@@ -436,6 +448,101 @@ is 0.82391 and the order-zero through order-two bond derivatives are
 0.00492052, 0.00449344 and 0.00445864 Eh/bohr. Across 7.0, 7.5 and
 8.0 bohr the largest extrapolated root-1 error was 2.07e−9 Eh/bohr.
 
+### Density fitting and motion of the auxiliary basis
+
+The restricted DF-CASSCF reference, its canonical Fock matrix, all
+perturber classes and the orbital Hessian use the same fitted Coulomb
+integrals. Let $B_{P,ij}=(P|ij)$, $V_{PQ}=(P|Q)$ and $G=B^T V^+B$.
+At fixed orbitals the explicit two-electron term is $T:G^x$, with
+$T$ the relaxed coefficient `r.two` including the factor of one half.
+For full rank, $Z=V^{-1}B$, $\Gamma=2ZT$, and
+$\Lambda=\operatorname{sym}(\Gamma Z^T)$, giving
+
+$$
+T:G^x=\Gamma:B^x-\tfrac12\Lambda:V^x.
+$$
+
+`df_terms` separates the two moving primary functions in $B$, the
+auxiliary function in $B$, and both auxiliary functions in $V$. These
+three contributions are already included in `gradient`. Core, Pulay
+and nuclear terms enter separately. See the
+[PySCF DF-CASSCF gradient](https://pyscf.org/_modules/pyscf/df/grad/casscf.html)
+and [auxiliary response routines](https://pyscf.org/_modules/pyscf/df/grad/casdm2_util.html)
+for the underlying three- and two-center integral conventions.
+
+With a truncated metric we differentiate the spectral inverse at
+locally constant rank. The shared
+[retained-space derivative](M4_CAS_SRDFT_GRAD.md#fitted-integrals-and-changes-of-the-retained-metric-space)
+includes retained–omitted divided differences. `diagnostics` reports
+`auxiliary_size`, `auxiliary_rank`, `auxiliary_gap`, `df_integral_residual`
+and `df_contraction_residual`. The stored fit must reproduce the metric
+reconstruction of the entire MO tensor to an absolute tolerance of
+$10^{-8}$ Eh. A retained minimum eigenvalue or boundary gap at or below
+$10^{-14}\max(1,\lambda_{\max})$ is rejected. Use a fixed rank across
+the neighborhood of interest. A change of rank is a discontinuity.
+
+For LiH/6-31G at 4.4 bohr the two-singlet average, root 1, order 2,
+`DiffDed true` and `weigend` give the following hydrogen $z$ terms in
+Eh/bohr. At 59 functions the Coulomb eigenvalue cutoff is 0.01.
+
+| Rank | Primary | Auxiliary | Metric | Total gradient | Extrapolated error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 60/60 | −0.143708949 | −0.123920372 | +0.123948724 | 0.0008438032 | 5.81e−11 |
+| 59/60 | −0.143670105 | −0.124290302 | +0.124296911 | 0.0008539137 | 5.22e−11 |
+
+Independent displacements of each integral center group with $T$
+held fixed give extrapolated errors below $10^{-12}$ Eh/bohr at
+0.002 and 0.001 bohr. Freezing only the 59-dimensional retained
+projector changes the metric derivative by −4.78e−7 Eh/bohr. The
+total-gradient check instead rebuilds the fit and resolves all
+orbitals, CI and DCD states at 0.004 and 0.002 bohr. Independent
+finite fields give dipole errors below $2\times10^{-9}$ $e a_0$
+for both ranks.
+
+Other order-two `weigend` controls include the following.
+
+- Full CAS(4,4) H₄/STO-3G gives the native PySCF DF-CASSCF gradient
+  within $1.03\times10^{-15}$ Eh/bohr.
+- With one inactive, two active and one virtual orbital in the same
+  H₄, the 36-determinant energy check solves the Coulomb equations
+  directly in the AO pair basis from raw three-center integrals. For
+  root 1 with a full 44-function fit and dedicated treatment and root 2
+  with rank 42 (cutoff 0.1) and full denominators, the center energies
+  agree within $8\times10^{-16}$ Eh. Independent displacements of the
+  second hydrogen along $z$ by 0.002 and 0.001 bohr give extrapolated
+  errors below $2.44\times10^{-11}$ Eh/bohr for both roots.
+- For BeH₂⁺/STO-3G, root 2 with full denominators, the maximum errors
+  over all nine Cartesian components at 0.002, 0.001 bohr and after
+  extrapolation are 1.20e−5, 2.99e−6 and 6.29e−9 Eh/bohr.
+- For NH₂/cc-pVDZ CAS(5,5), one frozen core and root 1, a hydrogen
+  $z$ derivative of −0.10038384 Eh/bohr agrees with the reoptimized
+  0.004 and 0.002 bohr extrapolation within 3.81e−11 Eh/bohr.
+
+The fitted tests also cover a 70/30 LiH state average, root 1, with
+full denominators and third-order bias. The hydrogen $z$ derivative
+and dipole errors after extrapolation are 2.78e−10 Eh/bohr and
+3.73e−9 $e a_0$, respectively. In the single-root spin block of
+triplet CH₂, a frozen-core derivative agrees within 1.16e−12 Eh/bohr.
+An artificial rank boundary through one of the degenerate transverse
+LiH auxiliary pairs triggers the gap check.
+
+The [RI-DCD-CAS(2) archive](../benchmarks/data/dcdcas_df_orca7.json)
+adds ten independent ORCA 7.0.0 energies for the two-singlet LiH
+reference. Both codes use the 69-function `def2/JK` fit for all
+steps (PySCF `def2-universal-jkfit`). The inputs request `RIJK`,
+explicit `AuxC`, [`TrafoStep RI`](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/CASSCF.html)
+and `DCD_RITrafo true` as defined in
+[ORCA 7 section 3.24](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/dcdcas2.html).
+The collector checks the reported RI flags, transformation, auxiliary
+sizes, convergence and state tables. Setting `ETol 1e-18` prevents
+premature energy-only convergence at this geometry. The initial
+`1e-14` trial stopped at an orbital gradient norm of $1.63\times10^{-8}$.
+For both roots, both `DiffDed` choices and orders 0–2 the largest
+center discrepancy is 4.01e−10 Eh and the largest deviation from
+the extrapolated energy derivative is 3.64e−8 Eh/bohr. The root-1,
+order-2 derivatives are 0.0008224494 and 0.0008224484 Eh/bohr for
+dedicated and full denominators respectively.
+
 ### Execution paths
 
 `device='cpu'` uses NumPy. `device='gpu'` explicitly requires CuPy and
@@ -447,6 +554,13 @@ contractions, orbital Hessian construction and eigensolve, adjoint
 assembly, AO back-transform and derivative contractions. The GPU tests
 inspect the array backend at the poles, Hessian and back-transform.
 There is no fallback to a host derivative when a GPU is requested.
+
+For density fitting, PySCF also generates the raw auxiliary integrals
+on the host. The GPU forms and differentiates the metric inverse,
+contracts the relaxed pair map and reduces the three integral terms.
+Across five tests including the truncated LiH fit, CH₂, BeH₂⁺ and
+NH₂/cc-pVDZ, host and A100 gradients differed by at most
+$9.83\times10^{-15}$ Eh/bohr.
 
 A Perlmutter A100 was compared with its host. As an example, the
 frozen-core NH₂/cc-pVDZ doublet CAS(5,5) has 24 MOs. The largest
@@ -475,11 +589,16 @@ to $3.77\times10^{-11}$ Eh/bohr.
 
 ## Boundaries
 
-- Restricted real orbitals, all electrons, exact nonrelativistic
-  molecular integrals, a full orthonormal MO basis and a stationary
-  CASSCF with no orbital constraints. A frozen core here refers to the
-  subsequent DCD calculation. No density fitting, ECP, X2C, solvent
-  response or external-field derivative integrals are included.
+- Restricted real orbitals, all electrons, nonrelativistic molecular
+  integrals, a full orthonormal MO basis and a stationary CASSCF with
+  no orbital constraints. A frozen core here refers to the subsequent
+  DCD calculation. ECP, X2C, solvent response and external-field
+  derivative integrals are excluded.
+- Integrals are exact or fitted with a single ordinary PySCF DF-CASSCF
+  object, full-range Coulomb metric and atom-centered co-moving auxiliary
+  basis. Both Coulomb and exchange must use that fit. Mixed exact and
+  fitted models and custom non-spectral truncations are outside this
+  derivative. The dense four-index MO tensors are still required.
 - The selected spin is $S=M_S\ge 0$. There is no search over other spins or
   resorting after the bias correction. Fixed-weight averages must match
   the projector of the lowest roots of one spin. Arbitrary CASCI
@@ -522,6 +641,7 @@ replays the archived scans without an ORCA installation.
 ```sh
 python -m pytest -q tests/test_dcdcas.py tests/test_dcdcas_gradient.py
 python -m pytest -q tests/test_dcdcas_excited.py
+python -m pytest -q tests/test_dcdcas_df_gradient.py
 python -m pytest -q -s tests/test_dcdcas_gradient_gpu.py
 python -m benchmarks.dcdcas_gradient --lif --integrals
 python -m benchmarks.dcdcas_gradient --gpu --cases sa ch2 beh nh2
@@ -535,6 +655,11 @@ python -m benchmarks.dcdcas_gradient --root 1 --cases nh2-large --refine --singl
 python -m benchmarks.dcdcas_gradient_orca --root 1
 python -m benchmarks.dcdcas_gradient_orca --three --root 1
 python -m benchmarks.dcdcas_gradient_orca --three --root 2
+python -m benchmarks.dcdcas_gradient --cases sa nh2-large --root 1 --auxbasis weigend --refine --single-component --integrals
+python -m benchmarks.dcdcas_gradient --cases sa --root 1 --auxbasis weigend --metric-cutoff .01 --refine --single-component --integrals
+python -m benchmarks.dcdcas_gradient --cases beh --root 2 --auxbasis weigend --refine --integrals
+python -m benchmarks.dcdcas_gradient_orca --ri
+python -m benchmarks.dcdcas_gradient_orca --ri --root 1 --gpu
 ```
 
 For new ORCA 7.0.0 calculations, put the `orca` executable on `PATH`.
@@ -547,4 +672,6 @@ python -m benchmarks.dcdcas_gradient_orca --run "$SCRATCH/dcd-lih"
 python -m benchmarks.dcdcas_gradient_orca --collect "$SCRATCH/dcd-lih"
 python -m benchmarks.dcdcas_gradient_orca --three --run "$SCRATCH/dcd-lih-three"
 python -m benchmarks.dcdcas_gradient_orca --three --collect "$SCRATCH/dcd-lih-three"
+python -m benchmarks.dcdcas_gradient_orca --ri --run "$SCRATCH/dcd-lih-ri"
+python -m benchmarks.dcdcas_gradient_orca --ri --collect "$SCRATCH/dcd-lih-ri"
 ```

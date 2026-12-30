@@ -1,6 +1,7 @@
 """Analytic derivatives of isolated DCD-CAS(2) roots after CASSCF.
 
-Exact integrals, fixed spin, isolated lowest CAS and selected dressed state.
+Exact or consistently fitted integrals, fixed spin, isolated lowest CAS
+and selected dressed state.
 See docs/M5_DCDCAS_GRADIENTS.md for the resolvent and orbital adjoints.
 """
 from dataclasses import dataclass, field
@@ -365,6 +366,7 @@ class Response:
     diagnostics: dict
     # ct_mcpdft_grad.Response adds required grid fields positionally.
     anchor: RootAnchor | None = field(default=None, repr=False, kw_only=True)
+    _fit: object = field(default=None, repr=False, kw_only=True)
 
     def make_rdm1(self, ao_repr=False):
         """Relaxed spin-summed one-electron derivative, including CASSCF response."""
@@ -383,6 +385,13 @@ class Response:
         return (self.mol.atom_charges() @ (self.mol.atom_coords() - origin)
                 - np.einsum('xij,ij->x', r, self.make_rdm1(ao_repr=True)))
 
+    def df_terms(self, atmlst=None):
+        """Primary, auxiliary and metric parts of the fitted ERI gradient."""
+        if self._fit is None:
+            raise ValueError('density fitting was not requested')
+        rows = self._fit.terms(self.mol, _atoms(self.mol, atmlst))
+        return {key: host(value) for key, value in rows.items()}
+
     def gradient(self, atmlst=None):
         """Nuclear gradient in Eh/bohr, in the requested atom order."""
         xp, mol = array_module(self.one), self.mol
@@ -390,19 +399,23 @@ class Response:
         c = xp.asarray(self.mo_coeff)
         one = c @ self.one @ c.T
         overlap = c @ self.overlap @ c.T
-        two = _transform(c, self.two)
         grad = rhf.Gradients(scf.RHF(mol))
         hcore = grad.hcore_generator(mol)
         ds = xp.asarray(grad.get_ovlp(mol))
         out = xp.asarray(grad.grad_nuc(mol, atmlst=list(atoms)))
+        if self._fit is None:
+            two = _transform(c, self.two)
+        else:
+            out += sum(self._fit.terms(mol, atoms).values())
         slices = mol.aoslice_by_atom()
         for k, atom in enumerate(atoms):
             start, end, i, j = slices[atom]
-            shell = (start, end, 0, mol.nbas, 0, mol.nbas, 0, mol.nbas)
-            dg = xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
             out[k] += xp.asarray(hcore(atom)).reshape(3, -1) @ one.ravel()
             out[k] += 2 * ds[:, i:j].reshape(3, -1) @ overlap[i:j].ravel()
-            out[k] -= 4 * dg.reshape(3, -1) @ two[i:j].ravel()
+            if self._fit is None:
+                shell = (start, end, 0, mol.nbas, 0, mol.nbas, 0, mol.nbas)
+                dg = xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
+                out[k] -= 4 * dg.reshape(3, -1) @ two[i:j].ravel()
         if not bool(xp.isfinite(out).all()):
             raise RuntimeError('nonfinite analytic nuclear gradient')
         return host(out)
@@ -423,7 +436,8 @@ def _estimate_mb(mc, nfrozen, order, dedicated):
                      + nr*d*(2*a**4 + 2*n*n))
 
 
-def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol):
+def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol,
+           density_fit=None):
     if device not in ('cpu', 'gpu'):
         raise ValueError("device must be 'cpu' or 'gpu'")
     for value, name in ((gap_tol, 'gap_tol'), (stationarity_tol, 'stationarity_tol'),
@@ -440,14 +454,19 @@ def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curva
     if nfrozen > mc.ncore:
         raise ValueError('nfrozen exceeds the number of inactive orbitals')
     mol = mc.mol
+    if density_fit is not None:
+        from ._dcdcas_df import check_fit
+        check_fit(mc, density_fit)
+    elif any(getattr(obj, 'with_df', None) is not None for obj in (mc, mc._scf)):
+        raise NotImplementedError('a fitted CASSCF requires explicit density_fit=mc.with_df')
     frozen = getattr(mc, 'frozen', None)
     if (not (frozen is None or isinstance(frozen, Integral) and frozen == 0)
             or getattr(mc, 'internal_rotation', False) or getattr(mc, 'extrasym', None) is not None
             or any(getattr(obj, k, None) is not None for obj in (mc, mc._scf)
-                   for k in ('with_df', 'with_x2c', 'with_solvent'))
+                   for k in ('with_x2c', 'with_solvent'))
             or mol.has_ecp() or getattr(mol, 'pseudo', None) or hasattr(mol, 'lattice_vectors')):
         raise NotImplementedError('requires ordinary molecular all-electron CASSCF, '
-                                  'exact integrals, no constrained orbital rotations')
+                                  'no constrained orbital rotations')
     if mc.nelecas[0] < mc.nelecas[1]:
         raise ValueError('expected a highest-weight spin reference')
     c = mc.mo_coeff
@@ -467,7 +486,7 @@ def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curva
 def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
              device='cpu', max_det=400, gap_tol=1.e-6, stationarity_tol=1.e-6,
              curvature_tol=1.e-8, anchor=None, min_overlap=.7, min_margin=.05,
-             require_bias_bound=False):
+             require_bias_bound=False, density_fit=None):
     """Analytic derivative of one dressed root including its finite-order bias.
 
     root is zero-based in the uncorrected dressed ordering. The lowest
@@ -475,12 +494,15 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
     response's anchor to reject weak or ambiguous changes of character.
     require_bias_bound enforces a sufficient condition for convergence
     of the infinite bias series when a nonzero order is requested.
+    With a PySCF DF-CASSCF, supply density_fit=mc.with_df explicitly
+    to use the same integrals throughout and differentiate the fit.
     The converged PySCF CASSCF must optimize either the lowest root of
     spin S = M_S or a fixed-weight average of the lowest roots of that
     same spin. Freeze only the lowest separated canonical inactive group
     at the DCD step. Invertible stationary points are permitted.
     """
-    xp = _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol)
+    xp = _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol,
+                density_fit)
     if not isinstance(difference_dedicated, (bool, np.bool_)):
         raise ValueError('difference_dedicated must be boolean')
     if not isinstance(require_bias_bound, (bool, np.bool_)):
@@ -488,10 +510,13 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
     if anchor is not None and not isinstance(anchor, RootAnchor):
         raise TypeError('anchor must be a RootAnchor')
     estimated = _estimate_mb(mc, nfrozen, order, difference_dedicated)
+    if density_fit is not None:
+        from ._dcdcas_df import Fit, extra_mb
+        estimated += extra_mb(mc)
     if estimated > mc.max_memory:
         raise MemoryError(f'DCD-CAS(2) gradient estimate {estimated:.1f} MB exceeds max_memory')
     res = dcdcas2(mc, order=order, difference_dedicated=difference_dedicated,
-                  nfrozen=nfrozen, max_det=max_det, response_root=root)
+                  nfrozen=nfrozen, max_det=max_det, response_root=root, density_fit=density_fit)
     block = next(iter(res.blocks.values()))
     root = block._moment_root
     others = np.arange(len(block.e_cas)) != root
@@ -509,8 +534,13 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
     a = slice(ncore, ncore + ncas)
     n = len(c)
     h = xp.asarray(c.T @ mc.get_hcore() @ c)
-    g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
-                   .reshape((n,) * 4))
+    if density_fit is None:
+        fit = None
+        g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
+                       .reshape((n,) * 4))
+    else:
+        fit = Fit(xp, density_fit, c, match)
+        g = fit.g
     dc = xp.zeros_like(h)
     dc[:ncore, :ncore] = 2 * xp.eye(ncore)
     fc = h + _jk(g, dc)
@@ -522,7 +552,7 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
     adj = Adjoints(xp, act, fc, g, res, block, nfrozen).run(block, difference_dedicated)
     ecore = mol.energy_nuc() + .5 * float((dc * (h + fc)).sum())
     if not abs(ecore + adj.e0 - block.e_cas[0]) < 1.e-9:
-        raise ValueError('inconsistent core and active energies for exact integrals')
+        raise ValueError('inconsistent core and active energies for the integral response')
     ratio = float(abs(adj.delta) / adj.min_expanded_gap)
     if order and require_bias_bound and not ratio < 1.:
         raise ValueError('bias series convergence is not certified for the requested root')
@@ -543,8 +573,9 @@ def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
         raise RuntimeError('DCD-CAS(2) derivative violates electron conservation')
     state = RootAnchor(mol.copy(), c[:, :ncore+ncas].copy(), block.ci[..., root].copy(),
                        ncore, ncas, block.nelec, root)
-    return Response(mol.copy(), c, float(block.e_tot[root]), one, two, -.5 * _sym(f), info,
-                    anchor=state)
+    fitted = fit.derivative(two, info) if fit is not None else None
+    return Response(mol.copy(), c, float(block.e_tot[root]), one, two, -.5 * _sym(f),
+                    info, anchor=state, _fit=fitted)
 
 
 def gradient(mc, *, atmlst=None, **options):

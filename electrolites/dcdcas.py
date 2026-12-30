@@ -414,6 +414,9 @@ def _integrals(mc, mo, ncore, ncas, density_fit):
             return chol[p + q]
 
         def eri(p, q, r, s):
+            shape = tuple(o[k].shape[1] for k in (p, q, r, s))
+            if min(shape) == 0:
+                return np.zeros(shape)
             return lib.einsum('Ppq,Prs->pqrs', left(p, q), left(r, s))
     else:
         source = mc._scf._eri if mc._scf._eri is not None else mol
