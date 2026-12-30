@@ -87,6 +87,23 @@ Tight recovered 99.9724% of the canonical energy. These runs
 recomputed the SCF and occupied localization. The historical and
 current timings use different hardware and reference paths.
 
+The Ni control uses the shifted (+0.2) determinant as a guess only.
+In the unshifted calculation a DIIS history of eight sometimes left
+the orbital gradient above 4e−6 even with an energy change below
+1e−11 hartree. The test uses a history of 14, a pre-final gradient
+tolerance of 1e−7 and checks that the final rebuilt gradient is below
+1e−6. A failed SCF stops the Ni comparison before semicanonicalization.
+
+On A100 the converged doublet energy was −4103.9800893394 hartree.
+An independent host rebuild of the 327-orbital DF Fock matrix with
+1992 auxiliary functions gave the same energy to 2.1e−10 hartree,
+$\langle S^2\rangle=0.75$ and a gradient norm of 1.68e−7. With
+DIIS history 18 the smallest singular value of the overlap between
+corresponding occupied spin subspaces exceeded 0.999999999999.
+The full five-part regression gave 99.9182%, 99.9578% and 99.9752%
+recovery with the three thresholds. These are validation settings.
+They leave the production solver defaults unchanged.
+
 ## Limits
 
 - The [high-spin gradient](DLPNO_OPEN_GRADIENT.md) includes the requested

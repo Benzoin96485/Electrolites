@@ -102,7 +102,7 @@ def canonical_romp2(mf, nc, aux, *, check_cc=False):
 @contextmanager
 def no_cc():
     """Make every CC / triples stage raise."""
-    from electrolites.dlpno import rhf, uhf, ref_rhf, ref_uhf
+    from electrolites.dlpno import rhf, uhf
     names = ('lccsd_iterations', 'recompute_pnos', 'pno_integrals',
              'lccsd_t0', 'triples_sparsity', '_after_pno_ints', '_after_pnos')
     saved = []
@@ -221,9 +221,17 @@ def section4():
     mf.level_shift = .2
     mf.max_cycle = 200
     mf.run(conv_tol=1e-10)
+    # The shifted determinant is only a guess. A small DIIS space can
+    # cycle at the unshifted Ni solution even after the energy plateaus.
     mf.level_shift = 0
-    mf.run(mf.make_rdm1(), conv_tol=1e-11)
-    report('Ni dithiolene ROHF converged', mf.converged, f'{mf.e_tot:.8f}')
+    mf.diis_space = 14
+    mf.run(mf.make_rdm1(), conv_tol=1e-11, conv_tol_grad=1e-7)
+    residual = np.linalg.norm(mf.get_grad(
+        mf.mo_coeff, mf.mo_occ, mf.get_fock(dm=mf.make_rdm1())).get())
+    ok = mf.converged and residual < 1e-6
+    report('Ni dithiolene ROHF converged', ok, f'{mf.e_tot:.10f}, |g|={residual:.2e}')
+    if not ok:
+        return
     errs = []
     ref = None
     for pno in ('loose', 'normal', 'tight'):
