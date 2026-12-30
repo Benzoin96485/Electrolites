@@ -4,7 +4,9 @@
 [absorption and resonance Raman fitter](M3_ASA.md) to multiple Condon
 states with parallel normal coordinates. Each state can have its own
 frequencies, displacements, transition moment and linewidths. The examples here
-use 0 K. The [thermal extension](M3_ASA_MODES.md) also fits mode rotations. It accepts spectra directly and needs no SCF calculation.
+use 0 K. The [thermal extension](M3_ASA_MODES.md) also fits mode rotations.
+Both accept spectra directly and need no SCF calculation. The [GPU
+backend](M3_ASA_GPU.md) supports both disorder models.
 
 ## Example
 

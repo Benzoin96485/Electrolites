@@ -65,13 +65,17 @@ def extract(root):
     return dict(version='ORCA 7.0.0', cases=cases)
 
 
-def compare(row):
+def compare(row, *, backend='cpu'):
     kw = parameters(row['input'])
     x = np.linspace(*row['grid'])
     y = np.asarray(row['absorption'])
     withheld = np.arange(len(x)) % 3 == 1
     w = (~withheld).astype(float)
     joint = 'raman' in row
+    if joint:
+        kw['backend'] = backend
+    elif backend != 'cpu':
+        raise ValueError("Simple Voigt bands use backend='cpu'")
     energy = 'e00' if joint else 'energy'
     r = (asa.profiles(grid=x, **kw) if joint else asa.bands(x, **kw))
     guess = dict(kw, gamma=1.18*kw['gamma'], sigma=.9*kw['sigma'], dipole=.9*kw['dipole'])
@@ -101,6 +105,8 @@ def compare(row):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='GPU evaluation covers IMDHO joint profiles only')
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--extract', type=Path)
     parser.add_argument('--write-inputs', type=Path)
@@ -110,10 +116,14 @@ if __name__ == '__main__':
         write_fixture(args.data, extract(args.extract))
     else:
         cases = json.loads(args.data.read_text())['cases']
-        for name in args.case or cases:
+        selected = cases
+        if args.backend == 'gpu' and not args.write_inputs:
+            selected = [name for name, row in cases.items() if 'raman' in row]
+        for name in args.case or selected:
             if args.write_inputs:
                 folder = args.write_inputs/name
                 folder.mkdir(parents=True, exist_ok=False)
                 (folder/'asa.inp').write_text(cases[name]['input'])
             else:
-                print(json.dumps(dict(case=name, **compare(cases[name])), allow_nan=False))
+                result = compare(cases[name], backend=args.backend)
+                print(json.dumps(dict(case=name, **result), allow_nan=False))

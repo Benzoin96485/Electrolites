@@ -1,6 +1,6 @@
 # Thermal Raman profiles and Duschinsky fits
 
-[Roadmap G14](Electrolites_Next_Development_Plan.md) extends the CPU
+[Roadmap G14](Electrolites_Next_Development_Plan.md) extends the
 [ASA model](M3_ASA_SURFACES.md) to thermally occupied oscillators and
 state-specific normal modes. The default is still a 0 K Stokes scan
 with parallel coordinates. The fit accepts experimental arrays. It
@@ -123,8 +123,9 @@ an error. Absorption uses an analytic thermal trace without this cutoff.
 
 ### Computation
 
-The [propagator](../electrolites/_asa_profiles.py) sums the intermediate
-levels analytically. With two ground legs $u,v$ the generating function
+The [optional GPU backend](M3_ASA_GPU.md) supports the same signed channels
+and thermal cutoffs. The [propagator](../electrolites/_asa_profiles.py)
+sums the intermediate levels analytically. With two ground legs $u,v$ the generating function
 has the form
 
 $$
