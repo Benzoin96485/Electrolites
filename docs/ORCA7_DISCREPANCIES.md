@@ -3111,6 +3111,20 @@ The internal cause is undetermined. Replay with
 `python -m benchmarks.magnetic_pc` and
 `python -m benchmarks.magnetic_pc_sandhoefer`.
 
+The [neutral-molecule check](M6_MAGNETIC_PC_ORIENTATIONS.md) compares
+112 new ORCA 7.0.0 outputs. On PHF, exchanging x and y and negating all
+coordinates changes the equivalent xy element of the symmetric X2C
+order-2 matrix from 37442.8589 to 37442.6055 MHz with `PPP=1000000`.
+Across six permutations the largest off-diagonal span is 2.53e−7 bohr⁻³,
+against 4.51e−9 for NR. The traceless eigenvalues also change. Using
+the two ordered components inferred from the six ORCA matrices predicts
+a seventh, tilted matrix to 6.65e−9 bohr⁻³. Simply rotating the symmetric
+mean leaves 1.02e−7. For FeF₃ DKH2 the off-diagonal span is 1.24e−8
+bohr⁻³ but the six-frame mean still differs from the direct symmetric
+Pauli result by 1.23e−4 bohr⁻³. An axis-dependent choice of elements
+alone cannot explain the DKH difference. The benchmark tests both
+effects separately and the production tensor retains all nine entries.
+
 ### The spin-dipolar difference persists in nuclear derivatives
 
 The [displacement test](M6_MAGNETIC_PC_GRAD.md#verification)
