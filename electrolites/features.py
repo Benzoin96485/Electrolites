@@ -687,6 +687,12 @@ register('magrelax', 'magrelax',
          doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
              'secular density dynamics with one- and two-phonon rates')
 
+register('td_hessian', 'td_hessian',
+         doc='[G01, G02, M3] Analytic Hessians for isolated restricted full TDHF and '
+             'TDDFT singlets and triplets in vacuum and LR-C-PCM')
+register('td_response', 'td_response',
+         doc='[G01, I11, I13, M3] Static electric response and harmonic IR of isolated '
+             'full TDHF and TDDFT states, including LR-C-PCM')
 register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '

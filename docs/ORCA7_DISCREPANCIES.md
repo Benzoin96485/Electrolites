@@ -1924,6 +1924,24 @@ selected-state field derivatives differ from it by up to 6.88 atomic
 units. Use explicitly selected relaxed dipoles or gradients under fields
 to check IR intensities independently of a Hessian comparison.
 
+### Full TDHF with numerical frequencies
+
+The [102-job full TDHF check](M3_TD_HESSIAN.md#orca-700-controls)
+uses two stationary LiH geometries and three states of water, all
+with def2-SVP and no orbital truncation. In ORCA 7.0.0, extrapolating
+the two `NumFreq` steps reproduces the analytic Hessians to
+8.39 × 10⁻⁸ Eh/bohr². Yet the numerical dipole derivatives at
+0.001 bohr differ from the ground-state `Freq` derivatives by at most
+1.27 × 10⁻⁷ a.u. The largest discrepancy against the selected excited
+state is 7.02 a.u.
+
+For LiH S₁ and S₄, the printed IR intensities are 254.40 and
+255.37 km/mol. Independently requested relaxed dipoles at displaced
+geometries, selected-state forces under electric fields and mixed
+energy differences all support 414.90 and 5.52 km/mol using the same
+masses. This identifies a specific output inconsistency. The internal
+source of the numerical frequency dipole block is unknown.
+
 ## Singlet CIS and TDA Hessians
 
 The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
