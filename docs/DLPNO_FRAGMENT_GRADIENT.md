@@ -255,6 +255,16 @@ occupied domains, extended PAO supports and virtual integral screen.
 An additional test replaces the distant pair by a crude-domain
 elimination and verifies the resulting derivative and rank guards.
 
+The CPU `ccsd_water` calculation for H₂O···H₂ freezes O 1s and
+uses Loose on water, Normal between fragments and Tight on H₂.
+The 25 ordered pairs have 20–26 MP2 PNOs and 14–20 CCSD PNOs,
+with 120 ordered MP2 links. The total energy is −77.332652309107 Eh
+and the directional derivative is +0.00556172034161 Eh/bohr.
+The largest direct versus adjoint difference is 3.63e-12 Eh/bohr.
+At the same three step sizes the total differences are +8.22e-9,
++2.15e-9 and +4.13e-10 Eh/bohr. Every individual pair contribution
+agrees within 2.71e-11 Eh/bohr at the smallest displacement.
+
 ## Native ORCA 7.0.0 checks
 
 The independent input generator uses RHF, NoFrozenCore, VeryTightSCF,
