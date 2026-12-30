@@ -1763,6 +1763,24 @@ input keeps tight SCF settings and removes the custom response thresholds.
   Hartree/bohr² across HF and DFT. The separate tightened calculations
   help distinguish this noise from the larger analytic discrepancy.
 
+### A single singlet configuration
+
+[Two-orbital controls](M3_CIS_SINGLE_CHANNEL.md) reproduce a discrepancy
+with just one occupied and one virtual orbital. For HeH⁺ at 2.6 bohr
+the raw axial `Freq` entry is **+0.02479525** Eh/bohr². ORCA energy
+and gradient differences at ±0.002 bohr give **−0.04598575** and
+**−0.04598576**, respectively. Independent primitive integrals and
+implicit differentiation of the single RHF rotation give −0.04598645.
+H₂ with identical s primitives agrees. Changing the exponent on just
+one H suffices to produce a mismatch.
+
+With both nuclei and basis functions held fixed, moving point charges
+also reproduces a discrepancy. On twelve models the [orbital response
+test](M3_CIS_SINGLE_CHANNEL.md#what-happens-with-the-basis-held-fixed)
+accounts for the residual of the Q–Q Cartesian block to 8.27 × 10⁻¹²
+Eh/bohr². The ground-state controls agree. The relation does not
+explain all nuclear derivatives or establish the internal cause.
+
 ### Reproduce the Hessian comparisons
 
 Run the [ORCA-only replay](../benchmarks/tda_hessian_orca.py) from the
@@ -1841,6 +1859,18 @@ another printed root in the same spin sector was at least 0.011138
 Hartree. These checks give no indication of a root switch. They are
 weaker than wavefunction overlaps because the orbital labels alone
 cannot prove that the underlying orbitals retain their character.
+
+A [new 20-job replay](M3_TDA_POINT_HESSIAN.md#checking-the-orca-singlet-hessians)
+also checks the occupied and virtual orbitals and CIS vectors directly
+for non-equilibrium HF at 110 directions. The same-state absolute
+overlaps with the center exceed 0.99961 and the opposite-state values
+stay below 0.00699. Independent ORCA gradients at ±0.002 bohr reproduce
+the **whole** O y columns of `NumFreq` within 3.48 × 10⁻⁶ Hartree/bohr².
+The largest signed `Freq` minus `NumFreq` entries are −0.182787 for S₁
+and +0.088225 for S₂, both on the O y diagonal. Removing the TD block
+reduces the maximum absolute difference for the SCF state to 2.08 × 10⁻⁶.
+These checks make a root switch or a general issue with the Cartesian
+matrix convention unlikely.
 
 For context, the [Electrolites calculation](M3_TDA_CPCM.md) at 110 gives
 0.216624 for non-equilibrium HF S₁. The two programs use the same

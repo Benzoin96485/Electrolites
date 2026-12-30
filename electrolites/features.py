@@ -641,7 +641,8 @@ register('magrelax', 'magrelax',
 
 register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
-             'range-separated hybrids, tau meta-GGAs and LR-C-PCM')
+             'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
+             'Gaussian or point solute potentials')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')

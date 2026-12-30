@@ -112,7 +112,8 @@ class Field:
         return 8.e-6*(42*g*g+12*g*n*n+10*g*m*m+20*m*n*n)
 
     def build(self):
-        self.aux = _charges(self.surface, point=self.point)
+        if self.xp is np or not self.point:
+            self.aux = _charges(self.surface, point=self.point)
         if self.xp is not np:
             from gpu4pyscf.gto.int3c1e import VHFOpt, int1e_grids
             from gpu4pyscf.solvent.hessian import pcm as gpu_hess
@@ -164,12 +165,34 @@ class Field:
         factor = self.transition if transition else self.static
         return -factor*self.xp.einsum('ijg,...g->...ij', self.b, self.solve(v))
 
+    def _nuclear_derivative(self, *, second):
+        """Derivatives in R_A - s_i. Parent motion is included by the caller."""
+        xp = self.xp
+        z = self.mol.atom_charges()
+        if self.point:
+            # Differentiating the Coulomb expression directly also avoids
+            # subtracting large terms for two narrow auxiliary Gaussians.
+            r = xp.asarray(self.mol.atom_coords())[:, None] - self.surface['grid_coords']
+            r = r.transpose(2, 0, 1)
+            r2 = xp.einsum('xag,xag->ag', r, r)
+            scale = xp.asarray(z)[:, None] / (r2*xp.sqrt(r2))
+            if not second:
+                return -r*scale
+            return (3*r[:, None]*r[None]/r2 - xp.eye(3)[:, :, None, None])*scale
+        # For Gaussian sites use -d_A d_i to recover the same-center
+        # curvature without taking two derivatives on the narrow nucleus.
+        nuc = gto.fakemol_for_charges(self.mol.atom_coords())
+        name = 'int2c2e_ip1ip2' if second else 'int2c2e_ip1'
+        values = -gto.mole.intor_cross(name, nuc, self.aux)
+        values *= z[None, :, None]
+        if second:
+            values = values.reshape(3, 3, self.mol.natm, self.size)
+        return xp.asarray(values)
+
     def _first_integrals(self):
         """Explicit dV and (dB)q. A grid point moves with its parent atom."""
         mol = self.mol
-        nuc = gto.fakemol_for_charges(mol.atom_coords())
-        dn = -gto.mole.intor_cross('int2c2e_ip1', nuc, self.aux)
-        dn *= mol.atom_charges()[None, :, None]
+        dn = self._nuclear_derivative(second=False)
         xp = self.xp
         # The electron potential has a minus sign, cancelling the bra sign.
         if xp is np:
@@ -184,7 +207,7 @@ class Field:
         else:
             from ._tda_gpu import surface_first
             dv, dbq = surface_first(self)
-        dv[0] += xp.asarray(dn.transpose(1, 0, 2))
+        dv[0] += dn.transpose(1, 0, 2)
         for a, (i, j) in enumerate(self.slices):
             dv[:, a, :, i:j] -= dv[:, :, :, i:j].sum(axis=1)
         dbq += dbq.swapaxes(-1, -2).copy()
@@ -266,20 +289,15 @@ class Field:
     def _second_integrals(self):
         """Contract d²V at fixed densities, one surface atom at a time."""
         mol = self.mol
-        nuc = gto.fakemol_for_charges(mol.atom_coords())
-        # Taking both derivatives on the 1e16-exponent nuclear Gaussian
-        # loses the diagonal by cancellation. Use translational invariance.
-        nn = -gto.mole.intor_cross('int2c2e_ip1ip2', nuc, self.aux)
-        nn = nn.reshape(3, 3, mol.natm, self.size)*mol.atom_charges()[None, None, :, None]
+        nn = self._nuclear_derivative(second=True)
         xp = self.xp
-        nn = xp.asarray(nn)
         slices = [slice(i, j) for i, j in mol.aoslice_by_atom()[:, 2:]]
         out = xp.zeros((mol.natm, mol.natm, 3, 3))
         for parent, (i, j) in enumerate(self.slices):
             if i == j:
                 continue
             if xp is np:
-                aux = _charges(self.surface, slice(i, j))
+                aux = _charges(self.surface, slice(i, j), point=self.point)
 
                 def block(name):
                     ints = df.incore.aux_e2(mol, aux, intor=name, aosym='s1')
@@ -290,9 +308,10 @@ class Field:
                 ab = block('int3c2e_ipvip1')
             else:
                 from gpu4pyscf.gto.int3c1e_ipip import int1e_grids_ipip1, int1e_grids_ipvip1
+                exponents = None if self.point else self.exponents[i:j]
 
                 def direct(kernel):
-                    return -sum(dm*kernel(mol, self.grid[i:j], charge_exponents=self.exponents[i:j],
+                    return -sum(dm*kernel(mol, self.grid[i:j], charge_exponents=exponents,
                                           charges=w[i:j], intopt=self.opt)
                                 for dm, w in zip(self.dm, self.weighted))
 
