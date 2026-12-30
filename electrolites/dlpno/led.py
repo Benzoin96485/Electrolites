@@ -522,6 +522,8 @@ def _bases(s, atoms):
 def _open_reference(s, spin):
     if spin and s.reference == 'qro':
         fock = getattr(s, 'qro_fock', 'average')
+        if getattr(s, '_solved_qro_fock', fock) != fock:
+            raise RuntimeError('The QRO Fock convention changed after the energy')
         if fock != 'average':
             return {'qro_fock': fock}
     return {}

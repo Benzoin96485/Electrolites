@@ -1799,6 +1799,8 @@ class RefUDLPNO:
             from electrolites.hfld_nev import run
             return run(self)
         self.setup()
+        if self.reference == 'qro':
+            self._solved_qro_fock = self.qro_fock
         t = _screen_pairs(self, plan)
         self.lmp2_pnos()
         t = self._tick('lmp2_pnos', t)
