@@ -440,6 +440,9 @@ register('dlpno_f12', 'dlpno_f12',
 register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')
+register('mp2_magnetic', 'mp2_magnetic',
+         doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
+             'hyperfine tensors for canonical orbitals on CPU and GPU.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')
