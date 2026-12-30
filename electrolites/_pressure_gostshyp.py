@@ -45,8 +45,7 @@ def _block(model, b, basis):
     del matrices
 
     # Moment second derivatives, with the scalar energy weights held fixed.
-    hzz, hza = basis.second(integrals, coeff)
-    maa = integrals.area2(basis.dm, area, omega, ma)
+    hzz, hza, haa = basis.second(integrals, coeff)
     h = (j.transpose(0, 2, 1) @ hzz @ j).sum(axis=0)
     mixed = b.a1.T @ np.einsum('gi,giu->gu', hza, j)
     if b.n1 is not None:
@@ -57,7 +56,7 @@ def _block(model, b, basis):
     ea = wa*g*r+np.einsum('gc,gc->g', coeff, ma)
     h += np.einsum('g,guv->uv', ea, b.a2)
     # Remaining curvature of W(a) g R(f), including W'' and R''.
-    eaa += np.einsum('gc,gc->g', coeff, maa)
+    eaa += haa
     h += b.a1.T @ (eaa[:, None]*b.a1)+df.T @ (eff[:, None]*df)
     mixed += b.a1.T @ (eag[:, None]*dg+eaf[:, None]*df)
     mixed += dg.T @ (egf[:, None]*df)

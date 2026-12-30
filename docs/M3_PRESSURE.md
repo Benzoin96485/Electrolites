@@ -5,7 +5,8 @@ calculation: the work $pV$ on the cavity, and GOSTSHYP (Gaussians On Surface
 Tesserae Simulate HYdrostatic Pressure), which compresses the electron
 density. Energies, Fock matrices and nuclear gradients are analytic.
 [Analytic Hessians](M3_PRESSURE_HESSIAN.md) are available for static
-pV and GOSTSHYP on iSwiG and SwiG spheres.
+pV and GOSTSHYP on iSwiG and SwiG spheres, and on regular branches of
+the SvdW-DROP surface.
 
 ```python
 from pyscf import gto, scf
@@ -236,7 +237,7 @@ derivatives of the potential and CPU/A100 results for both choices.
 
 ## Limits
 
-Second-order isodensity response, DROP Hessians, excited states and
+Second-order isodensity response, excited states and
 GPU-native three-center pressure integrals remain open.
 
 ## Sources

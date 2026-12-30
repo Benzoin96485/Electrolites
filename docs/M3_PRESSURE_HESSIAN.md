@@ -58,6 +58,54 @@ A signed axis permutation is a grid symmetry, whereas a general rotation of
 the molecule relative to the grid can change energies and curvatures.
 There is no translational or rotational projection of the force constants.
 
+## SvdW-DROP
+
+Set `surface_discretization_method='DROP'` in the examples. This differentiates
+the static van der Waals level set of [Wittmann and Pausch](https://doi.org/10.26434/chemrxiv.15003893/v2),
+Eqs. 13–19, 26–34. For each selected projection of an atomic anchor $a$,
+the unknowns $y=(c,\lambda)$ satisfy
+
+$$F(y,R)=\begin{pmatrix}c-a+\lambda\nabla S\\S\end{pmatrix}=0,\qquad
+K=F_y=\begin{pmatrix}I+\lambda \nabla^2 S &\nabla S\\
+\nabla S^T &0\end{pmatrix}.$$
+
+The multiplier in `drop.py` has the opposite sign to Eq. 16. The code
+solves $K y_u=-F_u$ and then
+
+$$K y_{uv}=-\left(F_{uv}+F_{uy}y_v+F_{vy}y_u+F_{yy}[y_u,y_v]\right).$$
+
+This differentiates the converged solution independently of the projection
+iterations. The Jacobian of the projected area depends on the shape
+operator. Its second derivative requires up to fourth spatial derivatives
+of $S$. We propagate values and the first two derivatives with respect to
+all nuclear coordinates through the power sums, gradient and Hessian of
+the level set. This gives both derivatives of the position $c$, normal $n$
+and area. All three enter $pV$ and GOSTSHYP.
+
+The [three supported branch rules](M3_CAVITY_TERMS.md#branches-of-the-projection)
+have distinct definitions. For `scheme='DROP'` and `'ORCA7'`, every local
+minimum enters the softmax denominator, even with a closed gate.
+Their respective widths are 0.05 and 0.005 bohr². The first is published.
+The second and the gate settings are inferred from printed surfaces as
+documented in the linked comparison. For `'MOIST2'`, the calculation
+differentiates the piecewise-polynomial compositing integral. A Gauss rule
+integrates the polynomials on each interval exactly. All moving boundary
+terms cancel since each switching polynomial joins its neighbors through
+second order.
+
+The derivatives are local to a regular set of stationary branches.
+A new minimum can change the softmax denominator discontinuously.
+Checks include the 5e−12 bohr² anchor and projected area cutoffs,
+missing projections of retained anchors, KKT residuals above 1e−8,
+condition numbers above 1e8, branch separations below 2e−5 bohr,
+grazing or critical points, focal margins below 1e−6 and ambiguous
+principal curvatures in a varying gate. A pruned branch with an open
+gate in a multiple-projection MOIST2 family is also rejected. The code
+does not prove that the lattice search found every stationary point.
+In comparisons at finite displacement, check the branch set at each
+geometry. The density-dependent `'ISODENSITY'` model and a solvent
+with a DROP surface require additional response terms and are excluded.
+
 ## Static GOSTSHYP
 
 An amplitude is determined by force balance. The pressure energy is not
@@ -92,8 +140,15 @@ $$M_a=\frac{\nabla^2 M}{4\pi\ln 2}
      =\frac{\omega |r-c|^2-(3/2+l)}{a}M,\qquad
 M_{aa}=\frac{\nabla^2 M_a}{4\pi\ln 2}.$$
 
-The last expression uses Cartesian d and f auxiliary shells for
-$|r-c|^2 M$. To differentiate both physical AOs separately we express
+Direct evaluation of the last expression on the narrow auxiliary function
+suffers from cancellation. We integrate three derivatives by parts,
+
+$$\int \rho M_{aa} = -\frac{1}{(4\pi\ln 2)^2}
+    \int\nabla(\nabla^2\rho)\cdot\nabla M.$$
+
+This only needs s, p and d auxiliary shells. On the AO side the Laplacian
+of a product gives two Laplacian terms and twice the scalar product of the
+gradients. To differentiate both physical AOs separately we express
 each spatial derivative in shifted Cartesian shells, including the
 primitive $-2\alpha$ coefficient, then use the libcint first derivative
 on the same or the opposite AO. This works for spherical and Cartesian
@@ -164,11 +219,12 @@ for that array or one integral block raises an error.
 ## Independent checks
 
 ```bash
-python -m pytest -q tests/test_pressure_hessian.py
+python -m pytest -q tests/test_pressure_hessian.py tests/test_pressure_drop_hessian.py
 python -m benchmarks.pressure_hessian --case water_pv_only --full
 python -m benchmarks.pressure_hessian --case water_pv_only --gpu
 python -m benchmarks.pressure_hessian --case water_rhf_pv --full
 python -m benchmarks.pressure_hessian --case water_rhf_pv --gpu
+python -m benchmarks.pressure_hessian --case water_rhf_pv --surface DROP --gpu
 python -m benchmarks.pressure_hessian --case water_pv_only --orca /scratch/new-dir
 ```
 
@@ -198,8 +254,8 @@ geometries, the one-sphere zero, and a constructed iSwiG pruning boundary.
 Adding 50 GPa GOSTSHYP to the same water input gives a maximum explicit
 pressure component of 0.04992054 Eh/bohr². Nine point areas lie inside
 the quintic activation window. The 214 active points do not change
-between displacements of 0.001 bohr or less. To extend the default run
-to smaller steps, set `benchmarks.pressure_hessian.STEPS` before `main()`.
+between displacements of 0.001 bohr or less. To reproduce the smaller steps,
+add `--steps .002 .001 .0005 .00025 .000125` to the full CPU command.
 
 | Step (bohr) | CPU gradient FD, all 9 columns | CPU energy FD, all 9 diagonals | A100 gradient FD, H1-$y$ | ORCA EnGrad FD, H1-$y$ |
 |---:|---:|---:|---:|---:|
@@ -248,3 +304,42 @@ and 0.002220199 with the SCF grid. Independent GPU gradient slopes at
 0.002 and 0.001 bohr are 0.002220778 and 0.002220459. This is a
 quadrature choice. Matching the grids also reduces the maximum discrepancy
 for RKS PBE water from 3.20e−6 to 2.28e−7 Eh/bohr².
+
+
+### Projection and width checks
+
+`python -m benchmarks.pressure_hessian --case water_rhf_pv --surface DROP --orca /scratch/new-dir`
+selects the ORCA 7.0.0 default projection and `scheme='ORCA7'` here.
+For the same 50+5 GPa water case the ORCA EnGrad differences for the
+H1-$y$ column at 0.002 and 0.001 bohr are 1.51e−6 and 3.45e−7 Eh/bohr².
+The extrapolation differs by 4.57e−8. The independently displaced A100
+calculation gives 1.54e−6 and 3.65e−7 Eh/bohr².
+
+[The DROP tests](../tests/test_pressure_drop_hessian.py) include six
+3-bohr spheres with centers at
+$6.05(\cos t,\sin t,0.1\cos 3t)$ bohr, $t=k\pi/3$. At 50 Lebedev
+points per sphere, several anchors have competing projections. Maximum
+errors in the directional derivative of the volume gradient, in bohr,
+are as follows.
+
+| Branch rule | 0.0002 bohr | 0.0001 bohr | 0.00005 bohr |
+|---|---:|---:|---:|
+| DROP | 1.845e−3 | 4.614e−4 | 1.153e−4 |
+| ORCA7 | 1.835e−3 | 4.586e−4 | 1.147e−4 |
+| MOIST2 | 3.287e−3 | 8.218e−4 | 2.055e−4 |
+
+Extrapolated differences are below 1e−6 bohr for each pair of steps.
+Two coaxial spheres (3.5 and 3 bohr separated by 5.45 bohr) at the same
+resolution lack regular projections for the facing anchors and are refused.
+
+The [narrow-width regression](../tests/test_pressure_hessian.py) convolves a
+unit-integral Gaussian density of exponent 1.4 with the four pressure
+operators at $(0.2,0.31,1.5)$ bohr. The effective exponent
+$b=1.4/(1+1.4a/(\pi\ln 2))$ gives closed-form area derivatives. Over
+areas from 0.00022 to 4 bohr², integration by parts reduces the maximum
+absolute error for the $z$ gradient channel's second area derivative
+from 2.11e3 to 3.25e−10 in atomic units. The narrow points carry very
+little pressure weight. For water/6-31G, 40+6 GPa and a nonzero two-body
+blend weight of 0.25, the maximum change in the explicit fixed-density
+Hessian is 4.37e−8 Eh/bohr². Extrapolation of the nine gradient columns
+at 0.0005 and 0.00025 bohr now agrees to 1.87e−10 Eh/bohr².

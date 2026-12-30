@@ -117,8 +117,8 @@ def _sphere_block(s, ids, owner):
 def _check_model(model):
     if model.follows_density:
         raise NotImplementedError('no second-order response of an isodensity surface')
-    if model.surface_discretization_method.upper() not in ('SWIG', 'ISWIG'):
-        raise NotImplementedError('pressure Hessians require SWIG or ISWIG spheres')
+    if model.surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP'):
+        raise NotImplementedError('pressure Hessians require a static sphere or SvdW-DROP surface')
 
 
 def _surface_blocks(model):
@@ -129,6 +129,12 @@ def _surface_blocks(model):
     if (model._built_for != model._parameters()
             or not np.array_equal(s['atom_coords'], model.mol.atom_coords())):
         raise ValueError('stale pressure surface, reset after changing geometry')
+    if model.surface_discretization_method.upper() == 'DROP':
+        from ._pressure_drop import blocks
+        if type(s) is not drop.Surface:
+            raise ValueError('expected a static DROP surface')
+        yield from blocks(s, model.max_memory)
+        return
     if type(s) is not drop.Spheres:
         raise NotImplementedError('a static switched sphere surface is required')
     if (s['method'] != model.surface_discretization_method.upper()

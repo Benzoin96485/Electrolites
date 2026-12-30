@@ -26,7 +26,7 @@ def _factor(ang):
 
 
 def _derivative_basis(mol):
-    """Append Cartesian shells representing each AO's three spatial derivatives."""
+    """Append Cartesian shells for the three spatial derivatives and Laplacian."""
     result = mol.copy(deep=False)
     result.cart = True
     shells, env = [], [mol._env]
@@ -73,11 +73,56 @@ def _derivative_basis(mol):
                         cols.append(original[ib]+contraction*len(powers)+i)
                         values.append(value)
             size += nc*len(target)
-    result._env = np.concatenate(env)
-    result._bas = np.vstack((mol._bas, shells)).astype(np.int32)
+    split = len(mol._bas)+len(shells)
     transform = [csr_matrix((vals, (rows, cols)), shape=(size, original[-1]))
                  for rows, cols, vals in indexes]
-    return result, transform
+    # For a homogeneous polynomial P of degree l, the polynomial in the
+    # Laplacian of P exp(-alpha r^2) is lap(P) - 2 alpha (2l+3) P
+    # + 4 alpha^2 r^2 P. Keep primitive coefficients inside contractions.
+    rows, cols, values = [], [], []
+    size = 0
+    for ib, shell in enumerate(mol._bas):
+        ang, nc, npg = mol.bas_angular(ib), mol.bas_nctr(ib), mol.bas_nprim(ib)
+        for order in (0, 1, 2):
+            new = ang-2+2*order
+            if new < 0:
+                continue
+            row = shell.copy()
+            row[gto.ANG_OF] = new
+            if order:
+                p = shell[gto.PTR_COEFF]
+                coeff = mol._env[p:p+nc*npg].reshape(nc, npg)
+                env.append(((-2.*mol.bas_exp(ib))**order*coeff).ravel())
+                row[gto.PTR_COEFF] = offset
+                offset += nc*npg
+            shells.append(row)
+            powers, target = _powers(ang), _powers(new)
+            scale = _factor(ang)/_factor(new)
+            for i, power in enumerate(powers):
+                for k in range(1 if order == 1 else 3):
+                    label = list(power)
+                    if order == 0:
+                        count = label.count(k)
+                        if count < 2:
+                            continue
+                        label.remove(k)
+                        label.remove(k)
+                        value = scale*count*(count-1)
+                    elif order == 1:
+                        value = 2*ang+3
+                    else:
+                        label.extend([k, k])
+                        value = scale
+                    j = target.index(tuple(sorted(label)))
+                    for contraction in range(nc):
+                        rows.append(size+contraction*len(target)+j)
+                        cols.append(original[ib]+contraction*len(powers)+i)
+                        values.append(value)
+            size += nc*len(target)
+    result._env = np.concatenate(env)
+    result._bas = np.vstack((mol._bas, shells)).astype(np.int32)
+    lap = csr_matrix((values, (rows, cols)), shape=(size, original[-1]))
+    return result, split, transform, lap
 
 
 class Overlaps:
@@ -87,8 +132,10 @@ class Overlaps:
         self.mol = basis.work
         old = basis.mol.nbas
         self.original = (0, old)
-        self.expanded = (old, self.mol.nbas)
+        self.expanded = (old, basis.split)
+        self.lap = (basis.split, self.mol.nbas)
         self.ng = len(block.points)
+        self.omega = omega
         self.aux = gaussian_shells(coords, omega)
         for aux in self.aux:
             aux.cart = True
@@ -113,39 +160,23 @@ class Overlaps:
         g += np.einsum('...gi,gi->...g', p, coeff[:, 1:])
         return g
 
-    def area2(self, dm, area, omega, ma):
-        """Second area derivative from p^2 acting on r^2 G and r^2 grad G."""
-        out = np.empty_like(ma)
-        for ang in range(2):
-            # (M_l)_a = (omega r^2 - (3/2 + l)) M_l / a, l = 0, 1.
-            aux = self.aux[ang]
-            aux._bas[:, gto.ANG_OF] = ang+2
-            aux._env[aux._bas[:, gto.PTR_COEFF]] *= _factor(ang)
-            p2 = self.integral(ang, 'int3c1e_p2')
-            d = np.einsum('ij,ijg->g', dm, p2).reshape(self.ng, -1)
-            del p2
-            labels = _powers(ang+2)
-            for i, axes in enumerate(_powers(ang)):
-                j = ang+i
-                trace = sum(d[:, labels.index(tuple(sorted(axes+(k, k))))] for k in range(3))
-                out[:, j] = (-omega*trace/(4.*_WIDTH)-(1.5+ang)*ma[:, j])/area
-        return out
-
 
 class GaussianBasis:
     """Integrate the mixed Fock derivative and explicit curvature at fixed AO D."""
 
     def __init__(self, mol, dm):
         self.mol = mol
-        self.work, transform = _derivative_basis(mol)
+        self.work, self.split, transform, lap = _derivative_basis(mol)
         self.u = None if mol.cart else mol.cart2sph_coeff()
         self.dm = dm if self.u is None else self.u @ dm @ self.u.T
         self.ddm = np.stack([t @ self.dm for t in transform])
+        self.lap = lap @ self.dm
+        self.gradgrad = sum(d @ t.T for d, t in zip(self.ddm, transform))
         ao = mol.aoslice_by_atom(ao_loc=mol.ao_loc_nr(cart=True))
         self.slices = [slice(i, j) for i, j in ao[:, 2:]]
         self.extra = []
         start = 0
-        labels = self.work._bas[mol.nbas:, gto.ATOM_OF]
+        labels = self.work._bas[mol.nbas:self.split, gto.ATOM_OF]
         loc = self.work.ao_loc_nr(cart=True)[mol.nbas:]-len(self.dm)
         for atom in range(mol.natm):
             stop = loc[np.count_nonzero(labels <= atom)]
@@ -156,7 +187,8 @@ class GaussianBasis:
     def words(self):
         """Conservative per-point storage for original and shifted AO integrals."""
         nc, nd = self.ddm.shape[2], self.ddm.shape[1]
-        return 48*nc*nc + 16*nd*nc + 12*(3*self.mol.natm)**2
+        integrals = max(48*nc*nc+16*nd*nc, 20*len(self.lap)*nc, 20*nd*nd)
+        return integrals+12*(3*self.mol.natm)**2
 
     def fock_derivative(self):
         if self.u is None:
@@ -190,7 +222,7 @@ class GaussianBasis:
         dv += partial+partial.transpose(0, 2, 1)
 
     def second(self, integrals, coeff):
-        """Contract M_zz and M_za with D and energy weights, point by point."""
+        """Contract M_zz, M_za and M_aa with D and energy weights, point by point."""
         n = self.mol.natm
         hzz = np.zeros((integrals.ng, n, 3, n, 3))
         hza = np.zeros((integrals.ng, n, 3))
@@ -208,4 +240,38 @@ class GaussianBasis:
         mixed = integrals.weighted(coeff, 'int3c1e_p2', bra=True)
         for i, s in enumerate(self.extra):
             hza[:, i] = np.einsum('ijg,xij->gx', mixed[s], self.ddm[:, s])/(2.*_WIDTH)
-        return hzz.reshape(-1, 3*n, 3*n), hza.reshape(-1, 3*n)
+        del mixed
+        haa = self._area2(integrals, coeff)
+        return hzz.reshape(-1, 3*n, 3*n), hza.reshape(-1, 3*n), haa
+
+    def _area2(self, op, coeff):
+        """Contract the second width derivative using the heat equation.
+
+        Integrate three derivatives by parts: int rho lap^2 M =
+        -int grad(lap rho) . grad M. Taking both Laplacians on the
+        narrow auxiliary functions gives severe cancellation.
+        """
+        def term(aux, bra, ket, dm):
+            x = df.incore.aux_e2(op.mol, aux, intor='int3c1e_ip1', aosym='s1',
+                                 shls_slice=bra+ket+(0, op.ng))
+            return np.einsum('xijg,ij->xg', x, dm).reshape(3, op.ng, -1)
+
+        def half_grad_lap(aux):
+            # lap rho / 2 = D_ij ((lap i) j + (grad i) . (grad j)).
+            return (term(aux, op.lap, op.original, self.lap)
+                    +term(aux, op.original, op.lap, self.lap.T)
+                    +2.*term(aux, op.expanded, op.expanded, self.gradgrad))
+
+        s, p = op.aux
+        g = half_grad_lap(s)[:, :, 0]
+        result = np.trace(half_grad_lap(p), axis1=0, axis2=2)*coeff[:, 0]
+        # grad_i grad_j G = (4 omega^2 r_i r_j - 2 omega delta_ij) G.
+        aux = s.copy()
+        aux._bas[:, gto.ANG_OF] = 2
+        aux._env[aux._bas[:, gto.PTR_COEFF]] *= _factor(0)
+        d = half_grad_lap(aux)
+        labels = _powers(2)
+        for k in range(3):
+            trace = sum(d[j, :, labels.index(tuple(sorted((k, j))))] for j in range(3))
+            result += coeff[:, k+1]*(4.*op.omega**2*trace-2.*op.omega*g[k])
+        return -2.*result/(4.*_WIDTH)**2

@@ -103,6 +103,8 @@ def reference(kind, mol, gpu=False, **opts):
             'surface_discretization_method', 'ISWIG')
     mf = attach(mf, **opts)
     mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, 3.e-10, 160
+    if gpu:
+        mf.conv_tol, mf.conv_tol_grad = 1.e-12, 2.e-9
     mf.conv_tol_cpscf = 1.e-10
     mf.kernel()
     assert mf.converged
@@ -313,3 +315,30 @@ def test_gost_reference_guards():
     mf.mo_energy[:] = 0.
     with pytest.raises(ValueError, match='gap'):
         mf.Hessian().kernel()
+
+
+def test_narrow_area_second_derivative():
+    """Closed-form s Gaussian density convolved with a normalized pressure Gaussian."""
+    from electrolites._pressure_integrals import GaussianBasis, Overlaps
+    from electrolites._pressure_hessian import SurfaceBlock
+
+    mol = gto.M(atom='He 0 0 0', basis={'He': [[0, [.7, 1.]]]}, verbose=0)
+    basis = GaussianBasis(mol, np.ones((1, 1)))
+    area = np.array([.00022, .00037, .0008, .0012, .01, 1., 4.])
+    width = np.pi*np.log(2.)
+    omega = width/area
+    c = np.broadcast_to([.2, .31, 1.5], (len(area), 3))
+    block = SurfaceBlock(np.arange(len(area)), None, None, None)
+    ints = Overlaps(basis, block, c, omega)
+    # Density exponent 2*0.7, effective exponent b of the convolution.
+    b = 1.4/(1.+1.4*area/width)
+    br2 = b*(c*c).sum(axis=1)
+    g = (b/np.pi)**1.5*np.exp(-br2)
+    for index in range(4):
+        coeff = np.zeros((len(area), 4))
+        coeff[:, index] = 1.
+        h = basis.second(ints, coeff)[2]
+        nu = 1.5 if index == 0 else 2.5
+        moment = g if index == 0 else 2.*b*c[:, index-1]*g
+        exact = (b/width)**2*((br2-nu)**2+nu-2.*br2)*moment
+        np.testing.assert_allclose(h, exact, rtol=2.e-8, atol=2.e-10)

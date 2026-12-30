@@ -44,6 +44,8 @@ def run(case, delta=None, gpu=False, surface='ISWIG', suppress=False):
     for symbol, radius in case['radii'].items():
         table[elements.charge(symbol)] = radius/nist.BOHR
     settings = dict(radii_table=table, lebedev_order=17, surface_discretization_method=surface)
+    if surface == 'DROP':
+        settings['scheme'] = 'ORCA7'
     if case['eps']:
         if surface == 'DROP':
             raise ValueError('no DROP solvent Hessian')
@@ -67,12 +69,16 @@ def run(case, delta=None, gpu=False, surface='ISWIG', suppress=False):
     return mf, host(grad.kernel())
 
 
-def orca_gradient(folder, name, shift, execute):
+def orca_gradient(folder, name, shift, execute, surface):
     """Use the stored parent input, changing only the y coordinate of H1."""
-    path = folder/f'orca-{name}-{shift}'
+    prefix = 'orca-drop' if surface == 'DROP' else 'orca'
+    path = folder/f'{prefix}-{name}-{shift}'
     if execute:
         path.mkdir(parents=True, exist_ok=False)
         text = CASES[name]['input'].splitlines()
+        if surface == 'DROP':
+            # ORCA 7.0.0 defaults to SvdW-DROP without a sphere keyword.
+            text[0] = text[0].replace(' ISWIG ', ' ')
         if shift:
             row = text[-3].split()
             if row[0] != 'H':
@@ -106,18 +112,22 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--case', default='water_pv_only', choices=[k for k, c in CASES.items()
                                                                 if c['cavity']])
-    p.add_argument('--surface', choices=('ISWIG', 'SWIG'), default='ISWIG')
+    p.add_argument('--surface', choices=('ISWIG', 'SWIG', 'DROP'), default='ISWIG')
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--suppress', action='store_true')
     p.add_argument('--full', action='store_true', help='check all 3N gradient columns')
+    p.add_argument('--steps', nargs='+', type=float, default=STEPS,
+                   help='steps in bohr for the local energy and gradient differences')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--orca', type=Path)
     group.add_argument('--read-orca', type=Path)
     args = p.parse_args()
     case = CASES[args.case]
     logs = args.orca or args.read_orca
-    if logs and (args.surface != 'ISWIG' or args.suppress):
-        p.error('the reference ORCA inputs require ISWIG and retained negative amplitudes')
+    if not all(np.isfinite(t) and t > 0. for t in args.steps):
+        p.error('positive finite steps are required')
+    if logs and (args.surface == 'SWIG' or args.suppress):
+        p.error('the ORCA inputs require ISWIG or DROP and retained negative amplitudes')
 
     def compute(delta=None):
         return run(case, delta, args.gpu, args.surface, args.suppress)
@@ -131,7 +141,7 @@ def main():
     print('max |H|, |explicit pressure|, |H-H.T|, |sum_atoms H|',
           abs(h).max(), abs(obj.de_pressure).max(), abs(h-h.transpose(1, 0, 3, 2)).max(),
           abs(h.sum(axis=0)).max())
-    for step in STEPS:
+    for step in args.steps:
         errors = []
         for i, x in np.ndindex(grad.shape) if args.full else [(1, 1)]:
             delta = np.zeros_like(grad)
@@ -142,10 +152,10 @@ def main():
             errors.append((abs(column-h[i, :, x]).max(), abs(curvature-h[i, i, x, x])))
         print(f'step {step:g} bohr, max gradient FD and energy FD errors', *np.max(errors, axis=0))
     if logs:
-        orca_gradient(logs, args.case, 0., bool(args.orca))
+        orca_gradient(logs, args.case, 0., bool(args.orca), args.surface)
         slopes = []
         for step in STEPS:
-            up, down = (orca_gradient(logs, args.case, t, bool(args.orca))
+            up, down = (orca_gradient(logs, args.case, t, bool(args.orca), args.surface)
                         for t in (step, -step))
             slopes.append((up-down)/(2*step))
             print('ORCA EnGrad', step, abs(slopes[-1]-h[1, :, 1]).max())
