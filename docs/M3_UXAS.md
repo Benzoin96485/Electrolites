@@ -59,6 +59,9 @@ Gaussian broadening options.
   **one-based** excited root or `'all'`. Only upward transitions in
   the same response space with gaps above 1e-8 hartree are included.
   `initial` and `final` retain the original labels after sorting by gap.
+  For **all-orbital full X,Y** roots, see
+  [spin-conserving quadratic response](M3_UTD_ESA.md) for
+  `ops.transient(td, initial, method='quadratic')` and pole diagnostics.
 - `multipoles=True` includes the [one-photon expansion](M3_OPS.md),
   `R_length` and `R_velocity` in atomic units, and corresponding `_cgs`
   arrays in 10⁻⁴⁰ esu² cm². The length rotatory strength can depend on
@@ -224,9 +227,9 @@ AOs, conventional SCF integrals and integer occupations, with occupied
 and virtual orbitals in both spin channels. No additional frozen or
 symmetry masks are supported. For pure UKS full response, instantiate
 `tdscf.uks.TDDFT(mf)` from the corresponding backend to obtain the X,Y
-operator. The reduced Casida form, spin flips, spin–orbit edges and
-full quadratic response between excited states are outside this
-implementation. [MCD](M3_MCD.md) uses restricted TD roots or a CAS
+operator for window projections. The reduced Casida operator,
+spin flips, spin–orbit edges and windowed quadratic response are
+outside this implementation. [MCD](M3_MCD.md) uses restricted TD roots or a CAS
 interaction. The dense window solve stores matrices quadratic in the
 sum of active occupied–virtual pairs. Keep windows compact.
 

@@ -99,8 +99,9 @@ spectrum. This procedure leaves the SCF reference unrelaxed.
 ## Transitions from excited states
 
 Pass `initial=1` or `initial='all'` to [`ops.transient`](../electrolites/ops.py)
-for existing, converged, all-orbital CIS/TDA states. For full restricted
-TDHF or TDDFT roots, see [quadratic response](M3_TD_ESA.md).
+for existing, converged, all-orbital CIS/TDA states. For full TDHF or
+TDDFT roots, see [restricted](M3_TD_ESA.md) or
+[unrestricted](M3_UTD_ESA.md) quadratic response.
 Use `transient=1` or `transient='all'` in `xas.analyze` for a window.
 The latter returns the same fields in `result['transient']`. The all-orbital entry point
 accepts one set of singlets or one set of triplets on a closed-shell
