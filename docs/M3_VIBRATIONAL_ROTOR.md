@@ -54,7 +54,8 @@ $$
 
 `va.average` adds this contribution to the existing semidiagonal cubic
 mean and harmonic covariance. The vibrational populations remain harmonic.
-At zero temperature only $J=0$ is populated and $c_i=0$. At high rotational
+In the default unweighted ensemble, only $J=0$ is populated at zero
+temperature and $c_i=0$. At high rotational
 temperature $\langle J_\alpha^2\rangle_T\to k_BT/(2B_\alpha)$ in the
 leading term. This yields $(k_BT/2\omega_i)\sum_\alpha
 \partial_{q_i}\log I_\alpha$, the centrifugal term of
@@ -62,11 +63,13 @@ leading term. This yields $(k_BT/2\omega_i)\sum_\alpha
 in dimensionless coordinates. For a linear rotor only the two transverse
 axes contribute.
 
-The model assumes integer rotational quantum numbers and counts all
-rotational states with their space-fixed degeneracy. An overall constant
-symmetry divisor would cancel from $c_i$. State-dependent nuclear-spin
-weights, ortho/para restrictions and electronic or hyperfine splittings can
-change the populations and are excluded. Also excluded are orientational
+The model assumes integer rotational quantum numbers. By default it
+counts all rotational states with their space-fixed degeneracy. An overall
+constant symmetry divisor would cancel from $c_i$. For an equivalent
+pair, [nuclear-spin statistics](M3_ROTOR_SPIN.md) are optional and
+distinguish spin equilibrium from fixed ortho/para composition. A trapped
+population can occupy $J=1$ even at zero temperature. The model excludes
+electronic and hyperfine splittings. Also excluded are orientational
 averaging of the tensor, centrifugal distortion in the level energies,
 rovibrational Coriolis mixing and feedback of rotation into the
 [resonant vibrational populations](M3_VIBRATIONAL_RESONANCE.md). The
@@ -127,7 +130,7 @@ the principal axes.
   `rotational` and `inverse_inertia1` of shape `(axis, mode)`.
 - `va.moments`, `va.average` and `va.dipole` return that response under
   `rotor` when `rotation='quantum'`. Optional `rotor_options` set `rtol` and
-  `max_j`. The top-level `centrifugal` and `centrifugal_error` in the
+  `max_j` and optionally `spin`. The top-level `centrifugal` and `centrifugal_error` in the
   property averages have the units and shape of the observable.
   `va.average_surfaces` contracts a mapping of properties in one pass,
   sharing the angular calculation and its diagnostics across observables.

@@ -99,8 +99,9 @@ $$
   or taking a vector length. Nonlinear operations and averaging generally do
   not commute. Traces commute with averaging. The output for NMR is
   shielding. Converting this to chemical shifts requires a reference.
-  Thermal electron-spin populations and nuclear spin statistics are outside
-  this model.
+  Thermal electron-spin populations are outside this model.
+  [Nuclear-spin weights](M3_ROTOR_SPIN.md) for an equivalent pair are
+  available with `rotation='quantum'` and an explicit exchange symmetry.
 
 ## Sharing electronic work
 

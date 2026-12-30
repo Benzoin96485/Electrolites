@@ -309,6 +309,7 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
         store3(*idx, value=np.mean(value, axis=0))
     mu2 = .5*(mu2+mu2.transpose(1, 0, 2))
     return dict(omega=omega, frequency=omega*CM, cubic=cubic, quartic=quartic,
+                coords=coords.copy(), atoms=mol.atom_charges(),
                 dipole1=d @ pref, dipole2=mu2, dipole3=dipole3, displacement=d.reshape(m, n, 3),
                 modes=modes, mass=mass, step=step, pairs=pairs, curvature=curvature,
                 extrapolate=extrapolate, has_dipole=bool(has_dipole),
