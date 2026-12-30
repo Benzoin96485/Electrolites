@@ -1,9 +1,9 @@
 """Magnetic observables in a Dirac-Coulomb determinant and its time reverse.
 
-The two-state subspace defines a pseudospin one half. The direct
-one-electron solver also supports London orbitals and restricted
-magnetic balance. Origins are in bohr. Use the Dirac electron magnetic
-moment, omitting the anomalous moment, Gaunt, Breit and other QED terms.
+The two-state subspace defines a pseudospin one half. Both solvers
+support London orbitals and restricted magnetic balance. Origins are
+in bohr. Use the Dirac electron magnetic moment, omitting the anomalous
+moment, Gaunt, Breit and other QED terms.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -213,14 +213,22 @@ class Doublet:
         return _magnetic_response(np.zeros(2), self.zeeman, temperature, field)
 
 
-def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors=None, frame='g'):
+def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors=None,
+            frame='g', gauge='common', balance='rkb'):
     """Project a single odd-electron determinant and its time reverse.
 
     Nuclear g factors may be supplied by atom index or element symbol.
     Magnetization follows the charge model, or use 'point' or a positive
     Gaussian exponent in bohr**-2. The common Zeeman origin defaults to
     the center of nuclear charge. The selected pair need not be isolated
-    or stable. This finite RKB calculation can depend on gauge origin.
+    or stable. Common-origin calculations can depend on gauge origin.
+
+    gauge='london' differentiates center-dependent AO phases anchored
+    at the center of nuclear charge. balance='rmb' differentiates small
+    functions in the uniform field. Both include two-body and metric
+    terms for fixed determinant coefficients. Off-diagonal elements
+    depend on this continuation of the pair. The default common/RKB
+    projection uses bare one-body operators only.
 
     frame='g' makes g symmetric with all signs given by det(g). Use
     'spin' to symmetrize the physical-spin map instead, or 'pair' to
@@ -229,11 +237,15 @@ def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors
     """
     if not isinstance(state, x2c_spinor.Result):
         raise TypeError('use an x2c_spinor.Result')
+    if balance not in ('rkb', 'rmb') or gauge not in ('common', 'london'):
+        raise ValueError("choose 'rkb' or 'rmb' with 'common' or 'london' gauge")
     system = state._system
     system._check()
+    if np.any(system.field) and (gauge == 'london' or balance == 'rmb'):
+        raise NotImplementedError('field-dependent magnetic bases require zero electric field')
     c = system.xp.vstack((state.large, state.small))@state.mo_coeff[:, :system.nelec]
     return _build(system, c, state.e_tot, atoms, origin, magnetization, g_factors, frame,
-                  'common', 'rkb')
+                  gauge, balance)
 
 
 def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, gauge, balance):
@@ -254,12 +266,13 @@ def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, ga
         origin = np.average(mol.atom_coords(), axis=0, weights=mol.atom_charges())
     else:
         origin = _vector(origin, 'origin')
-    d, s = _densities(c, _metric(system))
+    metric = _metric(system)
+    d, s = _densities(c, metric)
     if gauge == 'common' and balance == 'rkb':
-        z = _zeeman(system, origin)
+        zeeman = _expect(d, _zeeman(system, origin))
     else:
-        z = _field_derivative(system, origin, energy-system.nuclear, balance)
-    zeeman = _expect(d, z)
+        from ._spinor_magnetic import zeeman_matrix
+        zeeman = zeeman_matrix(system, c, d, metric, origin, balance, energy-system.nuclear)
     g = _components(zeeman)
     spin = _components(_expect(d, _spin(system)))
     rotation = np.eye(3) if frame == 'pair' else _align(g if frame == 'g' else spin)
@@ -274,9 +287,9 @@ def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, ga
                    zeeman, rotation, tuple(records), s, d)
 
 
-def _field_derivative(system, origin, epsilon, balance):
-    """Twice d(h - epsilon S)/dB for a one-electron Kramers pair."""
-    mol, n, xp, c = system.mol, system.n, system.xp, system.c
+def _field_matrices(system, mol, origin, balance):
+    """Twice the one-electron and metric derivatives in a uniform field."""
+    n, xp, c = system.n, system.xp, system.c
 
     def odd(name):
         # The real integral stores -i times a time-odd operator.
@@ -288,22 +301,24 @@ def _field_derivative(system, origin, epsilon, balance):
     key = 'giao_' if origin is None else 'cg_'
     with mol.with_common_orig(np.zeros(3) if origin is None else origin):
         a = odd(key+'sa10sp')
-        ll = xp.zeros_like(a)
+        zero = xp.zeros_like(a)
+        ll = sll = sss = zero
         if balance == 'rmb':
             # Replace sigma.p in each small function by sigma.(p+A).
             # Both sides of each small-component overlap differentiate.
             b = odd(key+'sa10nucsp')
             t = a+adjoint(a)
-            ls, ss = c*t, b+adjoint(b)-(2.*c*c+epsilon)*t
+            ls, ss, sss = c*t, b+adjoint(b)-2.*c*c*t, t
         else:
-            ls, ss = c*a, xp.zeros_like(a)
+            ls, ss = c*a, zero
         if origin is None:
             # London phase differences multiply the field-free integrals.
             t = odd('spgsp')
-            ll = odd('gnuc')-epsilon*odd('govlp')
+            ll, sll = odd('gnuc'), odd('govlp')
             ls += c*t
-            ss += odd('spgnucsp')-(2.*c*c+epsilon)*t
-    return 2.*blocks(ll, ls, ss)
+            ss = ss+odd('spgnucsp')-2.*c*c*t
+            sss = sss+t
+    return 2.*blocks(ll, ls, ss), 2.*blocks(sll, zero, sss)
 
 
 def one_electron(mol, atoms=None, *, pair=0, gauge='london', balance='rmb', origin=None,
