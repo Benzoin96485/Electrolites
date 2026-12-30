@@ -76,6 +76,72 @@ def test_nbo3_deletions(amine):
     assert abs(x['energy'] - ref['delete_fragments']) < 5e-8
 
 
+def test_core_first_methylamine(amine):
+    """Core-first OWSO against the populations and energies in the NBO 7 manual."""
+    mf, old, _ = amine
+    ref = DATA['methylamine']['nbo7']
+    r = nbo.nbo(mf, nao_method='core_first')
+    assert old.npa.nao_method == 'reed' and r.npa.nao_method == 'core_first'
+    assert abs(r.npa.parts['core'][:2] - ref['core']).max() < 5.1e-6
+    assert abs(r.npa.charges - ref['charges']).max() < 5.3e-4
+    assert abs(r.npa.charges - old.npa.charges).max() > .004
+    assert abs(nbo.delete(mf, r, lewis=True)['energy'] - ref['delete_lewis']) < 2.1e-6
+    o = r[0]
+    j = next(i for i in range(o.nlewis, len(o.kind)) if o.atoms[i] == (0, 2))
+    x = nbo.delete(mf, r, elements=[(o.kind.index('LP'), j)])
+    assert abs(x['energy'] - ref['delete_lp_bd']) < 3.e-5
+    # Frozen core subspace from the two isolated s-channel eigenproblems.
+    from scipy.linalg import eigh
+    s = mf.get_ovlp()
+    d = s @ mf.make_rdm1() @ s
+    core = np.zeros((len(s), 2))
+    for a in range(2):
+        ids = [i for i, (atom, _, shell, _) in enumerate(mf.mol.ao_labels(fmt=False))
+               if atom == a and shell.endswith('s')]
+        ix = np.ix_(ids, ids)
+        core[ids, a] = eigh(d[ix], s[ix])[1][:, -1]
+    q = core @ np.linalg.solve(core.T @ s @ core, core.T @ s)
+    c = r.npa.coeff[:, r.npa.kind == 'core']
+    assert abs(q @ c - c).max() < 1.e-10
+    old_core = old.npa.coeff[:, r.npa.kind == 'core']
+    assert abs(q @ old_core - old_core).max() > 1.e-5
+
+
+def test_core_first_orca_table_and_rotation():
+    d = DATA['formaldehyde']
+    ref = d['nbo7']
+    mf = rhf(d['atom'], d['basis'], unit=d['unit'])
+    r = nbo.nbo(mf, nao_method='core_first', project_1c=True)
+    p, o = r.npa, r[0]
+    assert abs(p.parts['core'][:2] - ref['core']).max() < 5.1e-6
+    assert abs(p.charges - ref['charges']).max() < 1.6e-4
+    assert abs(o.non_lewis - ref['non_lewis']) < 7.e-6
+    for label, target in ref['occupancy'].items():
+        key = label[:-2] if label.endswith((' a', ' b')) else label
+        found = [o.occupancy[i] for i, text in enumerate(labels(o)) if text == key]
+        assert abs(sorted(found, reverse=True)[int(label.endswith(' b'))] - target) < 1.1e-5
+    assert abs(o.second_order()[0]['energy'] - ref['lp_to_ch']) < .006
+    rot = Rotation.from_euler('xyz', [.38, .86, -.27]).as_matrix()
+    xyz = mf.mol.atom_coords(unit='Ang') @ rot
+    order = [3, 1, 2, 0]
+    other = rhf([(mf.mol.atom_symbol(i), xyz[i]) for i in order], d['basis'])
+    b = nbo.npa(other, nao_method='core_first')
+    assert abs(p.charges[order] - b.charges).max() < 1.e-8
+    assert abs(p.wiberg[np.ix_(order, order)] - b.wiberg).max() < 1.e-8
+    assert abs(p.coeff.T @ p.s @ p.coeff - np.eye(len(p.s))).max() < 1.e-10
+
+
+def test_core_first_limits():
+    h2 = rhf('H 0 0 0; H 0 0 .7', 'cc-pvdz')
+    assert np.allclose(nbo.npa(h2).charges, nbo.npa(h2, nao_method='core_first').charges)
+    with pytest.raises(ValueError, match='nao_method'):
+        nbo.npa(h2, nao_method='unknown')
+    repeated = gto.M(atom='He 0 0 0', basis={'He': [[0, [1., 1.]], [0, [1., 1.]]]},
+                     verbose=0)
+    with pytest.raises(ValueError, match='independent'):
+        nbo.npa(repeated, np.eye(2), nao_method='core_first')
+
+
 @pytest.mark.parametrize('name', list(DATA['janpa']))
 def test_janpa_charges(name):
     ref = DATA['janpa'][name]
@@ -492,8 +558,8 @@ def test_gpu_scf_objects(spin, tmp_path):
     assert abs(ra[0].energy - rb[0].energy).max() < 1e-6
     x, y = nbo.delete(a, ra, lewis=True), nbo.delete(b, rb, lewis=True)
     assert abs(x['energy'] - y['energy']) < 1e-7
-    for oa, ob in zip(nbo.nbo(a, project_1c=True).orbitals,
-                      nbo.nbo(b, project_1c=True).orbitals):
+    extra = dict(nao_method='core_first', project_1c=True)
+    for oa, ob in zip(nbo.nbo(a, **extra).orbitals, nbo.nbo(b, **extra).orbitals):
         na, nb = oa.nlmo('jacobi'), ob.nlmo('jacobi')
         assert abs(na['parent'][:oa.nlewis] - nb['parent'][:ob.nlewis]).max() < 2.e-7
     nbo.write_47(tmp_path/'g.47', b)

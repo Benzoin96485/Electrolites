@@ -165,26 +165,57 @@ def _inverse_root(s, w):
     return w[:, None] * (v / np.sqrt(e)) @ v.T
 
 
-def _nao(p, s, pure, groups, minimal):
-    """AO -> NAO matrix. p = S D S; minimal[(atom, l)] = core + valence shells."""
+def _nao(p, s, pure, groups, minimal, *, core=None):
+    """AO -> NAO matrix. p = S D S; minimal[(atom, l)] = core + valence shells.
+
+    With explicit core counts, orthogonalize the cores first and keep them
+    fixed during the final rediagonalization (Szczepanik 2026, Sec. 2.1).
+    """
     p, s = pure.T @ p @ pure, pure.T @ s @ pure
+    if core is not None:
+        eig = np.linalg.eigvalsh(s)
+        if eig[0] < 1.e-12 * eig[-1]:
+            raise ValueError('core_first requires a linearly independent AO basis')
     t, occ = _natural(p, s, groups.values())
-    low, high = [], []
+    low, high, frozen, mobile = [], [], [], []
     for key, idx in groups.items():
         n = minimal[key]
-        low += [idx[:n]] if n else []
-        high += [idx[n:]] if len(idx) > n else []
-    i = np.concatenate([x.ravel() for x in low])
+        nc = 0 if core is None else core[key]
+        frozen.extend(idx[:nc].ravel())
+        low.extend(idx[nc:n].ravel())
+        if len(idx) > n:
+            high.append(idx[n:])
+        if len(idx) > nc:
+            mobile.append(idx[nc:])
     c = t.copy()
-    c[:, i] = t[:, i] @ _weighted_orth(t[:, i].T @ s @ t[:, i], occ[i])
+
+    def project(ids, onto):
+        # CGS2 for the core-first construction. The original Reed sequence
+        # projects the Rydberg functions onto the minimal complement once.
+        for _ in range(1 if core is None else 2):
+            c[:, ids] -= c[:, onto] @ (c[:, onto].T @ s @ c[:, ids])
+
+    if frozen:
+        a = c[:, frozen]
+        c[:, frozen] = a @ _weighted_orth(a.T @ s @ a, occ[frozen])
+        if low:
+            project(low, frozen)
+    if low:
+        a = c[:, low]
+        c[:, low] = a @ _weighted_orth(a.T @ s @ a, occ[low])
     if high:
         r = np.concatenate([x.ravel() for x in high])
-        c[:, r] -= c[:, i] @ (c[:, i].T @ s @ c[:, r])
+        project(r, frozen + low)
         t, occ = _natural(c.T @ p @ c, c.T @ s @ c, high)
         c[:, r] = c[:, r] @ t[np.ix_(r, r)]
         c[:, r] = c[:, r] @ _weighted_orth(c[:, r].T @ s @ c[:, r], occ[r])
-    t = _natural(c.T @ p @ c, np.eye(len(p)), groups.values())[0]
-    return pure @ c @ t
+    t = _natural(c.T @ p @ c, np.eye(len(p)), mobile)[0]
+    if frozen:
+        t[frozen, frozen] = 1.
+    c = c @ t
+    if core is not None and abs(c.T @ s @ c - np.eye(len(p))).max() > 1.e-7:
+        raise ValueError('loss of orthonormality in the core_first basis')
+    return pure @ c
 
 
 class NPA:
@@ -194,8 +225,9 @@ class NPA:
     For a restricted density dm has one block with occupancies up to 2.
     """
 
-    def __init__(self, mol, dm, s, labels, coeff):
+    def __init__(self, mol, dm, s, labels, coeff, nao_method='reed'):
         self.mol, self.s, self.coeff = mol, s, coeff
+        self.nao_method = nao_method
         self.atom = np.array([x[0] for x in labels])
         self.shell = [x[1] for x in labels]          # e.g. '2p'
         self.component = [x[2] for x in labels]
@@ -258,13 +290,18 @@ def _prepare(obj, dm):
     return mol, mf, d.sum(axis=0)[None] if ndim == 2 else d
 
 
-def npa(obj, dm=None, *, valence=None):
+def npa(obj, dm=None, *, valence=None, nao_method='reed'):
     """Natural population analysis of an SCF object, or of a Mole and a density.
 
     dm is the total AO density (closed shells) or the alpha/beta pair, for
     example a relaxed or unrelaxed correlated density. valence replaces
     the number of valence shells of an element, such as {'Li': '1s1p'}.
+    'reed' orthogonalizes core and valence functions together. 'core_first'
+    orthogonalizes the core separately and holds it fixed. This is the
+    full-rank standard procedure, not the two-cycle frozen-NMB variant.
     """
+    if nao_method not in ('reed', 'core_first'):
+        raise ValueError("nao_method must be 'reed' or 'core_first'")
     mol, _, d = _prepare(obj, dm)
     s = mol.intor_symmetric('int1e_ovlp')
     pure, groups = _pure_shells(mol)
@@ -287,7 +324,8 @@ def npa(obj, dm=None, *, valence=None):
             raise ValueError(f'the basis of atom {a} has too few {_L[ang]} functions')
     if not any(minimal.values()):
         raise ValueError('no occupied atomic shells')
-    c = _nao(s @ d.sum(axis=0) @ s, s, pure, groups, minimal)
+    c = _nao(s @ d.sum(axis=0) @ s, s, pure, groups, minimal,
+             core=core if nao_method == 'core_first' else None)
     labels = [None] * mol.nao
     for (a, ang), idx in groups.items():
         names = ['x', 'y', 'z'] if ang == 1 else [f'{m:+d}' if ang else '' for m in range(-ang, ang+1)]
@@ -295,7 +333,7 @@ def npa(obj, dm=None, *, valence=None):
             kind = 'core' if k < core[a, ang] else 'valence' if k < minimal[a, ang] else 'rydberg'
             for i, m in zip(row, names):
                 labels[i] = (a, f'{ang + 1 + k + offset[a, ang]}{_L[ang]}', m, kind)
-    return NPA(mol, d, s, labels, c)
+    return NPA(mol, d, s, labels, c, nao_method)
 
 
 # --------------------------------------------------------- search for the NBOs
@@ -771,7 +809,7 @@ def _fock_blocks(mf, fock, nblock):
 
 
 def nbo(obj, dm=None, *, fock=None, valence=None, structure=None, threshold=1.90,
-        lowest=1.50, three_center=True, projection=.20, project_1c=False):
+        lowest=1.50, three_center=True, projection=.20, project_1c=False, nao_method='reed'):
     """Find the natural bond orbitals of an SCF object, or of a Mole and a density.
 
     threshold and lowest are pair occupancies (halved for spin blocks): the
@@ -783,11 +821,12 @@ def nbo(obj, dm=None, *, fock=None, valence=None, structure=None, threshold=1.90
     only if dm is not given. For another density pass fock explicitly.
     With project_1c=True, remove core and lone-pair orbitals by two-sided
     projection before the multicenter search. The default subtracts their
-    populations. Both options use the same Reed et al. (1985) NAOs.
+    populations. The choice of NAOs (nao_method) is independent of the
+    depletion rule, see npa.
     """
     if not 0 < lowest <= threshold <= 2 or not 0 < projection < 1:
         raise ValueError('need 0 < lowest <= threshold <= 2 and 0 < projection < 1')
-    pop = npa(obj, dm, valence=valence)
+    pop = npa(obj, dm, valence=valence, nao_method=nao_method)
     nblock = len(pop.dm)
     if fock is not None or (dm is None and not isinstance(obj, mole.MoleBase)):
         fock = _fock_blocks(obj, fock, nblock)

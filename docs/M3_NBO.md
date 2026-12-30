@@ -19,8 +19,25 @@ momentum, $P$ and $S$ are averaged over the $2l+1$ components.
 
 Rydberg orbitals with an occupancy below 1e-4 make $WSW$ ill conditioned. They are orthogonalized
 to the others and then symmetrically among themselves. This is the limit of small equal weights.
-The natural charge is $Z_A-\sum_{i\in A}P_{ii}$. For open shells the NAOs come from the
+The natural charge is $Z_A-\sum_{i\in A}P_{ii}$ with $P$ in the NAO basis. For open shells the NAOs come from the
 total density and are used for both spins.
+
+**Separate orthogonalization of core orbitals.** `nao_method='reed'` is the preceding
+1985 construction. The optional `nao_method='core_first'` implements the full-rank
+standard sequence in Szczepanik (2026), section 2.1, steps iv–ix and Fig. 1.
+The cores are orthogonalized with their occupation weights. Two successive projections
+$C\gets C-U(U^TSC)$ remove their span $U$ from the valence functions. Apply the same
+weighted orthogonalization to the projected valence functions, using the initial
+symmetry-averaged pre-NAO weights. Project the Rydberg functions off the complete
+minimal basis twice before step 3. The final naturalization in step 4 mixes valence
+and Rydberg functions on an atom at fixed $l$ and leaves the cores fixed.
+There is no reduced-basis first cycle as in the paper's separate frozen-NMB proposal.
+The $10^{-4}$ split for the Rydberg occupations follows the 1985 paper in both methods.
+
+No numerical rank reduction is attempted in the new sequence. The independent
+implementation rejects $\lambda_{\min}(S)<10^{-12}\lambda_{\max}(S)$ in the pure
+representation and checks the final metric orthonormality to $10^{-7}$. It cannot
+model the removal of near-dependent Rydberg families for large or very diffuse bases.
 
 **Wiberg index.** $W_{AB}=\sum_{i\in A,j\in B}P_{ij}^2$ for closed shells and
 $2\sum(P^{\alpha2}_{ij}+P^{\beta2}_{ij})$ for spin densities.
@@ -88,6 +105,7 @@ reuse after changing the SCF density or Fock matrix.
 from electrolites import nbo
 
 p = nbo.npa(mf)                    # charges, population, spin, wiberg, configuration(atom)
+p7 = nbo.npa(mf, nao_method='core_first')
 r = nbo.nbo(mf)                    # print(r.report())
 o = r[0]                           # closed shell; r[0], r[1] = alpha, beta
 o.kind, o.atoms, o.occupancy, o.energy, o.polarization(i), o.character(i)
@@ -95,6 +113,7 @@ o.second_order(threshold=0.5)      # inter_unit=True: only between molecules
 o.nlmo()                           # coeff, occupancy, parent
 o.nlmo(method='jacobi')            # alternative sequence of pair rotations
 nbo.nbo(mf, project_1c=True)       # projective removal of core and lone pairs
+nbo.nbo(mf, nao_method='core_first', project_1c=True)
 
 nbo.nbo(mf, structure={'lone': {1: 2}, 'bond': {(0, 1): 2, (0, 2): 1, (0, 3): 1}})
 nbo.delete(mf, r, elements=[(2, 10)])            # one coupling
@@ -131,7 +150,7 @@ Run `python -m pytest -q tests/test_nbo.py` and `python benchmarks/nbo.py`.
 
 | Check | Agreement |
 | --- | --- |
-| Charges against JANPA 2.02 (separate open program): water, formamide, SO2, LiF, NH4+, TiF4 | 1e-9 |
+| Charges against JANPA 2.02 (separate program), water, formamide, SO2, LiF, NH4+, TiF4 | up to 4.2e-8 in the original SCF setup, 1.6e-7 reconverged |
 | CH3NH2, RHF/3-21G, printed NBO 3.0 output: charges, core, bond and antibond occupancies | 5e-6 (all digits) |
 | Same: NBO energies; Wiberg indices | 1e-5 Eh; 5e-5 (all digits) |
 | Same: NLMO parent weights | 2e-4 % |
@@ -154,6 +173,7 @@ the geometry of the print is unknown, so the numbers were not compared.
 ### NBO 7 output in the ORCA manual
 
 ORCA 7.0.0 skips the analysis without the external program. Its manual prints NBO 7 results.
+The first comparison uses the default 1985 construction.
 
 | Quantity | Here | NBO 7 |
 | --- | --- | --- |
@@ -165,10 +185,34 @@ ORCA 7.0.0 skips the analysis without the external program. Its manual prints NB
 | Energy change without non-Lewis orbitals | 0.06136 Eh | 0.04951 |
 | Energy change without n(N) to CH* | 0.01125 Eh | 0.01106 |
 
+The following controls change the orthogonalization sequence on the same SCF density
+(`conv_tol=1e-12`, `conv_tol_grad=1e-8`). Values are maximum absolute differences
+from the NBO 7 sample in each row. The search subtracts occupancies in both columns.
+
+| Observable | `reed` | `core_first` |
+| --- | ---: | ---: |
+| CH3NH2 charges (e) | 5.1e-3 | 5.2e-4 |
+| CH3NH2 core populations (e) | 7.8e-4 | 4.0e-6 |
+| CH3NH2 energy without non-Lewis orbitals (Eh) | 1.2e-2 | 1.9e-6 |
+| CH3NH2 energy without n(N) to CH* (Eh) | 1.9e-4 | 2.9e-5 |
+| CH2O charges (e) | 1.8e-3 | 1.6e-4 |
+| CH2O core populations (e) | 3.1e-4 | 3.6e-6 |
+| CH2O listed bond and lone-pair populations (e) | 3.3e-4 | 9.8e-6 |
+| CH2O total non-Lewis population (e) | 6.6e-4 | 5.8e-6 |
+| CH2O n(O) to CH* $E^{(2)}$ (kcal/mol) | 0.037 | 0.0053 |
+
+For methylamine, `core_first` yields C/N populations 1.999784 and 1.999829, or 1.99978
+and 1.99983 to the precision of the NBO 7 table. In the same calculation the C/N
+charges are −0.445819 and −0.898974. The reference gives −0.44588 and −0.89847.
+Holding the cores fixed is material to this test. Allowing them to mix again in the
+last step gives 1.999868 and 1.999890 and increases the absolute error of the energy
+without non-Lewis orbitals to 0.00210 Eh. Turning on `project_1c` with the cores
+fixed gives errors of 2.5e-5 and 1.4e-5 Eh for the two deletions. The charges do
+not change. Thus the orthogonalization, one-center depletion and NLMO rotations
+are kept as independent controls.
+
 The discrepancies in charges and core populations occur before constructing the Lewis
-structure. The core population differences are particularly apparent. Neither changing the
-NLMO rotation nor projecting out one-center orbitals during the bond search can affect these
-populations. These comparisons cannot establish a particular undocumented core treatment.
+structure. These comparisons cannot establish a particular undocumented core treatment.
 Weinhold (2026) independently reports version-dependent NPA differences for the Gaussian
 3.1 module and external NBO 7. The legacy sample here is from the **3.0 manual**.
 Keep implementation, version, basis and chosen valence convention fixed in comparisons.
@@ -192,6 +236,10 @@ Keep implementation, version, basis and chosen valence convention fixed in compa
   Eqs. 6–8 and appendix A11–A18. The Rydberg projection uses an orthonormal basis for the minimal span.
 * [Reed and Weinhold, J. Chem. Phys. **83**, 1736 (1985)](https://doi.org/10.1063/1.449360),
   p. 1737 for the iterative block rotation.
+* [Szczepanik, J. Comput. Chem. **47**, e70491 (2026)](https://pmc.ncbi.nlm.nih.gov/articles/PMC13552148/),
+  section 2.1, Fig. 1, [DOI 10.1002/jcc.70491](https://doi.org/10.1002/jcc.70491).
+  The full standard sequence is the source for `core_first`. The roadmap's external
+  reading collection stores the open article as `papers/orca/jcc.70491.PMC13552148.html`.
 * [Reed, Curtiss and Weinhold, Chem. Rev. **88**, 899 (1988)](https://doi.org/10.1021/cr00088a005),
   pp. 904–905, and the [authors' tutorial](https://nbo7.chem.wisc.edu/webnbo_css.htm),
   Eqs. 17–19 for the localized bond construction.
