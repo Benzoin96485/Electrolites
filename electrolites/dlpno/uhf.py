@@ -34,7 +34,7 @@ import cupyx.scipy.linalg as cpla
 from pyscf import df, scf
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.ref_uhf import qro
+from electrolites.dlpno.ref_uhf import _reference_fock, qro
 from electrolites.dlpno.ref_uhf2 import RefUDLPNO2
 from electrolites.dlpno.dfints import BlockQ, DFInts, ExtDomains
 from electrolites.dlpno.ragged import Layout, Ragged, padded, op
@@ -120,10 +120,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         if getattr(mf, 'with_df', None) is not None:
             mfu = mfu.density_fit(auxbasis=mf.with_df.auxbasis)
         h = su.asnumpy(mf.get_hcore())
-        vhf = mfu.get_veff(mol, dms)
-        Fa, Fb = h + su.asnumpy(vhf[0]), h + su.asnumpy(vhf[1])
-        self.e_ref = float(mfu.energy_tot(dm=dms, vhf=vhf))
-        del vhf, dms
+        Fa, Fb, self.e_ref = _reference_fock(mfu, dms, h, cp.get_array_module(dms))
+        del dms
         self.Fa_ao, self.Fb_ao = Fa, Fb
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         self.ncore = nfc
