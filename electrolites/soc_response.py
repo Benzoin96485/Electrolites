@@ -5,7 +5,8 @@ and radiative lifetimes from the residue of the quadratic response
 function, without a sum over states. mix(singlets, triplets) builds the
 state interaction from response matrix elements of X and Y.
 open_shell(td) treats spin-pure UHF/UKS TDA states of one multiplicity.
-See docs/M3_SOC_RESPONSE.md for the equations and the tested range.
+multiplets(mf, ...) combines highest-weight spin-conserving and spin-flip sectors.
+See docs/M3_SOC_RESPONSE.md and docs/M3_SOC_MULTIPLETS.md for the tested range.
 """
 from dataclasses import dataclass
 from numbers import Integral, Real
@@ -15,9 +16,11 @@ from pyscf.data import nist
 
 from . import soc_td, somf
 from ._population import array_module, host
+from ._soc_multiplets import Multiplets, MultipletSpace, Sector, multiplets, multiplet_space
 from .qdpt import _spin
 
-__all__ = ['Moments', 'OpenShell', 'moments', 'mix', 'open_shell']
+__all__ = ['Moments', 'OpenShell', 'moments', 'mix', 'open_shell',
+           'Multiplets', 'MultipletSpace', 'Sector', 'multiplets', 'multiplet_space']
 
 #: Atomic unit of time in s
 _TIME = nist.PLANCK/(2.*np.pi*nist.HARTREE2J)
