@@ -7,8 +7,9 @@ calculation. It uses real, fixed-orbital state densities in the full AO
 basis. The [closed-shell EE and EOM interfaces](M3_EOM_POPULATION.md)
 remain separate. [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 documents a closed-shell ADC2 implementation with EOM-like moments.
-The unrestricted calculations here use an intermediate-state
-representation and conventional two-electron integrals.
+The unrestricted calculations use an intermediate-state representation.
+Electrolites accepts conventional or [density-fitted](M1_ADC_DF.md) solves.
+The PySCF CPU adapter requires conventional integrals to rebuild the residual.
 
 ## Analyze an open-shell reference
 

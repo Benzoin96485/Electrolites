@@ -13,7 +13,7 @@ This is an extension to [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 documents closed-shell ADC2, density fitting and EOM-like transition
 moments. It explicitly excludes core targeting in ADC2. This implementation
-uses conventional integrals and the unrestricted intermediate-state
+uses conventional or [fitted integrals](M1_ADC_DF.md) and the unrestricted intermediate-state
 representation (ISR). [CVS-IP-EOM-CCSD](M3_CVS.md) is a separate method.
 
 ## Example
@@ -147,7 +147,7 @@ orbitals, the projected 2h1p counts for particle spin $s$ are
   ([Stahl et al., Eqs. (20)–(26)](https://arxiv.org/pdf/2204.13164)).
   AO densities include frozen occupied electrons by default.
 - UADC's UHF, gap and integral restrictions apply. This interface has
-  no ADC(2)-X, ADC(3), multireference, density-fitted, EA, EE or
+  no ADC(2)-X, ADC(3), multireference, EA, EE or
   periodic CVS mode.
 
 ## Numerical checks
