@@ -147,7 +147,7 @@ drivers = {
     'td_hessian': 'kernel', 'td_response': 'polarizability',
     'radc_grad': 'kernel', 'dh_td_grad': 'analyze', 'udh_td_grad': 'analyze',
     'radc_triplet': 'solve', 'adc_rixs': 'analyze', 'dh_td_strength': 'analyze',
-    'adc_vibration': 'Scanner', 'adc_ee': 'solve', 'uadc_count': 'audit',
+    'adc_ion_vibration': 'Scanner', 'adc_vibration': 'Scanner', 'adc_ee': 'solve', 'uadc_count': 'audit',
     'pressure_td_hessian': 'analyze',
     'adc_degenerate': 'kernel', 'radc_count': 'below', 'uadc_grad': 'kernel', 'ucis_d_grad': 'analyze',
     'cis_d': 'solve_window', 'cis_d_grad': 'kernel', 'dh_td': 'solve_window',
@@ -194,7 +194,7 @@ drivers = {
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
     'ueom_sf_degenerate': 'kernel',
     'td_point_potential': 'attach', 'scalar_point_potential': 'attach',
-    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze', 'stda': 'analyze',
+    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze', 'stda': 'analyze', 'stda_grad': 'analyze',
 }
 electrolites.enable(*drivers)
 for feature, driver in drivers.items():

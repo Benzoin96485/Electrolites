@@ -316,6 +316,9 @@ register('radc_grad', 'radc_grad',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_ion_vibration', 'adc_ion_vibration',
+         doc='[G12, G14] IP, EA and CVS-IP ADC(2) vibrational spectra, '
+             'tracked ionic surfaces and Dyson weight derivatives on CPU and GPU')
 register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
@@ -790,6 +793,9 @@ register('dh_td', 'dh_td',
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
              'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
+register('stda_grad', 'stda_grad',
+         doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
+             'of the selected pairs and perturbative energy shifts')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '
