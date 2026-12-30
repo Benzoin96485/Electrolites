@@ -15,7 +15,7 @@ from pyscf.cc import dfccsd as host_dfccsd, dfuccsd as host_dfuccsd  # noqa: E40
 from electrolites import cc_polarizability as ccp                  # noqa: E402
 from electrolites.multipole import with_field                      # noqa: E402
 
-FREQS = [0., .1, .2j]
+FREQS = [0., .1, .2j, .19+.02j, -.19+.02j]
 
 
 def _solve(mc, tol=1e-8):
@@ -42,11 +42,13 @@ def _compare(a, b, tol=1e-6):
     assert (a['backend'], b['backend']) == ('gpu', 'cpu')
     for key in ('alpha', 'alpha_eom'):
         assert abs(a[key]-b[key]).max() < tol
+        assert abs(a[key][-1]-a[key][-2].conj()).max() < 1.e-13
+        assert abs(a[key][-1].imag).max() > 1.e-3
 
 
 def test_restricted():
     from gpu4pyscf.cc import ccsd_incore
-    from electrolites import ccsd_lambda_gpu                       # noqa: F401
+    from electrolites import ccsd_lambda_gpu, fastccsd             # noqa: F401
     from electrolites.dfccsd import DFCCSD
     mf = _scf(scf.RHF)
     gpu = _solve(DFCCSD(mf.to_gpu(), frozen=1))
@@ -81,3 +83,20 @@ def test_unrestricted(method):
     e0 = energy(0.)
     d = [-(energy(h)+energy(-h)-2*e0)/h**2 for h in (.004, .008)]
     assert axis @ a['alpha'] @ axis == pytest.approx((4*d[0]-d[1])/3, abs=1e-5)
+
+
+def test_damped_two_electrons():
+    from gpu4pyscf.cc import ccsd_incore
+    from electrolites import ccsd_lambda_gpu  # noqa: F401
+    from benchmarks.ccsd_damping import two_electrons
+    ref, fci = two_electrons()
+    gpu = _solve(ccsd_incore.CCSD(ref._scf.to_gpu()), 1.e-10)
+    z = fci.root+.01j
+    points = [.35+.08j, z, -z.conjugate()]
+    answer = ccp.polarizability(gpu, points, eom=True, tol=1.e-9)
+    assert answer['backend'] == 'gpu'
+    for key in ('alpha', 'alpha_eom'):
+        x = answer[key]
+        assert abs(x[0]-fci.spectrum(points[0])).max() < 1.e-7
+        assert abs(x[1]-fci.spectrum(z)).max() < 1.e-5
+        assert np.array_equal(x[2], x[1].conj())

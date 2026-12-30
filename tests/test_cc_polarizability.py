@@ -128,7 +128,7 @@ def _exact_cc(mc):
         x = {z: -np.linalg.solve(A-z*np.eye(len(A)), xi.T) for z in (w, -w)}
         m = eta @ x[w]+(eta @ x[-w]).T+x[-w].T @ F @ x[w]
         s = sum((a[:, keep]/(gap-z)) @ b[:, keep].T for z in (w, -w))
-        return -.5*(m+m.T).real, .5*(s+s.T).real
+        return -.5*(m+m.T), .5*(s+s.T)
     return alpha
 
 
@@ -142,12 +142,15 @@ CASES = [('rhf', dict(atom=WATER, frozen=1)),
 def test_determinant_operators(name, setup):
     mc = _cc(**setup)
     ref = _exact_cc(mc)
-    out = cp.polarizability(mc, FREQS, eom=True, tol=1e-9)
-    for k, w in enumerate(FREQS):
+    freqs = FREQS+[.23+.037j, -.37+.048j]
+    out = cp.polarizability(mc, freqs, eom=True, tol=1e-9)
+    for k, w in enumerate(freqs):
         lr, eom = ref(w)
         assert abs(out['alpha'][k]-lr).max() < 1e-6, (w, out['alpha'][k], lr)
         assert abs(out['alpha_eom'][k]-eom).max() < 1e-6
     assert abs(out['alpha']-out['alpha_eom']).max() > 1e-5
+    assert abs((out['alpha']-out['alpha_eom']).imag).max() > 1e-6
+    assert abs(out['alpha'][-1].imag).max() > 1.e-4
     assert out['lambda_error'] < 1e-6
 
 
@@ -165,7 +168,7 @@ def _fci(H, R):
     gap = e[1:]-e[0]
 
     def alpha(w):
-        return 2*np.einsum('xk,yk,k->xy', d, d, gap/(gap**2-(w*w).real))
+        return 2*np.einsum('xk,yk,k->xy', d, d, gap/(gap**2-w*w))
     return alpha, d, gap
 
 
@@ -173,7 +176,7 @@ def test_two_electrons_equal_fci():
     mc = _cc('He 0 0 0; H .3 .5 .6', '6-31g**', charge=1)
     H, R, _, _ = _determinants(mc)
     fci, d, gap = _fci(H, R)
-    freqs = [0., .3, .4j]
+    freqs = [0., .3, .4j, .32+.05j, -.1+.04j]
     out = cp.polarizability(mc, freqs, eom=True, tol=1e-9)
     for k, w in enumerate(freqs):
         assert abs(out['alpha'][k]-fci(w)).max() < 1e-7
@@ -269,11 +272,16 @@ def test_restart_of_the_response_subspace():
 
 def test_rejected_input():
     mc = _cc('H 0 0 0; F 0 0 .92')
-    for bad in (.1+.1j, np.nan, [[.1]], 'a'):
-        with pytest.raises(ValueError):
+    for bad in (complex(.1, np.inf), complex(np.nan, .1), np.nan, [[.1]], 'a', [], True):
+        with pytest.raises(ValueError, match='frequencies must be finite|expected one frequency'):
             cp.polarizability(mc, bad)
-    with pytest.raises(ValueError, match='max_memory'):
-        cp.polarizability(mc, max_memory=1e-6)
+    for mem in (1.e-6, -1., np.inf, np.nan, 'small', True):
+        with pytest.raises(ValueError, match='max_memory'):
+            cp.polarizability(mc, max_memory=mem)
+    wrong = mc.copy()
+    wrong.mo_coeff = mc.mo_coeff.astype(complex)
+    with pytest.raises(ValueError, match='real orbitals'):
+        cp.polarizability(wrong, .1+.03j)
     with pytest.raises(ValueError, match='tolerance'):
         cp.polarizability(mc, tol=0)
     with pytest.raises(ValueError, match='route'):
@@ -293,3 +301,91 @@ def test_rejected_input():
         cp.polarizability(ks)
     with pytest.raises(ValueError, match='converge'):
         cp.polarizability(cc.CCSD(mc._scf))
+
+
+def test_damped_at_bright_pole_and_time_propagation():
+    from benchmarks.ccsd_damping import two_electrons, finite_kick
+    model, exact = two_electrons()
+    assert abs(model.e_tot-exact.e_tot) < 2.e-11
+    z = .35+.08j
+    widths = np.array([.008, .004, .002, .001])
+    points = [z, -z.conjugate(), z.conjugate(), -z, z, *list(exact.root+1j*widths)]
+    out = cp.polarizability(model, points, eom=True, tol=2.e-10, max_space=24)
+    assert np.array_equal(out['frequency'], points)
+    assert out['residual'] < 2.e-10
+    assert out['lambda_error'] < 1.e-8
+    assert np.allclose(out['isotropic'], np.trace(out['alpha'], axis1=1, axis2=2)/3)
+    target = np.asarray([exact.spectrum(w) for w in points])
+    kicks = finite_kick(exact, z)
+    for key in ('alpha', 'alpha_eom'):
+        x = out[key]
+        assert abs(x-x.transpose(0, 2, 1)).max() < 1.e-12
+        assert x[0, 0, 2].imag > .01
+        assert np.array_equal(x[0], x[1].conj())
+        assert np.array_equal(x[0], x[2].conj())
+        assert np.array_equal(x[0], x[3])
+        assert np.array_equal(x[0], x[4])
+        assert abs(x[:5]-target[:5]).max() < 2.e-9
+        assert abs(x[5:]-target[5:]).max() < 5.e-6
+        residue = widths[:, None, None]*x[5:].imag
+        errors = abs(residue-exact.residue).max(axis=(1, 2))
+        assert np.all(errors[1:] < .35*errors[:-1])
+        assert errors[-1] < 1.e-8
+        coarse, fine, extrapolated = [abs(k-x[0]).max() for k in kicks]
+        assert fine < .3*coarse
+        assert extrapolated < 8.e-9
+
+
+def test_axis_limits_zero_sources_and_pole():
+    # Only z couples to the dipole in this minimal, axial basis.
+    m = _cc('H 0 0 0; H 0 0 1.3')
+    root = m.eomee_ccsd_singlet(nroots=1)[0]
+    axes = cp.polarizability(m, [0., .12, .08j], eom=True, tol=1.e-10)
+    w = [.12+1.e-8j, 1.e-8+.08j, root+.001j, .12, .08j]
+    out = cp.polarizability(m, w, eom=True, tol=1.e-10)
+    for key in ('alpha', 'alpha_eom'):
+        assert np.isrealobj(axes[key])
+        x = out[key]
+        assert np.iscomplexobj(x)
+        assert abs(x[:, :2]).max() < 1.e-12
+        assert abs(x[:, :, :2]).max() < 1.e-12
+        assert abs(x[:2].real-axes[key][1:]).max() < 1.e-10
+        assert abs(x[3:]-axes[key][1:]).max() < 1.e-10
+        assert x[2, 2, 2].imag > 1.e3
+    with pytest.raises(RuntimeError, match='pole|singular'):
+        cp.polarizability(m, root, tol=1.e-10)
+    # No dipole-accessible excitations in an s-only atom.
+    dark = _cc('He 0 0 0', basis='6-31g')
+    ans = cp.polarizability(dark, .9+.03j, eom=True)
+    assert not np.any(ans['alpha']) and not np.any(ans['alpha_eom'])
+
+
+def test_damped_restart_and_scalar_api():
+    mc = _cc(WATER, '6-31g', frozen=1)
+    z = .18+.022j
+    scalar = cp.polarizability(mc, z, tol=1.e-9)
+    batch = cp.polarizability(mc, [z], eom=True, tol=1.e-9, max_space=24)
+    assert scalar['frequency'] == z and np.isscalar(scalar['isotropic'])
+    assert 'alpha_eom' not in scalar and scalar['alpha'].shape == (3, 3)
+    assert batch['alpha_eom'].shape == batch['alpha'].shape == (1, 3, 3)
+    assert abs(scalar['alpha']-batch['alpha'][0]).max() < 5.e-8
+    assert abs(scalar['isotropic']-batch['isotropic'][0]) < 5.e-8
+
+
+def test_complex_shift_equations():
+    mc = _cc(WATER, frozen=1)
+    c, r, _ = cp._setup(mc, None)
+    src = [cp._source(c, c.operator(op)) for op in r]
+    z = .27+.025j
+    log = cp.logger.new_logger(mc)
+    vec, sol, err = cp._solve(c, src, [z, -z.conjugate()], 1.e-10, 90, 24, log, batched=True)
+    assert err < 1.e-10
+    for shift, parts in sol.items():
+        for source, (x, y) in zip(src, parts):
+            b = vec.pack(source)
+            ax = vec.pack(cp._jacobian(c, vec.unpack(x)))
+            ay = vec.pack(cp._jacobian(c, vec.unpack(y)))
+            defect = ax+1j*ay-shift*(x+1j*y)+b
+            assert np.linalg.norm(defect) < 2.e-10*np.linalg.norm(b)
+    with pytest.raises(ValueError, match='max_memory'):
+        cp.polarizability(mc, z, max_memory=.12)
