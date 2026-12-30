@@ -65,16 +65,24 @@ def _swap(x):
     return x.T if x.ndim == 2 else x.transpose(2, 3, 0, 1)
 
 
-def _transformed_density(ein, xp, t2, l1, l2):
-    """(g, G) with L = L_ref + sum F g + 1/4 sum V G for T1-transformed F and V."""
+def _transformed_one(ein, xp, t2, l1, l2):
+    """One-body coefficient of the T1-transformed CC Lagrangian."""
     no, nv = l1.shape
     o, v, n = slice(0, no), slice(no, None), no+nv
     kind = xp.result_type(t2, l1, l2)
-    g, G = xp.zeros((n, n), kind), xp.zeros((n,)*4, kind)
+    g = xp.zeros((n, n), kind)
     g[v, o] = l1.T
     g[o, v] = ein('ia,ikac->kc', l1, t2)
     g[v, v] = .5*ein('ijab,ijac->bc', l2, t2)
     g[o, o] = -.5*ein('ijab,ikab->kj', l2, t2)
+    return g
+
+
+def _transformed_density(ein, xp, t2, l1, l2):
+    """(g, G) with L = L_ref + sum F g + 1/4 sum V G for T1-transformed F and V."""
+    g = _transformed_one(ein, xp, t2, l1, l2)
+    o, v = slice(0, len(l1)), slice(len(l1), None)
+    G = xp.zeros((len(g),)*4, g.dtype)
     G[v, v, o, o] = l2.transpose(2, 3, 0, 1)
     x = ein('ia,ikcd->akcd', l1, t2)
     G[v, o, v, v], G[o, v, v, v] = x, -x.transpose(1, 0, 2, 3)
