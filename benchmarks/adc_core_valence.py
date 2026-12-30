@@ -65,7 +65,7 @@ def determinant_errors(mf, result, spectators, *, fit=False):
     return _errors(mf.mol, result, ref.energy[:nv], ref.energy[nv:], ref.state_pairs)
 
 
-def adcc_errors(mf, result):
+def adcc_states(mf, result):
     """Use adcc for both solves, CVS transfer, MP amplitudes and the ISR operator.
 
     Only a common contiguous prefix of core orbitals is used here. Embed
@@ -74,7 +74,6 @@ def adcc_errors(mf, result):
     solver vectors or MP data are used on the reference side.
     """
     import adcc
-    from adcc.adc_pp.state2state_transition_dm import state2state_transition_dm
     from adcc.backends.pyscf import import_scf
     from adcc.projection import transfer_cvs_to_full
 
@@ -122,7 +121,12 @@ def adcc_errors(mf, result):
         def mp2_diffdm(self):
             return dm
 
-    ground = Frozen(mp.reference_state)
+    return val, core, v, c, Frozen(mp.reference_state)
+
+
+def adcc_errors(mf, result):
+    from adcc.adc_pp.state2state_transition_dm import state2state_transition_dm
+    val, core, v, c, ground = adcc_states(mf, result)
     # adcc uses final-state bra. Its real AO arrays are in the Tr(O D)
     # convention needed here for the reverse matrix element.
     blocks = []

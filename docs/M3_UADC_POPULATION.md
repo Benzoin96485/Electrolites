@@ -11,7 +11,11 @@ on a canonical UHF reference. See also [closed-shell EE and EOM](M3_EOM_POPULATI
 documents a closed-shell ADC2 implementation with EOM-like moments.
 The unrestricted calculations use an intermediate-state representation.
 Electrolites accepts conventional or [density-fitted](M1_ADC_DF.md) solves.
-The PySCF CPU adapter requires conventional integrals to rebuild the residual.
+The CPU adapter rebuilds neutral EE residuals with conventional or
+fitted integrals and requires conventional integrals for IP and EA.
+[Closed-shell triplet EE](M3_RADC_TRIPLET.md) uses this interface with
+both spins retained. Use `nto(spin_resolved=True)` to resolve the
+opposite spin blocks of a dark ground-to-triplet transition.
 
 ## Analyze an open-shell reference
 
@@ -75,7 +79,7 @@ chosen state densities. Set `relaxed=False` on either method to inspect
 the saved fixed pair. Transition moments and Dyson orbitals keep their
 ISR definitions. Compute a higher buffer root and use tightly converged
 references. The response adds a solve for each distinct selected group.
-For energy-only solvers or fitted CPU derivatives, use
+For energy-only solvers or fitted charged-state CPU derivatives, use
 [`uadc_grad.kernel(adc, gradient=False).analyze()`](M3_UADC_GRAD.md).
 
 The total energy in hartree is `energy = scf_energy + e_corr + excitation`.

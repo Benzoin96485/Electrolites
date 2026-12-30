@@ -250,13 +250,12 @@ def _read_roots(roots, occupied, virtual, root_tol):
 
 
 def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
-                *, circular=False, adjusted_groups=None):
+                *, circular=False, adjusted_groups=None, parent_energy=None):
+    """Contract fixed AO operators once, even when two energies label each root."""
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
     v = contract(-mol.intor('int1e_ipovlp', comp=3), True)
-    result = dict(energy=e, energy_ev=e*HARTREE2EV, dipole=d, velocity=v,
-                  f_length=(2./3)*e*_dot(d, d), f_velocity=(2./3)*_dot(v, v)/e,
-                  origin=point, backend='cpu' if xp is np else 'gpu')
+    tensors = None
     if multipoles:
         def moment(tag, rank, odd=False):
             ints = mol.intor(tag, comp=3**rank)
@@ -265,9 +264,27 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
             return contract(ints, odd).reshape((len(e),)+(3,)*rank)
 
         with mol.with_common_orig(point):
-            _expansion(result, moment('int1e_rr', 2), moment('int1e_irp', 2, True),
-                       moment('int1e_rrr', 3), moment('int1e_irrp', 3, True),
-                       adjusted_groups=adjusted_groups)
+            tensors = (moment('int1e_rr', 2), moment('int1e_irp', 2, True),
+                       moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
+
+    def evaluate(energy):
+        return _strengths(mol, energy, point, xp, d, v, tensors, density, semiclassical,
+                          angular_points, circular, adjusted_groups)
+
+    result = evaluate(e)
+    if parent_energy is not None:
+        result['parent'] = evaluate(parent_energy)
+    return result
+
+
+def _strengths(mol, e, point, xp, d, v, tensors, density, semiclassical, angular_points,
+               circular, adjusted_groups):
+    """Use the given frequency in every prefactor, adjusted origin and wave vector."""
+    result = dict(energy=e, energy_ev=e*HARTREE2EV, dipole=d, velocity=v,
+                  f_length=(2./3)*e*_dot(d, d), f_velocity=(2./3)*_dot(v, v)/e,
+                  origin=point, backend='cpu' if xp is np else 'gpu')
+    if tensors is not None:
+        _expansion(result, *tensors, adjusted_groups=adjusted_groups)
     if semiclassical:
         wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular)
         if circular:
@@ -357,7 +374,8 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
     return result
 
 
-def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *, transient=None):
+def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
+            transient=None, parent_energy=None, circular=False):
     channels, e, tda, err = states
     xp = array_module(channels[0].ci)
 
@@ -374,13 +392,19 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *, 
         return sum(ch.ci @ ch.minus[n] @ ch.ca.T for ch in channels)
 
     result = _properties(roots.mol, e, point, xp, contract, density,
-                         multipoles, semiclassical, angular_points)
+                         multipoles, semiclassical, angular_points,
+                         parent_energy=parent_energy, circular=circular)
     weights = tuple(host((ch.unit**2).sum(axis=2)) for ch in channels)
-    result.update(donor_weight=weights[0] if len(channels) == 1 else weights,
-                  root_residual=err, tda=tda)
+    info = dict(donor_weight=weights[0] if len(channels) == 1 else weights,
+                root_residual=err, tda=tda)
     if len(channels) == 2:
-        result.update(spin_weight=np.column_stack([w.sum(axis=1) for w in weights]),
-                      **_utd.spin_square(roots._scf, states))
+        info.update(spin_weight=np.column_stack([w.sum(axis=1) for w in weights]),
+                    **_utd.spin_square(roots._scf, states))
+    result.update(info)
+    if parent_energy is not None:
+        # Only host properties are copied, keeping the two records independent.
+        from copy import deepcopy
+        result['parent'] = deepcopy(dict(result['parent'], **info))
     if transient is not None:
         result['transient'] = _excited(roots, states, transient, point, multipoles,
                                        semiclassical, angular_points)

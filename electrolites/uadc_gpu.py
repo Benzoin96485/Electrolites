@@ -20,7 +20,7 @@ import cupy as cp
 import numpy as np
 from pyscf import df, lib, scf
 from pyscf.lib import logger
-from . import _adc_df
+from . import _adc_df, _adc_symmetric
 
 __all__ = ['UADC']
 
@@ -140,147 +140,24 @@ def _eris(adc):
     return eris
 
 
-def _orth(candidates, basis):
-    """Two-pass orthogonalization, relative rank test after normalization."""
-    new = []
-    for v in candidates:
-        norm = cp.linalg.norm(v)
-        if norm == 0.:
-            continue
-        v = v / norm
-        for _ in range(2):
-            if basis is not None:
-                v = v - basis.T @ (basis @ v)
-            for w in new:
-                v = v - w * (w @ v)
-        norm = cp.linalg.norm(v)
-        if norm > 1.e-8:
-            new.append(v / norm)
-    return new
-
-
 _DENSE_LIMIT = 512
 
 
+def _orth(candidates, basis):
+    return _adc_symmetric.orth(candidates, basis, cp)
+
+
 def _dense_block(sigma, diag, nroots, nsingles, tolerance):
-    """Reconstruct a real ADC(2) block from only the singles columns.
-
-    The doubles subblock is diagonal at this order.  The singles to
-    doubles coupling follows from symmetry. Check returned vectors
-    against the original action, including the reconstructed entries.
-    """
-    matrix = cp.diag(diag)
-    unit = cp.zeros_like(diag)
-    for i in range(nsingles):
-        unit[i] = 1.
-        matrix[:, i] = sigma(unit.copy())
-        unit[i] = 0.
-    matrix[:nsingles, nsingles:] = matrix[nsingles:, :nsingles].T
-    if not bool(cp.isfinite(matrix).all()) or float(cp.max(abs(matrix-matrix.T))) > 1.e-8:
-        raise ArithmeticError('nonfinite or nonsymmetric ADC matrix')
-    if float(cp.max(abs(matrix.diagonal()-diag))) > 1.e-8:
-        raise ArithmeticError('inconsistent ADC diagonal')
-    w, u = cp.linalg.eigh(.5 * (matrix + matrix.T))
-    w, x = w[:nroots].copy(), u[:, :nroots].T.copy()
-    residual = cp.stack([cp.linalg.norm(sigma(v.copy()) - e*v) for v, e in zip(x, w)])
-    return w, x, residual < tolerance, residual
-
-
-def _seeds(diag, blocks, nroots):
-    """Low diagonal entries globally and within every spin and rank."""
-    parts = [cp.argsort(diag)[:nroots + max(3, nroots // 2)]]
-    start = 0
-    for n in blocks:
-        if n:
-            local = cp.argsort(diag[start:start+n])[:max(2, nroots)]
-            parts.append(local + start)
-        start += n
-    return cp.unique(cp.concatenate(parts))
+    return _adc_symmetric.dense_block(sigma, diag, nroots, nsingles, tolerance, cp)
 
 
 def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None):
-    """Lowest roots in one symmetric block. Rows hold trial vectors."""
-    if blocks and len(diag) <= _DENSE_LIMIT:
-        if nsingles is None:
-            nsingles = sum(blocks[:2]) if adc.method_type == 'ee' else blocks[0]
-        return _dense_block(sigma, diag, nroots, nsingles, adc.tol_residual)
-
-    # A converged Ritz vector says nothing about an unrepresented symmetry.
-    # In addition to low coordinate guesses, probe all configurations with
-    # independent mixtures and expose their off-diagonal couplings directly.
-    idx = _seeds(diag, blocks, nroots)
-    nprobe = min(len(diag)-len(idx), max(3, nroots))
-    nstart = min(len(diag), len(idx) + 2*nprobe + (0 if guess is None else len(guess)))
-    free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
-    room = int(.4 * free // (16 * len(diag)))
-    limit = min(len(diag), max(adc.max_space, 2*nstart), room)
-    if limit < min(len(diag), 2*nstart):
-        raise MemoryError('ADC Davidson subspace does not fit on this device')
-    trial = cp.zeros((len(idx), len(diag)))
-    trial[cp.arange(len(idx)), idx] = 1.
-    if guess is not None:
-        extra = _orth(guess, trial)
-        if extra:
-            trial = cp.vstack((trial, cp.stack(extra)))
-        del extra
-    nprobe = min(nprobe, len(diag)-len(trial))
-    if nprobe:
-        # A local generator leaves the caller's random state untouched.
-        mixed = cp.random.RandomState(65).standard_normal((nprobe, len(diag)))
-        probes = _orth(mixed, trial)
-        del mixed
-        nprobe = len(probes)
-        if probes:
-            trial = cp.vstack((trial, cp.stack(probes)))
-        del probes
-    images = cp.stack([sigma(v.copy()) for v in trial])
-    if nprobe:
-        extra = _orth(images[-nprobe:] - trial[-nprobe:] * diag, trial)
-        if extra:
-            trial = cp.vstack((trial, cp.stack(extra)))
-            images = cp.vstack((images, cp.stack([sigma(v.copy()) for v in extra])))
-        del extra
-    nwant = min(len(trial), nroots + max(3, nroots // 2))
-    previous = None
-    for cycle in range(adc.max_cycle):
-        sub = trial @ images.T
-        if not bool(cp.isfinite(sub).all()) or float(cp.max(abs(sub-sub.T))) > 1.e-8:
-            raise ArithmeticError('nonfinite or nonsymmetric ADC projected matrix')
-        w, c = cp.linalg.eigh(.5*(sub + sub.T))
-        w, c = w[:nwant], c[:, :nwant]
-        x = c.T @ trial
-        ax = c.T @ images
-        r = ax[:nroots] - w[:nroots, None] * x[:nroots]
-        residual = cp.linalg.norm(r, axis=1)
-        converged = residual < adc.tol_residual
-        if previous is not None:
-            converged &= (abs(w[:nroots]-previous) < adc.conv_tol) | (residual < 1.e-12)
-        else:
-            converged &= residual < 1.e-12
-        if bool(converged.all()) or cycle+1 == adc.max_cycle:
-            break
-        previous = w[:nroots]
-        denom = previous[:, None] - diag
-        correction = r / cp.where(abs(denom) < 1.e-8, 1.e-8, denom)
-        if len(trial) + nroots > limit and len(trial) < len(diag):
-            trial, images = x, ax
-        new = _orth(correction[~converged], trial)
-        if not new:
-            # If a full space is reached, use the actual residual.
-            converged = residual < adc.tol_residual
-            break
-        trial = cp.vstack((trial, cp.stack(new)))
-        images = cp.vstack((images, cp.stack([sigma(v.copy()) for v in new])))
-    return w[:nroots], x[:nroots], converged, residual
+    return _adc_symmetric.solve_block(adc, sigma, diag, nroots, guess, blocks,
+                                      nsingles=nsingles, xp=cp, dense_limit=_DENSE_LIMIT)
 
 
 def _check_block(label, e, vectors, conv, residual, tolerance):
-    """An unconverged high Ritz value cannot rule out a lower root."""
-    if not bool(cp.isfinite(e).all() & cp.isfinite(vectors).all()
-                & cp.isfinite(residual).all()):
-        raise ArithmeticError(f'nonfinite UADC {label} eigenpair')
-    if not bool(conv.all() & (residual < tolerance).all()):
-        raise RuntimeError(f'UADC {label} did not converge. Residuals {cp.asnumpy(residual)}')
+    _adc_symmetric.check_block(label, e, vectors, conv, residual, tolerance, cp)
 
 
 def _solve(adc, mod, eris, nroots, guess, projection=None):
@@ -474,6 +351,8 @@ class UADC(lib.StreamObject):
     def _amplitudes(self, amp, dev, eris):
         return amp.compute_amplitudes(dev, eris)
 
+    _secular = staticmethod(_solve)
+
     def _projection(self):
         """Optional full ISR indices per configuration block."""
         if self.ncvs is not None:
@@ -567,7 +446,7 @@ class UADC(lib.StreamObject):
         if not np.isfinite(dev.e_corr):
             raise ArithmeticError('nonfinite UADC reference energy')
         mod = modules[kind]
-        dev.E, dev.U, conv, residual, labels = _solve(
+        dev.E, dev.U, conv, residual, labels = self._secular(
             dev, mod, eris, int(nroots), guess, projection)
         del eris
         self.conv, self.residual = cp.asnumpy(conv), cp.asnumpy(residual)

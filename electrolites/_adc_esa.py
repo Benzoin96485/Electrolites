@@ -151,8 +151,8 @@ def _unpack(column, shapes, restricted, xp):
     return u, d
 
 
-def densities(es, xp, restricted, vectors, pairs, *, spin=False):
-    """AO densities (p,q) ordered by the pair indices local to vectors."""
+def _reference(es, xp, restricted, vectors):
+    """Check the common metric and return spin orbitals and MP amplitudes."""
     if getattr(es, 'f_ov', None) is not None:
         raise NotImplementedError('use a canonical RHF or UHF reference for EE transitions')
     if restricted:
@@ -172,6 +172,12 @@ def densities(es, xp, restricted, vectors, pairs, *, spin=False):
         t = tuple(map(xp.asarray, es.t2[0]))
     if any(x.dtype.kind != 'f' or not bool(xp.isfinite(x).all()) for x in (*s, *t)):
         raise ValueError('expected finite real ADC ground amplitudes')
+    return c, s, t
+
+
+def densities(es, xp, restricted, vectors, pairs, *, spin=False):
+    """AO densities (p,q) ordered by the pair indices local to vectors."""
+    c, s, t = _reference(es, xp, restricted, vectors)
     shapes = tuple(x.shape for x in s)
     metric = _doubles(t, t)
 

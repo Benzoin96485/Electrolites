@@ -51,6 +51,25 @@ def _inputs(mol, hessian, mass):
 
 def _modes(mol, h, mass):
     info = thermo.harmonic_analysis(mol, h, mass=mass, imaginary_freq=False)
+    if len(info['freq_wavenumber']) == 3*mol.natm-6:
+        # In PySCF 2.13 roundoff can make a linear rotor's zero moment
+        # slightly negative. The resulting negative rotational constant
+        # makes the projector remove six directions, including a vibration.
+        # Preserve the original modes unless the Cartesian rank is one.
+        xyz = mol.atom_coords()
+        delta = xyz - xyz[0]
+        _, s, axes = np.linalg.svd(delta, full_matrices=False)
+        if s[0] > 0. and s[1] <= 1.e-12*s[0]:
+            z, x = axes[:2]
+            rotation = np.column_stack((x, np.cross(z, x), z))
+            aligned = np.zeros_like(delta)
+            aligned[:, 2] = delta @ z
+            axis = mol.set_geom_(aligned, unit='Bohr', symmetry=False, inplace=False)
+            info = thermo.harmonic_analysis(axis, rotation.T @ h @ rotation,
+                                            mass=mass, imaginary_freq=False)
+            if len(info['freq_wavenumber']) != 3*mol.natm-5:
+                raise ArithmeticError('incorrect mode count for a linear molecule')
+            return info['freq_wavenumber'], info['norm_mode'] @ rotation.T
     return info['freq_wavenumber'], info['norm_mode']
 
 
