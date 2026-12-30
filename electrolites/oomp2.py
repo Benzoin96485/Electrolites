@@ -1,4 +1,4 @@
-"""Regularized DF-MP2 on RHF, high-spin ROHF and UHF. Orbital optimization on RHF and UHF.
+"""Regularized DF-MP2 with fixed or optimized RHF, high-spin ROHF and UHF orbitals.
 
 With D = e_a + e_b - e_i - e_j the doubles energy is
 
@@ -299,16 +299,24 @@ class MP2(lib.StreamObject):
     ``frozen`` is the number of lowest occupied orbitals per spin that are not
     correlated. ``c_os`` and ``c_ss`` scale the opposite- and same-spin
     energies (SCS: 6/5 and 1/3, SOS: 1.3 and 0). For ROHF, semicanonical
-    singles are included without spin scaling or damping."""
+    singles are included without spin scaling or damping by default.
+    ``rohf_singles=False`` gives the doubles-only ROHF energy and response."""
+
+    _optimize = False
 
     def __init__(self, mf, auxbasis=None, frozen=0, kappa=None, sigma=None, sigma2=None,
-                 c_os=1., c_ss=1.):
+                 c_os=1., c_ss=1., *, rohf_singles=None):
         self._scf, self.mol = mf, mf.mol
         self.verbose, self.stdout = mf.verbose, mf.stdout
         self.max_memory = mf.max_memory
         self.auxbasis, self.frozen = auxbasis, frozen
         self.reg = _Regularizer(kappa, sigma, sigma2)
         self.c_os, self.c_ss = c_os, c_ss
+        if rohf_singles is not None and not mf.istype('ROHF'):
+            raise ValueError('rohf_singles applies only to ROHF')
+        if rohf_singles is None:
+            rohf_singles = mf.istype('ROHF') and not self._optimize
+        self.rohf_singles = rohf_singles
         self._check()
         self.converged = False
         self.response_diagnostics = None
@@ -323,6 +331,10 @@ class MP2(lib.StreamObject):
         if hasattr(mf, 'xc') or mf.istype('GHF') \
                 or not (mf.istype('RHF') or self.rohf or mf.istype('UHF')):
             raise NotImplementedError('requires an RHF, ROHF or UHF reference')
+        if not isinstance(self.rohf_singles, bool):
+            raise ValueError('rohf_singles must be boolean')
+        if self.rohf_singles and (self._optimize or not self.rohf):
+            raise ValueError('singles require fixed-orbital ROHF')
         if self.rohf and mol.spin < 0:
             raise NotImplementedError('requires a highest-weight ROHF reference')
         if any(getattr(mf, k, None) is not None for k in ('with_solvent', 'mm_mol')):
@@ -439,7 +451,7 @@ class MP2(lib.StreamObject):
             r['gam'].append(gam)
         r['e_os'], r['e_ss'] = e_os, e_ss
         r['e_tot'] = r['e_ref']+e_os+e_ss
-        if self.rohf:
+        if self.rohf_singles:
             from ._regmp2_rohf import add_singles
             add_singles(self, r, density)
         if not density:
@@ -463,6 +475,7 @@ class MP2(lib.StreamObject):
         self.mo_coeff = self.xp.stack(r['c']) if self.uhf else r['c'][0]
         self.mo_energy = self.xp.stack(r['e']) if self.uhf else r['e'][0]
         self._r = r
+        self._reference = self._state()
 
     @property
     def e_corr(self):
@@ -490,10 +503,9 @@ class MP2(lib.StreamObject):
                          if min(n, len(f)-n)), default=0.)
         if not 0. <= error <= 1.e-4:
             raise ValueError('the orbitals do not satisfy the SCF equations')
-        if self.rohf:
+        if self.rohf_singles:
             lib.logger.note(self, 'RMP2 singles (alpha, beta) = %.12f %.12f', *r['e_singles'])
         self._store(r)
-        self._reference = self._state()
         self.converged = True
         lib.logger.note(self, 'E(DF-MP2) = %.12f  E_corr = %.12f (os %.12f, ss %.12f)',
                         self.e_tot, self.e_corr, self.e_os, self.e_ss)
@@ -503,7 +515,8 @@ class MP2(lib.StreamObject):
         mf = self._scf
         return (id(mf), id(mf.mol), mf.mol.atom_coords().tobytes(), mf.mol.atom_charges().tobytes(),
                 mf.e_tot, host(mf.mo_occ).tobytes(), id(getattr(mf, 'with_df', None)),
-                repr(self.auxbasis), self.frozen, self.c_os, self.c_ss, self.reg.kind, self.reg.value)
+                repr(self.auxbasis), self.frozen, self.c_os, self.c_ss, self.reg.kind, self.reg.value,
+                self.rohf_singles)
 
     def _solution(self):
         """Solve once for the stationary Lagrangian at the SCF reference."""
@@ -529,7 +542,7 @@ class MP2(lib.StreamObject):
         return self._r
 
     def make_rdm1(self):
-        """One-particle density in the AO basis, per spin for UHF. It is the
+        """One-particle density in the AO basis, per spin for UHF and ROHF. It is the
         derivative of the energy with respect to the core Hamiltonian,
         including the SCF response for fixed-orbital MP2."""
         r = self._solution()
@@ -545,7 +558,11 @@ class MP2(lib.StreamObject):
 
     def gradient(self):
         """Analytic nuclear gradient in Hartree/Bohr, (natm, 3)."""
-        r, xp, w = self._solution(), self.xp, self.weight
+        return self._nuclear_derivative(self._solution())
+
+    def _nuclear_derivative(self, r):
+        """Integral derivative with the supplied density and symmetric Pulay term."""
+        xp, w = self.xp, self.weight
         if getattr(self._scf, 'with_x2c', None) or getattr(self._scf, 'only_dfj', False) \
                 or getattr(getattr(self._scf, 'with_df', None), 'only_dfj', False):
             raise NotImplementedError('gradient with X2C or with fitted Coulomb only')
@@ -572,31 +589,55 @@ class MP2(lib.StreamObject):
 
 class OOMP2(MP2):
     """Orbital-optimized DF-MP2: E_HF[C] + E2[C] is stationary with respect to
-    the occupied-virtual and, with a frozen core, the core-active rotations.
+    occupied-virtual rotations. RHF and UHF also vary frozen-active rotations.
+    High-spin ROHF optimizes one set of spatial orbitals, with doubles only.
+    Each spin freezes the lowest semicanonical occupied levels. The core
+    constraint contributes to both the orbital gradient and the AO density.
 
-    ``conv_tol_grad`` bounds the largest element of the orbital gradient per
-    spin. ``kernel(mo_coeff)`` starts from given orbitals, occupied first."""
+    ``conv_tol_grad`` bounds the largest independent orbital gradient per
+    spin (the common gradient for ROHF). ``kernel(mo_coeff)`` starts from given
+    orbitals, occupied first. For ROHF supply a single matrix in doubly,
+    singly, unoccupied order. Use ``mo_spatial`` to restart those calculations.
+    ``mo_coeff`` and ``mo_energy`` hold the two semicanonical sets."""
 
     conv_tol_grad = 1e-6
     max_cycle = 100
     max_step = .3
 
-    def _check(self):
-        super()._check()
+    _optimize = True
+    mo_spatial = None
+
+    def _orbital_model(self, c):
+        """Energy, independent orbital gradient and change of internal frame."""
         if self.rohf:
-            raise NotImplementedError('ROHF is supported for fixed-orbital MP2 only')
+            from ._regmp2_rohf import optimize_spatial
+            r = self._evaluate([c[0], c[0]])
+            r['spatial'] = c[0]
+            return r, [optimize_spatial(self, r)], c, None
+        r = self._evaluate(c)
+        return r, r['grad'], r['c'], r['u']
 
     def _rotations(self, s):
         """Masks (row, column) of the independent rotations of spin s."""
         n, nf, no = self._c0[s].shape[1], int(self.frozen), self.nocc[s]
         m = np.zeros((n, n), dtype=bool)
-        m[no:, :no] = m[nf:no, :nf] = True
+        if self.rohf:
+            na, nd = self.nocc
+            m[nd:, :nd] = m[na:, nd:na] = True
+        else:
+            m[no:, :no] = m[nf:no, :nf] = True
         return self.xp.asarray(m)
 
     def _diagonal(self, r, s):
         """Approximate orbital Hessian: Hartree-Fock for occupied-virtual,
         the Fock part of E2 for core-active rotations."""
         xp, e, no, nf = self.xp, r['e'][s], self.nocc[s], int(self.frozen)
+        if self.rohf:
+            from ._regmp2_rohf import gaps, _spatial
+            h = xp.ones_like(r['fock'][0])
+            for block, value in zip(_spatial(self, h), gaps(self, r)):
+                block[:] = 2*xp.maximum(value, .1)
+            return h
         h = 2*xp.maximum(e[:, None]-e, .1)
         if nf:
             occ = -xp.diag(r['p'][s])[nf:no, None]
@@ -605,29 +646,35 @@ class OOMP2(MP2):
 
     def kernel(self, mo_coeff=None):
         """Limited-memory BFGS with energy backtracking."""
+        self.converged, self.mo_spatial = False, None
+        self.mol = self._scf.mol
+        self._check()
         xp, log = self.xp, lib.logger.new_logger(self)
         self._setup()
-        c = self._c0
+        c = self._c0[:1] if self.rohf else self._c0
         if mo_coeff is not None:
-            c = [xp.asarray(x) for x in (mo_coeff if self.uhf else [mo_coeff])]
-            for x, y in zip(c, self._c0):
-                if x.shape != y.shape or float(
-                        abs(x.T @ self.s1 @ x - xp.eye(x.shape[1])).max()) > 1e-8:
-                    raise ValueError('mo_coeff must be orthonormal, with the SCF dimensions')
+            trial = xp.asarray(mo_coeff)
+            if len(c) == 1:
+                trial = trial[None]
+            if trial.shape != (len(c), *c[0].shape) or xp.iscomplexobj(trial):
+                raise ValueError('mo_coeff must have real values and the SCF dimensions')
+            c = list(trial)
+        for x in c:
+            if not float(abs(x.T @ self.s1 @ x - xp.eye(x.shape[1])).max()) <= 1e-8:
+                raise ValueError('mo_coeff must be orthonormal, with the SCF dimensions')
         masks = [self._rotations(s) for s in range(len(c))]
-        self.converged = False
 
         def dot(a, b):
             return sum(float(xp.vdot(x, y)) for x, y in zip(a, b))
 
         def turn(x, u):
-            return [v.T @ a @ v for a, v in zip(x, u)]
+            return x if u is None else [v.T @ a @ v for a, v in zip(x, u)]
 
-        r = self._evaluate(c)
+        r, grads, c, _ = self._orbital_model(c)
         hist = []
         for self.cycles in range(self.max_cycle+1):
             # rotations are lower-triangular blocks; E is counted per spin set
-            g = [xp.where(m, x, 0.) for m, x in zip(masks, r['grad'])]
+            g = [xp.where(m, x, 0.) for m, x in zip(masks, grads)]
             self.grad_norm = max([float(abs(x).max()) for x in g if x.size] or [0.])
             log.info('OO-MP2 cycle %d  E = %.12f  |g| = %.3e', self.cycles, r['e_tot'],
                      self.grad_norm)
@@ -656,9 +703,9 @@ class OOMP2(MP2):
             for _ in range(12):
                 x = [scale*y for y in step]
                 trial = [a @ xp.asarray(scipy.linalg.expm(host(k-k.T)))
-                         for a, k in zip(r['c'], x)]
+                         for a, k in zip(c, x)]
                 try:
-                    new = self._evaluate(trial)
+                    new, new_grads, next_c, u = self._orbital_model(trial)
                 except RuntimeError as err:      # crossed the gap: shorten the step
                     if 'denominator' not in str(err):
                         raise
@@ -673,15 +720,16 @@ class OOMP2(MP2):
                     break
                 hist = []
                 continue
-            # express everything in the new semicanonical orbitals
-            gn = [xp.where(m, y, 0.) for m, y in zip(masks, new['grad'])]
-            hist = [(turn(a, new['u']), turn(b, new['u']), h) for a, b, h in hist]
-            ds, old = turn(x, new['u']), turn(g, new['u'])
+            # ROHF keeps the common orbital frame throughout each step.
+            gn = [xp.where(m, y, 0.) for m, y in zip(masks, new_grads)]
+            hist = [(turn(a, u), turn(b, u), h) for a, b, h in hist]
+            ds, old = turn(x, u), turn(g, u)
             dy = [a-b for a, b in zip(gn, old)]
             sy = dot(ds, dy)
             if sy > 1e-12*np.sqrt(dot(ds, ds)*dot(dy, dy)):
                 hist = (hist+[(ds, dy, 1/sy)])[-12:]
-            r = new
+            r, grads, c = new, new_grads, next_c
+        self.mo_spatial = r.get('spatial')
         self._store(r)
         if not self.converged:
             log.warn('OO-MP2 not converged: |g| = %.2e', self.grad_norm)
@@ -692,6 +740,8 @@ class OOMP2(MP2):
     def _solution(self):
         if not self.converged:
             raise ValueError('converge the orbital optimization first')
+        if self._reference != self._state():
+            raise ValueError('reference or OO-MP2 parameters changed, rerun the optimization')
         return self._r
 
 
@@ -704,7 +754,18 @@ def _reference_gradient_cpu(oo, g, d, p, lag):
     hcore, s1 = g.hcore_generator(mol), g.get_ovlp(mol)
     de = np.zeros((mol.natm, 3))
     slices = mol.aoslice_by_atom()
-    for sign, x in ((1, d+p), (-1, p)):
+    size = abs(p).max()
+    if size == 0.:
+        terms = [(1., d)]
+    elif size < 1.e-4 and getattr(g.base, 'with_df', None):
+        # The fitted exchange gradient drops factors below 1e-8. A
+        # small kappa can leave P without a single retained factor.
+        # Polarize the quadratic form around D at finite scale instead.
+        a = 1.e-2/size
+        terms = [(1., d), (.5/a, d+a*p), (-.5/a, d-a*p)]
+    else:
+        terms = [(1., d+p), (-1., p)]
+    for sign, x in terms:
         dm = x if oo.uhf else 2*x[0]
         v = g.get_veff(mol, dm)
         aux = getattr(v, 'aux', None)

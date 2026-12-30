@@ -40,7 +40,8 @@ def optimize(mf, tol=1e-8, **kw):
     return oo
 
 
-def brute(mol, c, nocc, kappa=None, sigma=None, sigma2=None, frozen=0, c_os=1., c_ss=1.):
+def brute(mol, c, nocc, kappa=None, sigma=None, sigma2=None, frozen=0, c_os=1., c_ss=1.,
+          semicanonical_core=False):
     """E_HF + E2 of arbitrary orbitals from spin-orbital integrals. The Fock
     matrix uses exact integrals, the amplitudes the fitted ones."""
     aux = df.make_auxmol(mol, AUX)
@@ -57,8 +58,10 @@ def brute(mol, c, nocc, kappa=None, sigma=None, sigma2=None, frozen=0, c_os=1., 
         for s, (x, n) in enumerate(zip(c, nocc)):
             fmo = x.T @ f[s] @ x
             a, b = (n, len(fmo)) if virtual else (frozen, n)
-            w, u = np.linalg.eigh(fmo[a:b, a:b])
-            orb.append(x[:, a:b] @ u)
+            first = 0 if semicanonical_core and not virtual else a
+            w, u = np.linalg.eigh(fmo[first:b, first:b])
+            w, u = w[a-first:], u[:, a-first:]
+            orb.append(x[:, first:b] @ u)
             e.append(w)
             spin += [s]*len(w)
     no = len(e[0])+len(e[1])
@@ -223,8 +226,8 @@ def test_rejects():
             MP2(mf, AUX, **kw)
     with pytest.raises(ValueError):
         OOMP2(mf, AUX, sigma2=.5, kappa=1.)
-    with pytest.raises(NotImplementedError, match='ROHF'):
-        OOMP2(scf.ROHF(gto.M(**OH)).run(), AUX)
+    with pytest.raises(ValueError, match='ROHF'):
+        OOMP2(scf.ROHF(gto.M(**OH)).run(), AUX, rohf_singles=True)
     for other in (mol.RKS(), mf.PCM()):
         with pytest.raises(NotImplementedError):
             MP2(other)

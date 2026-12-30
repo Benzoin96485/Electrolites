@@ -128,8 +128,7 @@ def test_closed_limit(fixed):
 def test_bad_reference_and_bad_adjoint(monkeypatch):
     from electrolites import _nuclear_response
     mf = reference(molecule(NH2))
-    with pytest.raises(NotImplementedError, match='ROHF'):
-        OOMP2(mf, AUX)
+    assert not OOMP2(mf, AUX).rohf_singles
     mp = MP2(mf, AUX, kappa=1.2).run()
     monkeypatch.setattr(_nuclear_response, '_normalized_solve',
                         lambda action, b, xp, *args: xp.zeros_like(b))

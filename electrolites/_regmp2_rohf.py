@@ -42,32 +42,21 @@ def reference_residual(mp, r):
     return _norm(_back(r, blocks))
 
 
-def relax(mp, r, *, tol=1.e-11, max_cycle=90):
-    """Solve frozen spin constraints, then vd, vs and sd simultaneously.
+def _increment(mp, r, zs):
+    """Add the Fock derivative due to spin constraint multipliers."""
+    cs, fs, ns = r['c'], r['fock'], mp.nocc
+    gv = mp._g([c @ z for c, z in zip(cs, zs)], cs)
+    out = []
+    for n, c, v, f, z in zip(ns, cs, gv, fs, zs):
+        dy = 2*f @ z
+        dy[:, :n] += 2*(c.T @ (v @ c[:, :n]))
+        out.append(dy)
+    return out
 
-    The commutator of F and the Z density contributes even in the
-    occupied and virtual blocks of each spin. Projecting each spin
-    Hessian separately onto just its VO block drops the vs-sd coupling.
-    """
-    from ._nuclear_response import _normalized_solve
 
-    xp, nf, ns = mp.xp, mp.frozen, mp.nocc
-    na, nd = ns
-    cs, us, fs = r['c'], r['u'], r['fock']
-    err = reference_residual(mp, r)
-    if not 0. <= err <= 1.e-6:
-        raise ValueError('tighten ROHF convergence before requesting MP2 properties')
-    zero = [xp.zeros_like(f) for f in fs]
-
-    def increment(zs):
-        gv = mp._g([c @ z for c, z in zip(cs, zs)], cs)
-        out = []
-        for n, c, v, f, z in zip(ns, cs, gv, fs, zs):
-            dy = 2*f @ z
-            dy[:, :n] += 2*(c.T @ (v @ c[:, :n]))
-            out.append(dy)
-        return out
-
+def core_response(mp, r):
+    """Differentiate frozen eigenspaces of both full occupied blocks."""
+    ns, nf, xp = mp.nocc, mp.frozen, mp.xp
     core = []
     for n, g, e in zip(ns, r['grad'], r['e']):
         dc = e[nf:n, None] - e[None, :nf]
@@ -80,7 +69,48 @@ def relax(mp, r, *, tol=1.e-11, max_cycle=90):
         z[nf:n, :nf] = -.5*g[nf:n, :nf]/dc
         z[:nf, nf:n] = z[nf:n, :nf].T
         core.append(z)
-    yc = increment(core) if nf else zero
+    return core, _increment(mp, r, core) if nf else core
+
+
+def optimize_spatial(mp, r):
+    """Spin-space core constraints and the common OO-MP2 orbital gradient."""
+    if mp.frozen:
+        core, yc = core_response(mp, r)
+        for s in (0, 1):
+            r['p'][s] += core[s]
+            y = r['y'][s]
+            y += yc[s]
+            r['grad'][s] = y-y.T
+    return _back(r, r['grad'])
+
+
+def gaps(mp, r):
+    """Diagonal HF curvatures (without factor 2) for vd, vs and sd."""
+    na, nd = mp.nocc
+    fa, fb = (mp.xp.diag(u @ f @ u.T) for u, f in zip(r['u'], r['fock']))
+    vd = (fa+fb)[na:, None] - (fa+fb)[None, :nd]
+    vs = fa[na:, None] - fa[None, nd:na]
+    sd = fb[nd:na, None] - fb[None, :nd]
+    return vd, vs, sd
+
+
+def relax(mp, r, *, tol=1.e-11, max_cycle=90):
+    """Solve frozen spin constraints, then vd, vs and sd simultaneously.
+
+    The commutator of F and the Z density contributes even in the
+    occupied and virtual blocks of each spin. Projecting each spin
+    Hessian separately onto just its VO block drops the vs-sd coupling.
+    """
+    from ._nuclear_response import _normalized_solve
+
+    xp, ns = mp.xp, mp.nocc
+    us, fs = r['u'], r['fock']
+    err = reference_residual(mp, r)
+    if not 0. <= err <= 1.e-6:
+        raise ValueError('tighten ROHF convergence before requesting MP2 properties')
+    zero = [xp.zeros_like(f) for f in fs]
+
+    core, yc = core_response(mp, r)
 
     def pack(a):
         return xp.concatenate([x.ravel() for x in _spatial(mp, a)])
@@ -109,14 +139,10 @@ def relax(mp, r, *, tol=1.e-11, max_cycle=90):
         d[:, :n] -= 2*f[:, :n]
         corr.append(d)
     b = -.5*pack(skew(corr))
-    fa, fb = (xp.diag(u @ f @ u.T) for u, f in zip(us, fs))
-    vd = (fa+fb)[na:, None] - (fa+fb)[None, :nd]
-    vs = fa[na:, None] - fa[None, nd:na]
-    sd = fb[nd:na, None] - fb[None, :nd]
-    pre = xp.maximum(.01, xp.concatenate([x.ravel() for x in (vd, vs, sd)]))
+    pre = xp.maximum(.01, xp.concatenate([x.ravel() for x in gaps(mp, r)]))
 
     def aop(x):
-        ax = .5*pack(skew(increment(embed(x[0]))))
+        ax = .5*pack(skew(_increment(mp, r, embed(x[0]))))
         return (ax/pre)[None, :] - x
 
     x = xp.zeros_like(b)
@@ -124,7 +150,7 @@ def relax(mp, r, *, tol=1.e-11, max_cycle=90):
     if has_source:
         x = _normalized_solve(aop, b/pre, xp, tol/max(1., _norm(pre)), max_cycle)
     zr = embed(x)
-    yr = increment(zr) if has_source else zero
+    yr = _increment(mp, r, zr) if has_source else zero
     residual = _norm(.5*pack(skew(yr))-b)
     if not 0. <= residual <= max(1.e-9, 10*tol):
         raise RuntimeError(f'ROHF MP2 orbital response residual {residual:.3g}')
