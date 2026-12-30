@@ -388,7 +388,7 @@ including signs, nonorthogonal maps and coordinate insertions.
 Thermal Voigt profiles agree with sums of individually broadened lines
 to $2\times10^{-10}$ per eV in the small controls.
 
-The focused tests cover both CPU and an A100.
+The focused tests passed on CPU (51 cases) and an A100 (14 cases).
 They include a deliberately incomplete CVS multiplet, a spin crossing,
 an independently projected non-prefix core selection, signed gaps
 and thermal line weights. Run with single-threaded BLAS and PySCF.
@@ -405,6 +405,8 @@ python -m benchmarks.adc_ion_vibration --stationary --geometric
 python -m benchmarks.adc_ion_vibration --mixed --order 2
 python -m benchmarks.adc_ion_vibration --cpu-only --stationary > minima.jsonl
 python -m benchmarks.adc_ion_vibration --compare-minima minima.jsonl --order 2
+python -m benchmarks.adc_ion_vibration --cpu-only --mixed > mixed.jsonl
+python -m benchmarks.adc_ion_vibration --compare-minima mixed.jsonl --order 2
 ```
 
 The native PySCF 2.13.0 EA transform can mistake a first dimension
@@ -518,3 +520,39 @@ For NH₂ the constant, scalar pole and full Dyson 0–0 weights are
 0.126597, 0.125906 and 0.126036. Summing through 21 total final quanta
 leaves 6.95e-9 of the full zero-temperature linear Dyson weight outside
 the list.
+
+### CPU and A100 at matching geometries
+
+For each of these eight bands the `--compare-minima` control uses the
+same pair of equilibrium geometries on both backends. It repeats both
+Cartesian stencils with second-order differences at 0.002 bohr.
+The comparison includes MP2 and charged force constants and polar
+tensors at both geometries. Frequencies and IR intensities use each
+state at its own minimum.
+
+The linear Dyson spectra use 295 K, a 0.025 eV Lorentz half-width and
+0.01 eV Gaussian standard deviation. The 323-point window runs from
+0.75 eV below the CPU 0–0 energy to 1.85 eV above it on the signed axis.
+The maxima below include all eight comparisons.
+
+| Quantity | Maximum absolute CPU–A100 difference |
+| --- | ---: |
+| Ion total energy, hartree | 5.69e-14 |
+| Hessian component, hartree/bohr² | 4.48e-9 |
+| Polar tensor component, electron charges | 3.92e-8 |
+| Pole derivative, bohr⁻¹ | 1.20e-12 |
+| Dyson Gram entry, atomic units | 1.42e-11 |
+| Frequency, cm⁻¹ | 9.04e-6 |
+| IR intensity, km/mol | 1.43e-4 |
+| Signed 0–0 energy, eV | 7.53e-10 |
+| Broadened spectral strength, eV⁻¹ | 4.01e-8 |
+| Integrated window weight | 3.43e-11 |
+
+In separate optimizations, solving the bond-length gradient equations
+for diatomics or the two symmetry-preserving H coordinates for the
+triatomics on both backends gave coordinates within 7e-12 Å of one
+another. The Hessians used all Cartesian directions. Comparing the
+order-two GPU calculations to order-four CPU results at these optimized
+structures gives a larger change of up to 0.00923 cm⁻¹ in frequency
+and 8.51e-7 eV in 0–0 energy. These differences include the effect of
+the displacement formula.
