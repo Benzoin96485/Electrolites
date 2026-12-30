@@ -42,7 +42,7 @@ def test_meta_gga_current(xc, spin):
     mf = (dft.UKS if spin else dft.RKS)(mol, xc=xc)
     mf.grids.level = 3
     cpu = mf.copy().run(conv_tol=1e-12, conv_tol_grad=1e-7)
-    gpu = mf.to_gpu().run(dm0=cp.asarray(cpu.make_rdm1()), conv_tol=1e-12, conv_tol_grad=1e-7)
+    gpu = mf.to_gpu().run(cp.asarray(cpu.make_rdm1()), conv_tol=1e-12, conv_tol_grad=1e-7)
     ref, got = mag.magnetizability(cpu), mag.magnetizability(gpu)
     assert got['backend'] == 'gpu' and got['magnetic_residual'] < 1e-8
     for key in ('explicit', 'response', 'total'):
