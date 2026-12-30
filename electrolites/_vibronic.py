@@ -147,10 +147,10 @@ def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy
 
 
 def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole, mass, cutoff,
-                   *, final_gradient=None):
+                   *, final_gradient=None, signed=False):
     """Relax in stable normal coordinates with parallel equal-curvature surfaces."""
     h, mass, asymmetry = _inputs(mol, hessian, mass)
-    if final_gradient is None:
+    if final_gradient is None and not signed:
         energy = _positive(excitation_energy, 'excitation energy')*_WN
     else:
         gap = _real(excitation_energy, 'signed vertical gap')

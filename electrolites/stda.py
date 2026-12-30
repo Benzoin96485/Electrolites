@@ -240,19 +240,23 @@ class _Integrals:
                 yield spin, slice(start+first, start+stop), i[first:stop], a[first:stop]
             start += len(i)
 
+    def pair(self, m, p, q, n, j, b, backward=False):
+        xp = self.xp
+        v = self.s*(self.k[m][:, p, q].T @ self.channels[n].ov[:, j, b])
+        w = v.copy() if backward else None
+        if m == n and self.ax:
+            c = self.channels[m]
+            v -= xp.einsum('Apq,Apq->pq', self.j[m][:, p[:, None], j], c.vv[:, q[:, None], b])
+            if backward:
+                w -= self.ax*xp.einsum('Apq,Apq->pq', self.k[m][:, p[:, None], b],
+                                       c.ov[:, j, q[:, None]])
+        return v, w
+
     def rows(self, left, right, backward=False):
         """Block both axes, including the potentially large PT2 candidate list."""
-        xp = self.xp
         for m, row, p, q in self._blocks(left):
             for n, column, j, b in self._blocks(right):
-                v = self.s*(self.k[m][:, p, q].T @ self.channels[n].ov[:, j, b])
-                w = v.copy() if backward else None
-                if m == n and self.ax:
-                    c = self.channels[m]
-                    v -= xp.einsum('Apq,Apq->pq', self.j[m][:, p[:, None], j], c.vv[:, q[:, None], b])
-                    if backward:
-                        w -= self.ax*xp.einsum('Apq,Apq->pq', self.k[m][:, p[:, None], b],
-                                               c.ov[:, j, q[:, None]])
+                v, w = self.pair(m, p, q, n, j, b, backward)
                 yield row, column, v, w
 
 
@@ -264,7 +268,7 @@ def _concat(values, index, xp):
     return xp.concatenate([v[i, a] for v, (i, a) in zip(values, index)])
 
 
-def _select(ints, ethresh, pthresh, ptlimit, xp):
+def _select(ints, ethresh, pthresh, ptlimit, xp, record=None):
     """Primary configurations, perturbative additions and the diagonal shift."""
     diagonal = ints.diagonal()
     primary = [d <= ethresh for d in diagonal]
@@ -282,6 +286,9 @@ def _select(ints, ethresh, pthresh, ptlimit, xp):
         weak = coupling <= pthresh
         for row, col, v, _ in ints.rows(pi, ri):
             shift[row] -= (v*v*weak[None, col]/(dr[None, col]-dp[row, None])).sum(axis=1)
+    if record is not None:
+        record.update(integrals=ints, diagonal=diagonal, primary=pi, candidates=ri, scores=coupling,
+                      ethresh=ethresh, ptlimit=ptlimit, pthresh=pthresh)
     index, primaries, shifts = [], [], []
     p0 = r0 = 0
     for (i, a), (j, b) in zip(pi, ri):
@@ -295,7 +302,7 @@ def _select(ints, ethresh, pthresh, ptlimit, xp):
 
 
 def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, window, par, block_size,
-           max_memory, solvent):
+           max_memory, solvent, *, record=None):
     if not all(isinstance(k, (bool, np.bool_)) for k in (tda, singlet, pt_shift)):
         raise ValueError('tda, singlet and pt_shift must be booleans')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
@@ -321,7 +328,9 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, wind
     channels = _channels(mol, xp, occ, energy, coeff, window)
     s = (2. if singlet else 0.) if restricted else 1.
     ints = _Integrals(channels, gamma_k, gamma_j, par.ax, s, xp, block_size)
-    index, diagonal, primary, shift = _select(ints, ethresh, pthresh, ptlimit, xp)
+    index, diagonal, primary, shift = _select(ints, ethresh, pthresh, ptlimit, xp, record)
+    if record is not None:
+        record.update(gamma=(gamma_k, gamma_j), window=window)
     n = len(diagonal)
     work += 8e-6*n*n*(4 if tda else 9)
     if work > limit:

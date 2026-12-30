@@ -166,7 +166,7 @@ def _moments(t, corr, grid, e00, count, *, xp=np):
 
 
 def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sigma, *,
-               paired=False, backend='cpu'):
+               paired=False, backend='cpu', unweighted=False):
     count = 3 if paired else 1
     stop = 70/(gamma + np.hypot(gamma, np.sqrt(70.)*sigma))
     detuning = grid-e00
@@ -185,7 +185,7 @@ def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sig
         block = max(1, 4194304//(n if overlap is None else 4*n*n))
     else:
         block = max(1, 262144//n if overlap is None else 65536//(n*n))
-    atol = xp.asarray([1.e-12, 1.e-5])
+    atol = 1.e-11 if unweighted else xp.asarray([1.e-12, 1.e-5])
     previous = None
     while panels <= 65536:
         width = stop/panels
@@ -206,7 +206,16 @@ def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sig
             density = _fourier(t, corr, detuning, width)
         else:
             density = gpu.density(transform, t, corr, width, len(grid))
-        moments = _moments(times, corr, grid, e00, count, xp=xp)
+        if unweighted:
+            # Charged spectral weight is the zeroth moment, with no
+            # photon-energy factor. Integrate over the entire window
+            # analytically at each time node even for a sparse grid.
+            lo, hi = detuning[0], detuning[-1]
+            phase = xp.exp(.5j*(hi+lo)*times)
+            window = (hi-lo)*phase*xp.sinc(.5*(hi-lo)*times/np.pi)
+            moments = (window @ corr[:, :count]).real[None, :]
+        else:
+            moments = _moments(times, corr, grid, e00, count, xp=xp)
         if previous is not None:
             old, integrals = previous
             scale = xp.max(abs(density), axis=0)

@@ -1,4 +1,4 @@
-"""Neutral R/U-ADC(2) CPU equation bindings and shared CVS-EE projections."""
+"""Host R/U-ADC(2) EE and EA equations, last-axis ovvv and CVS-EE projections."""
 from types import FunctionType, SimpleNamespace
 
 import numpy as np
@@ -9,8 +9,8 @@ def _bound(fn, eris):
     """Handle the ambiguous packed-ovvv case of PySCF 2.13 locally.
 
     When nocc == nvir*(nvir+1)/2, unpack_eri_1 takes its first-axis
-    branch even though these EE blocks pack the last axis. Bind a
-    last-axis unpacker locally to the EE action or amplitude equation.
+    branch even though these blocks pack the last axis. Bind a last-axis
+    unpacker locally to the EE/EA action or amplitude equation.
     """
     packed = [getattr(eris, key, None) for key in ('ovvv', 'OVVV', 'ovVV', 'OVvv')]
     ambiguous = any(x is not None and len(x.shape) == 3 and x.shape[0] == x.shape[2]
@@ -21,7 +21,7 @@ def _bound(fn, eris):
 
     def unpack(x, n):
         if x.shape[-1] != n*(n+1)//2:
-            raise ValueError('unexpected EE virtual pair layout')
+            raise ValueError('unexpected ADC virtual pair layout')
         return lib.unpack_tril(np.asarray(x).reshape(-1, x.shape[2])).reshape(*x.shape[:2], n, n)
 
     def antisymmetric_ladder(myadc, t_amp, vvvv_d, pack=True):
