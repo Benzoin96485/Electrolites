@@ -60,6 +60,10 @@ rigid, quartic = rd.block(t, 2)       # H02 and H04 in Eh, one M block
   the positive quadratic energy at high $J$. The finite-temperature
   [rigid-rotor averages](M3_VIBRATIONAL_ROTOR.md) keep their original
   Hamiltonian and weights.
+* `watson(t, "A")` and `watson(t, "S")` give five quartic coefficients
+  and the accompanying quadratic shifts for resolved asymmetric tops.
+  See the [Watson conventions](M3_WATSON.md) and the
+  [ORCA 7.0.0 orientation controls](M3_WATSON.md#dependence-on-input-orientation).
 
 ## Equations
 
