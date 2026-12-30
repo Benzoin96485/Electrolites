@@ -54,7 +54,8 @@ and a reproduction of an experiment are separate claims.
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
 | Koopmans CASPT2 | [CASPT2-K and plain FIC-CASPT2](M5_CASPT2K.md) on CPU and GPU, using the same convergence checks | Fixed-orbital and determinant controls. The class A denominator in ten of twelve ORCA records is below the bound for the fitted operator used here. Coupled energies can differ. |
 | Restricted active spaces | [ORMAS SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md), [frozen-core diagnosis](M5_FROZEN_CORE.md) and [HF and N₂ curves](M5_FIC_MRCI.md) | One common orthonormal root set for QD. Core repair requires full CI vectors. Published constants depend on the fit window and degree. |
-| Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. DMRG is outside this release. |
+| MPS active spaces | [Spin-adapted DMRG-CI, SCF and transition RDMs](M4_DMRG.md) with [SC, FIC and QD-NEVPT2](M4_DMRG_NEVPT2.md) | Optional block2 0.5.4 on CPU, orbitals and external contractions on CPU or GPU. The 16-orbital SCF check uses only lower RDMs. Check the reference bond dimension and the Hamiltonian fit independently. |
+| Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. |
 | FIC-DDCI3 | [Energies and unrelaxed densities](M5_FIC_DDCI3.md) on CPU and GPU | State-specific CI on a common CAS reference. Six ORCA energies, independent density controls, and a separate lowest-root option for dissociation. |
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md), [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md) | [Static relaxation](M5_FIC_NEVPT_RELAX.md) follows an isolated CAS root and optionally canonical RHF or stationary single-state CASSCF orbitals. [Nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) require either orbital response. Two-electron derivatives are for integrals with eightfold symmetry. The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
 | DCD-CAS(2) | [Relaxed properties and nuclear gradients](M5_DCDCAS_GRADIENTS.md) including orbital, CI, residue and pole response | Isolated roots in one spin block. Use the anchor for state tracking across displacements. Verify stationarity and the curvature diagnostics. For ORCA state averages read the order-resolved energy table. The final printed energy can be the uncorrected average. |
@@ -189,6 +190,10 @@ python -m pytest -q -rs tests/test_cas_magnetic.py tests/test_fic_nevpt2_host.py
 python tests/test_mrpt2_multistate.py
 python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
+# Install the optional block2 worker to run the MPS cases.
+python -m pytest -q -rs tests/test_dmrg.py tests/test_dmrg_orbitals.py tests/test_dmrg_nevpt2.py
+python -m benchmarks.dmrg_nevpt2
+python -m benchmarks.dmrg_nevpt2 --full-ci
 python -m pytest -q -rs tests/test_selected_ci.py tests/test_sci_nevpt2.py
 python -m pytest -q -rs tests/test_caspt2k.py tests/test_qd_nevpt2_host.py tests/test_fic_nevpt2_host.py
 python -m benchmarks.caspt2k_reference

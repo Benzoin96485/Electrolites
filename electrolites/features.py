@@ -323,6 +323,12 @@ register('ct_mcpdft', 'ct_mcpdft',
 register('ct_mcpdft_grad', 'ct_mcpdft_grad',
          doc='[H11, M4] Nuclear gradients, relaxed densities and dipoles of '
              'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU.')
+register('dmrg', 'dmrg',
+         doc='[H02, M4] Spin-adapted DMRG-CI and DMRG-SCF, root tracking, '
+             'ordinary and transition densities. Requires an optional block2 interpreter.')
+register('dmrg_nevpt2', 'dmrg_nevpt2',
+         doc='[H02, M4] SC, FIC and quasi-degenerate DMRG-NEVPT2 on CPU or GPU '
+             'using dense four-particle densities and checked Hamiltonian action.')
 register('selected_ci', 'selected_ci',
          doc='[H02, M4] Iterative configuration or determinant selection in CASCI and '
              'CASSCF, perturbative corrections and extrapolation. Requires the selected-ci extra.')
