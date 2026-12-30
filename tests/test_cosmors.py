@@ -14,11 +14,11 @@ AUDIT = json.loads((FIXTURES/'cosmors_audit.json').read_text())['cases']
 BOHR = .529177210903
 
 
-def stored(name, e_gas=None, rings=0, parameters=None):
+def stored(name, e_gas=None, rings=0, parameters=None, *, bohr=BOHR):
     s = DATA['segments'][name]
     e = None if e_gas is None else s['e']-e_gas+s['e_correction']
-    return cosmors.Segments(BOHR*np.reshape(s['coords'], (-1, 3)), BOHR**2*np.array(s['area']),
-                            s['charge'], s['atom'], s['z'], BOHR**3*s['volume'], e, rings,
+    return cosmors.Segments(bohr*np.reshape(s['coords'], (-1, 3)), bohr**2*np.array(s['area']),
+                            s['charge'], s['atom'], s['z'], bohr**3*s['volume'], e, rings,
                             parameters)
 
 

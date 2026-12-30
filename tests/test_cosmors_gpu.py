@@ -14,6 +14,28 @@ except cp.cuda.runtime.CUDARuntimeError:
 pytest.importorskip('gpu4pyscf')
 
 
+@pytest.mark.parametrize('x', [[.21, .28, .51], [0., 0., 1.]])
+@pytest.mark.parametrize('reference', ['pure', 'conductor'])
+def test_implicit_response(x, reference, monkeypatch):
+    from test_cosmors_response import real_mixture
+
+    ms = real_mixture()
+    cpu = cosmors.activity_response(ms, x, 317., reference=reference)
+    solves = []
+    original = cp.linalg.solve
+
+    def record(a, b):
+        assert isinstance(a, cp.ndarray) and isinstance(b, cp.ndarray)
+        solves.append(b.shape)
+        return original(a, b)
+
+    monkeypatch.setattr(cp.linalg, 'solve', record)
+    gpu = cosmors.activity_response(ms, cp.asarray(x), 317., reference=reference, backend='gpu')
+    assert len(solves) == 1 and solves[0][1] == len(ms)+2
+    for key, value in cpu.items():
+        np.testing.assert_allclose(gpu[key], value, atol=2e-10, rtol=0.)
+
+
 @pytest.mark.parametrize('spin', [0, 1])
 @pytest.mark.parametrize('dft_reference', [False, True])
 def test_gas_and_conductor(spin, dft_reference):

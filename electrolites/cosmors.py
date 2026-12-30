@@ -327,15 +327,21 @@ def segments(mf, *, cavity='ISWIG', lebedev_order=None, point_potential=True, ra
     return out
 
 
-def _interaction(a, b, p, temperature, xp):
-    """Segment-pair free energies in kJ/mol, Gerlach Eqs. 6–9."""
+def _interaction_terms(a, b, p, xp):
+    """Return the misfit per area and the unscaled donor–acceptor product."""
     s, o, donor, accept = (v[:, None] for v in a)
     t, u, other_donor, other_accept = b
     e = .5*p['alpha']*(s+t)*((s+t)+p['f_corr']*(o+u))
-    hb = p['c_hb']*max(0., 1.-p['c_hb_t']+p['c_hb_t']*T0/temperature)
     lim = p['sigma_hb']
     pair = (donor & other_accept)*xp.minimum(0., s+lim)*xp.maximum(0., t-lim)
     pair += (accept & other_donor)*xp.minimum(0., t+lim)*xp.maximum(0., s-lim)
+    return e, pair
+
+
+def _interaction(a, b, p, temperature, xp):
+    """Segment-pair free energies in kJ/mol, Gerlach Eqs. 6–9."""
+    e, pair = _interaction_terms(a, b, p, xp)
+    hb = p['c_hb']*max(0., 1.-p['c_hb_t']+p['c_hb_t']*T0/temperature)
     return p['a_eff']*(e+hb*pair)
 
 
@@ -377,7 +383,7 @@ def _solve(mix, x, p, temperature, xp, tol=1e-13, cycles=20000):
     raise RuntimeError('the segment activity coefficients did not converge')
 
 
-def _activities(molecules, x, temperature, reference, step, backend):
+def _liquid(molecules, x, temperature, reference, backend):
     if backend == 'cpu':
         xp = np
     elif backend == 'gpu':
@@ -397,6 +403,24 @@ def _activities(molecules, x, temperature, reference, step, backend):
     shared = set(p)-{'tau', 'eta', 'omega_ring', 'water_volume'}
     if any(any(m.parameters[k] != p[k] for k in shared) for m in molecules):
         raise ValueError('all molecules need the same parameters for liquid interactions')
+    return x, temperature, p, xp
+
+
+def _combinatorial(molecules, x, p, *, response=False):
+    """Staverman–Guggenheim including the limit at infinite dilution."""
+    area, volume = np.array([[m.area.sum(), m.volume] for m in molecules]).T
+    phi, theta = volume/(x @ volume), area/(x @ area)
+    ratio = phi/theta
+    value = np.log(phi)+1.-phi-.5*p['z']*area/p['a_std']*(np.log(ratio)+1.-ratio)
+    if not response:
+        return value
+    jac = np.outer(1.-phi, 1.-phi)
+    jac -= .5*p['z']*(x @ area)/p['a_std']*np.outer(theta-phi, theta-phi)
+    return value, jac
+
+
+def _activities(molecules, x, temperature, reference, step, backend):
+    x, temperature, p, xp = _liquid(molecules, x, temperature, reference, backend)
     blocks, weights = zip(*(m.types(step) for m in molecules))
     types = [tuple(xp.asarray(v) for v in b) for b in blocks]
     areas = [xp.asarray(a) for a in weights]
@@ -419,12 +443,7 @@ def _activities(molecules, x, temperature, reference, step, backend):
             g = g-pure
         residual[i] = (a @ g)/p['a_eff']
 
-    # Staverman–Guggenheim with ratios that remain defined at infinite dilution.
-    area, volume = np.array([[m.area.sum(), m.volume] for m in molecules]).T
-    phi, theta = volume/(x @ volume), area/(x @ area)
-    ratio = phi/theta
-    combinatorial = np.log(phi)+1.-phi-.5*p['z']*area/p['a_std']*(np.log(ratio)+1.-ratio)
-    return host(residual), combinatorial
+    return host(residual), _combinatorial(molecules, x, p)
 
 
 def ln_gamma(molecules, x, temperature=T0, *, reference='pure', step=.001, combinatorial=True,
@@ -439,6 +458,28 @@ def ln_gamma(molecules, x, temperature=T0, *, reference='pure', step=.001, combi
     """
     residual, comb = _activities(molecules, x, temperature, reference, step, backend)
     return residual+comb if combinatorial else residual
+
+
+def activity_response(molecules, x, temperature=T0, *, reference='pure', step=.001,
+                      combinatorial=True, backend='cpu', max_memory=2048.):
+    """Implicit COSMOSPACE responses at fixed conductor surfaces.
+
+    `ln_gamma` uses the same conventions as :func:`ln_gamma`. `dln_gamma_dn[i,j]`
+    is total moles times the derivative with respect to moles of component j,
+    i.e. the direction e_j − x, also defined at zero concentration. Multiply
+    this matrix by a zero-sum mole-fraction change for a simplex derivative.
+    `dln_gamma_dT` is per kelvin. `partial_h` and `contact_h` (kJ/mol) are
+    respectively partial molar enthalpies and per-molecule mean contact
+    energies. Both include separate `_misfit` and `_hb` contributions. Only
+    the pure-liquid reference gives excess quantities (`g_excess`, `h_excess`,
+    `s_excess`, the latter in kJ/mol/K). Other temperatures extrapolate the
+    298.15 K fit. `max_memory` in MB bounds the estimated dense response work.
+
+    The segment solve and linear responses run on `backend`. Component results
+    are returned on the host. See docs/M6_COSMORS_RESPONSE.md.
+    """
+    from ._cosmors_response import response
+    return response(molecules, x, temperature, reference, step, combinatorial, backend, max_memory)
 
 
 def gsolv(solute, solvent, *, molar_volume=None, step=.001, backend='cpu'):
