@@ -84,7 +84,12 @@ ADC(2) and the usual 2/1/0 orders in its SS/SD/DD blocks.
 
 The total state energy is $E_\mathrm{RHF}+E_\mathrm{MP2,corr}+\omega$.
 [Relaxed densities and gradients](M3_UADC_GRAD.md) differentiate
-the solver's correlated reference by default. For singly core-excited
+the solver's correlated reference by default. For the neutral
+ADC(2) Lagrangian see [Rehn's 2015 thesis, §§4.2.5 and 4.3,
+Eqs. 4.53, 4.56 and 4.59, Table 4.2](https://archiv.ub.uni-heidelberg.de/volltextserver/19871/1/Dissertation_Dirk_Robert_Rehn.pdf).
+Orbital rotations involving excluded cores also enter the
+[CVS derivative](https://doi.org/10.1063/5.0058221).
+For singly core-excited
 states with excluded cores, `uadc_grad.kernel(core, reference="all-active")`
 restores MP2 pairs involving those holes in the reference energy and
 its response. The secular matrix and $\omega$ stay fixed. This option
@@ -272,6 +277,7 @@ omit CUDA. Restrict BLAS and OpenMP to one host thread for timings.
 python -m benchmarks.radc_triplet_cvs --determinants
 python -m benchmarks.radc_triplet_cvs --adcc
 python -m benchmarks.radc_triplet_cvs --time
+python -m benchmarks.radc_triplet_cvs --time --basis cc-pvtz
 python -m benchmarks.radc_triplet_grad water --ncvs 1 --roots 3 --all
 python -m benchmarks.radc_triplet_grad water --ncvs 1 --roots 3 --all --fit --gpu
 python -m benchmarks.radc_triplet_grad water --ncvs 1 --roots 3 --all-active --gpu
@@ -288,8 +294,9 @@ memory requirements than a direct implementation confined to
 selected holes.
 
 The following measurements use the example water geometry,
-conventional correlation, four roots per solve and one A100 versus
-a single CPU thread. Each number is the median of three warm
+conventional correlation, four roots per solve and one NVIDIA
+A100-SXM4-40GB versus a single AMD EPYC 7763 thread on Perlmutter.
+Each number is the median of three warm
 wall times in seconds after a separate warm-up, with synchronization
 at each GPU boundary. RHF and the valence solve precede the timed
 region. The core step includes the full transition moments and
@@ -300,9 +307,12 @@ The gradient differentiates the first core state.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | STO-3G | 7 | 22 | 0.030 | 0.507 | 0.022 | 0.242 | 0.044 | 3.035 |
 | cc-pVDZ | 24 | 2,147 | 0.342 | 2.156 | 0.106 | 0.251 | 0.332 | 8.385 |
+| cc-pVTZ | 58 | 16,801 | 6.206 | 9.109 | 2.467 | 0.255 | 5.354 | 23.378 |
 
-Both small cases ran faster on the CPU. The largest CPU–GPU
-differences over these cases were $2.88\times10^{-13}$ Eh in
-core gaps, $3.19\times10^{-13}$ in length-gauge strengths,
-$4.20\times10^{-11}$ Eh/bohr in the gradient and
-$1.52\times10^{-11}$ per relaxed AO spin-density element.
+The mixed step was 9.67 times faster on the A100 for cc-pVTZ.
+The CPU was faster for both smaller systems and for the solve
+and gradient at all three sizes. The largest CPU–GPU differences
+over these cases were $3.52\times10^{-13}$ Eh in core gaps,
+$7.15\times10^{-13}$ in length-gauge strengths,
+$1.57\times10^{-9}$ Eh/bohr in the gradient and
+$1.46\times10^{-10}$ per relaxed AO spin-density element.
