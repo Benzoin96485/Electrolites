@@ -94,6 +94,10 @@ three-center integrals.
   virtual orbitals. The selected subspace is held fixed in both the
   energy correction and the CC residual. In a complete space this gives
   the symmetric part of the usual CCSD Lambda one-particle density.
+  The fixed replay directly uses the converged parent's reference and
+  localized coefficients, including its exact frozen-core boundary.
+  It skips a second SCF response and Boys refinement. A transported
+  amplitude guess still has to pass the energy and residual checks.
 * `derivative` follows the SCF, QRO, frozen-core, localization and
   PNO response of the truncated energy. Discrete selections, including
   the retained occupation clusters, must remain unchanged. The derivative
@@ -153,6 +157,9 @@ A100 tests include truncated UHF/QRO and ROHF NH₂ and a full-space
 triplet CH₂. They compare both densities, EFGs and all hyperfine tensor
 components with the CPU results. The tests also check real device
 integrals and the absence of nuclear integral derivative work.
+They compare a fresh density to a CC restart from a saved PNO checkpoint.
+The near-planar, slightly pyramidal CH₃ test uses both frozen-core QRO
+choices and compares each energy and density with its own UCCSD control.
 
 ~~~bash
 python -m benchmarks.dlpno_hfc_fields
