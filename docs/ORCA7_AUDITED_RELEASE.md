@@ -38,7 +38,7 @@ and a reproduction of an experiment are separate claims.
 | Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. The separate intersite gauge term is only the one-electron part. |
-| Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md) and [doublet controls](DLPNO_HFC_ORCA7.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
+| Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
 | RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
 | Composite SCF | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) on CPU or GPU | Install `.[composite]`. Host D3, gCP and SRB, analytic gradients and differenced correction Hessians. HF-3c lacks Tl–Rn def-ECPs and differs from ORCA for In–Xe. |
@@ -183,6 +183,7 @@ python -m benchmarks.cc_magnetic water-j-all n2-j-all
 python -m pytest -q -rs tests/test_dlpno_spin_field.py tests/test_dlpno_hfc*.py
 python -m benchmarks.dlpno_hfc_fields
 python -m benchmarks.dlpno_hfc_projection
+python -m pytest -q -rs tests/test_dlpno_open_ccsd_upload.py tests/test_dlpno_open_ccsd_fused.py
 python -m pytest -q -rs tests/test_dlpno_ump2.py
 python -m benchmarks.dlpno_ump2_audit --screen --energies
 python -m pytest -q -rs tests/test_cosx.py tests/test_cosx_variational.py tests/test_cosx_mp2.py tests/test_cosx_orca_diagnostics.py
