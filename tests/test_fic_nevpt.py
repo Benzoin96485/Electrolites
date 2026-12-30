@@ -11,6 +11,7 @@ import scipy.linalg
 from pyscf import ao2mo, gto, mcscf, mrpt, scf
 from pyscf.fci import cistring
 
+from benchmarks.fic_nevpt_field import reference as casci
 from electrolites import fic_mrci, mrpt2_ref
 from electrolites.fic_nevpt import _series, fic_nevpt
 
@@ -18,16 +19,6 @@ BEH2 = 'Be 0 0 0; H 0 .1 1.3; H .05 0 -1.4'
 NH2 = 'N 0 0 0; H 0 .76 -.5; H .1 -.8 -.45'
 WATER = 'O 0 0 0; H 0 .76 -.5; H 0 -.8 -.45'
 DATA = Path(__file__).parents[1] / 'benchmarks' / 'data' / 'fic_nevpt_orca7.json'
-
-
-def casci(atom, ncas, nelecas, spin=0, charge=0, nroots=1):
-    mol = gto.M(atom=atom, basis='sto-3g', spin=spin, charge=charge, verbose=0)
-    mc = mcscf.CASCI(scf.ROHF(mol).run(conv_tol=1e-12), ncas, nelecas)
-    mc.fix_spin_(ss=spin / 2 * (spin / 2 + 1))
-    mc.fcisolver.conv_tol = 1e-13
-    mc.fcisolver.nroots = nroots
-    mc.kernel()
-    return mc
 
 
 def taylor(energy, order, radius=.25, n=32):
@@ -272,7 +263,9 @@ def test_orbital_rotation():
     mo, rng = mc.mo_coeff.copy(), np.random.default_rng(2)
     for s in (slice(0, 3), slice(3, 6)):
         mo[:, s] = mo[:, s] @ np.linalg.qr(rng.normal(size=(3, 3)))[0]
+    mc.ci = None
     mc.kernel(mo)
+    assert np.all(mc.converged)
     assert abs(fic_nevpt(mc, 5).energies - e).max() < 1e-9
 
 
