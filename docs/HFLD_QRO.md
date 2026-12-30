@@ -112,6 +112,8 @@ total dispersion. Removing DO and MKN screening changes the computed LD
 error by less than 0.001 µEh. Changing only the PNO cutoff to zero
 (with the initial PNO cutoff also zero in Electrolites) reduces the error
 to +0.047882 µEh. This isolates the PNO issue from core selection.
+The [doublet NEV-PNO model](HFLD_NEV.md) addresses the normal-cutoff
+case and tracks energy contributions from empty virtual spaces.
 
 Independent CPU and A100 solves at spin_blocks agree to 2.6e−11 Eh over
 all eleven reported terms for ten frozen-core cases. The three

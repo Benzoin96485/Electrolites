@@ -128,16 +128,20 @@ def _phase_log(key, dt):
 
 class RefUDLPNO:
     qro_fock = 'average'  # checkpoints written before the spin_blocks option
+    hfld_nev = False
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
                  verbose=None, c_lmo=None,
                  fragments=None, pair_levels=None, no_triples_fragments=None, *,
-                 qro_fock='average', **opts):
+                 qro_fock='average', hfld_nev=False, **opts):
         _check_qro_fock(qro_fock)
         if qro_fock == 'spin_blocks' and reference != 'qro':
             raise ValueError("qro_fock='spin_blocks' requires reference='qro'")
         self.qro_fock = qro_fock
+        if not isinstance(hfld_nev, bool):
+            raise ValueError('hfld_nev must be a boolean')
+        self.hfld_nev = hfld_nev
         self.mf = mf
         self.mol = mf.mol
         self.opt = make_options(pno, **opts)
@@ -1733,6 +1737,9 @@ class RefUDLPNO:
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
             plan.check_method(self, open_shell=True)
+        if self.hfld_nev:
+            from electrolites.hfld_nev import run
+            return run(self)
         self.setup()
         t = _screen_pairs(self, plan)
         self.lmp2_pnos()
