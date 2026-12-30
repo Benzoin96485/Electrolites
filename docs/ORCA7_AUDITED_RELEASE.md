@@ -34,7 +34,7 @@ and a reproduction of an experiment are separate claims.
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ uses a rank-restricted determinant space for small molecules. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
 | Spin-resolved cluster-in-molecule | [UMP2, UCCSD and UCCSD(T)](M5_UCIM.md), spin-resolved contributions, explicit domains and distant pairs | Real molecular UHF and dense cluster calculations. A small MP2 energy error gives no bound on CCSD fitting error. |
-| CIM forces | [Analytic MP2 derivatives, relaxed density and dipole](M5_CIM_GRAD.md) | Real RHF. Freeze discrete domain decisions and differentiate the continuously varying orbitals, integrals and projected equations. |
+| CIM forces | [Analytic MP2 derivatives, relaxed density and dipole](M5_CIM_GRAD.md) | Real RHF or UHF. Freeze discrete domain decisions and differentiate the continuously varying orbitals, integrals and projected equations. |
 | Cluster-in-molecule | [RHF MP2 and coupled cluster](M5_CIM.md) with optional DLPNO and multi-GPU workers | Explicit 5.5 Å or DOI selection. Default full virtual space, environmental pair averaging in distance mode. See 57 ORCA controls including unsuccessful CIM-DLPNO-MP2 runs. |
 | Local correlation | [Local EOM](M3_LOCAL_EOM.md), [multi-level IP/EA](M5_MULTILEVEL_EOM.md), [local STEOM](M3_LOCAL_STEOM.md), [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) | Check pair domains, frozen orbitals, root character and convergence. Full-space and truncated models have different validation tests. |
 | Multireference methods | [AC0D](M4_AC0.md), [NEVPT2 densities](M4_NEVPT2_DENSITY.md), [uncontracted MRCI](M5_MRCI.md), [MR-EOM](M5_MR_EOM.md), [DFT/MRCI](M5_DFT_MRCI.md) | RE-PT2 accepts one closed-shell determinant. The general multireference extension awaits the [2009 formulation](https://doi.org/10.1016/j.chemphys.2008.10.004). |
@@ -326,7 +326,7 @@ python -m benchmarks.cc_magnetic_origins --verify
 python -m benchmarks.cc_magnetic water-j-all n2-j-all
 python -m pytest -q -rs tests/test_cim.py tests/test_cim_exact.py tests/test_cim_orbitals.py
 python -m pytest -q -rs tests/test_ucim{,_cc}.py
-python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py
+python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py tests/test_ucim_grad.py
 python -m benchmarks.ccsd_quadratic --determinants
 python -m benchmarks.ccsd_quadratic_water --gpu --yz 1.450286023505892 1.0876697305037901
 python -m benchmarks.ucim_fit

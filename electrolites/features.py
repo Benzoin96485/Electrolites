@@ -545,7 +545,7 @@ register('ccsd_f12', 'ccsd_f12',
              'and optional conventional triples.')
 register('ucim', 'ucim',
          doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
-             'for molecular UHF on CPU or multiple GPUs.')
+             'for molecular UHF on CPU or multiple GPUs. Fixed-domain UMP2 derivatives.')
 register('cim', 'cim',
          doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF. '
              'Analytic fixed-domain MP2 derivatives.')

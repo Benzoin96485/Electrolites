@@ -324,7 +324,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
 | [RHF](docs/M5_CCSD_F12.md) and [UHF CCSD(2)F12](docs/M5_UCCSD_F12.md) | `ccsd_f12.CCSDF12` and `UCCSDF12` with exact or fitted amplitudes, C or D correction and optional unscaled (T). See the UHF closed-shell control in the linked notes. |
 | [Spin-resolved cluster-in-molecule correlation](docs/M5_UCIM.md) | `ucim.UCIM(mf, "uccsd(t)").kernel()` [E] | UHF, UMP2 through UCCSD(T), exact or fitted integrals. Spin pairs and triples, CPU and multi-GPU workers. Check the fit for the chosen method. |
-| [CIM-MP2 gradients](docs/M5_CIM_GRAD.md) | `cim.CIM(mf).response()` [E] | Fixed domain memberships, RHF, analytic forces, relaxed density and dipole, CPU and GPU |
+| [CIM-MP2 gradients](docs/M5_CIM_GRAD.md) | `cim.CIM(mf).response()` and `ucim.UCIM(mf).response()` [E] | Fixed domain memberships, RHF or UHF, analytic forces, relaxed density and dipole, CPU and GPU |
 | [Cluster-in-molecule correlation](docs/M5_CIM.md) | `cim.CIM(mf, "mp2").kernel()` [E] | RHF MP2, CCSD, CCSD(T) and DLPNO solvers. Distance or differential-overlap domains, CPU and multi-GPU workers. |
 | [High-spin DLPNO-CCSD(2)F12](docs/M5_UDLPNO_CCSD_F12.md), C and D | `udlpno_f12.UDLPNOCCSDF12(solver, cabs=...).run()` on a completed dense ROHF or QRO solver |
 | [DLPNO-MP2-F12](docs/M5_DLPNO_F12.md) and [DLPNO-CCSD(T)-F12](docs/M5_DLPNO_CCSD_F12.md) with C and D approximations | `dlpno_f12.DLPNOF12(solver, cabs=..., approximation="D").run()` on a completed dense RHF solver |
