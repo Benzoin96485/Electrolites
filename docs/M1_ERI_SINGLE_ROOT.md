@@ -96,11 +96,34 @@ range argument. The conventional ADC tests above use full Coulomb.
 | +0.4 | 1.2171 | 1.58e-12 | 7.93e-12 |
 | −0.4 | 0.4316 | 1.27e-12 | 7.84e-12 |
 
+With the corrected transformation the maximum error in the eight
+LiH triplet gaps above is 2.15e-14 Eh relative to the CPU solve on
+the same orbitals at a residual target of 1e-10.
+
+## Separating the MP2 transformation and integral errors
+
+For glycine/def2-TZVP the [MP2 test](../tests/test_mp2.py) compares
+all 10,890,000 occupied–virtual pair elements (20 × 165 × 20 × 165).
+It first holds the AO integrals fixed by disabling only the replacement
+of the s and p blocks for one call per layout. The stock and blocked
+transformations then agree within 2.32e-14. The original 1e-12 bar
+for that check also applies between layouts in production.
+
+With the same GPU RHF orbitals, a separate out-of-core CPU libcint
+transformation of all elements gave a maximum error of 3.18e-9
+for the stock generator. Across 146 entries the absolute error
+exceeded 1e-9. With the correction, the maximum fell to 6.00e-12,
+below the 1e-11 bar for this independent comparison. Changing from
+automatic batching to batches of 5 or host output with batches of 7
+changed the corrected result by at most 6.25e-15. The water/cc-pVDZ
+MP2 correlation energy differed by 5.0e-11 Eh from CPU MP2.
+
 The raw comparison is specific to GPU4PySCF 1.8.1. The tests check
 the analytic primitive formulas and independent CPU results so a
 future fix in that library can pass unchanged.
 
 ```sh
 python -m benchmarks.eri_sp --legacy
+python tests/test_mp2.py
 python -m pytest -q tests/test_eri_sp.py tests/test_eri_sp_gpu.py tests/test_eri_stack_gpu.py
 ```
