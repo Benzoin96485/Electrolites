@@ -128,7 +128,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | RAS and ORMAS CASSCF | 473–491 | **done**. [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) [E `ormas`]. [Second-order energies and QD coupling](M4_ORMAS_NEVPT2.md) have separate determinant controls. | — |
-| Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **partial**. Native [selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md), [QD-NEVPT2](M4_ORMAS_NEVPT2.md) [E]. [Selection and residual conventions](M4_SCI_AUDIT.md) affect comparisons with ICE. DMRG remains open. | partial (M9, selected CI) |
+| Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **partial**. Native [selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md), [QD-NEVPT2](M4_ORMAS_NEVPT2.md) [E]. [Selection and residual conventions](M4_SCI_AUDIT.md) affect comparisons with ICE. [DMRG-CI and DMRG-SCF](M4_DMRG.md) with optional block2 and [SC, FIC and QD corrections](M4_DMRG_NEVPT2.md), limited by dense four-body densities. | [Fixed-orbital BLOCK and CSFCI](M4_DMRG_NEVPT2.md) |
 | Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **done**. [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), CASSCF with [symmetry](M4_SYMMETRY.md) and [C-PCM](M3_CAS_CPCM.md), including [both at equilibrium](M3_CAS_CPCM_SYMMETRY.md). | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | [CASPT2-K energies and diagnostics](M5_CASPT2K.md) [E `caspt2k`], CPU and GPU | B–H diagonal energies within 6.3e−10 Eh on fixed orbitals. Class A and some coupled totals disagree. |
 | AC0 (linearised adiabatic connection) and NEVPTS | 608–609 | **done** for energies. [AC0, AC0D and NEVPTS](M4_AC0.md) [E `ac0`]. [Direct active contractions](M4_AC0_LARGE.md) agree with the dense equations on common references and reach (16,16) for AC0 and NEVPTS. Deviations from ORCA for three inputs are explained there. | — |
@@ -183,7 +183,7 @@ Counted by row, ORCA's lead is greatest in five areas:
    M2 adds CAS spin–orbit and dipolar spin–spin interactions. Full response remains open.
 2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): the AUTOCI
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
-   MR-EOM, and large-active-space solvers (ICE, DMRG).
+   MR-EOM, and the cost of correlated corrections in large active spaces.
 3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, open-shell SOC across multiplicities,
    and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,

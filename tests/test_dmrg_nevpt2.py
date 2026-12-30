@@ -215,4 +215,3 @@ def test_truncated_state_action():
     assert abs(diag.fit_error_squared) < diag.roundoff
     assert diag.projection_error < 1.e-10
     assert np.max(abs(action-d[2])) > 1.e-3
-
