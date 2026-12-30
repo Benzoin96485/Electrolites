@@ -159,6 +159,28 @@ chain; an unverified stationary saddle must not be used as evidence for
 bounded localized domains.  User-supplied LMOs retain their chosen
 branch, with their stationarity checked by the gradient.
 
+### Degenerate virtual orbitals
+
+Canonicalization diagonalizes the virtual Fock matrix. The local adjoint
+holds its eigenvectors $U$ fixed and propagates the derivative of the
+**entire** matrix $U^TFU$. Keeping only the diagonal loses a component of
+the derivative at degeneracy. For semicanonical doubles with
+$D_{ab}=f_{ii}+f_{jj}-\epsilon_a-\epsilon_b$, $T_{ab}=K_{ab}/D_{ab}$
+and $Z_{ab}=\bar T_{ab}/D_{ab}$, the common virtual Fock matrix receives
+$ZT^T+Z^TT$. The original basis receives $U\operatorname{sym}(\bar F)U^T$.
+The iterative equations use their residual multipliers for $Z$.
+
+For pair and triplet natural orbitals the selected **space** changes.
+Only rotations across the selection boundary enter this change. In the
+eigenvector formula above, the adjoint evaluates $G_{ba}$ only when
+one orbital is retained and the other is discarded. A cut through a
+degenerate occupation block still raises an error.
+
+See [virtual Fock response](DLPNO_FOCK_RESPONSE.md) for the derivation,
+tests on symmetric and perturbed molecules, GPU checks, and limitations.
+The virtual spaces of the separate distant-pair dipole estimator are
+outside this change.
+
 ## Shared local integral producer
 
 `LocalRIBlocks` evaluates a requested transformed block as

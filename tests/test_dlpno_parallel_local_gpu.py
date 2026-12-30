@@ -9,6 +9,16 @@ from electrolites.dlpno.ref_rhf import RefDLPNO
 from electrolites.dlpno.reference_cpu import rebind
 
 
+def require_devices(count=1):
+    cp = pytest.importorskip('cupy')
+    try:
+        if cp.cuda.runtime.getDeviceCount() < count:
+            pytest.skip(f'{count} visible CUDA device(s) required')
+    except cp.cuda.runtime.CUDARuntimeError:
+        pytest.skip('CUDA runtime unavailable')
+    return cp
+
+
 class Pairs:
     def __init__(self):
         self.pairs = [(i,j) for i in range(3) for j in range(3)]
@@ -71,38 +81,36 @@ def oracle(raw,kind,items):
     return tuple(result)
 
 
-def aligned(outputs,reference,kind):
+def invariant(outputs,kind):
+    """Tensors in the PAO basis. The response of a rotation of the PNOs or
+    TNOs among themselves is not defined, and no energy depends on it."""
     if kind not in ('pno','tno'):
         return outputs
     stride=5 if kind=='pno' else 2
-    result=list(outputs)
+    result=[]
     for p in range(0,len(outputs),stride):
-        signs=np.sign(np.sum(host(outputs[p])*host(reference[p]),axis=0))
-        assert np.all(signs!=0)
-        result[p]=outputs[p]*signs
-        if kind=='pno':
-            result[p+2]=outputs[p+2]*signs[:,None]*signs[None,:]
-            result[p+3]=outputs[p+3]*signs[:,None]*signs[None,:]
+        x,*tensors=outputs[p:p+stride]
+        rest=[tensors.pop()] if kind=='pno' else []
+        result.extend([x@x.T,*(x@t@x.T for t in tensors),*rest])
     return tuple(result)
 
 
 @pytest.mark.parametrize('kind',['sc_mp2','pno','tno','ccsd_pair'])
 @pytest.mark.parametrize('backend,executor',[('numpy','thread'),('numpy','process'),('cupy','thread'),('cupy','process')])
 def test_local_parallel_equations_all_sources_and_fd(kind,backend,executor):
-    import cupy as cp
-    assert cp.cuda.runtime.getDeviceCount()>=2
+    require_devices(2)
     from electrolites.dlpno.parallel_local_gpu import local_window
     from electrolites.dlpno.parallel_sources_gpu import SourcePool
     raw,rng=raw_data();variables={k:ad.Variable(v.copy()) for k,v in raw.items()}
     items=(0,1,2,3) if kind=='tno' else (0,1,3,4)
-    expected=oracle(variables,kind,items)
+    expected=invariant(oracle(variables,kind,items),kind)
     seeds=[rng.normal(size=x.shape) for x in expected]
     inputs=list(variables.values());gold=ad.Linearization(expected,inputs)(seeds)
     state,args=make_state(variables)
     pool=SourcePool((0,1),executor)
     try:
         output,info=local_window(state,kind,(items[:2],items[2:]),devices=(0,1),cut=.008,arguments=args,backend=backend,pool=pool)
-        actual=aligned(output,expected,kind)
+        actual=invariant(output,kind)
         graph=ad.Linearization(actual,inputs)
         bars=graph(seeds)
         value_error=max(float(np.max(abs(host(a)-host(b)),initial=0.)) for a,b in zip(actual,expected))
@@ -118,7 +126,7 @@ def test_local_parallel_equations_all_sources_and_fd(kind,backend,executor):
         targets=[];h=2e-5
         for sign in (1,-1):
             displaced={k:v+sign*h*directions[k] for k,v in raw.items()}
-            vals=aligned(oracle(displaced,kind,items),expected,kind)
+            vals=invariant(oracle(displaced,kind,items),kind)
             targets.append(sum(float(np.sum(host(v)*z)) for v,z in zip(vals,seeds)))
         numerical=(targets[0]-targets[1])/(2*h)
         analytic=sum(float(np.sum(bar*directions[k])) for k,bar in zip(variables,bars))

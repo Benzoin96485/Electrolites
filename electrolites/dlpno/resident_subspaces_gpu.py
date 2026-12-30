@@ -13,7 +13,7 @@ from . import reverse as ad
 def _field_layout(spec, bank):
     rows=spec['rows'];b=len(rows);p,r=spec['p'],spec['r'];slots=[]
     if spec['kind']=='pno_subspace':
-        shapes=dict(x=(b,p,r),e=(b,r))
+        shapes=dict(x=(b,p,r),e=(b,r,r))
         if spec['subspace']=='recompute':shapes.update(k=(b,r,r),t=(b,r,r))
         else:
             na=len(rows[0]['aux'])
@@ -23,7 +23,7 @@ def _field_layout(spec, bank):
                 ([(slice(None),rows[0][field])] if field=='m' else [(j,row[field]) for j,row in enumerate(rows)]))
     else:
         q=max(row['q'] for row in rows);v=max(row['v'] for row in rows)
-        shapes=dict(xp=(b,p,r),ep=(b,r),x=(b,3,q,v),t=(b,3,v,v),s=(b,3,q,p))
+        shapes=dict(xp=(b,p,r),ep=(b,r,r),x=(b,3,q,v),t=(b,3,v,v),s=(b,3,q,p))
         for j,row in enumerate(rows):
             slots.extend((field,j,row[field]) for field in ('xp','ep'))
             for k in range(3):
