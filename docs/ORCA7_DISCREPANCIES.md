@@ -84,6 +84,31 @@ three-shell energies within 1.36e−9 eV. Electrolites retains the full term.
 These ORCA jobs stopped at the later dipole step. This comparison only
 covers the printed CI levels and leaves the internal cause open.
 
+## Solvent energy shifts after disabling LR-C-PCM
+
+The [ORCA 7 manual, section 5.7.7](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#including-solvation-effects-via-lr-cpcm-theory)
+describes `LRCPCM 0` as disabling C-PCM at the TD-DFT stage. In
+7.0.0 this switch suppressed the LR kernel in conventional H₂S
+TDA and TD-DFT, yet both methods still applied a difference-density
+correction to their excitation energies.
+
+The [reproduction inputs and output checks](M6_STDA.md#orca-700-solvent-controls)
+use PBE0/def2-SVP, conventional integrals, 110 surface directions per
+atom and static dielectric 80.151. With `LRCPCM 0` the unshifted first
+roots stayed at 0.262570944428 and 0.261849814332 Eh. The five response
+vectors in each sector stayed fixed. Raising the refractive index from
+1 to 1.3328 changed the reported first excitation from 7.144919 to
+6.921133 eV in TDA and from 7.125296 to 6.876330 eV in TD-DFT.
+`CPCMEq true` changed the corresponding values to 6.639271 and
+6.562752 eV. The printed shift label changed from fast to slow.
+
+`python -m benchmarks.stda_solvent --shifts` evaluates the surface
+polarization energy of the unrelaxed difference density. The maximum
+error against 20 fast and 10 slow shifts from the property files is
+2.27e−12 Eh. We interpret this as a limitation of the wording of the
+switch. No additional shift appeared in the matched simplified runs.
+The `stda` orbital option does not add one.
+
 ## Unequal occupied starts in unrestricted doubles
 
 The [NH₂ window scan](M3_TD_WINDOWS.md#validation) holds the UHF

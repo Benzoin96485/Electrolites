@@ -396,7 +396,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Three-shell ligand field](docs/M4_AILFT_THREE.md) | `ailft_three` [E] | Spin-free s, p and d shells in supplied orbitals, restricted occupations and identifiable parameter combinations |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC. [Testing the phase of both dipole factors](docs/M4_CAS_XRAY_RIXS.md) |
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
-| [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda` [E] | Absorption and ECD for restricted and unrestricted references |
+| [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda.analyze`, `stda.matrices` [E] | Restricted and unrestricted absorption and ECD in vacuum or with [C-PCM or COSMO polarized orbitals](docs/M6_STDA.md#orca-700-solvent-controls). CPU and GPU controls through Se and Br. |
 | [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets; STEOM dipoles and core excitations |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas` [E] | CI and CASSCF with occupation restrictions |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
