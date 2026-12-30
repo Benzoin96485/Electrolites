@@ -7,7 +7,8 @@ This module extends [SOC-TDA and SOC-TDDFT state interaction](M2_SOC_TD.md)
   from first-order response to the SOC operator, without a sum over states,
 - state interaction with matrix elements of the full X and Y vectors,
 - both for vacuum, equilibrium and nonequilibrium linear-response solvation,
-- spin-orbit states of spin-pure UHF/UKS TDA roots of one multiplicity,
+- spin-orbit states of UHF/UKS TDA roots within one multiplicity or
+  [across adjacent multiplicities](M3_SOC_MULTIPLETS.md),
 - explicit effective charges, RI-JK and seminumerical mean-field SOC,
 - two-electron Breit–Pauli response for closed-shell HF in vacuum.
 
@@ -40,7 +41,9 @@ print(s.levels_cm[1:], s.oscillator_strengths)
   `lifetimes(gauge)` assumes equal populations and refractive index one.
 - `mix(singlets, triplets, coupling=...)` returns the `Spectrum` of
   `soc_td`. The choices of `coupling` are explained below.
-- `open_shell(td, states)` accepts UHF/UKS TDA roots.
+- `open_shell(td, states)` accepts UHF/UKS TDA roots of the reference spin.
+- [`multiplets(mf, states, lower=..., higher=...)`](M3_SOC_MULTIPLETS.md)
+  combines highest-weight spin-conserving and spin-flip TDA roots.
 - `method`, `auxbasis` and `zeff` select the operator in every function
   and in `soc_td.mix` for the mean-field operators. The full
   `method='breit-pauli'` is specific to `soc_response.moments` and
@@ -174,7 +177,9 @@ $$\langle A M|H_{SO}|B M'\rangle=\frac1S\sum_k iG^k_{AB}(S_k)_{MM'} .$$
 This Wigner-Eckart step requires spin eigenfunctions. `open_shell` stops
 when ⟨S²⟩ of the reference or a selected root differs from S(S+1) by more
 than `s2_tol=0.05`. Select other roots with `states` or use
-[ROCIS](M3_ROCIS_SOC.md). Couplings to S±1 are absent. Full response is
+[ROCIS](M3_ROCIS_SOC.md). For couplings to S±1 use
+[`multiplet_space`](M3_SOC_MULTIPLETS.md), which screens the entire
+selected subspace in each channel. Full response is
 refused because it defines no wavefunction and thus no ⟨S²⟩. The ORCA 7
 manual (section 5.7.11) offers no SOC for a UHF/UKS reference.
 
@@ -369,8 +374,9 @@ projected model. They do not show which value is closer to experiment.
   assumes fast equilibration at high temperature.
 - Solvent enters the reference and the linear-response kernel. There are
   no state-specific, cavity-field or refractive-index factors.
-- `open_shell` lacks states of other multiplicity. It has been tested
-  for atoms with one open shell only.
+- `open_shell` covers a single multiplicity and has been tested for
+  atoms with one open shell. [`multiplets`](M3_SOC_MULTIPLETS.md) covers
+  additional spin sectors with a dense TDA solver in vacuum.
 - The formaldehyde SCF comparison below the equations covers two geometries
   and two bases. It excludes the CAS results and experimental lifetimes.
 
