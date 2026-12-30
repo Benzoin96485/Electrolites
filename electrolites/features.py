@@ -484,8 +484,8 @@ register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')
 register('oomp2', 'oomp2',
-         doc='[D03, M3] Regularized and orbital-optimized RI-MP2 for RHF and UHF '
-             'with relaxed densities, dipoles and analytic nuclear gradients.')
+         doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
+             'densities, dipoles and analytic gradients. Orbital optimization for RHF and UHF.')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')

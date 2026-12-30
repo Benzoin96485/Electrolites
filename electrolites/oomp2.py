@@ -1,6 +1,6 @@
-"""Regularized and orbital-optimized density-fitted MP2 on RHF and UHF.
+"""Regularized DF-MP2 on RHF, high-spin ROHF and UHF. Orbital optimization on RHF and UHF.
 
-With D = e_a + e_b - e_i - e_j the correlation energy is
+With D = e_a + e_b - e_i - e_j the doubles energy is
 
     E2 = -1/4 sum_ijab |<ij||ab>|^2 r(D) / D
 
@@ -9,7 +9,8 @@ With D = e_a + e_b - e_i - e_j the correlation energy is
     r = 1 - exp(-sigma D)          sigma
     r = 1 - exp(-sigma2 D^2)       sigma2 (fixed orbitals only)
 
-and separate factors for the opposite- and same-spin parts. ``OOMP2`` makes
+with separate factors for opposite and same spins. Fixed-orbital ROHF adds
+undamped semicanonical singles (docs/M3_REGMP2_ROHF.md). ``OOMP2`` makes
 E_HF[C] + E2[C] stationary with respect to all orbital rotations. The
 derivative of r with respect to the Fock matrix is included. The equations
 are in ``docs/M3_OOMP2.md``.
@@ -293,11 +294,12 @@ class _GPUIntegrals:
 
 # ------------------------------------------------------------------- methods
 class MP2(lib.StreamObject):
-    """DF-MP2 on converged canonical RHF or UHF orbitals.
+    """DF-MP2 on converged RHF, high-spin ROHF or UHF orbitals.
 
     ``frozen`` is the number of lowest occupied orbitals per spin that are not
     correlated. ``c_os`` and ``c_ss`` scale the opposite- and same-spin
-    energies (SCS: 6/5 and 1/3, SOS: 1.3 and 0)."""
+    energies (SCS: 6/5 and 1/3, SOS: 1.3 and 0). For ROHF, semicanonical
+    singles are included without spin scaling or damping."""
 
     def __init__(self, mf, auxbasis=None, frozen=0, kappa=None, sigma=None, sigma2=None,
                  c_os=1., c_ss=1.):
@@ -310,26 +312,29 @@ class MP2(lib.StreamObject):
         self._check()
         self.converged = False
         self.response_diagnostics = None
+        self.e_singles = ()
         self.e_ref = self.e_os = self.e_ss = self.mo_coeff = self.mo_energy = None
 
     def _check(self):
         mf, mol = self._scf, self.mol
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecules only')
-        if hasattr(mf, 'xc') or mf.istype('ROHF') or mf.istype('GHF') \
-                or not (mf.istype('RHF') or mf.istype('UHF')):
-            raise NotImplementedError('requires an RHF or UHF reference')
+        self.rohf = mf.istype('ROHF')
+        if hasattr(mf, 'xc') or mf.istype('GHF') \
+                or not (mf.istype('RHF') or self.rohf or mf.istype('UHF')):
+            raise NotImplementedError('requires an RHF, ROHF or UHF reference')
+        if self.rohf and mol.spin < 0:
+            raise NotImplementedError('requires a highest-weight ROHF reference')
         if any(getattr(mf, k, None) is not None for k in ('with_solvent', 'mm_mol')):
             raise NotImplementedError('solvent and QM/MM references')
         for name in ('c_os', 'c_ss'):
             v = getattr(self, name)
             if isinstance(v, bool) or not isinstance(v, Real) or not np.isfinite(v) or v < 0:
                 raise ValueError(f'{name} must be nonnegative and finite')
-        c, occ = mf.mo_coeff, mf.mo_occ
-        if c is None:
+        if mf.mo_coeff is None or mf.mo_occ is None:
             raise ValueError('run the SCF first')
-        self.uhf = mf.istype('UHF')
-        c, occ = (c, host(occ)) if self.uhf else ([c], host(occ)[None])
+        self.uhf = self.rohf or mf.istype('UHF')
+        c, occ = self._orbitals()
         if np.iscomplexobj(host(c[0])) or not np.isin(occ, (0, 1 if self.uhf else 2)).all():
             raise NotImplementedError('requires real orbitals and integer occupations')
         xp = array_module(c[0])
@@ -343,6 +348,17 @@ class MP2(lib.StreamObject):
                                                                         kind='stable'))])
                     for s in range(len(occ))]
         self.weight = 1. if self.uhf else 2.        # spins per orbital set
+
+    def _orbitals(self):
+        c, occ = self._scf.mo_coeff, host(self._scf.mo_occ)
+        if self.rohf:
+            if (not np.isin(occ, (0, 1, 2)).all() or
+                    int((occ == 1).sum()) != self.mol.spin or occ.sum() != self.mol.nelectron):
+                raise ValueError('ROHF requires doubly and singly occupied highest-weight orbitals')
+            order = np.argsort(-occ, kind='stable')
+            c, occ = c[:, array_module(c).asarray(order)], occ[order]
+            return [c, c], np.array([occ > 0, occ == 2])
+        return (c, occ) if self.uhf else ([c], occ[None])
 
     def _setup(self):
         mol, xp = self.mol, self.xp
@@ -381,7 +397,10 @@ class MP2(lib.StreamObject):
             eref += w*float(xp.sum((occ[s].T @ (self.h1+.5*v[s]))*occ[s].T))
             fmo = x.T @ (self.h1+v[s]) @ x
             u, e = xp.zeros_like(fmo), xp.zeros(len(fmo))
-            for a, b in ((0, nf), (nf, self.nocc[s]), (self.nocc[s], len(fmo))):
+            # In semicanonical ROHF freeze after diagonalizing the full
+            # occupied block of each spin, including the open shell for alpha.
+            split = 0 if self.rohf else nf
+            for a, b in ((0, split), (split, self.nocc[s]), (self.nocc[s], len(fmo))):
                 if b > a:
                     f = fmo[a:b, a:b]
                     e[a:b], u[a:b, a:b] = xp.linalg.eigh(.5*(f+f.T))
@@ -420,6 +439,9 @@ class MP2(lib.StreamObject):
             r['gam'].append(gam)
         r['e_os'], r['e_ss'] = e_os, e_ss
         r['e_tot'] = r['e_ref']+e_os+e_ss
+        if self.rohf:
+            from ._regmp2_rohf import add_singles
+            add_singles(self, r, density)
         if not density:
             return r
         gp = self._g([x @ p for x, p in zip(r['c'], r['p'])], r['c'])
@@ -437,13 +459,14 @@ class MP2(lib.StreamObject):
 
     def _store(self, r):
         self.e_ref, self.e_os, self.e_ss = r['e_ref'], r['e_os'], r['e_ss']
+        self.e_singles = r.get('e_singles', ())
         self.mo_coeff = self.xp.stack(r['c']) if self.uhf else r['c'][0]
         self.mo_energy = self.xp.stack(r['e']) if self.uhf else r['e'][0]
         self._r = r
 
     @property
     def e_corr(self):
-        return self.e_os+self.e_ss
+        return self.e_os+self.e_ss+sum(self.e_singles)
 
     @property
     def e_tot(self):
@@ -459,9 +482,16 @@ class MP2(lib.StreamObject):
         self._check()
         self._setup()
         r = self._evaluate(self._c0, density=False)
-        for f, n in zip(r['fock'], self.nocc):
-            if min(n, len(f)-n) and float(abs(f[n:, :n]).max()) > 1e-4:
-                raise ValueError('the orbitals do not satisfy the SCF equations')
+        if self.rohf:
+            from ._regmp2_rohf import reference_residual
+            error = reference_residual(self, r)
+        else:
+            error = max((float(abs(f[n:, :n]).max()) for f, n in zip(r['fock'], self.nocc)
+                         if min(n, len(f)-n)), default=0.)
+        if not 0. <= error <= 1.e-4:
+            raise ValueError('the orbitals do not satisfy the SCF equations')
+        if self.rohf:
+            lib.logger.note(self, 'RMP2 singles (alpha, beta) = %.12f %.12f', *r['e_singles'])
         self._store(r)
         self._reference = self._state()
         self.converged = True
@@ -477,15 +507,17 @@ class MP2(lib.StreamObject):
 
     def _solution(self):
         """Solve once for the stationary Lagrangian at the SCF reference."""
-        from ._regmp2_response import relax
+        if self.rohf:
+            from ._regmp2_rohf import relax
+        else:
+            from ._regmp2_response import relax
 
         if not self.converged:
             raise ValueError('run MP2 before requesting a relaxed property')
         mf, xp = self._scf, self.xp
         if not mf.converged or mf.mo_coeff is None or self._reference != self._state():
             raise ValueError('reference or MP2 parameters changed, rerun SCF and MP2')
-        co = mf.mo_coeff if self.uhf else [mf.mo_coeff]
-        occ = host(mf.mo_occ) if self.uhf else [host(mf.mo_occ)]
+        co, occ = self._orbitals()
         for c, o, c0 in zip(co, occ, self._c0):
             if not bool(xp.array_equal(c[:, xp.asarray(np.argsort(o == 0, kind='stable'))], c0)):
                 raise ValueError('orbitals changed, rerun MP2')
@@ -520,7 +552,16 @@ class MP2(lib.StreamObject):
         d = xp.stack([c[:, :n] @ c[:, :n].T for c, n in zip(r['c'], self.nocc)])
         p = xp.stack([c @ x @ c.T for c, x in zip(r['c'], r['p'])])
         lag = sum(w*.25*c @ (y+y.T) @ c.T for c, y in zip(r['c'], r['y']))
-        g = self._scf.nuc_grad_method()
+        mf = self._scf
+        if self.rohf:
+            # Integral derivatives require two spin densities. The ROHF
+            # constraint and its Pulay terms have already entered p and y.
+            if xp is np:
+                mf = mf.to_uhf()
+            else:
+                from .dfromp2 import _uhf_like
+                mf = _uhf_like(mf, r['c'], r['e'], self.nocc)
+        g = mf.nuc_grad_method()
         ref = (_reference_gradient_cpu if xp is np else _reference_gradient_gpu)
         de = ref(self, g, d, p, lag) + host(g.grad_nuc())
         nf = int(self.frozen)
@@ -544,6 +585,11 @@ class OOMP2(MP2):
         super().__init__(*args, **kwargs)
         if self.reg.kind == 'sigma2':
             raise NotImplementedError('sigma2 is available for fixed orbitals only')
+
+    def _check(self):
+        super()._check()
+        if self.rohf:
+            raise NotImplementedError('ROHF is supported for fixed-orbital MP2 only')
 
     def _rotations(self, s):
         """Masks (row, column) of the independent rotations of spin s."""
@@ -683,7 +729,7 @@ def _reference_gradient_gpu(oo, g, d, p, lag):
     from gpu4pyscf.lib import logger
     from . import dfmp2_grad as dg
     r = oo._r
-    mf = oo._scf.copy()
+    mf = g.base.copy()
     mf.mo_coeff = oo.mo_coeff
     occ = np.zeros((len(oo.nocc), oo.mo_coeff.shape[-1]))
     for s, n in enumerate(oo.nocc):

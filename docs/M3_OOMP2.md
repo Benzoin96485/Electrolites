@@ -4,7 +4,8 @@
 references with κ, σ and σ² regularization and spin-component scaling.
 Both `MP2` and `OOMP2` return an energy, relaxed one-particle density,
 dipole moment and analytic nuclear gradient. [The fixed-orbital method](M3_REGMP2_RESPONSE.md)
-relaxes the HF constraint through an adjoint. `OOMP2` optimizes the orbitals.
+relaxes the HF constraint through an adjoint and supports
+[high-spin ROHF](M3_REGMP2_ROHF.md). `OOMP2` optimizes the orbitals.
 
 ## Use
 
@@ -203,7 +204,7 @@ and 5e-5 a.u. This remainder is not explained.
 
 ## Limits
 
-* RHF and UHF only. ROHF, Kohn-Sham orbitals (double hybrids), solvent,
+* ROHF is available for fixed-orbital MP2 only. Kohn-Sham orbitals, solvent,
   QM/MM, periodic systems, complex orbitals, fractional occupations and frozen
   virtual orbitals raise an error.
 * [Fixed-orbital response](M3_REGMP2_RESPONSE.md) requires separated occupied

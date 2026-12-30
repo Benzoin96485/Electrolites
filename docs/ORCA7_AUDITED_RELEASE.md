@@ -17,7 +17,7 @@ and a reproduction of an experiment are separate claims.
 
 | Area | Included and tested | Limits |
 |---|---|---|
-| Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF and UHF with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. The UHF κ exchange diagnostic is restricted to validation. |
+| Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF, UHF and [high-spin ROHF](M3_REGMP2_ROHF.md) with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. The open-shell κ exchange diagnostic is restricted to validation. |
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
 | Solution magnetizability | [GIAO curvature with C-PCM and the meta-GGA current term](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry) on CPU and GPU | Static cavity and real HF/KS determinant. [Explicit scalar ECP paths](M3_MAGNETIC_ECP.md) yield valence-only results. [Spin-rotation and rotational g](M3_SPINROT_PCM.md) use a co-rotating electrostatic cavity and all-electron solute. The ORCA g control combines the raw quadrupole with magnetizability. |
@@ -215,6 +215,7 @@ python -m benchmarks.dcdcas_gradient_orca --ri --root 1
 python -m pytest -q -rs tests/test_regmp2_*.py tests/test_oomp2.py
 python -m benchmarks.regmp2_kappa
 python -m benchmarks.regmp2_response
+python -m benchmarks.regmp2_rohf
 python -m pytest -q -rs tests/test_ct_mcpdft_gradient*.py tests/test_ct_mcpdft_df*.py tests/test_ct_mcpdft_ci*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_ucc.py
 # Install the optional block2 worker to run the MPS cases.
