@@ -60,3 +60,49 @@ def test_reject_invalid_hamiltonian():
     for h in (dm[:1], dm[:, :, :1], dm * 1j, np.full_like(dm, np.nan)):
         with pytest.raises(ValueError, match='Hamiltonian'):
             _reference_fock(None, dm, h, np)
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_failed_recalculation_invalidates_density_parent(monkeypatch, restart):
+    from electrolites import dlpno_hfc
+
+    mol = gto.M(atom='Be 0 0 0; H .2 0 1.34', spin=1, basis='sto-3g', verbose=0)
+    mf = scf.UHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10, max_cycle=200)
+    solver = CPUUDLPNO(mf, reference='qro', frozen_core=False, triples=None,
+                       auxbasis='cc-pvdz-ri', verbose=0)
+    solver.kernel()
+    saved = solver.e
+    assert np.isfinite(saved['tot'])
+
+    def fail():
+        raise RuntimeError('simulated parent failure')
+
+    monkeypatch.setattr(solver, 'lccsd_iterations' if restart else 'setup', fail)
+    with pytest.raises(RuntimeError, match='parent failure'):
+        (solver.resume_cc if restart else solver.kernel)()
+    assert 'tot' not in solver.e and 'ccsd' not in solver.e
+    assert np.isfinite(saved['tot'])
+    monkeypatch.setattr(solver, 'setup', fail)
+    with pytest.raises(RuntimeError, match='parent failure'):
+        dlpno_hfc.densities(solver)
+
+
+def test_device_setup_failure_clears_old_result(monkeypatch):
+    cp = pytest.importorskip('cupy')
+    if not cp.is_available():
+        pytest.skip('requires a CUDA device')
+    pytest.importorskip('gpu4pyscf')
+    from electrolites.dlpno import devmem
+    from electrolites.dlpno.uhf import UDLPNO
+
+    def fail():
+        raise MemoryError('simulated device allocation failure')
+
+    mol = gto.M(atom='Be 0 0 0; H .2 0 1.34', spin=1, basis='sto-3g', verbose=0)
+    solver = UDLPNO(scf.UHF(mol), reference='qro', triples=None)
+    monkeypatch.setattr(devmem, 'pooled', fail)
+    for action in (solver.kernel, solver.resume_cc):
+        solver.e = dict(tot=-1., ccsd=-.1)
+        with pytest.raises(MemoryError, match='allocation failure'):
+            action()
+        assert not solver.e

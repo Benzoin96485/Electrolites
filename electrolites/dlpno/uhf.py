@@ -70,22 +70,24 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         super().__init__(mf, *args, **opts)
 
     def kernel(self):
-        from electrolites.dlpno.devmem import pooled
-        from electrolites.dlpno import mgpu
-        try:
-            with pooled():
-                return super().kernel()
-        finally:
-            mgpu.close_pools()
+        return self._run_pooled(super().kernel)
 
     def resume_cc(self):
-        from electrolites.dlpno.devmem import pooled
-        from electrolites.dlpno import mgpu
+        return self._run_pooled(super().resume_cc)
+
+    def _run_pooled(self, calculation):
+        # Allocation and release may fail outside the parent kernel.
         try:
-            with pooled():
-                return super().resume_cc()
-        finally:
-            mgpu.close_pools()
+            from electrolites.dlpno.devmem import pooled
+            from electrolites.dlpno import mgpu
+            try:
+                with pooled():
+                    return calculation()
+            finally:
+                mgpu.close_pools()
+        except BaseException:
+            self.e = {}
+            raise
 
     MAX_PAIR_CHUNK_BYTES = 1 << 30
     PAO_ORTHO = 'pivchol'

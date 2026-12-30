@@ -1746,6 +1746,9 @@ class RefUDLPNO:
 
     # ------------------------------------------------------------------
     def kernel(self):
+        # A response reuses a completed parent when e['tot'] exists.
+        # Invalidate that marker before setup or any new validation.
+        self.e = {}
         opt = self.opt
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
@@ -1792,6 +1795,7 @@ class RefUDLPNO:
     def resume_cc(self):
         """continue a run restored from a checkpoint written after the CC
         PNOs (``checkpoint.load``)."""
+        self.e = {key: value for key, value in self.e.items() if key == 'lmp2'}
         return self._after_pnos(time.perf_counter())
 
     def _after_pnos(self, t):
