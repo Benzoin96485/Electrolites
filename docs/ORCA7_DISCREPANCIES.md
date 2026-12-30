@@ -106,6 +106,25 @@ grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
 It leaves a 0.0615 TightPNO difference. The latter is unresolved.
 The comparison does not establish an error in the native quantities.
 
+## Translating a COSMO-RS solute
+
+In [two ORCA 7.0.0 controls](M6_COSMORS.md#controlled-differences),
+translating the solute by (8, 6, −4) Å changed its computed solvation
+free energy in water by −0.013933 kcal/mol for acetone and +0.004006
+kcal/mol for methanol. The gas and conductor energies were stable within
+1e−10 Eh. The area-weighted normal sum predicted the volume change before
+the translated runs. Replacing only the volume in the original surface
+file reproduced the shifted free energies to within 9.54e−7 kcal/mol.
+The default volume integral here uses coordinates relative to the atomic
+centroid. The file and laboratory-origin conventions remain available.
+
+A separate acetone discrepancy with independently generated surfaces
+dropped from 0.00930 to 0.0000122 kcal/mol on tightening the SCF in the
+native single points. Refining only the grid gave 0.00929 kcal/mol.
+This sensitivity does not account for the whole methanol discrepancy.
+The same report also separates the ring count in the generated benzene
+and THF inputs from its energetic contribution.
+
 ## Class A denominators in CASPT2-K
 
 Re-solve CASCI on the inactive and active orbitals from 11 ORCA 7.0.0

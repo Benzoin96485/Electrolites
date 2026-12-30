@@ -58,7 +58,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | **absent** | — |
+| openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | [24a for neutral molecules](M6_COSMORS.md) [E `cosmors`] on CPU and GPU, including mixture activities. | One conformer, pure solvent for ΔG. See [ring, volume and SCF controls](M6_COSMORS.md#controlled-differences). |
 | MOIST: LPB, SLIC, non-local electrostatics, DPCM; smooth and crevice-free SvdW-DROP, isodensity and CFC cavities; GSOLV in one run | 192–224 | **partial**. [MOIST](M3_MOIST.md) and [cavity derivatives](M3_CAVITY_TERMS.md) [E]. Area-based DPCM. CFC, original DPCM and second-order isodensity response remain open. | partial (V1, ddCOSMO/ddPCM) |
 | DRACO dynamic radii | 163 | [Native EEQ and xTB CEH](M6_DRACO.md) for C-PCM and SMD [E `draco`] | External parameter data. CEH charge derivatives are numerical. Uses one elemental CDS term for SMD. |
 | ALPB, ddCOSMO and CPCM-X for xTB | 163 | **done** for [molecular xTB](M6_XTB.md) [E]. Separate legacy COSMO and ddX paths. [GFN0 `--cosmo` uses P16](M6_GFN0_COSMO.md) with native gradients. GFN2-only CPCM-X. Numerical gradients for CPCM-X, legacy COSMO and external GFN0 solution. [Native GFN0 ALPB gradients](M6_GFN0_ALPB.md) | — |
@@ -187,7 +187,7 @@ Counted by row, ORCA's lead is greatest in five areas:
 3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT with solvent,
    and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,
-   openCOSMO-RS, remaining MOIST cavities and pressure response beyond SCF.
+   multi-conformer COSMO-RS, remaining MOIST cavities and pressure response beyond SCF.
 5. **Analysis and decomposition** (§J): LED, EDA-NOCV, NBO and the population analyses.
 
 Electrolites' own lead (Part 1) is in GPU execution, periodic systems, DLPNO-CC analytic

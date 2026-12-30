@@ -237,7 +237,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| C01 | openCOSMO-RS | M6 | Start with σ-profiles and moments, then parameterized statistical thermodynamics and free energies. An external adapter is a valid first delivery. |
+| C01 | openCOSMO-RS | M6 | [Published 24a and explicit ORCA options](M6_COSMORS.md) for neutral single conformers. σ-profiles and moments, mixture activities and 298.15 K pure-solvent free energies. Ions, multiple conformers and nuclear derivatives remain open. |
 | C02 | MOIST potentials, cavities, and GSOLV | M6 | [Continuum energies, gradients and GSOLV](M3_MOIST.md) include LPB, SLIC, NLE and area-based DPCM. [SvdW-DROP, density contours and surface terms](M3_CAVITY_TERMS.md) are available. Original DPCM, CFC, second derivatives of density contours and thermal corrections remain open. |
 | C03 | DRACO dynamic radii | M6 | [EEQ and CEH](M6_DRACO.md) with C-PCM, SMD and COSMO. CPU and GPU electronic terms, analytic EEQ and optional external charge or radius response. No Hessian or open-shell CEH. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | [ALPB, ddX COSMO, legacy xtb COSMO and GFN2 CPCM-X](M6_XTB.md), with matched gas controls. [Native GFN0](M6_GFN0_ALPB.md) and [GFN1/2 ALPB](M6_GFN_ALPB.md) on CPU and CUDA. [GFN0 `xtb-cosmo` P16 gradients](M6_GFN0_COSMO.md). Numerical derivatives for external GFN0 solution, legacy COSMO and CPCM-X. |

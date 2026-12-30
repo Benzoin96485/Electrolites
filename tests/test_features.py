@@ -131,6 +131,7 @@ drivers = {
     'cc_family': 'kernel', 'pccsd': 'kernel',
     'drop': 'build', 'isodensity': 'build', 'nonelectrostatic': 'solvation',
     'draco': 'attach',
+    'cosmors': 'ln_gamma',
     'moist': 'attach', 'pressure': 'attach',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators',

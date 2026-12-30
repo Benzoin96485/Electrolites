@@ -354,6 +354,9 @@ register('nonelectrostatic', 'nonelectrostatic',
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and numerical CEH response with optional external data.')
+register('cosmors', 'cosmors',
+         doc='[C01] Neutral single-conformer openCOSMO-RS 24a surfaces, '
+             'activities and solvation free energies on CPU and GPU.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
