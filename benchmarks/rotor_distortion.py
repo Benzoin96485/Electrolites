@@ -38,9 +38,9 @@ def decks():
                      f"%scf MaxIter 220 end\n* xyz 0 {mol.spin+1}\n{xyz}\n*\n")
 
 
-def run(root, exe):
+def run(root, exe, inputs=None):
     root.mkdir(parents=True, exist_ok=True)
-    for name, deck in decks():
+    for name, deck in (decks() if inputs is None else inputs):
         folder = root/name
         folder.mkdir()
         (folder/'calc.inp').write_text(deck)
@@ -50,10 +50,10 @@ def run(root, exe):
                            stdout=stream, stderr=subprocess.STDOUT)
 
 
-def extract(root):
+def extract(root, inputs=None):
     """Require the echoed deck and normal termination and preserve all 81 slots."""
     records = {}
-    for name, deck in decks():
+    for name, deck in (decks() if inputs is None else inputs):
         folder = root/name
         out = _read_job(folder, deck)
         text = (folder/'calc.vpt2').read_text()
@@ -70,6 +70,17 @@ def extract(root):
                              mass_amu_xyz_angstrom=field['mass_amu_xyz_angstrom'],
                              hessian_Eh_bohr2=field['hessian_Eh_bohr2'])
         if name != 'hcn':
+            for key in ('R5', 'R6', 'sigma'):
+                records[name][key] = float(re.search(
+                    rf'^\s*{key}\s+([-+\d.]+e[-+]\d+)\s*$', out, re.M).group(1))
+            for key in ('B_e', 'B_0'):
+                line = re.search(rf'^{key}\s+([\d. \-]+)$', out, re.M)
+                records[name][key] = list(map(float, line.group(1).split()))
+            table = out.split('Fundamental transitions [1/cm]')[1].split('Zero-point')[0]
+            freq = re.findall(r'^\s*\d+\s+[\d.]+\s+([-\d.]+)\s+[-\d.]+\s*$', table, re.M)
+            if len(freq) != field['nmode']:
+                raise ValueError(f'incomplete fundamentals in {folder}')
+            records[name]['fundamentals'] = list(map(float, freq))
             inertia = text.split('# Inertia tensor')[1].split('#')[0].splitlines()[1:]
             a = np.array([line.split() for line in inertia if len(line.split()) == 3], float)
             records[name]['inertia1_sqrt_amu_A'] = a.reshape(field['nmode'], 3, 3).tolist()
