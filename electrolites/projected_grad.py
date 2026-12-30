@@ -12,7 +12,6 @@ from pyscf import lib
 from pyscf.data import nist
 
 from . import _cc_gradient as grad
-from . import cc2_grad
 from ._population import host
 from .projected_response import _Ground, _method
 
@@ -72,7 +71,10 @@ def _budget(calc, op, memory, all_orbitals):
             raise MemoryError(f'projected densities need about {amount:.1f} additional host MB')
     else:
         xp = op.xp
-        available = (xp.cuda.runtime.memGetInfo()[0]+xp.get_default_memory_pool().free_bytes())
+        pool = xp.get_default_memory_pool()
+        available = xp.cuda.runtime.memGetInfo()[0]+pool.free_bytes()
+        if pool.get_limit():
+            available = min(available, pool.get_limit()-pool.used_bytes())
         if amount > .9e-6*available:
             raise MemoryError(f'projected densities need about {amount:.1f} additional device MB')
         if 1.e-6*(4*h*n*n+24*m**4) > memory-lib.current_memory()[0]:
@@ -162,7 +164,6 @@ def _embed(calc, gamma, cumulants, with_frozen, xp):
 
 def _densities(calc, tol, ground_tol, memory, with_frozen):
     q = _Ground(calc, tol=tol, ground_tol=ground_tol, max_memory=memory)
-    del q.j
     _budget(calc, q.op, memory, with_frozen)
     one, two = _normal(q)
     return q, one, two
@@ -206,7 +207,8 @@ def _rohf_reference(calc, nf, xp):
     mf = calc.mf
     _check(mf)
     if (getattr(mf, 'only_dfj', False) or getattr(mf, 'disp', None)
-            or getattr(mf, 'with_pressure', None) is not None):
+            or getattr(mf, 'with_pressure', None) is not None
+            or getattr(mf, 'field_components', None) is not None):
         raise NotImplementedError('use unmodified vacuum ROHF with exact JK or full DF-JK')
     if xp is not array_module(mf.mo_coeff):
         mf = mf.to_cpu() if xp is np else mf.to_gpu()
@@ -328,7 +330,7 @@ def kernel(calc, *, gradient=True, tol=1.e-9, ground_tol=1.e-7, z_tol=1.e-10,
     if rohf:
         mf, c, eps, nocc, spin = _rohf_reference(calc, nf, xp)
     else:
-        mf, c, eps, nocc = cc2_grad._reference(calc.mf, nf, device)
+        mf, c, eps, nocc = grad._reference(calc.mf, nf, device)
     mol = mf.mol
     density = _Density(xp, one, two, calc.coupling)
     if calc.auxbasis is None:

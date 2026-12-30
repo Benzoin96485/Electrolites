@@ -47,8 +47,6 @@ def estimate(calc):
 def _budget(calc, op, memory):
     plan = estimate(calc)
     limit = calc.max_memory if memory is None else memory
-    if not isinstance(limit, Real) or isinstance(limit, bool) or not 0 < limit < np.inf:
-        raise ValueError('max_memory must be finite and positive in MB')
     if plan['host_mb'] > limit-lib.current_memory()[0]:
         raise MemoryError(f"projected response needs about {plan['host_mb']:.1f} additional host MB")
     if op.xp is not np:
@@ -101,11 +99,10 @@ def _cc(h, t, alg):
     return bar[:, 0], alg.jacobian(bar)[:, 1:], hessian
 
 
-class _Ground:
-    """Ground and stationary adjoint equations, optionally with dipole response."""
+class _State:
+    """Validated projected state with optional AO moment operators."""
 
-    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None, fields=False):
-        from ._projected_derivatives import assemble
+    def _prepare(self, calc, tol, ground_tol, max_memory, fields):
         self.method = _method(calc)
         for val in (tol, ground_tol):
             if isinstance(val, bool) or not isinstance(val, Real) or not 0 < val < 1:
@@ -115,9 +112,10 @@ class _Ground:
         op = calc._prepare()
         if not calc.converged or calc.amplitudes is None:
             raise ValueError('calculation changed after convergence')
-        self.estimate = _budget(calc, op, max_memory)
+        limit = calc.max_memory if max_memory is None else max_memory
+        if not isinstance(limit, Real) or isinstance(limit, bool) or not 0 < limit < np.inf:
+            raise ValueError('max_memory must be finite and positive in MB')
         self.tol, self.xp = tol, op.xp
-        xp = self.xp
         self.backend = calc.device
         self.e_tot = calc.e_tot
         ao = None
@@ -129,7 +127,37 @@ class _Ground:
             if dm.ndim == 3:
                 dm = dm.sum(axis=0)
             self.dipole = mol.atom_charges() @ mol.atom_coords()-np.einsum('ij,xij->x', dm, ao)
-        t = calc._vector(op, calc.amplitudes)
+        return op, calc._vector(op, calc.amplitudes), ao
+
+    def _check(self, f, energy, ground_tol):
+        self.amplitude_residual = float(self.xp.linalg.norm(f[1:]))
+        if not (self.amplitude_residual <= ground_tol and abs(float(f[0])-energy) <= ground_tol):
+            raise ValueError('amplitudes fail the projected ground-state check')
+
+    def _variational(self, calc, op, t, ground_tol):
+        # A real CI Hamiltonian is symmetric. In intermediate normalization
+        # the exact multiplier is t/(1+t.t), with adjoint residual R/(1+t.t).
+        with op.workers():
+            _, f = op.evaluate(t)
+        self._check(f, calc.e_corr, ground_tol)
+        self.op = op
+        t[0] = 1.
+        scale = float(t @ t)
+        self.right, self.left = t, t/scale
+        self.adjoint_residual = self.amplitude_residual/scale
+
+
+class _Ground(_State):
+    """Ground and stationary adjoint equations, optionally with dipole response."""
+
+    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None, fields=False):
+        from ._projected_derivatives import assemble
+        op, t, ao = self._prepare(calc, tol, ground_tol, max_memory, fields)
+        if not fields and self.method == 'cisdt':
+            self._variational(calc, op, t, ground_tol)
+            return
+        self.estimate = _budget(calc, op, max_memory)
+        xp = self.xp
         h, alg = assemble(calc, op, ao, linear=self.method == 'cisdt')
 
         def derivatives(matrix):
@@ -138,23 +166,15 @@ class _Ground:
             return _cc(matrix, t, alg)
 
         f, j, hessian = derivatives(h[0])
-        self.amplitude_residual = float(xp.linalg.norm(f[1:]))
-        if not (self.amplitude_residual <= ground_tol and abs(float(f[0])-calc.e_corr) <= ground_tol):
-            raise ValueError('amplitudes fail the projected ground-state check')
-        self.j = j[1:].copy()
-        self.lam, self.adjoint_residual = _solve(xp, self.j.T, j[0], tol)
+        self._check(f, calc.e_corr, ground_tol)
+        self.lam, self.adjoint_residual = _solve(xp, j[1:].T, j[0], tol)
         left = xp.concatenate((xp.ones(1), self.lam))
         if not fields:
             self.op = op
-            if self.method == 'cisdt':
-                self.left = left.copy()
-                self.left[0] -= self.lam @ t[1:]
-                self.right = t.copy()
-                self.right[0] = 1.
-            else:
-                self.left = left @ alg.columns(op.coefficients(-t), short=True)
-                self.right = op.coefficients(t)
+            self.left = left @ alg.columns(op.coefficients(-t), short=True)
+            self.right = op.coefficients(t)
             return
+        self.j = j[1:].copy()
         self.k = hessian(left)
         self.xi = xp.empty((len(t)-1, 3))
         self.eta = xp.empty((3, len(t)-1))

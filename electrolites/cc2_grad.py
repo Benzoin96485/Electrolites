@@ -5,14 +5,14 @@ equations. The fixed-orbital perturbation operator of cc2_response has a
 different doubles term. See docs/M6_CC2_GRAD.md for the Lagrangian.
 """
 from dataclasses import dataclass
-from numbers import Integral, Real
+from numbers import Real
 
 import numpy as np
 from pyscf.data import nist
 
 from . import cc2_response as response
 from . import cc_triples as ct
-from ._cc_gradient import _exact, _fitted, _relax, _separable, _sym
+from ._cc_gradient import _exact, _fitted, _reference, _relax, _separable, _sym
 from ._cc_gradient import _response as _response
 from ._population import host
 
@@ -113,67 +113,6 @@ class _Density:
         dual[n:, :n] = response._sum_ov(self.l2, vo).swapaxes(0, 1)
         g += _e('ip,ijP->pjP', self.left, _e('ijP,qj->iqP', dual, self.right))
         return self.split(_sym(g))
-
-
-def _reference(mf, frozen, device):
-    """Validate the full MO space, including orbitals frozen in CC2."""
-    from .mp2_polar import _check_orbitals
-    from .multipole import _check
-    gpu, restricted = ct._check_reference(mf)
-    _check(mf)
-    if getattr(mf, 'only_dfj', False):
-        raise NotImplementedError('CC2 gradients require full DF-JK or exact HF')
-    if (getattr(mf, 'disp', None) or getattr(mf, 'with_pressure', None) is not None
-            or getattr(mf, 'field_components', None) is not None):
-        raise NotImplementedError('unmodified vacuum HF required')
-    if not np.isfinite(float(mf.e_tot)):
-        raise ValueError('nonfinite SCF energy')
-    if not isinstance(frozen, Integral) or isinstance(frozen, bool) or frozen < 0:
-        raise ValueError('frozen must be a nonnegative integer')
-    occ = np.atleast_2d(host(mf.mo_occ))
-    if occ.shape[1] != mf.mol.nao:
-        raise NotImplementedError('CC2 gradients need a complete MO space')
-    if (np.diff(occ, axis=-1) > 0).any():
-        raise ValueError('occupied orbitals must precede virtual orbitals')
-    nelec = (np.array([occ.sum()//2]*2) if restricted else occ.sum(axis=1))
-    if tuple(nelec) != tuple(mf.mol.nelec):
-        raise ValueError('inconsistent electron count')
-    nocc = [int(np.count_nonzero(o)) for o in occ]
-    if frozen > min(nocc) or frozen >= max(nocc):
-        raise ValueError('invalid doubly occupied frozen core')
-    if device == 'gpu' and not gpu:
-        if mf.mol.nelectron == 1 and any(t.__name__ == 'HF1e' for t in type(mf).__mro__):
-            # PySCF uses a special core-only solver. GPU4PySCF 1.8.1
-            # has no matching uhf.HF1e class. Transfer the converged
-            # two-spin arrays through the ordinary UHF interface.
-            from pyscf import lib
-            from pyscf.scf import uhf
-            fit = getattr(mf, 'with_df', None)
-            mf = lib.view(mf.undo_df() if fit is not None else mf, uhf.UHF)
-            if fit is not None:
-                mf = mf.density_fit(with_df=fit)
-        mf = mf.to_gpu()
-    elif device == 'cpu' and gpu:
-        mf = mf.to_cpu()
-    if mf.mol.nelectron == 1:
-        mf = response._single_electron(mf)
-    xp = ct.array_module(mf.mo_coeff)
-    c, eps = xp.asarray(mf.mo_coeff), xp.asarray(mf.mo_energy)
-    if restricted:
-        c, eps, nocc = [c]*2, [eps]*2, nocc*2
-    overlap = xp.asarray(mf.get_ovlp())
-    for a, e, n in zip(c, eps, nocc):
-        if not bool(xp.isfinite(e).all()) or not bool(xp.isfinite(a).all()):
-            raise ValueError('nonfinite orbitals')
-        if not float(abs(a.T @ overlap @ a-xp.eye(len(e))).max()) < 1.e-7:
-            raise ValueError('orthonormal orbitals required')
-        if n and n < len(e) and not float(e[n:].min()-e[:n].max()) > 1.e-8:
-            raise ValueError('positive occupied-virtual gaps required')
-        if frozen and n > frozen and float(e[frozen:n].min()-e[:frozen].max()) < 1.e-3:
-            raise ValueError('degenerate or unordered frozen-active occupied boundary')
-    if not _check_orbitals(mf, xp) < 1.e-5:
-        raise ValueError('canonical converged orbitals required including the frozen core')
-    return mf, c, eps, nocc
 
 
 def kernel(mf, *, frozen=0, auxbasis=None, device=None, gradient=True, tol=1.e-10,

@@ -99,6 +99,22 @@ def test_rohf_rotation():
         assert_allclose(getattr(a, k), getattr(b, k), atol=5.e-10, rtol=0)
 
 
+def test_ci_ground_does_not_require_response_matrix(monkeypatch):
+    from electrolites import _projected_derivatives
+    mf, nf = fixed.system('h6')
+    calc = fixed.solve(mf, nf, 'cisdt')
+    ref = fixed.Response(calc).dipole
+
+    def fail(*args, **kwargs):
+        pytest.fail('a symmetric CI ground state does not need a response matrix')
+
+    monkeypatch.setattr(_projected_derivatives, 'assemble', fail)
+    r = grad.kernel(calc)
+    assert r.adjoint_residual <= r.amplitude_residual
+    assert_allclose(r.fixed_dipole, ref, atol=1.e-10, rtol=0)
+    assert max(bench.check_density(calc)) < 2.e-10
+
+
 def test_interaction_strength_and_origin():
     mf, nf = fixed.system('water')
     calc = fixed.solver(mf, nf, 'ccsdt')

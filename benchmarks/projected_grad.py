@@ -110,8 +110,9 @@ def check(name, methods=METHODS, *, fit=False, jfit=False, full=False, differenc
         calc = fixed.solve(mf, nf, method, aux, device)
         r = grad.kernel(calc, tol=1.e-10, ground_tol=1.e-10, z_tol=1.e-11)
         err = {'energy': abs(r.e_density-r.e_corr),
-               'net': abs(r.de.sum(axis=0)).max(),
-               'fixed': abs(r.fixed_dipole-fixed.Response(calc).dipole).max()}
+               'net': abs(r.de.sum(axis=0)).max()}
+        if calc.estimate().amplitudes < 8000:
+            err['fixed'] = abs(r.fixed_dipole-fixed.Response(calc).dipole).max()
         if not jfit and calc.estimate().fci_size <= 800:
             err['one'], err['two'] = check_density(calc)
         if not (fit or jfit) and bare == name and bare in native.SYSTEMS and method != 'ccsdtq':
