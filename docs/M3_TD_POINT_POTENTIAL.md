@@ -7,6 +7,10 @@ continue to use the native Gaussian integrals. Each driver owns its
 choice, so both models can be used in the same process.
 For a scalar core with ground-state EFG, hyperfine and contact probes
 use [the scalar driver](M6_SCALAR_POINT_POTENTIAL.md).
+The comparisons here use the native surface widths and screening.
+Both drivers also support [independent width and switch
+options](M3_CPCM_WIDTHS.md), including controls against the analytic
+Born energy and exported ORCA fields.
 
 ## Example
 
@@ -269,10 +273,20 @@ three roots and 3.65e−11 Eh/bohr for the S₁ gradient. For accelerated
 water/STO-3G TDHF at optical dielectric 1.92, `1e-22` and `1e-20`
 left all three roots flagged unconverged. With `1e-16` the roots
 converged and the first excitation agreed with direct diagonalization
-to 1.71e−14 Eh. The restricted GPU benchmark uses `1e-16` for point
-TDHF. It retains `1e-22` for TDA, where water PBE0 at `1e-16` failed
-the three-root convergence check. The public driver leaves the
-solver controls to the caller.
+to 1.71e−14 Eh. At order 17, dielectric 1.77635584 and the
+[earlier width table](M3_CPCM_WIDTHS.md), the first A100 run at
+`1e-16` failed the flag check. At `1e-18` a separate test gave a
+third-root residual of 0.00604 Eh, while at `1e-14` all three
+residual norms were below 1e−13 Eh. No one cutoff was reliable
+across the different examples.
+
+The restricted GPU point TDHF benchmark starts at `1e-16` and on
+failure restarts with a fresh initial subspace at `1e-14` and then
+`1e-20`. It requires all requested roots, all convergence flags and
+a freshly evaluated X/Y residual norm below 1e−8 Eh for each root.
+The GPU benchmark retains `1e-22` for TDA, where water PBE0 at
+`1e-16` failed the three-root convergence check. The public driver
+leaves the solver controls to the caller.
 
 ## Reproduction
 

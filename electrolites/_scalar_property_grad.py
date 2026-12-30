@@ -481,7 +481,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
                                   surface=pcm.surface_discretization_method,
                                   lebedev_order=pcm.lebedev_order)
             if field is not None:
-                row['solvent']['solute_potential'] = 'point'
+                row['solvent'].update(solute_potential='point', width_table=pcm.width_table,
+                                      switch_cutoff=pcm.switch_cutoff)
         if electric:
             if constant:
                 row.update({key: np.zeros((*shape, 3, 3)) for key in ('dV', 'dV_el', 'dV_nuc')})

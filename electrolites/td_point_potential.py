@@ -12,6 +12,7 @@ from pyscf import gto, lib
 from pyscf.dft.gen_grid import LEBEDEV_ORDER
 from pyscf.solvent import pcm
 
+from . import _cpcm_widths
 from ._population import array_module, host
 
 __all__ = ['attach', 'scf_gradient']
@@ -33,13 +34,16 @@ def _options(obj):
             not isinstance(obj.eps, Real) or isinstance(obj.eps, bool) or not obj.eps >= 1 or
             obj.lebedev_order not in LEBEDEV_ORDER or LEBEDEV_ORDER[obj.lebedev_order] not in pcm.XI):
         raise ValueError('invalid dielectric or Lebedev order')
+    _cpcm_widths.scale(obj.width_table, LEBEDEV_ORDER[obj.lebedev_order], obj.switch_cutoff)
     if (not isinstance(obj.max_memory, Real) or isinstance(obj.max_memory, bool) or
             not np.isfinite(obj.max_memory) or obj.max_memory <= 0):
         raise ValueError('use a positive finite memory limit')
 
 
 class _Point:
-    """Keep every surface width in K and change only solute integrals."""
+    """Select Gaussian surface interactions independently of solute integrals."""
+    width_table = 'jcp2005'
+    switch_cutoff = None
     to_gpu = to_cpu = grad = hess = Hessian = nuc_grad_method = _unsupported
 
     def reset(self, mol=None):
@@ -77,7 +81,10 @@ class _Point:
         if type(self) is not _CPUPoint:
             from . import _tda_gpu
             _tda_gpu.check_memory(bound)
-        super().build()
+        if self.width_table == 'jcp2005' and self.switch_cutoff is None:
+            super().build()
+        else:
+            _cpcm_widths.build(self, n, type(self) is not _CPUPoint)
         grid = self.surface['grid_coords']
         xp = array_module(grid)
         # Evaluate at the centers, in the same units as the electronic map.
@@ -91,10 +98,17 @@ class _Point:
         self._point_revision = object()
         return self
 
+    def _probe_bohr(self):
+        # PySCF takes an angstrom probe, GPU4PySCF takes bohr.
+        return self.r_probe / lib.param.BOHR if type(self) is _CPUPoint else self.r_probe
+
     def _configuration(self):
-        radii = None if self.radii_table is None else host(self.radii_table).tobytes()
+        radii = None
+        if self.radii_table is not None:
+            raw = host(self.radii_table)
+            radii = (raw.dtype.str, raw.shape, raw.tobytes())
         return (self.eps, self.lebedev_order, self.surface_discretization_method.upper(),
-                self.vdw_scale, self.r_probe, radii)
+                self.vdw_scale, self.r_probe, radii, self.width_table, self.switch_cutoff)
 
     def _check_point(self):
         _options(self)
@@ -112,6 +126,8 @@ class _Point:
 
 
 class _CPUPoint(_Point, pcm.PCM):
+    _keys = pcm.PCM._keys | {'width_table', 'switch_cutoff'}
+
     def _blocks(self):
         grid = self.surface['grid_coords']
         # One block of exact point Coulomb integrals. Limit its size even
@@ -145,6 +161,8 @@ def _gpu_model():
     from gpu4pyscf.solvent.pcm import PCM
 
     class _GPUPoint(_Point, PCM):
+        _keys = PCM._keys | {'width_table', 'switch_cutoff'}
+
         def _get_v(self, dms):
             return int3c1e.int1e_grids(self.mol, self.surface['grid_coords'], dm=dms,
                                       charge_exponents=None, intopt=self.intopt)
@@ -243,6 +261,7 @@ class _PointTD(_Guard):
         xp = array_module(ground.v_grids_n)
         if (not target._intermediates or not ground._intermediates or
                 target.lebedev_order != ground.lebedev_order or
+                target.width_table != ground.width_table or target.switch_cutoff != ground.switch_cutoff or
                 target.surface_discretization_method.upper() != ground.surface_discretization_method.upper() or
                 any(not xp.array_equal(target.surface[key], ground.surface[key])
                     for key in ('grid_coords', 'charge_exp', 'switch_fun'))):
@@ -381,15 +400,20 @@ def _conventional(mf, *, scalar=False):
         raise NotImplementedError('use conventional all-electron HF or KS')
 
 
-def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='ISWIG'):
+def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='ISWIG',
+           width_table='jcp2005', switch_cutoff=None):
     """Return an independent SCF driver with an opt-in C-PCM point potential.
 
     Supply a conventional RHF, UHF, RKS or UKS driver on the desired
     backend. Rerun SCF before using its TDA, TDHF or TDDFT method.
+    The default uses the backend's JCP 2005 widths and screening. Set
+    width_table='jpcb2005' for the earlier table and switch_cutoff=1.e-7
+    to screen on the final switch weight instead of the weighted area.
     """
     _molecule(mf.mol)
     gpu = _vacuum(mf)
-    return _wrap(mf, _PointSCF, gpu, eps, lebedev_order, surface_discretization_method)
+    return _wrap(mf, _PointSCF, gpu, eps, lebedev_order, surface_discretization_method,
+                 width_table, switch_cutoff)
 
 
 def _vacuum(mf):
@@ -407,7 +431,8 @@ def _vacuum(mf):
     return gpu
 
 
-def _wrap(mf, mixin, gpu, eps, lebedev_order, surface_discretization_method):
+def _wrap(mf, mixin, gpu, eps, lebedev_order, surface_discretization_method,
+          width_table, switch_cutoff):
     if gpu:
         from gpu4pyscf.solvent import _attach_solvent
     else:
@@ -417,6 +442,7 @@ def _wrap(mf, mixin, gpu, eps, lebedev_order, surface_discretization_method):
         raise ValueError('select a Lebedev order and a cavity discretization')
     model = (_gpu_model() if gpu else _CPUPoint)(mf.mol)
     model.set(eps=eps, lebedev_order=lebedev_order, max_memory=mf.max_memory,
+              width_table=width_table, switch_cutoff=switch_cutoff,
               surface_discretization_method=surface_discretization_method.upper())
     _options(model)
     result = _attach_solvent._for_scf(mf, model)

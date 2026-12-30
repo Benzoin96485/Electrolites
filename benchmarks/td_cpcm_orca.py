@@ -126,7 +126,8 @@ def collect(base):
                 field_z=FIELDS, probes=_fields(base, cases))
 
 
-def compare(name, reference, *, gpu=False, point=False):
+def compare(name, reference, *, gpu=False, point=False, width_table='jcp2005',
+            switch_cutoff=None):
     import numpy as np
     from pyscf import gto
     from electrolites import excited_population, td_cpcm
@@ -138,7 +139,8 @@ def compare(name, reference, *, gpu=False, point=False):
     state = int(root[1])
     mol = gto.M(atom=ATOMS['water'], basis='def2-svp', verbose=0)
     td = solve(mol, method=method, tda=mode == 'tda', singlet=root.startswith('s'),
-               equilibrium=mode != 'opt', order=17, level=2, gpu=gpu, point=point)
+               equilibrium=mode != 'opt', order=17, level=2, gpu=gpu, point=point,
+               width_table=width_table, switch_cutoff=switch_cutoff)
     result = td_cpcm.analyze(td, state)
     # These isolated water states have a single dominant configuration in
     # canonical orbital order. Reject a root interchange before comparing.

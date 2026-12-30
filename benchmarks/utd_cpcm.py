@@ -86,7 +86,8 @@ def _perturb(mf, probe):
 
 def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optical=1.3328**2,
           order=11, surface='ISWIG', frozen=None, level=0, roots=4, gpu=False, action=False,
-          iterative=False, probe=None, point=False):
+          iterative=False, probe=None, point=False, width_table='jcp2005',
+          switch_cutoff=None):
     """Build a fresh solvent, SCF reference and spin-conserving TD problem."""
     hf = method in ('uhf', 'fc')
     if method == 'fc':
@@ -100,10 +101,13 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
     if not hf:
         mf.grids.level = level
         mf.small_rho_cutoff = 0
+    if not point and (width_table != 'jcp2005' or switch_cutoff is not None):
+        raise ValueError('custom width or cutoff requires the point solute model')
     if point:
         from electrolites import td_point_potential
         mf = td_point_potential.attach(mf, eps=eps, lebedev_order=order,
-                                       surface_discretization_method=surface)
+                                       surface_discretization_method=surface,
+                                       width_table=width_table, switch_cutoff=switch_cutoff)
     else:
         mf = mf.PCM()
         mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)

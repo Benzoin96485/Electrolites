@@ -22,9 +22,27 @@ from electrolites import soc_td, triplet_grad
 from electrolites._population import array_module, host
 
 
+def _point_gpu_tdhf(td, xp):
+    """Benchmark only. Restart failed Davidson solves with a fresh subspace."""
+    for lindep in (1.e-16, 1.e-14, 1.e-20):
+        # GPU4PySCF can reuse td.xy for the next starting vectors.
+        td.xy = None
+        td.run(conv_tol=1.e-8, lindep=lindep, max_cycle=200)
+        if (len(td.e) != td.nstates or len(td.xy) != td.nstates
+                or not np.all(host(td.converged))):
+            continue
+        xy = xp.stack([xp.concatenate((x.ravel(), y.ravel())) for x, y in td.xy])
+        applied = td.gen_vind()[0](xy)
+        errors = xp.linalg.norm(applied-xp.asarray(td.e)[:, None]*xy, axis=1)
+        if bool(xp.all(errors < 1.e-8)):
+            return td
+    raise RuntimeError('point TDHF roots did not converge to the required residual')
+
+
 def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=False,
           eps=80.151, optical=1.3328**2, surface='ISWIG', order=11, level=1,
-          perturbation=None, iterative=False, nstates=4, point=False):
+          perturbation=None, iterative=False, nstates=4, point=False, width_table='jcp2005',
+          switch_cutoff=None):
     """Rebuild the entire PCM-SCF and response problem, without any gradient code."""
     mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS[method])
     xp = np
@@ -38,12 +56,15 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
     if perturbation is not None:
         h = xp.asarray(mf.get_hcore()) + xp.asarray(perturbation)
         mf.get_hcore = lambda *args: h
+    if not point and (width_table != 'jcp2005' or switch_cutoff is not None):
+        raise ValueError('custom width or cutoff requires the point solute model')
     if point:
         from electrolites import td_point_potential
         if eps is None:
             raise ValueError('point solute potentials require a C-PCM reference')
         mf = td_point_potential.attach(mf, eps=eps, lebedev_order=order,
-                                       surface_discretization_method=surface)
+                                       surface_discretization_method=surface,
+                                       width_table=width_table, switch_cutoff=switch_cutoff)
     elif eps is not None:
         mf = mf.PCM()
         mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)
@@ -75,10 +96,9 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
     n = mol.nelectron//2
     td.nstates = min(nstates, n*(mol.nao-n))
     if iterative:
-        # For point TDHF, smaller Davidson cutoffs can retain nearly
-        # dependent vectors on the GPU. See M3_TD_POINT_POTENTIAL.
-        point_tdhf = point and method == 'hf' and not tda
-        td.run(conv_tol=1e-8, lindep=1e-22 if gpu and not point_tdhf else 1e-16, max_cycle=200)
+        if gpu and point and method == 'hf' and not tda:
+            return _point_gpu_tdhf(td, xp)
+        td.run(conv_tol=1e-8, lindep=1e-22 if gpu else 1e-16, max_cycle=200)
         if len(td.e) != td.nstates or not np.all(host(td.converged)):
             raise RuntimeError('TD roots did not converge')
     else:
