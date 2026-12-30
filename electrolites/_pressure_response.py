@@ -5,7 +5,7 @@ from pyscf import lib
 from ._population import array_module, host
 
 
-def checked_solver(hessian):
+def checked_solver(hessian, label='pressure'):
     """Solve the unshifted physical equations with an optional shifted preconditioner."""
     mf, mol = hessian.base, hessian.mol
 
@@ -34,9 +34,9 @@ def checked_solver(hessian):
         ao = mol.aoslice_by_atom()[:, 2:]
         shift, tol = hessian.level_shift, hessian.response_tol
         if not (np.isfinite(shift) and shift >= 0 and np.isfinite(tol) and tol > 0):
-            raise ValueError('invalid pressure response shift or tolerance')
+            raise ValueError(f'invalid {label} response shift or tolerance')
         if not isinstance(hessian.max_cycle, (int, np.integer)) or hessian.max_cycle < 1:
-            raise ValueError('a positive integer max_cycle is required for pressure response')
+            raise ValueError(f'a positive integer max_cycle is required for {label} response')
         channels, masks, gaps = [], [], []
         outputs = 0
         for eps, c, w, f in zip(*map(spins, (energy, coeff, occ, h1))):
@@ -47,13 +47,13 @@ def checked_solver(hessian):
             rows = c.shape[0] if xp is np else len(eps)
             outputs += 3*mol.natm*(rows+len(ei))*len(ei)
             if 8*outputs > hessian.max_memory*5.e5:
-                raise MemoryError('pressure orbital derivatives exceed max_memory')
+                raise MemoryError(f'{label} orbital derivatives exceed max_memory')
             x = np.empty((mol.natm, 3, rows, len(ei)))
             e = np.empty((mol.natm, 3, len(ei), len(ei)))
             channels.append((c, co, i, ei, f, x, e))
         virt, gap = xp.hstack(masks), xp.hstack(gaps)
         if not gap.size:
-            raise ValueError('pressure response requires occupied orbitals')
+            raise ValueError(f'{label} response requires occupied orbitals')
         inverse = 1./xp.where(virt, gap+shift, xp.inf)
         # For a virtual row a, precondition (eps_a-eps_i) U_ai + V_ai[U]
         # by the shifted denominator. The -shift*U term cancels the shift.
@@ -66,7 +66,7 @@ def checked_solver(hessian):
         words = 3*(mol.nao**2*12+2*gap.size*hessian.max_cycle)
         step = min(8, int(room*.2/(8*words)))
         if step < 1:
-            raise MemoryError('max_memory too small for one atom in pressure response')
+            raise MemoryError(f'max_memory too small for one atom in {label} response')
         for first in range(0, mol.natm, step):
             end = min(first+step, mol.natm)
             sl = slice(first, end)
@@ -101,13 +101,13 @@ def checked_solver(hessian):
                 residual = t+fx(u).reshape(u.shape)+gap*u
                 err = float(abs(residual[:, virt]).max()) if virt.any() else 0.
                 if not xp.isfinite(residual).all():
-                    raise RuntimeError('nonfinite pressure CPHF/CPKS residual')
+                    raise RuntimeError(f'nonfinite {label} CPHF/CPKS residual')
                 if err <= tol:
                     break
                 correction = -residual*inverse
             maximum = max(maximum, err)
             if err > tol:
-                raise RuntimeError('pressure CPHF/CPKS residual exceeds tolerance '
+                raise RuntimeError(f'{label} CPHF/CPKS residual exceeds tolerance '
                                    f'({err:g} Eh/bohr)')
             offset = 0
             for c, co, i, ei, f, x, e in channels:
