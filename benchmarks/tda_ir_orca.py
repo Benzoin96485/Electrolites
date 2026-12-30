@@ -123,7 +123,7 @@ def _modes(folder, deck, text, energy, mol, root):
         return [s for s in section.splitlines() if s.strip() and not s.startswith('#')]
 
     numeric = ' NumFreq ' in deck
-    expected = 'YES' if root is None else 'NO'
+    expected = 'YES' if root is None and not numeric else 'NO'
     if (('EXCITED STATE HESSIAN' in text) != bool(root and not numeric)
             or ('ORCA NUMERICAL FREQUENCIES' in text) != numeric
             or not re.search(r'^SCF Hessian\s+\.\.\.\s+'+expected+r'\s*$', text, re.M)):

@@ -19,7 +19,6 @@ LARGE = ('frozen-s1-full', 'frozen-t1-scs')
 AUXBASIS = 'def2-svp-ri'
 SCALES = DATA['scaling']
 ORDER = ('total', 'ground', 'excitation')
-PARTS = ('rhf', 'mp2', 'cis', 'correction')
 
 
 def _mp2(td, auxbasis):
@@ -53,7 +52,7 @@ def _properties(result, key):
     third = 'difference' if key == 'density' else 'excitation_'+key
     values = [result[k] for k in (key, 'ground_'+key, third)]
     if 'parts' in result:
-        values.extend(result['parts'][name][key] for name in PARTS)
+        values.extend(result['parts'][name][key] for name in result['parts'])
     return np.array([host(x) for x in values])
 
 
@@ -93,7 +92,15 @@ def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_
     td = build(mol)
     result = cis_d_grad.analyze(td, state, auxbasis=auxbasis, scaling=scale, block_size=block_size,
                                 decompose=parts)
-    center = energies(td, state-1, scale, auxbasis, parts)
+    evaluator = partial(energies, scale=scale, auxbasis=auxbasis, parts=parts)
+    return validate(td, result, build, evaluator, case=case, step=step, all_axes=all_axes)
+
+
+def validate(td, result, build, evaluator, *, case, step, all_axes):
+    """Rebuild all orbitals and response vectors for each displaced energy."""
+    state, mol = result['state'], td.mol
+    parts = tuple(result.get('parts', {}))
+    center = evaluator(td, state-1)
     ref = _for_matching(td)
     rows = []
     for name, h, d, op, nuclear, predicted in _directions(mol, result, all_axes, step):
@@ -105,7 +112,7 @@ def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_
             else:
                 shifted = build(mol, perturbation=shift*op)
             idx, overlap = _match(ref, state, _for_matching(shifted))
-            e = energies(shifted, idx, scale, auxbasis, parts)
+            e = evaluator(shifted, idx)
             e[:2] += shift*nuclear
             if parts:
                 e[3] += shift*nuclear
@@ -120,9 +127,9 @@ def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_
                          errors=(predicted-numerical).tolist()))
     expected = [result[k] for k in ('energy', 'ground_energy', 'excitation')]
     if parts:
-        expected.extend(result['parts'][k]['energy'] for k in PARTS)
+        expected.extend(result['parts'][k]['energy'] for k in parts)
     out = {k: v for k, v in result.items() if isinstance(v, (float, int, str, bool))}
-    return dict(**out, case=case, basis=basis, order=ORDER+PARTS if parts else ORDER, checks=rows,
+    return dict(**out, case=case, basis=mol.basis, order=ORDER+parts, checks=rows,
                 energy_errors=(expected-center).tolist(),
                 translation=float(abs(result['gradient'].sum(axis=0)).max()),
                 gradient=result['gradient'].tolist(), dipole=result['dipole'].tolist())

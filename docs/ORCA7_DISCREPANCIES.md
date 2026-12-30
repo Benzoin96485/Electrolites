@@ -2062,6 +2062,25 @@ energy differences all support 414.90 and 5.52 km/mol using the same
 masses. This identifies a specific output inconsistency. The internal
 source of the numerical frequency dipole block is unknown.
 
+### Spin-conserving open-shell TDHF and TDA
+
+The [212-job open-shell check](M3_UTD_HESSIAN.md#orca-700-checks)
+uses UHF/def2-SVP NH₂ root 1 and CH₂ root 2. The full and TDA
+`NumFreq` Hessians extrapolate to within 1.50e-5 Eh/bohr² of
+independent analytic derivatives. The N_y diagonal for NH₂ TDA
+is 0.07700707 in `Freq`, 0.59846621 in `NumFreq` at 0.001 bohr,
+0.59846576 from four separate gradients and 0.59846572 here.
+
+For both molecules, both theories and both steps, all entries of
+the numerical dipole derivative matrix equal the corresponding
+ground-state `NumFreq` entries. For CH₂ full TDHF the C_y derivative
+of μ_y is −0.056024 in that block. Independent ORCA dipoles,
+field-dependent forces and mixed energies give +9.999218,
++9.999235 and +9.999228, respectively, against +9.999223 here.
+Across 196 energy and gradient jobs the smallest tracked overlap
+is 0.999133. This evidence concerns the tested frequency outputs.
+The internal cause remains undetermined.
+
 ## Singlet CIS and TDA Hessians
 
 The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
@@ -4424,6 +4443,7 @@ the printed magnetic components. The production tensor stays unchanged.
 
 ## Unrestricted RPA vectors in orca_2json
 
+
 In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),
 the default `orca_2json s.gbw` in ORCA 7.0.0 failed with exit status 92
 for six of six converged NH₂ RPA runs when `s.cis` was present. The
@@ -4434,6 +4454,14 @@ controls succeeded. All twelve exports succeeded when copying only
 `s.gbw` to a fresh directory or requesting only MO coefficients and
 overlap. These alternatives recover the orbitals. For oscillator strengths
 the benchmark reads the two absorption tables directly from `s.property.txt`.
+
+A [second series](M3_UTD_HESSIAN.md#orca-700-checks) also finds
+the problem in unrestricted TDA. Of 112 default converter runs,
+both ground states succeeded and 110 excited-state cases produced
+the corresponding shape error. CH₂ has 95 alpha and 63 beta
+amplitudes per block. The reported mismatch is 158 against 95.
+The restricted export configuration and separate reading of the
+two spin blocks allow the state identity to be checked independently.
 
 ## Frequency-dependent electric response and quadrature
 

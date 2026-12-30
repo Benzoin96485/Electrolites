@@ -1,0 +1,250 @@
+{
+  "dalton_revision": "a8844f5abd3baf4a494e9c20a585ba580ebfbc7e",
+  "libxc": "7.0.0",
+  "molecule": "BASIS\n3-21G\nWater\nExcited-state response control\nAtomtypes=2 NoSymmetry\nCharge=8.0 Atoms=1\nO     0.000000     0.000000     0.000000\nCharge=1.0 Atoms=2\nH     0.080000     1.450000     1.140000\nH     0.000000    -1.540000     1.060000\n",
+  "dalton": {
+    "hf": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.HF\n*SCF INPUT\n.THRESH\n1.0D-10\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.33869234, 0.4078459, 0.42843141],
+      "moments": {
+        "1-1": [0.03129836, -0.14987518, 0.93962987],
+        "1-2": [0.04003544, 1.47692433, 0.05338891],
+        "1-3": [0.14421335, -0.00371417, -0.00539607],
+        "2-2": [0.03278675, 0.11252698, 0.79879367],
+        "2-3": [0.00051809, -1.334e-05, -1.939e-05],
+        "3-3": [0.03501226, -0.116835, 1.01614428]
+      }
+    },
+    "hf-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.HF\n*SCF INPUT\n.THRESH\n1.0D-10\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.33869234, 0.4078459, 0.42843141],
+      "moments": {
+        "1-1": [-0.0, 0.0, 0.0],
+        "1-2": [-0.00422686, -0.15732569, -0.00467658],
+        "1-3": [-0.09503621, 0.00244763, 0.00355599],
+        "2-2": [-0.0, -0.0, 0.0],
+        "2-3": [-0.00201353, 5.186e-05, 7.534e-05],
+        "3-3": [-0.0, 0.0, -0.0]
+      }
+    },
+    "hf-t": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.HF\n*SCF INPUT\n.THRESH\n1.0D-10\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.29594484, 0.34749153, 0.37823334],
+      "moments": {
+        "1-1": [0.03127245, -0.14051265, 0.93249306],
+        "1-2": [0.10926449, -0.00281408, -0.00408838],
+        "1-3": [0.04057993, 1.5014812, 0.051038],
+        "2-2": [0.03562105, -0.24099961, 1.11787863],
+        "2-3": [-0.00339184, 8.736e-05, 0.00012691],
+        "3-3": [0.03368347, 0.09953631, 0.8317007]
+      }
+    },
+    "hf-t-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.HF\n*SCF INPUT\n.THRESH\n1.0D-10\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.29594484, 0.34749153, 0.37823334],
+      "moments": {
+        "1-1": [-0.0, -0.0, 0.0],
+        "1-2": [-0.02377807, 0.0006124, 0.00088971],
+        "1-3": [-0.00395237, -0.14685628, -0.00454669],
+        "2-2": [-0.0, -0.0, -0.0],
+        "2-3": [-0.00129507, 3.335e-05, 4.846e-05],
+        "3-3": [0.0, 0.0, -0.0]
+      }
+    },
+    "pbe": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC GGA_X_PBE GGA_C_PBE\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.27224686, 0.35096854, 0.35354022],
+      "moments": {
+        "1-1": [0.02959544, -0.09210006, 0.85434885],
+        "1-2": [-0.22150347, 0.00570519, 0.00828818],
+        "1-3": [0.03665185, 1.35166659, 0.04917522],
+        "2-2": [0.03087903, -0.06596843, 0.87067531],
+        "2-3": [-0.00168181, 4.344e-05, 6.29e-05],
+        "3-3": [0.02927762, 0.06428941, 0.73821096]
+      }
+    },
+    "pbe-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC GGA_X_PBE GGA_C_PBE\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.27224686, 0.35096854, 0.35354022],
+      "moments": {
+        "1-1": [0.01147603, -0.06357668, 0.39233922],
+        "1-2": [0.15905941, -0.00409658, -0.00595162],
+        "1-3": [-0.00497926, -0.18591621, -0.00510438],
+        "2-2": [0.03396644, -0.05918966, 0.93003337],
+        "2-3": [-0.0023407, 6.026e-05, 8.758e-05],
+        "3-3": [0.00411216, 0.0166389, 0.13367138]
+      }
+    },
+    "pbe-t": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC GGA_X_PBE GGA_C_PBE\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.23770486, 0.29898768, 0.32659897],
+      "moments": {
+        "1-1": [0.02895954, -0.09537529, 0.839606],
+        "1-2": [-0.20626714, 0.00531245, 0.0077179],
+        "1-3": [0.03694326, 1.36487596, 0.04787303],
+        "2-2": [0.03567567, -0.11105764, 1.02990564],
+        "2-3": [0.0009139, -2.351e-05, -3.419e-05],
+        "3-3": [0.03022107, 0.06510298, 0.7628613]
+      }
+    },
+    "pbe-t-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC GGA_X_PBE GGA_C_PBE\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.23770486, 0.29898768, 0.32659897],
+      "moments": {
+        "1-1": [0.01224477, -0.06472502, 0.41401564],
+        "1-2": [0.11185367, -0.00288076, -0.00418529],
+        "1-3": [-0.00457052, -0.17040698, -0.0048569],
+        "2-2": [0.03119448, -0.07245199, 0.86441843],
+        "2-3": [0.00075871, -1.953e-05, -2.838e-05],
+        "3-3": [0.00442666, 0.01854705, 0.140832]
+      }
+    },
+    "pbe0": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC HYB_GGA_XC_PBEH\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.29383115, 0.37217913, 0.37495233],
+      "moments": {
+        "1-1": [0.03050376, -0.1076019, 0.88929506],
+        "1-2": [-0.03771847, -1.39092273, -0.05066374],
+        "1-3": [-0.20146802, 0.00518841, 0.00753843],
+        "2-2": [0.03047584, 0.07661766, 0.76174879],
+        "2-3": [0.00152669, -3.932e-05, -5.717e-05],
+        "3-3": [0.033108, -0.07980795, 0.93976933]
+      }
+    },
+    "pbe0-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC HYB_GGA_XC_PBEH\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 0 0\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.29383115, 0.37217913, 0.37495233],
+      "moments": {
+        "1-1": [-0.0, -0.0, -0.0],
+        "1-2": [0.00481083, 0.17946246, 0.00504755],
+        "1-3": [0.14004072, -0.00360666, -0.00523997],
+        "2-2": [0.0, -0.0, -0.0],
+        "2-3": [-0.00228591, 5.886e-05, 8.553e-05],
+        "3-3": [0.0, -0.0, -0.0]
+      }
+    },
+    "pbe0-t": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC HYB_GGA_XC_PBEH\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPLEN\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.25787374, 0.31940179, 0.34479835],
+      "moments": {
+        "1-1": [0.02997745, -0.10895781, 0.87616088],
+        "1-2": [0.18217122, -0.00469184, -0.0068163],
+        "1-3": [-0.03806431, -1.40657889, -0.04912895],
+        "2-2": [0.03679536, -0.13596466, 1.07697104],
+        "2-3": [0.00159284, -4.103e-05, -5.959e-05],
+        "3-3": [0.03143911, 0.07524459, 0.78843525]
+      }
+    },
+    "pbe0-t-v": {
+      "input": "**DALTON\n.RUN RESPONSE\n**WAVE FUNCTIONS\n.DFT\nLIBXC HYB_GGA_XC_PBEH\n*SCF INPUT\n.THRESH\n1.0D-10\n*DFT INPUT\n.GRID TYPE\nGC2 SSF\n.RADINT\n1e-11\n**RESPONSE\n*QUADRATIC\n.DOUBLE RESIDUE\n.DIPVEL\n.ROOTS\n 3\n.ISPABC\n 0 1 1\n.THCLR\n1.0D-8\n.THCPP\n1.0D-8\n.MAX IT\n100\n**END OF\n",
+      "energy": [0.25787374, 0.31940179, 0.34479835],
+      "moments": {
+        "1-1": [-0.0, -0.0, 0.0],
+        "1-2": [-0.09035706, 0.00232712, 0.00338093],
+        "1-3": [0.00443352, 0.16512567, 0.00483052],
+        "2-2": [-0.0, -0.0, -0.0],
+        "2-3": [0.0010275, -2.645e-05, -3.844e-05],
+        "3-3": [-0.0, 0.0, 0.0]
+      }
+    }
+  },
+  "orca_version": "7.0.0",
+  "orca": {
+    "rhf-tda": {
+      "input_sha256": "85e917e7925ef08dd44855aafbb492b7247561d69de8fc4627a34cbc9758f0cc",
+      "tda": "operative",
+      "energy": [0.333992, 0.398162, 0.423407, 0.487237, 0.546405],
+      "transient_headers": 13,
+      "excited_rows": 120,
+      "rpa_densities": false
+    },
+    "rhf-full": {
+      "input_sha256": "1762c46a6c2d6b22187ea7a97a1184ce41a907d55ddf87c830b2693efb89d7d0",
+      "tda": "deactivated",
+      "energy": [0.331638, 0.395518, 0.420621, 0.483653, 0.544647],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "rhf-fulltrans": {
+      "input_sha256": "bbdedb16245d095926f265c13f3fbb76f8e306d8479205b7c6ec3ae9642c7a69",
+      "tda": "deactivated",
+      "energy": [0.331638, 0.395518, 0.420621, 0.483653, 0.544647],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "rhf-fullone": {
+      "input_sha256": "32d0118f883ddbfd3cedeb290319e45a2f3b5a7a15e7c6ef9657bd40be2fef09",
+      "tda": "deactivated",
+      "energy": [0.331638, 0.395518, 0.420621, 0.483653, 0.544647],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe0-tda": {
+      "input_sha256": "72f678046a890544d55ca13638c37e449838191be8c04233c1b2c704fd44007e",
+      "tda": "operative",
+      "energy": [0.286854, 0.356003, 0.369696, 0.442006, 0.521164],
+      "transient_headers": 5,
+      "excited_rows": 40,
+      "rpa_densities": false
+    },
+    "pbe0-full": {
+      "input_sha256": "2498215a32bc61ab1935f950605a6769b6480efd9615fd78d0beef7e136e92fb",
+      "tda": "deactivated",
+      "energy": [0.285733, 0.355696, 0.367217, 0.439984, 0.519631],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe0-fulltrans": {
+      "input_sha256": "6a2cf972a7c1181021148af2d24d3c87d54ae6c309bb646f70bc14879d5a868c",
+      "tda": "deactivated",
+      "energy": [0.285733, 0.355696, 0.367217, 0.439984, 0.519631],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe0-fullone": {
+      "input_sha256": "466848d4c3000f17f4b4f3b22ded7937a131af4fd20359c8cb2fefd74b462094",
+      "tda": "deactivated",
+      "energy": [0.285733, 0.355696, 0.367217, 0.439984, 0.519631],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe-tda": {
+      "input_sha256": "8470ff751c5ca058630e589af0849ecca4176745c82f4059d7f2742a2be939d6",
+      "tda": "operative",
+      "energy": [0.263178, 0.333598, 0.343777, 0.418326, 0.504798],
+      "transient_headers": 5,
+      "excited_rows": 40,
+      "rpa_densities": false
+    },
+    "pbe-full": {
+      "input_sha256": "0776cded37e5273c03ac3cf4231a7293c0aea41a1200f2488e75869b6ad15c8d",
+      "tda": "deactivated",
+      "energy": [0.262054, 0.333387, 0.341005, 0.416188, 0.502965],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe-fulltrans": {
+      "input_sha256": "9dcc5e29a21edb3f5d3243814bb808a45cab1fb25612ab981734c7469c593510",
+      "tda": "deactivated",
+      "energy": [0.262054, 0.333387, 0.341005, 0.416188, 0.502965],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    },
+    "pbe-fullone": {
+      "input_sha256": "8a56b4b6a2317d94b50bd886df0d9f377a78a28ac9da81fe594426d0e2b3f9ae",
+      "tda": "deactivated",
+      "energy": [0.262054, 0.333387, 0.341005, 0.416188, 0.502965],
+      "transient_headers": 0,
+      "excited_rows": 0,
+      "rpa_densities": true
+    }
+  }
+}
