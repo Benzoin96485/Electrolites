@@ -449,6 +449,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
+| [Three-shell spin-orbit coupling](docs/M4_AILFT_THREE_SOC.md) | `ailft_three_soc.spectrum`, `fit`, `fit_matrices` [E] | Mixed s, p and d levels, orbital and many-electron fits |
 | [Three-shell ligand field](docs/M4_AILFT_THREE.md) | `ailft_three` [E] | Spin-free s, p and d shells in supplied orbitals, restricted occupations and identifiable parameter combinations |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC. [Testing the phase of both dipole factors](docs/M4_CAS_XRAY_RIXS.md) |
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
@@ -508,6 +509,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
 | [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
+| [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
 | [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |

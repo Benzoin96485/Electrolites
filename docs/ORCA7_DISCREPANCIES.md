@@ -7,6 +7,18 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Spin-orbit levels with a spectator shell
+
+The 17-electron s+p+d one-hole model has time-reversal symmetry. Yet
+`orca_lft` splits a Kramers pair by 0.500000 eV in a spherical field
+and 0.297990 eV in an anisotropic one. Removing the uncoupled filled s
+shell restores all 16 predicted p+d levels. A separate one-shell p⁵
+test gives a 40.817076 eV interval at three distinct input constants,
+while the d⁹ interval scales as expected. [All 25 controls and analytic
+levels](M4_AILFT_THREE_SOC.md) distinguish the two observations from
+fitting, phase and energy-zero conventions. Neither observation determines
+the cause inside the utility.
+
 ## One-electron κ orbital optimization
 
 For UHF H₂⁺ and H₃²⁺ at κ = 0.55, `OO-RI-MP2` reports zero doubles

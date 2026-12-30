@@ -36,8 +36,8 @@ def _shell(b, j):
         return np.array([b.mean()*jj]), np.full((1, 2), .5*jj)
     # Choose K along the unique axis for an equal pair, including oblate rotors.
     i = int(np.argmin(abs(np.roll(b, 1)-np.roll(b, -1))))
-    k, l = (i+1) % 3, (i+2) % 3
-    longitudinal, mean, split = b[i], .5*(b[k]+b[l]), b[k]-b[l]
+    k, other = (i+1) % 3, (i+2) % 3
+    longitudinal, mean, split = b[i], .5*(b[k]+b[other]), b[k]-b[other]
     energy = np.empty(2*j+1)
     proj = np.empty((2*j+1, 3))
     for parity in (0, 1):
@@ -59,7 +59,7 @@ def _shell(b, j):
         energy[block] = e
         proj[block, i] = along
         proj[block, k] = .5*(jj-along)+cross
-        proj[block, l] = .5*(jj-along)-cross
+        proj[block, other] = .5*(jj-along)-cross
     return energy, proj
 
 

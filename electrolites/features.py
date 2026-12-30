@@ -321,6 +321,8 @@ register('ailft', 'ailft',
          doc='[H14, M4] Single d or f shell ligand fields from CASSCF and NEVPT2.')
 register('ailft_shells', 'ailft_shells',
          doc='[H14, M4] Two-shell ligand fields and extended active spaces.')
+register('ailft_three_soc', 'ailft_three_soc',
+         doc='[H14, M4] Spin-orbit spectra and fits for s, p and d shells.')
 register('ailft_three', 'ailft_three',
          doc='[H14, M4] Spin-free three-shell s, p and d fits and forward CI '
              'with restricted occupations and rank diagnostics.')
@@ -491,6 +493,8 @@ register('vibrational_resonance', 'vibrational_resonance',
 register('cc_soc_zfs', 'cc_soc_zfs',
          doc='[I03] Second-order SOC splitting for an isolated triplet in complete CCSD '
              'or an explicitly constrained truncated model.')
+register('vibrational_rotor', 'vibrational_rotor',
+         doc='[I13] Quantum rigid-rotor averages and centrifugal displacements.')
 register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')

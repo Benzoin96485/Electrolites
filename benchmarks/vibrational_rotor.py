@@ -12,11 +12,11 @@ from electrolites import anharmonic as an
 from electrolites import vibrational_average as va
 from electrolites import vibrational_rotor as vr
 
-H, D, O, F = 1.007825032, 2.014101778, 15.99491462, 18.99840316
+H, D, O16, F = 1.007825032, 2.014101778, 15.99491462, 18.99840316
 CASES = {
     'hf': ('F 0 0 0; H 0 0 .916', [F, H]),
     'df': ('F 0 0 0; H 0 0 .916', [F, D]),
-    'hdo': ('O 0 0 0; H 0 .76 .58; H 0 -.76 .58', [O, H, D]),
+    'hdo': ('O 0 0 0; H 0 .76 .58; H 0 -.76 .58', [O16, H, D]),
 }
 
 
