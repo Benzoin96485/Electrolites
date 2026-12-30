@@ -102,6 +102,7 @@ and a reproduction of an experiment are separate claims.
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
 | Open-shell multiplets | [Three UHF/UKS TDA sectors](M3_SOC_MULTIPLETS.md), 21 spin projections checked against a determinant calculation. CPU and CUDA. | Rejects incomplete degenerate groups and excessive spin contamination. Finite spin tolerance changed one CH₂ SOC element by 0.53 cm⁻¹ relative to explicit projection. |
 | Spin projection | [Single-angle spin integration](M3_SOC_PROJECTION.md). Signed SOC, E1 and projected Hamiltonian matrices checked against 3003 determinants. | Projection removes spin contamination in the supplied space. CH₂ still differs from FCI by 0.03625 Eh in the expanded singles model. |
+| Projected TDA magnetism | [Zeeman, spin and angular momentum tests](M3_SOC_PROJECTED_MAGNETISM.md), independent determinant matrices and finite-field scans on CPU and A100 | Common origin, finite state space and linear electronic Zeeman operator. The SI-TDA approximation differs from CPKS. |
 | Restricted orbital windows | [Analytic parent gradients and densities](M3_TD_WINDOW_GRAD.md) for TDA or full X/Y, including LR-C-PCM, core windows, frozen orbitals and pair masks | Fixed canonical selection, without localization or derivatives of perturbative corrections. Verify reported gradients against reoptimized energies. |
 | RHF RI-CIS(D) gradients | [Nuclear gradients and static permanent dipoles](M3_CIS_D_GRAD.md) with independent spin scales, frozen spaces and masks | Isolated conventional RHF CIS parents in vacuum. The matched reference includes the pair correlation energy. Transition moments remain open. |
 | Doubles shifts in optical spectra | [Absorption and ECD](M3_DH_TD_STRENGTH.md) for RI-CIS(D) and double hybrids | Parent transition densities, corrected gaps. The native control has 322 roots, of which 312 use matched fits. |
@@ -123,6 +124,7 @@ and a reproduction of an experiment are separate claims.
 | Verified neutral ADC(2) | [Adaptive windows with physical rank checks](M3_ADC_EE.md) | Canonical gas-phase RHF or UHF. Overlapping groups share one count interval. |
 | Triplet EE-ADC(2) | [Spin-odd projection, transitions, densities and gradients](M3_RADC_TRIPLET.md) and [core triplets](M3_RADC_TRIPLET_CVS.md) on CPU and GPU | Real closed-shell RHF. The extra root flags split groups. No spin-orbit interaction. |
 | EE-ADC(2) vibrations | [Geometry scans, IR and Herzberg–Teller derivatives](M3_ADC_VIBRATION.md) | Isolated RHF singlets or spin-conserving UHF valence roots. Analytic gradients at displaced geometries. SCF on the host, ADC and response on CPU or GPU. |
+| Local ADC vibronic model | [Parallel transport of excitation labels](M3_ADC_IC.md), determinant controls and three-state formaldehyde dynamics on CPU and A100 | Fixed transport convention, no correlated intermediate-state basis derivative or ground-state nonadiabatic coupling. |
 | Charged ADC(2) vibrations | [Dyson weights, modes and vibrational bands](M3_ADC_ION_VIBRATION.md) for IP, EA and CVS-IP | Isolated roots. Restricted doublet sum or one unrestricted spin channel. No continuum electron or absolute cross section. |
 | ADC(2) RIXS | [Coherent resonant amplitudes and spectra](M3_ADC_RIXS.md) on CPU and GPU | Selected neutral core and valence states. Electric dipoles, explicit widths. Interference can depend strongly on the number of retained poles. |
 | Four-center GPU integrals | [Stable s/p quadrature and signed range separation](M1_ERI_SINGLE_ROOT.md) | MP2 and general occupied-first transforms. Tested against analytic primitives and libcint on GPU4PySCF 1.8.1. |
@@ -199,6 +201,7 @@ python -m benchmarks.sgsdft_map
 python -m pytest -q -rs tests/test_soc_response.py tests/test_rocis_soc_gpu.py
 python -m pytest -q -rs tests/test_soc_multiplets.py tests/test_soc_projection.py
 python -m benchmarks.soc_projection
+python -m pytest -q -rs tests/test_soc_magnetism.py tests/test_adc_ic*.py
 python tests/test_soc_td.py
 python -m benchmarks.soc_response
 python -m benchmarks.soc_formaldehyde

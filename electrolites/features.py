@@ -197,6 +197,9 @@ register('smartscf', 'smartscf',
              'with frozen orbitals, subspace constraints and stability checks')
 register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
+register('soc_magnetism', 'soc_magnetism',
+         doc='[G07, I01, I03] Projected spin Zeeman operators, state and powder '
+             'magnetic response, effective g and spin Hamiltonians')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
              'Full two-electron Breit-Pauli response for RHF in vacuum. '
@@ -327,6 +330,9 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('adc_ic', 'adc_ic',
+         doc='[G12, G14] Local valence EE-ADC(2) vibronic matrix derivatives, '
+             'label transport, linear models and wavepacket dynamics')
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
