@@ -4,6 +4,7 @@ Only the independent amplitudes require cotangents here. The host graph
 still propagates derivatives into weak pairs, orbitals and RI primitives
 in the final sweep. No Jacobian is materialized.
 """
+from contextlib import ExitStack
 import os
 from types import SimpleNamespace
 
@@ -164,8 +165,12 @@ def _upload_table(blocks, size, tile, stream):
     count = tile.size
 
     def upload(start, size):
-        target[start:start+size].set(tile[:size], stream=stream)
-        stream.synchronize()
+        try:
+            target[start:start+size].set(tile[:size], stream=stream)
+        finally:
+            # Keep both buffers live until the copy has stopped, even
+            # if an asynchronous error surfaces during submission.
+            stream.synchronize()
         return start+size
 
     offset = used = 0
@@ -285,13 +290,15 @@ class BatchedTranspose:
         return self.result.get(stream=self.stream)
 
     def close(self):
-        self.stream.synchronize()
-        if self.graph is not None:
-            self.graph = None
-            if 'graph' in self.statistics:
-                self.statistics['graph']['released'] = True
-        self.steps.clear()
-        self.seed = self.result = self.work = self.fixed = None
+        try:
+            self.stream.synchronize()
+        finally:
+            if self.graph is not None:
+                self.graph = None
+                if 'graph' in self.statistics:
+                    self.statistics['graph']['released'] = True
+            self.steps.clear()
+            self.seed = self.result = self.work = self.fixed = None
 
 
 def _pinned(size):
@@ -350,7 +357,13 @@ class ShardedTranspose:
         return total
 
     def close(self):
-        for device, _, action, _, _ in self.parts:
+        def release(device, action):
             with cp.cuda.Device(device):
                 action.close()
-        self.parts.clear()
+
+        # A stream error on one device must not strand another shard.
+        # Retain all pinned vectors until each stream has been drained.
+        with ExitStack() as cleanup:
+            cleanup.callback(self.parts.clear)
+            for device, _, action, _, _ in reversed(self.parts):
+                cleanup.callback(release, device, action)

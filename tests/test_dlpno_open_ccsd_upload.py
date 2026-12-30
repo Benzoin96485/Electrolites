@@ -90,3 +90,76 @@ def test_large_unsigned_scatter_offsets_survive_shared_tile():
         with stream:
             result = gpu._upload_table(blocks, len(a), tile.view(a.dtype), stream)
         np.testing.assert_array_equal(result.get(), a)
+
+
+def test_failed_streaming_install_drains_stream_and_releases_storage(monkeypatch):
+    cp = pytest.importorskip('cupy')
+    if not cp.is_available():
+        pytest.skip('requires a CUDA device')
+    from electrolites.dlpno import open_ccsd_gpu as gpu
+
+    actions = []
+    ready = cp.cuda.Event()
+    current = cp.cuda.get_current_stream()
+    original = gpu.BatchedTranspose._install
+
+    def install(self, plan):
+        actions.append(self)
+        original(self, plan)
+
+    def interrupt(blocks, size, tile, stream):
+        assert stream == cp.cuda.get_current_stream()
+        assert stream != current
+        target = cp.empty_like(actions[0].work[:tile.size])
+        target.set(tile[:target.size], stream=stream)
+        ready.record(stream)
+        raise RuntimeError('interrupted upload')
+
+    monkeypatch.setattr(gpu, '_TABLE_TILE_BYTES', 8*7)
+    monkeypatch.setattr(gpu, '_upload_table', interrupt)
+    monkeypatch.setattr(gpu.BatchedTranspose, '_install', install)
+    with pytest.raises(RuntimeError, match='interrupted upload'):
+        gpu.BatchedTranspose(_residual())
+    assert cp.cuda.get_current_stream() == current and ready.done
+    action, = actions
+    assert action.work is action.fixed is action.seed is action.result is None
+    assert not action.steps and action.graph is None
+    action.close()
+
+
+def test_shard_close_continues_after_stream_failure():
+    cp = pytest.importorskip('cupy')
+    if not cp.is_available() or cp.cuda.runtime.getDeviceCount() < 2:
+        pytest.skip('requires two CUDA devices')
+    from electrolites.dlpno import open_ccsd_gpu as gpu
+
+    released = []
+    current = cp.cuda.Device().id
+    sharded = object.__new__(gpu.ShardedTranspose)
+    sharded.parts = []
+
+    class Stream:
+        def synchronize(self):
+            released.append(cp.cuda.Device().id)
+            assert len(sharded.parts) == 2
+            if len(released) == 1:
+                raise RuntimeError('stream failure')
+
+    actions = []
+    for device in (1, 0):
+        action = object.__new__(gpu.BatchedTranspose)
+        action.stream = Stream()
+        action.graph = object()
+        action.steps = [object()]
+        action.statistics = {'graph': {'released': False}}
+        actions.append(action)
+        sharded.parts.append((device, None, action, None, None))
+    with pytest.raises(RuntimeError, match='stream failure'):
+        sharded.close()
+    assert cp.cuda.Device().id == current
+    assert released == [1, 0] and not sharded.parts
+    for action in actions:
+        assert action.work is action.fixed is action.seed is action.result is None
+        assert not action.steps and action.graph is None
+        assert action.statistics['graph']['released']
+    sharded.close()
