@@ -142,6 +142,7 @@ stability against symmetry-breaking orbital variations.
 
 ```bash
 python -m pytest -q tests/test_cas_pcm_symmetry*.py
+python -m pytest -q tests/test_cas_pcm*.py tests/test_symmetry.py tests/test_symmetry_gpu.py
 python -m benchmarks.cas_pcm_symmetry --orders 17 29 41
 python -m benchmarks.cas_pcm_symmetry --gpu --orders 17 29
 python -m benchmarks.cas_pcm_symmetry --orca "$ORCA_PATH/orca" --scratch "$scratch"
@@ -149,7 +150,11 @@ python -m benchmarks.cas_pcm_symmetry --orca "$ORCA_PATH/orca" --scratch "$scrat
 
 The last invocation creates three new input and output folders for ORCA
 7.0.0. Pass only `--scratch` to reuse them. Results below used PySCF
-2.13.0, GPU4PySCF 1.8.1 and double precision. Point closure is the largest
+2.13.0, GPU4PySCF 1.8.1 and double precision. With CUDA hidden, the
+first command passed 15 tests and skipped the device module. On the
+A100, the five device-specific tests passed, and the second command
+passed all 89 tests including the earlier CAS and point-group checks.
+Point closure is the largest
 nearest-image distance under any group operation in bohr. Operator defects
 are $\max_{g,p,q}|(R_g^T V R_g-V)_{pq}|$ in Hartree.
 
@@ -228,7 +233,7 @@ are also checked against CPU SCF. The device tests exercise exact and
 density-fitted mixed-spin CASCI and CASSCF on rotated formaldehyde, verify
 CuPy surface arrays and a device CI sigma build, and compare the frozen-field
 SC-NEVPT2 correction of a single triplet A₂ state. For the two singlets
-above at orders 17 and 29, the A100-SXM4-80GB symmetry route and C₁ CPU
+above at orders 17 and 29, the A100-SXM4-40GB symmetry route and C₁ CPU
 reference agreed to $4.27\times10^{-13}$ Eh for the average, $1.34\times
 10^{-9}$ Eh for each root and $1.46\times10^{-7}$ for the density.
 
