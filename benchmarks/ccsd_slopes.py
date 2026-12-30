@@ -82,6 +82,24 @@ def _eom_derivative(d, z):
     return .5*(s+s.T)
 
 
+def dispersion(npoints):
+    """Dipole dispersion C6 by parts, compared to the independent FCI sum."""
+    mc, fci = two_electrons()
+    gap, d = fci.gaps[1:], fci.dip[:, 0, 1:]
+    strengths = (d*d).sum(axis=0)
+    exact = 2/3*strengths @ (1/(gap[:, None]+gap)) @ strengths
+    x, weights = np.polynomial.legendre.leggauss(npoints)
+    u = .4*(1+x)/(1-x)
+    weights *= .8/(1-x)**2
+    a = polarizability(mc, 1j*u, derivatives=True, tol=1.e-10)
+    alpha = a['isotropic']
+    slope = 1j*a['disotropic_dz']  # d alpha(iu)/du
+    direct = 3/np.pi*np.dot(weights, alpha**2)
+    parts = -6/np.pi*np.dot(weights, u*alpha*slope)
+    return dict(npoints=npoints, exact=exact, direct=direct, by_parts=parts.real,
+                direct_error=abs(direct-exact), slope_error=abs(parts-exact))
+
+
 def _linear(d, z):
     """Dense left/right stationary equations in determinant space."""
     eye = np.eye(len(d.a))
@@ -169,7 +187,7 @@ def compare(kind, fit, *, gpu=False, basis='sto-3g', points=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for opt in ('gpu', 'fields', 'poles', 'tails', 'compare', 'determinants'):
+    for opt in ('gpu', 'fields', 'poles', 'tails', 'compare', 'determinants', 'dispersion'):
         parser.add_argument('--'+opt, action='store_true')
     parser.add_argument('--basis', default='sto-3g', help='basis used for --compare')
     args = parser.parse_args()
@@ -183,6 +201,9 @@ def main():
     if args.tails:
         for row in tails():
             show(row)
+    if args.dispersion:
+        for n in (8, 16, 24, 32):
+            show(dispersion(n))
     if args.determinants:
         for spin in (0, 1):
             show(determinants(spin))
