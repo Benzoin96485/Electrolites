@@ -187,7 +187,8 @@ def test_frozen_complement_cc_and_spin_environment():
         if len(nodes) == len(x.spin):
             for (j, k), (mean, count) in r.outside_pairs.items():
                 assert count == 1 and abs(mean-pairs[j, k]-pairs[k, j]) < 1e-10
-    u = _tight(UCIM(mf, 'uccsd(t)', integrals='exact', distance=radius, merge=False)).kernel()
+    u = _tight(UCIM(mf, 'uccsd(t)', integrals='exact', distance=radius,
+                    c_lmo=[b.lmo for b in x.orb], merge=False)).kernel()
     np.testing.assert_allclose(u.triples, r.triples, atol=1e-13)
     np.testing.assert_allclose(u.pairs, r.pairs, atol=1e-13)
     assert abs(r.e_occ.sum()-r.e_corr) < 1e-13
