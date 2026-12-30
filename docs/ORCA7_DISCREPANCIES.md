@@ -7,6 +7,34 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Correlation potential in CI-ctPBE
+
+For LiH, the two CI-ctPBE roots differ from ORCA 7.0.0 by −2671.73
+and +2555.51 µEh. The corresponding differences in energy slopes
+are +813.28 and −834.49 µEh/bohr. Rounding PBE and PW92 constants
+alone changes the energies by only about 4 µEh.
+
+The [controlled comparisons](M4_CI_CT_MCPDFT.md#which-potential-changes-the-comparison)
+separate three possible changes to the linearized operator. Removing the
+correlation part of the two-body operator alone increases the largest
+energy difference to 5097 µEh. Suppressing the derivative with respect
+to the pair ratio $R=4\Pi/n^2$ at fixed density and density-gradient
+invariant also removes the chain-rule contribution to the density
+potential. Only that intervention together with the printed coefficients
+reduces both differences below 0.017 µEh and both slope differences
+below 0.005 µEh/bohr. The same changes transfer to the ten levels in
+the table below without fitting a coefficient.
+
+Six nonnegative ensemble mixtures independently recover the three
+singlet eigenvalues from derivatives of the ordinary nonlinear
+functional to within 37 nEh. This supports keeping the full derivative.
+The evidence identifies a possible missing term in the tested CI
+potentials. It does not establish the executable's internal formula
+or apply to the nonlinear ct energy, CI-ctLDA or other ORCA releases.
+The [archive](../benchmarks/data/ct_mcpdft_ci_orca7.json) and
+[reproduction commands](M4_CI_CT_MCPDFT.md#scope-and-reproduction)
+include the alternative calculations.
+
 ## Sign of the doublet auxiliary pair denominator
 
 [Five systems and 18 inputs](DLPNO_SOMO_SIGN.md) distinguish two
@@ -2913,7 +2941,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [Polar surface](M1_POLAR_SURFACE.md#comparison-with-orca-700) | Hydrogens count as attached only in a narrow distance range. | Scans of O–H and N–H distances. |
 | [ROHF variants](M1_ROHF_VARIANTS.md) | `ROHF_Mode 2` energies are 0.9 to 5.6 mEh too high. SAHF for s¹pᴺ uses the molecular spin. | Applying the occupations twice reproduces the first within 2e-8 Eh, the second is reproduced within 1e-10 Eh. |
 | [ctPBE state energies](M4_CT_MCPDFT_GRADIENTS.md#sensitivity-to-published-constants) | Standard ctPBE energies differ by up to 26.5 μEh. | Using the printed PBE and PW92 constants on identical densities and grids gives residuals below 0.7 μEh. This supports a precision difference. The internal parameters remain unknown. |
-| [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
+| [CI-ctPBE and CI-ctPBE0](M4_CI_CT_MCPDFT.md#which-potential-changes-the-comparison) | Up to 13.252 mEh for ten N₂, O₂ and ethylene levels. | Suppressing the correlation derivative with respect to the pair ratio throughout both potentials, together with the printed coefficients, leaves at most 0.777 µEh. See the [independent check](#correlation-potential-in-ci-ctpbe). |
 | [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
 | [IH-FSMR](M3_STEOM.md) | Frozen-core N₂ is about 1 mEh too low. | Our values are those printed by Meissner. Origin in ORCA unknown. |
 | [CSF-ROHF and ROHF gradients](M1_CSF_ROHF.md) | Seven of 20 analytic gradients are off by 4e-4 to 4e-3 Eh/Bohr. High-spin ROHF is affected too. | Finite differences of ORCA energies and `NumGrad` agree with ours. Omitting off-diagonal Fock elements within a shell from the energy-weighted density reproduces the ORCA numbers. |
