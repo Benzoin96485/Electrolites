@@ -127,6 +127,7 @@ drivers = {
     'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
     'cc2_grad': 'kernel', 'projected_response': 'Response',
+    'projected_grad': 'make_rdm12s',
     'rotor_distortion': 'tensor',
     'cc_polarizability': 'polarizability',
     'cc2_response': 'CC2', 'dh_dynamic': 'polarizability',

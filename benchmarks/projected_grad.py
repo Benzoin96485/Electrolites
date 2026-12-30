@@ -52,9 +52,9 @@ def check_density(calc):
     return max(abs(x-y).max() for x, y in zip(d, a)), max(abs(x-y).max() for x, y in zip(p, b))
 
 
-def reference(mol, rohf=False, *, jfit=False, field=None):
+def reference(mol, rohf=False, *, jfit=False, field=None, one=None):
     if not rohf:
-        return fd.reference(mol, jfit=jfit, field=field)
+        return fd.reference(mol, jfit=jfit, field=field, one=one)
     mf = scf.ROHF(mol)
     if jfit:
         mf = mf.density_fit(auxbasis=fd.JKFIT)
@@ -62,6 +62,9 @@ def reference(mol, rohf=False, *, jfit=False, field=None):
         h = mf.get_hcore()+np.einsum('x,xmn->mn', field, mol.intor('int1e_r'))
         nuc = mol.energy_nuc()-mol.atom_charges() @ mol.atom_coords() @ field
         mf.energy_nuc = lambda *args, **kw: nuc
+        mf.get_hcore = lambda *args, **kw: h
+    if one is not None:
+        h = mf.get_hcore()+one
         mf.get_hcore = lambda *args, **kw: h
     mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9, max_cycle=180)
     if not mf.converged:
@@ -82,18 +85,21 @@ def finite(name, methods=METHODS, *, auxbasis=None, jfit=False, full=False, devi
     geom, elec = directions(m, full)
     ref = dict(rohf=name.endswith('_rohf'), jfit=jfit)
 
-    def slopes(step, *, move=None, field=None):
+    def slopes(step, *, move=None, field=None, one=None):
         values = []
         for h in (-2*step, -step, step, 2*step):
             mol = m if move is None else m.set_geom_(m.atom_coords()+h*move, unit='Bohr', inplace=False)
             f = None if field is None else h*field
-            mf = reference(mol, **ref, field=f)
+            mf = reference(mol, **ref, field=f, one=None if one is None else h*one)
             values.append([fixed.solve(mf, nf, method, auxbasis, device).e_tot for method in methods])
         return fd.slope(np.array(values), step)
 
     g = np.array([slopes(2*fd.STEP, move=u) for u in geom])
     dip = -np.array([slopes(fd.STEP, field=u) for u in elec])
-    return g, dip
+    probe = fd.probe(m)
+    if ref['rohf']:
+        probe = probe[0]
+    return g, dip, probe, slopes(fd.STEP, one=probe)
 
 
 def check(name, methods=METHODS, *, fit=False, jfit=False, full=False, differences=False,
@@ -104,7 +110,7 @@ def check(name, methods=METHODS, *, fit=False, jfit=False, full=False, differenc
     nf, aux = CASES[bare][3], fd.AUX if fit else None
     geom, elec = directions(m, full)
     if differences:
-        g, dip = finite(name, methods, auxbasis=aux, jfit=jfit, full=full, device=device)
+        g, dip, probe, slope = finite(name, methods, auxbasis=aux, jfit=jfit, full=full, device=device)
     data = json.loads(native.DATA.read_text())['runs']
     for j, method in enumerate(methods):
         calc = fixed.solve(mf, nf, method, aux, device)
@@ -121,6 +127,7 @@ def check(name, methods=METHODS, *, fit=False, jfit=False, full=False, differenc
             err['native_grad'] = abs(r.de-row['gradient']).max()
             err['native_dipole'] = abs(r.dipole-native.dipole(row, 'relaxed')).max()
         if differences:
+            err['density'] = abs(slope[-1, j]-(probe*r.dm1).sum())
             err['gradient'] = abs(g[:, -1, j]-np.einsum('ij,nij->n', r.de, geom)).max()
             err['dipole'] = abs(dip[:, -1, j]-elec @ r.dipole).max()
         print(name, method, aux, jfit, r.backend,

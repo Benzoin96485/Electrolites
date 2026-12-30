@@ -134,6 +134,30 @@ def test_interaction_strength_and_origin():
                     atol=1.e-10, rtol=0)
 
 
+@pytest.mark.parametrize('name,method', [('h6_plus', 'ccsdtq'), ('nh2_rohf', 'ccsdt'),
+                                         ('water', 'cisdt')])
+def test_lab_frame(name, method):
+    from scipy.spatial.transform import Rotation
+    rot = Rotation.from_rotvec([.54, -.21, .83]).as_matrix()
+    shift = np.array([.71, .92, -1.83])
+    bare = name.removesuffix('_rohf')
+    mol = bench.molecule(bare)
+    nf = bench.CASES[bare][3]
+
+    def derivative(m):
+        mf = bench.reference(m, rohf=bare != name)
+        return grad.kernel(fixed.solve(mf, nf, method))
+
+    a = derivative(mol)
+    b = derivative(mol.set_geom_(mol.atom_coords() @ rot+shift, unit='Bohr', inplace=False))
+    assert abs(a.e_tot-b.e_tot) < 1.e-9
+    for label in ('fixed_dipole', 'dipole'):
+        expected = getattr(a, label) @ rot + mol.charge*shift
+        assert_allclose(getattr(b, label), expected, atol=2.e-8, rtol=0)
+    assert_allclose(b.de, a.de @ rot, atol=2.e-9, rtol=0)
+    assert_allclose(np.cross(mol.atom_coords(), a.de).sum(axis=0), 0., atol=2.e-9)
+
+
 def test_errors():
     mf, nf = fixed.system('h4')
     with pytest.raises(TypeError):

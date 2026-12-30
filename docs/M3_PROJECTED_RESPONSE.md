@@ -3,7 +3,8 @@
 [Response](../electrolites/projected_response.py) takes a converged
 [ProjectedTriples](M5_PROJECTED_TRIPLES.md) or [CCSDTQ](M5_CCSDTQ.md).
 The molecular orbitals stay fixed. Amplitudes, energies and the left state
-respond. The permanent dipole includes the nuclei and all occupied orbitals.
+respond. For [orbital-relaxed moments, densities and analytic gradients](M6_PROJECTED_GRAD.md)
+use `projected_grad`. The permanent dipole includes the nuclei and all occupied orbitals.
 It is referred to the laboratory origin, also for charged inputs.
 All quantities below are in atomic units.
 
