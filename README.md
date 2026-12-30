@@ -438,6 +438,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
 | [HF-3c, PBEh-3c and B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c.composite`, `basis_3c`, `corrections` [E] | Molecular SCF and derivatives on CPU or GPU with host D3, gCP and SRB. Install `.[composite]`. |
 | [Anharmonic vibrations and near-IR bands](docs/M3_VPT2.md) | `anharmonic.force_field`, `zero_point`, `vpt2`, `nearir` [E] | Displaced analytic Hessians and polar tensors on CPU or GPU, perturbative and resonance-coupled levels on the host. Supports supplied force fields. |
 | [Resonance Raman](docs/M3_RRAMAN.md) | `rraman.resonance_raman`, `rraman.spectrum` [E] | Zero-temperature fundamentals, overtones and combination bands at multiple laser energies. CPU or GPU vertical gradients and optional supplied Duschinsky mixing |
@@ -660,8 +661,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   [Part 2](docs/ORCA7_COMPARISON_ORCA_ONLY.md) lists the reverse. Both were
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
-* **Remaining limitations** include COSX/RIJCOSX, fragment-dependent DLPNO gradients, spin-flip
-  EOM left vectors, SOC-TDDFT with solvent and coupled-cluster F12.
+* **Remaining limitations** include COSX26, COS-BUPO/J, fragment-dependent DLPNO gradients,
+  SOC-TDDFT with solvent and coupled-cluster F12.
 
 ## Documentation map
 

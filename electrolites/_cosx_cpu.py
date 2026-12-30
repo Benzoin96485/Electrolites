@@ -111,9 +111,9 @@ class HostExchange:
             xyz, w = self.coords[sl], self.weights[sl, None]
             ao = eval_ao(mol, xyz, deriv=1)
             a, ap = self._points(xyz, ops), self._points(xyz, ops, deriv=True)
-            l, r = self._sides(ao[0])
+            left, right = self._sides(ao[0])
             for d in ds:
-                fl, fr = l @ d, r @ d
+                fl, fr = left @ d, right @ d
                 gl = np.einsum('gij,gj->gi', a, fl)
                 gr = np.einsum('gij,gj->gi', a, fr)
                 eg[sl] += np.einsum('gi,gi->g', fl, gr)

@@ -404,6 +404,12 @@ register('ghf_td', 'ghf_td_gpu',
 register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
+register('cosx', 'cosx',
+         doc='[A01, M6] Molecular RIJCOSX SCF and gradients with screened exchange, '
+             'range separation and variational or symmetric overlap fitting.')
+register('cosx_mp2', 'cosx_mp2',
+         doc='[D02, M6] RI-MP2 energy, relaxed density and nuclear gradient '
+             'on a CPU RHF or UHF RIJCOSX reference. See dfmp2_grad for GPU.')
 register('composite_3c', 'composite_3c',
          doc='[A06, M6] HF-3c, PBEh-3c and B3LYP-3c with molecular basis sets, '
              'energy corrections, nuclear gradients and Hessians.')

@@ -150,9 +150,9 @@ class _Spin:
 
     def lagrange(self, gp):
         # dF_MO contains U^T eps + eps U and the response to dD.
-        l = self.y + 2 * self.e[:, None] * self.p
-        l[:, self.o] += 2 * self.c.T @ gp @ self.co
-        return l
+        lag = self.y + 2 * self.e[:, None] * self.p
+        lag[:, self.o] += 2 * self.c.T @ gp @ self.co
+        return lag
 
 
 def _pairs(a, b, with_grad):
@@ -192,8 +192,8 @@ def _response(spins, restricted, coul, exchange, block):
         return [s.lagrange(v) for s, v in zip(spins, g)]
 
     def drive(ls):
-        return np.concatenate([.5 * (l - l.T)[s.vo].ravel()
-                               for s, l in zip(independent, ls)])
+        return np.concatenate([.5 * (lag - lag.T)[s.vo].ravel()
+                               for s, lag in zip(independent, ls)])
 
     rhs = -drive(lagrangians())
     a = np.diag(np.concatenate([s.gap.ravel() for s in independent]))
@@ -228,7 +228,7 @@ def _response(spins, restricted, coul, exchange, block):
             i += s.nvo
     ls = lagrangians()
     # Include the other orbital sectors and any frozen boundary here.
-    residual = float(max(abs(l - l.T).max() for l in ls))
+    residual = float(max(abs(lag - lag.T).max() for lag in ls))
     if residual > 1e-8:
         raise RuntimeError(f'COSX MP2 orbital residual is {residual:g}')
     return ls, residual, condition
@@ -243,8 +243,8 @@ def _explicit_gradient(mf, spins, ls, eri, coul, exchange):
     h1 = rhf_grad.hcore_generator(mf.nuc_grad_method())
     out = rhf_grad.grad_nuc(mol)
     w = np.zeros_like(dm)
-    for s, l in zip(spins, ls):
-        w += .5 * s.c @ l @ s.c.T
+    for s, lag in zip(spins, ls):
+        w += .5 * s.c @ lag @ s.c.T
         w += (s.co * s.e[s.o]) @ s.co.T
     s1 = mol.intor('int1e_ipovlp')
     for atom, (_, _, i, j) in enumerate(mol.aoslice_by_atom()):

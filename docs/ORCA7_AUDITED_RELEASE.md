@@ -31,6 +31,7 @@ and a reproduction of an experiment are separate claims.
 | AC0, AC0D and NEVPTS | [Direct spin-string contractions](M4_AC0_LARGE.md) with explicit workspace target | All nine terms and existing occupation thresholds. The CI vector, integral cache and dense active-pair problems must still fit. The largest determinant test covers AC0 and NEVPTS. |
 | Complex-translated MC-PDFT | [Analytic gradients, relaxed densities and dipoles](M4_CT_MCPDFT_GRADIENTS.md) including the response of state-averaged orbitals and CI | Isolated same-spin roots, real all-electron CASSCF, exact integrals. The response excludes CI-ct, frozen orbitals and density fitting. |
 | Variational CAS-srDFT | [Nuclear gradients](M4_CAS_SRDFT_GRAD.md) of a stationary CASSCF total or fixed-weight state average | No frozen orbitals, CASCI or individual gradients from an average. The GPU fitted path uses device integral derivatives. Direct ERI derivatives and short-range libxc use the host. ORCA controls use reoptimized energies. |
+| RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
 | Composite SCF | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) on CPU or GPU | Install `.[composite]`. Host D3, gCP and SRB, analytic gradients and differenced correction Hessians. HF-3c lacks Tl–Rn def-ECPs and differs from ORCA for In–Xe. |
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
 | Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. DMRG is outside this release. |
@@ -115,6 +116,7 @@ python -m benchmarks.sci_audit gpu
 OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.cas_magnetic_rms
 python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
 python -m benchmarks.nmr_ab
+python -m pytest -q -rs tests/test_cosx.py tests/test_cosx_variational.py tests/test_cosx_mp2.py tests/test_cosx_orca_diagnostics.py
 python -m pytest -q -rs tests/test_composite_3c.py tests/test_3c_overlap.py
 python -m benchmarks.composite_3c_pairs
 python -m benchmarks.composite_3c_gradient

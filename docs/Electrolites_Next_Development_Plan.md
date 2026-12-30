@@ -168,7 +168,7 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 
 **Higher-order correlation.** Reuse existing symbolic and contraction infrastructure where the algebra is shared. Prototype residual, Λ, and response generation for CC2 and other tractable increments, then move to CC3/CCSDT-1, CCSDT, and higher orders. Validate energy, densities and response, and derivatives at each applicable level. For F12, begin with RI-MP2-F12, CABS, and the required integrals, then add canonical CC, DLPNO, and MR variants. Start local IP/EA-EOM after canonical EOM, state handling, and localization controls are stable, then add STEOM and bt-PNO variants.
 
-**Specialized methods.** Reopen COSX and COS-BUPO/J with an explicit screening and memory design and measured accuracy and performance benefits on the target workload. Prioritize X2C property consistency until a specific application calls for DKH or ZORA. Establish definitions and usable parameters before extending 3c, xTB, Skala, ADFT, σ-functionals, and NEVPTS. Count NBO and MRCC as external interfaces where applicable. Keep TDDFT-ris and sTDA/sTD-DFT as distinct methods.
+**Specialized methods.** Compare [screened COSX](M6_COSX.md) to exact K and DF at fixed accuracy and memory. Evaluate COS-BUPO/J separately. Prioritize X2C property consistency until a specific application calls for DKH or ZORA. Establish definitions and usable parameters before extending 3c, xTB, Skala, ADFT, σ-functionals, and NEVPTS. Count NBO and MRCC as external interfaces where applicable. Keep TDDFT-ris and sTDA/sTD-DFT as distinct methods.
 
 ## Acceptance and testing
 
@@ -203,7 +203,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| A01 | COSX, RIJCOSX, COSX26, COS-BUPO/J | M6 | Benchmark screened K first, then gradients and range separation. Evaluate the Coulomb path separately. |
+| A01 | COSX, RIJCOSX, COSX26, COS-BUPO/J | M6 | [Screened K and analytic gradients](M6_COSX.md), [variational fit and density scaling](M6_COSX_AUDIT.md) on CPU and GPU. COSX26 and COS-BUPO/J remain open. Compare end-to-end cost before choosing an exchange builder. |
 | A02 | Point-group symmetry in SCF and CASSCF | M4 | [SCF, CI and CASSCF in D2h and its subgroups](M4_SYMMETRY.md) with geometry symmetrization and state labels, CPU and GPU. The optional [petite list](M4_SYMMETRY.md#exact-coulomb-and-exchange-from-unique-shell-quartets) builds exact J/K from representative shell quartets on the host, with CPU or CUDA contraction. XC, derivative integrals and CI sigma builds use their ordinary algorithms. |
 | A03 | TRAH, SmartSCF, frozen and anti-core orbitals | M1, M3, M6 | [Trust-region augmented Hessian SCF](M1_TRAH_SCF.md) for restricted, unrestricted and restricted open-shell references, automatic switch from DIIS, frozen orbitals and active windows. [Orbital BFGS, AH and Newton finalizers](M1_SMARTSCF.md) use a shared projected orbital DIIS opening with optional TRAH recovery. The full set of ORCA starts and a production failure-set rerun remain open. |
 | A04 | Skala energies and gradients | M6 | [Skala 1.1 energies and gradients](M6_SKALA.md) with verified Microsoft CPU or CUDA checkpoints, full-grid derivatives and D3(BJ). [Skala kernel, dynamic polarizability, TDA and full Casida response](M6_SKALA_RESPONSE.md), [analytic Hessian and IR](M6_SKALA_HESSIAN.md) and [static hyperpolarizability and Raman response](M6_SKALA_CUBIC.md), [TDA gradients, dipoles and root tracking](M6_SKALA_TDA_GRADIENTS.md) and [full Casida gradients and dipoles](M6_SKALA_CASIDA_GRADIENTS.md). Extend beyond all-electron molecular RKS/UKS separately. |
@@ -242,7 +242,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | D01 | UHF and high-spin ROHF RI-MP2 gradients | M2 | DF-UMP2 density and Z-vector, gradient, then ROHF. Test supported SCF fitting choices individually. |
-| D02 | RIJCOSX-RI-MP2 gradients | M6 | Requires COSX energy, derivative integrals, and exchange response from A01. |
+| D02 | RIJCOSX-RI-MP2 gradients | M6 | [CPU and GPU gradients](M6_COSX_MP2.md) and [independent final-grid comparisons](M6_COSX_ORCA7.md). The CPU implementation covers small RHF/UHF molecules. |
 | D03 | Orbital-optimized and regularized MP2 | M3 | [Regularized and orbital-optimized RI-MP2](M3_OOMP2.md) for RHF and UHF, with densities and gradients of the optimized-orbital energies. ROHF, orbital-optimized double hybrids and gradients of the regularized fixed-orbital energies remain open. |
 | D04 | MP2/DH electric and magnetic response | M3, M5 | [Static dipole polarizabilities](M3_MP2_POLARIZABILITY.md) of MP2 and double hybrids. Dynamic and magnetic response remain open. |
 | D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients and existing ROHF/QRO energies, multi-level thresholds, general UHF, and second-order properties. |
