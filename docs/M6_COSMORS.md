@@ -34,8 +34,10 @@ $\ln\gamma=(0.371687,\ 0.123849)$ at the specified composition.
   BP86 with PW92 local correlation and def2-TZVPD single points
   (`XC = 'b88,p86-pz+pw'`, `BASIS = 'def2-tzvpd'`). Its training procedure
   included conformer searches and separate gas and conductor optimizations.
-  This interface takes one structure per component. Neither structure searches
-  nor nuclear derivatives of the complete free energy are included.
+  `segments` prepares one fixed structure. For liquid mixtures,
+  [`conformer_response`](M6_COSMORS_CONFORMERS.md) equilibrates groups of
+  neutral structures. Structure searches and nuclear derivatives of the
+  complete free energy are outside these interfaces.
 - For GPU4PySCF pass `mf.to_gpu()` before calling `segments`. The SCF, electronic
   potential and dense conductor solve use the input device. The cavity geometry,
   screening averages, histograms and segment clustering use the host. The
@@ -49,6 +51,8 @@ $\ln\gamma=(0.371687,\ 0.123849)$ at the specified composition.
   residual term. `reference='conductor'` retains the conductor reference.
   `combinatorial=False` omits the size and shape term. Other temperatures
   change the Boltzmann factors and hydrogen bond strength at fixed surfaces.
+  [`activity_response`](M6_COSMORS_RESPONSE.md) differentiates these equations
+  and returns partial and molar excess enthalpies, including dilution limits.
   `gsolv` uses 298.15 K and a 1 mol/L standard state in both phases. Its
   individual terms and `dgsolv` are in kJ/mol, `dgsolv_kcal` in kcal/mol,
   and `molar_volume` in cm³/mol.

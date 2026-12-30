@@ -56,8 +56,8 @@ def generate(orca, directory, solute, solvent, multiplicity):
                        stderr=subprocess.STDOUT)
 
 
-def python_reference(paths):
-    """Numerical control with the public API of opencosmorspy 1.0.0 (optional)."""
+def python_system(paths, *, contacts=False):
+    """opencosmorspy 1.0.0 with explicit published parameters (optional)."""
     from opencosmorspy import COSMORS
     from opencosmorspy.parameterization import openCOSMORS24a
 
@@ -70,9 +70,16 @@ def python_reference(paths):
     par.cosmospace_conv_thresh = 1e-12
     par.a_eff, par.mf_alpha, par.hb_c = 5.925, 7281e3, 43327e3
     par.hb_sigma_thresh, par.comb_sg_a_std = .00961, 41.624
+    par.calculate_contact_statistics_molecule_properties = contacts
     system = COSMORS(par)
     for path in paths:
         system.add_molecule([str(path)])
+    return system
+
+
+def python_reference(paths):
+    """Numerical control with the public API of opencosmorspy 1.0.0 (optional)."""
+    system = python_system(paths)
     pair = [cosmors.read_orcacosmo(path, volume_origin='file') for path in paths]
     refs = {'pure': 'pure_component', 'conductor': 'cosmo'}
     jobs = list(product([273.15, 298.15, 350., 400.], [0., .1, .5, .9, 1.], refs))
