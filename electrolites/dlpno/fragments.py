@@ -39,8 +39,8 @@ def level_options(pno, overrides, mp2_convention, cc_convention='default'):
                 raise ValueError(f'{key} must be finite and nonnegative')
     options = make_options(pno, **overrides)
     if cc_convention != 'default':
-        if cc_convention != 'gross_unordered':
-            raise ValueError("cc_convention must be 'default' or 'gross_unordered'")
+        if cc_convention not in ('gross_unordered', 'nev_doublet'):
+            raise ValueError("cc_convention must be 'default', 'gross_unordered' or 'nev_doublet'")
         if options['ORCA_COMPAT'] or mp2_convention != 'default':
             raise ValueError('cc_convention cannot be combined with ORCA_COMPAT or mp2_convention')
         # Riplinger et al. (2016), pp. 024109-4/5. Warm-up RI domains
@@ -48,6 +48,10 @@ def level_options(pno, overrides, mp2_convention, cc_convention='default'):
         defaults = dict(T_CUT_MKN_PRE=10*options['T_CUT_MKN'], T_CUT_PNO_DIAG_SCALE=1.,
                         T_CUT_ENERGY=0., T_CUT_TRACE=0., T_CUT_ENERGY_MP2=0.,
                         T_CUT_TRACE_MP2=0., MIN_PNOS=1)
+        if cc_convention == 'nev_doublet':
+            if overrides.get('LMP2_MODE', 'nev') != 'nev':
+                raise ValueError("nev_doublet requires the semilocal UMP2 guess (LMP2_MODE='nev')")
+            defaults['LMP2_MODE'] = 'nev'
         return make_options(pno, **{**defaults, **overrides})
     if mp2_convention == 'default':
         return options
@@ -343,7 +347,10 @@ class FragmentPlan:
 
     def check_method(self, solver, *, open_shell):
         mp2 = getattr(solver, 'stop_after', None) == 'mp2'
-        if self.cc_convention != 'default' and (mp2 or open_shell or self.subsystem is not None
+        if self.cc_convention == 'nev_doublet' and (mp2 or not open_shell or self.subsystem is not None
+                or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
+            raise NotImplementedError('nev_doublet requires doublet CC with standard RI')
+        if self.cc_convention == 'gross_unordered' and (mp2 or open_shell or self.subsystem is not None
                 or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
             raise NotImplementedError('cc_convention requires ordinary RHF CC with standard RI')
         if self.mp2_convention != 'default' and (not mp2 or open_shell or self.subsystem is not None
@@ -353,7 +360,10 @@ class FragmentPlan:
             raise ValueError('no_triples_fragments requires a triples calculation')
         if 'hf' in self.levels and (open_shell or not mp2):
             raise NotImplementedError("the 'hf' pair level requires closed-shell DLPNO_MP2")
-        if solver.opt['LMP2_MODE'] != 'iterative':
+        if self.cc_convention == 'nev_doublet':
+            if solver.opt['LMP2_MODE'] != 'nev':
+                raise ValueError('nev_doublet requires the semilocal UMP2 guess')
+        elif solver.opt['LMP2_MODE'] != 'iterative':
             # The closed-shell semicanonical PNO builder uses global cuts.
             # Uniform fragment accounting does not change those cuts.
             if (solver.opt['LMP2_MODE'] != 'semicanonical' or open_shell or mp2
@@ -368,7 +378,7 @@ class FragmentPlan:
         gross = c * (solver.orb.S @ c)
         np.add.at(pop, self.atom_fragment[solver.bf_atom], gross)
         if (self.strong_model == 'pair_domain' or self.mp2_convention == 'gross_unordered'
-                or self.cc_convention == 'gross_unordered'):
+                or self.cc_convention in ('gross_unordered', 'nev_doublet')):
             solver.mkn = np.zeros((len(self.atom_fragment), solver.n))
             np.add.at(solver.mkn, solver.bf_atom, gross)
         self.lmo_fragments = f = pop.argmax(axis=0)

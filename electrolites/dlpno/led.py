@@ -519,16 +519,27 @@ def _bases(s, atoms):
     return _basis(s.mol, atoms), _basis(s.auxmol, atoms), jk
 
 
-def _monomer_options(s, spin):
-    """Carry the actual reference and pair conventions into a monomer."""
-    plan = getattr(s, 'fragment_plan', None)
-    if plan is not None and plan.cc_convention != 'default':
-        return {'cc_convention': plan.cc_convention, 'cc_singles_scale': s.cc_singles_scale}
+def _open_reference(s, spin):
     if spin and s.reference == 'qro':
         fock = getattr(s, 'qro_fock', 'average')
         if fock != 'average':
             return {'qro_fock': fock}
     return {}
+
+
+def _monomer_options(s, spin):
+    """Carry the actual reference and pair conventions into a monomer."""
+    options = _open_reference(s, spin)
+    plan = getattr(s, 'fragment_plan', None)
+    if plan is not None and plan.cc_convention != 'default':
+        # The closed monomer of a doublet uses closed-shell occupations.
+        rule = plan.cc_convention if spin else 'gross_unordered'
+        options.update(cc_convention=rule, cc_singles_scale=s.cc_singles_scale)
+        if spin and rule == 'nev_doublet':
+            options['nev_somo'] = s.nev_somo
+        if not spin and plan.cc_convention == 'nev_doublet':
+            options['LMP2_MODE'] = 'iterative'
+    return options
 
 
 def _method(s, opt, triples, spin):
@@ -579,7 +590,7 @@ def _projected_lmos(s, f, mf, tol):
     c = mf.mo_coeff
     if c.ndim == 3:
         from .ref_uhf import qro
-        c, _, _ = qro(mf, **_monomer_options(s, mol.spin))
+        c, _, _ = qro(mf, **_open_reference(s, mol.spin))
     nc = count_frozen_core(mol) if s.frozen_core else 0
     na, nb = mol.nelec
     nd = getattr(s, 'nda', s.n)

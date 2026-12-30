@@ -137,6 +137,8 @@ class RefDLPNO:
                  *, mp2_convention='default', cc_convention='default', cc_singles_scale=None, **opts):
         self.mf = mf
         self.mol = mf.mol
+        if cc_convention == 'nev_doublet':
+            raise ValueError('nev_doublet requires an open-shell doublet')
         self.opt = level_options(pno, opts, mp2_convention, cc_convention)
         if cc_singles_scale is not None:
             from numbers import Real
