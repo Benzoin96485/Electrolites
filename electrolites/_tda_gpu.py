@@ -10,7 +10,7 @@ from gpu4pyscf.grad import tdrhf as td_grad
 from gpu4pyscf.hessian import rhf as hess
 from gpu4pyscf.lib.cupy_helper import get_avail_mem
 
-from ._tda_integrals import _operators
+from ._tda_integrals import _derivatives, _operators
 
 
 def check_reference(td, *, tda_only=True):
@@ -150,6 +150,19 @@ def surface_first(field):
     return dv, dbq
 
 
+def _eri_first(mol, terms):
+    for dm, target, u, v, parity in terms:
+        if parity == -1:
+            if v:
+                target += v*_skew_k(mol, dm)
+        elif u or v:
+            vj, vk = hess._get_jk_ip1(mol, dm, with_j=bool(u), with_k=bool(v))
+            if u:
+                target += u*vj
+            if v:
+                target += v*vk
+
+
 def first(mf, ground, diff, p, exchange, singlet):
     """Derivatives in the AO frame using the full AO identity as the MO map."""
     mol = mf.mol
@@ -157,35 +170,28 @@ def first(mf, ground, diff, p, exchange, singlet):
     n = mol.nao
     core = grad.get_grad_hcore(method, cp.eye(n), cp.ones(n))
     ds = method.get_ovlp(mol)
-    overlap, relax, trans = [cp.zeros_like(core) for _ in range(3)]
+    overlap = cp.zeros_like(core)
     for atom, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):
         overlap[atom, :, lo:hi] = ds[:, lo:hi]
     overlap = overlap+overlap.swapaxes(-1, -2)
-    even, odd = .5*(p+p.T), .5*(p-p.T)
-    for omega, j, k in _operators(exchange):
-        with mol.with_range_coulomb(omega):
-            for dm, target, u, v in ((ground, core, j, -.5*k), (diff, relax, j, -.5*k),
-                                      (even, trans, 2*singlet*j, -k)):
-                if u or v:
-                    vj, vk = hess._get_jk_ip1(mol, dm, with_j=bool(u), with_k=bool(v))
-                    if u:
-                        target += u*vj
-                    if v:
-                        target += v*vk
-            if k:
-                trans -= k*_skew_k(mol, odd)
-    return tuple(x.reshape(-1, n, n) for x in (overlap, core, relax, trans))
+    values = _derivatives(mol, core, ground, diff, p, exchange, singlet, _eri_first)
+    dims = (2, -1, n, n) if ground.ndim == 3 else (-1, n, n)
+    return (overlap.reshape(-1, n, n), *(x.reshape(dims) for x in values))
 
 
 def second(mf, d, r, p, w, exchange, singlet):
     """Evaluate the stationary quadratic forms directly with the Rys kernels."""
     mol = mf.mol
     method = mf.Hessian()
-    h = hess._hcore_energy(method, d+r, w)+cp.asarray(method.hess_nuc(mol))
+    total = d+r if d.ndim == 2 else (d+r).sum(axis=0)
+    h = hess._hcore_energy(method, total, w)+cp.asarray(method.hess_nuc(mol))
     # The two-density Rys contraction takes J of the sum and twice
     # the sum of the individual K forms. Using P and P.T gives 4 J(P+)
     # and 4 [K(P+) + K(P-)] in a single pass, including skew exchange.
-    pair = cp.stack((p, p.T))
+    if p.ndim == 3:
+        channels = [((p[0]+s*p[1])/np.sqrt(2.), s == 1) for s in (1, -1)]
+    else:
+        channels = [(p, singlet)]
     for omega, j, k in _operators(exchange):
         with mol.with_range_coulomb(omega):
             opt = hess._VHFOpt(mol).build()
@@ -193,6 +199,7 @@ def second(mf, d, r, p, w, exchange, singlet):
             # Q(D+R) - Q(R).
             h += hess._partial_ejk_ip2(mol, d+r, opt, j, k)
             h -= hess._partial_ejk_ip2(mol, r, opt, j, k)
-            if singlet*j or k:
-                h += hess._partial_ejk_ip2(mol, pair, opt, int(singlet)*j, k)
+            for q, charge in channels:
+                if charge*j or k:
+                    h += hess._partial_ejk_ip2(mol, cp.stack((q, q.T)), opt, int(charge)*j, k)
     return h.transpose(0, 2, 1, 3).reshape(3*mol.natm, -1)

@@ -335,6 +335,8 @@ for either choice are below 0.00098 eV, 0.0116 and 0.0126.
 The published table is therefore **not quantitatively reproduced**.
 The cause is unresolved. The comparisons with identical orbitals,
 geometry and integral tensors above provide the implementation tests.
+See [the follow-up](M3_ADC_PEROXIDE.md) for the four-root adcc
+comparison, 25 tested geometries and transition-moment diagnostics.
 
 This module supports real, spherical, all-electron calculations in
 vacuum. Relativistic operators, spin-changing lines, non-Hermitian
