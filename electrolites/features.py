@@ -343,7 +343,7 @@ register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',
          doc='[H10, M5] Analytic nuclear gradients, relaxed densities and dipoles of '
-             'the isolated lowest DCD-CAS(2) spin-block root on CPU or GPU.')
+             'isolated DCD-CAS(2) roots including excited states on CPU or GPU.')
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[H02, H13, R1] FIC- (= PC-) and SC-NEVPT2 on CPU or GPU '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
