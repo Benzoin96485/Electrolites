@@ -517,7 +517,7 @@ class Surface(Spheres):
         return out, rad1, weights
 
 
-def _anchors(level, sphere):
+def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None):
     """Lebedev points of all spheres with their switching factors."""
     natm, ng = len(level.radii), len(sphere)
     owner = np.repeat(np.arange(natm), ng)
@@ -525,7 +525,12 @@ def _anchors(level, sphere):
     rad = level.radii[owner]
     a = level.centers[owner]+rad[:, None]*u
     w0 = 4.*np.pi*np.tile(sphere[:, 3], natm)*rad**2
-    xi = XI[ng]/np.sqrt(w0)
+    if width_table == 'jcp2005' and switch_cutoff is None:
+        coefficient = XI[ng]
+    else:
+        from ._cpcm_widths import scale
+        coefficient = scale(width_table, ng, switch_cutoff)
+    xi = coefficient/np.sqrt(w0)
     f = np.empty(len(a))
     for b in level._blocks(len(a), 4):
         rho = np.linalg.norm(a[b, None]-level.centers, axis=2)
@@ -533,7 +538,7 @@ def _anchors(level, sphere):
         fac = 1.-.5*(erf(x*(level.radii-rho))+erf(x*(level.radii+rho)))
         fac[owner[b, None] == np.arange(natm)] = 1.
         f[b] = np.maximum(fac, 0.).prod(axis=1)
-    keep = f*w0 > CUTOFF
+    keep = f*w0 > CUTOFF if switch_cutoff is None else f >= switch_cutoff
     index = np.flatnonzero(keep)
     return index, owner[keep], u[keep], a[keep], w0[keep], xi[keep], f[keep]
 
@@ -692,10 +697,14 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
     return surface
 
 
-def spheres(centers, radii, points=302):
+def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=None):
     """iSwiG spheres of any centers and radii (bohr), in the format of PySCF."""
     centers, radii = checked(centers, radii)
-    _, owner, u, a, w0, xi, f = _anchors(SvdW(centers, radii), gen_grid.MakeAngularGrid(points))
+    _, owner, u, a, w0, xi, f = _anchors(
+        SvdW(centers, radii), gen_grid.MakeAngularGrid(points),
+        width_table=width_table, switch_cutoff=switch_cutoff)
+    if not len(owner):
+        raise ValueError('switch cutoff removed the entire surface')
     ends = np.searchsorted(owner, np.arange(len(centers)+1))
     rad = radii[owner]
     return Spheres(
@@ -706,7 +715,8 @@ def spheres(centers, radii, points=302):
 
 
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
-                 radii=None, scheme=None, dm=None, rho0=None, xp=np):
+                 radii=None, scheme=None, dm=None, rho0=None, xp=np,
+                 width_table='jcp2005', switch_cutoff=None):
     """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
@@ -723,6 +733,9 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
     if table is None:
         table = scale*modified_Bondi+probe/tables.BOHR
     method = method.upper()
+    if (width_table != 'jcp2005' or switch_cutoff is not None) and (
+            method != 'ISWIG' or radii is None):
+        raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
     if method == 'DROP':
         rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
         return build(mol.atom_coords(), rad, points, scheme=scheme or 'DROP',
@@ -744,7 +757,8 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
     if radii is not None:
         if method != 'ISWIG':
             raise NotImplementedError('radii per atom need the DROP or ISWIG surface')
-        return spheres(mol.atom_coords(), radii, points)
+        return spheres(mol.atom_coords(), radii, points, width_table=width_table,
+                       switch_cutoff=switch_cutoff)
     out = Spheres(gen_surface(mol, ng=points, rad=table, surface_discretization_method=method))
     out.update(method=method, mean_curvature=1./out['R_vdw'],
                geometric_area=out['weights']*out['R_vdw']**2)
