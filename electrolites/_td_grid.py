@@ -173,6 +173,28 @@ def _unrestricted_block(mf, kind, ao, d0, diff, plus, xp, w):
     return grad, lag
 
 
+def _density_block(mf, kind, ao, ground, diff, xp, w):
+    """Derivative of E_xc[D] + V_xc[D] : P with respect to the moving basis."""
+    spin = int(ground.ndim == 3)
+    ds = ground if spin else ground[None]
+    ps = diff if spin else diff[None]
+    rho = xp.stack([_density(ao, d, kind, xp) for d in ds])
+    delta = xp.stack([_density(ao, p, kind, xp) for p in ps])
+    raw = rho[:, 0] if kind == 'LDA' else rho
+    ex, v, f = mf._numint.eval_xc_eff(mf.xc, raw if spin else raw[0], deriv=2,
+                                       xctype=kind, spin=spin)[:3]
+    v = v.reshape(rho.shape)
+    n = rho.shape[0]*rho.shape[1]
+    u = xp.einsum('ijg,jg->ig', f.reshape(n, n, -1), delta.reshape(n, -1))
+    eff = v+u.reshape(rho.shape)
+    lag = ex.reshape(-1)*rho[:, 0].sum(axis=0)+(v*delta).sum(axis=(0, 1))
+    grad = xp.zeros((3, len(w), ao.shape[-1]))
+    for d, p, vi, ei in zip(ds, ps, v, eff):
+        grad += _spatial(ao, d, w*ei, xp)
+        grad += _spatial(ao, p, w*vi, xp)
+    return grad, lag
+
+
 def gradient(mf, kind, d0, diff, plus, xp, size, moving, singlet):
     """AO-center derivative and quadrature derivative, in hartree/bohr."""
     mol = mf.mol
@@ -180,7 +202,9 @@ def gradient(mf, kind, d0, diff, plus, xp, size, moving, singlet):
     grid_part = xp.zeros((mol.natm, 3))
     for coords, w, center, dw in _blocks(mf, xp, size, moving):
         ao = _ao(mf, coords, 1 if kind == 'LDA' else 2, xp)
-        if d0.ndim == 3:
+        if plus is None:
+            grad, lag = _density_block(mf, kind, ao, d0, diff, xp, w)
+        elif d0.ndim == 3:
             grad, lag = _unrestricted_block(mf, kind, ao, d0, diff, plus, xp, w)
         else:
             rho, delta, p = (_density(ao, d, kind, xp) for d in (d0, diff, plus))

@@ -24,6 +24,23 @@ fixed orbitals is large. Subsequent optimization of the restricted
 average lowers its energy by only 0.15507 mEh. These controls apply
 to this RAS-CASSCF input and executable.
 
+## PBE-QIDH optimization and the two RIJK paths
+
+For H₂O with the PBE-QIDH preset and def2-SVP, the two native RIJK
+optimization paths give first-hydrogen z slopes from single-point
+energies of 0.0089810153 and 0.0089809836 Eh/bohr. Their analytic
+values are 0.0090070121 and 0.0089723102 Eh/bohr. The difference
+persists with unrounded fractions and on NH₂.
+
+[Independent variations at the exported orbitals](M3_OODH_ORCA.md)
+resolve the terms involving the occupied–virtual Fock block and the
+XC kernel. A closed-shell UKS control separates their contributions.
+The largest full derivative is 2.20e−4 Eh/rad per spin even after
+matching PBE constants and increasing the grids. Deleting selected
+terms leaves about 1e−7 Eh/rad. The comparison also documents an
+input error in an earlier test with unequal LDA and GGA settings.
+The corrected cases use both correlation coefficients.
+
 ## High-spin RIJK-OO-MP2 gradients and backend selection
 
 For triplet O₂ at 1.197 Å, `ROHF RIJK-OO-MP2 def2/JK NoFrozenCore`
