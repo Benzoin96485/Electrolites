@@ -4,6 +4,7 @@ import pytest
 from pyscf import dft, gto, scf
 from pyscf.dft import gen_grid
 from pyscf.solvent import pcm
+from scipy.linalg import expm
 from scipy.optimize import brentq
 from scipy.special import erf
 
@@ -58,6 +59,33 @@ def test_volume_hessian(surface):
     model.max_memory = .001
     with pytest.raises(MemoryError):
         model.volume_hessian()
+
+
+@pytest.mark.parametrize('surface', ['ISWIG', 'SWIG', 'DROP'])
+def test_volume_angular_response(surface):
+    """A general rotation moves the atoms relative to the fixed angular grids."""
+    mol = gto.M(atom=WATER, verbose=0)
+    xyz = mol.atom_coords()
+    xyz -= xyz.mean(axis=0)
+    generator = np.array([[0., -1., 3.], [1., 0., -2.], [-3., 2., 0.]])/np.sqrt(14.)
+
+    def rotated(angle):
+        coords = xyz @ expm(angle*generator.T)
+        new = mol.set_geom_(coords, unit='Bohr', inplace=False)
+        return Pressure(new, lebedev_order=11, surface_discretization_method=surface).build()
+
+    p = rotated(0.)
+    velocity = xyz @ generator.T
+    acceleration = velocity @ generator.T
+    hv = np.einsum('abxy,by->ax', p.volume_hessian(), velocity)
+    curvature = (hv*velocity+p.surface.volume_gradient()*acceleration).sum()
+    errors = []
+    for h in (4.e-4, 2.e-4):
+        up, down = rotated(h), rotated(-h)
+        fd = (up.surface.volume_gradient()-down.surface.volume_gradient())/(2*h)
+        errors.append(np.max(abs(fd-hv)))
+        assert abs((up.volume()+down.volume()-2*p.volume())/h**2-curvature) < 1.e-4
+    assert errors[1] < min(4.e-5, .3*errors[0])
 
 
 def test_volume_special_cases():
