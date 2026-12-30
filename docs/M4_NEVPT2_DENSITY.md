@@ -141,13 +141,14 @@ in all printed digits. This was not followed up.
 
 ## Limits
 
-- The FIC amplitudes come from the GPU module. The density is assembled on
+- The FIC amplitudes come from the host or GPU solver. The density is assembled on
   the CPU, and all $ijab$ amplitudes, $o^2 v^2$, must fit in memory. This is
   meant for small and medium molecules. Large active spaces and basis sets
   were not tested; the density step alone took 13 s on 16 CPU threads
   for 8 active, 10 core and 100 virtual orbitals with random amplitudes.
-- State-specific only: no quasi-degenerate mixing, transition densities or
-  level shifts.
+- This determinant driver handles one state at a time. For spin-traced
+  [MPS properties and quasi-degenerate mixing](M4_DMRG_DENSITY.md)
+  use the separate DMRG driver. Neither method uses level shifts.
 - Relaxed densities, gradients, and the approximations `Cu4` and `Cu34` of
   ORCA are not implemented.
 

@@ -1,0 +1,587 @@
+{
+ "version": "ORCA 7.0.0",
+ "cases": {
+  "h4": {
+   "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs NoAutoStart\n%scf TolE 1e-13 TolG 1e-10 MaxIter 200 end\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\n*\n",
+   "scf": -2.139954793955,
+   "full": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density Unrelaxed\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\n*\n",
+    "occupations": [
+     1.96925362,
+     1.91859155,
+     0.08378826,
+     0.02461743,
+     0.00166097,
+     0.00145525,
+     0.00040821,
+     0.00022472
+    ],
+    "dipole": [
+     0.001822851,
+     -0.001822851,
+     -0.01769217
+    ],
+    "norm": 1.010755842,
+    "energy": -2.19928921544634
+   },
+   "first": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density FirstOrder\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\n*\n",
+    "occupations": [
+     1.97884715,
+     1.92965268,
+     0.07687944,
+     0.02107035,
+     -5.7e-07,
+     -1.611e-05,
+     -0.00279766,
+     -0.00363528
+    ],
+    "dipole": [
+     0.001834911,
+     -0.001834911,
+     -0.017661437
+    ],
+    "norm": null,
+    "energy": -2.19928921544634
+   },
+   "qd": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 2\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod SC_NEVPT2\n PrintLevel 4\n PTSettings\n    QDType QD_VanVleck\n    QDPopulationAnalysis true\n    QDNatOrbs true\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\n*\n",
+    "energies": [
+     -2.19907483216337,
+     -1.84114211117781
+    ],
+    "occupations": [
+     [
+      1.97887,
+      1.92942,
+      0.07427,
+      0.01745
+     ],
+     [
+      1.93175,
+      1.50325,
+      0.51262,
+      0.05238
+     ]
+    ],
+    "dipoles": [
+     [
+      0.001299503,
+      -0.001299503,
+      -0.015129199
+     ],
+     [
+      0.109445065,
+      -0.109445065,
+      0.144684782
+     ]
+    ],
+    "transition": [
+     0.20218,
+     -0.20218,
+     -1.79141
+    ]
+   },
+   "probes": {
+    "min": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "nat": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "fo": {
+     "normal": true,
+     "energy": -2.19928921426772
+    },
+    "foNat": {
+     "normal": true,
+     "energy": -2.19928921426772,
+     "occupations": [
+      1.97884714,
+      1.92965271,
+      0.07687943,
+      0.02107035,
+      -5.7e-07,
+      -1.611e-05,
+      -0.00279766,
+      -0.00363528
+     ],
+     "dipole": [
+      0.001834946,
+      -0.001834946,
+      -0.017661223
+     ],
+     "norm": null
+    },
+    "plain": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "base": {
+     "normal": true,
+     "energy": -2.19928921426772
+    }
+   }
+  },
+  "h5": {
+   "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs NoAutoStart\n%scf TolE 1e-13 TolG 1e-10 MaxIter 200 end\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\n*\n",
+   "scf": -2.636728220625,
+   "full": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 1\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density Unrelaxed\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\n*\n",
+    "occupations": [
+     1.97779806,
+     1.93802018,
+     0.99954967,
+     0.05872476,
+     0.01847971,
+     0.00245716,
+     0.00195473,
+     0.0018441,
+     0.000702,
+     0.00046963
+    ],
+    "dipole": [
+     0.022623145,
+     -0.022623145,
+     -0.023684748
+    ],
+    "norm": 1.027041718,
+    "energy": -2.70792864355588
+   },
+   "first": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 1\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density FirstOrder\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\n*\n",
+    "occupations": [
+     2.00134416,
+     1.95386422,
+     0.99724521,
+     0.0474063,
+     0.00318792,
+     -4.6e-07,
+     -9.46e-06,
+     -1.081e-05,
+     -0.00052867,
+     -0.00249842
+    ],
+    "dipole": [
+     0.024308964,
+     -0.024308964,
+     -0.020517777
+    ],
+    "norm": null,
+    "energy": -2.70792864355588
+   },
+   "qd": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 2\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod SC_NEVPT2\n PrintLevel 4\n PTSettings\n    QDType QD_VanVleck\n    QDPopulationAnalysis true\n    QDNatOrbs true\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\n*\n",
+    "energies": [
+     -2.70724429015103,
+     -2.54641217128718
+    ],
+    "occupations": [
+     [
+      1.95389,
+      0.99847,
+      0.04493,
+      0.00271
+     ],
+     [
+      1.38132,
+      1.18401,
+      0.42466,
+      0.01
+     ]
+    ],
+    "dipoles": [
+     [
+      0.02636501,
+      -0.02636501,
+      -0.025573409
+     ],
+     [
+      -0.017279817,
+      0.017279817,
+      -0.039264792
+     ]
+    ],
+    "transition": [
+     -2e-05,
+     2e-05,
+     0.00081
+    ]
+   },
+   "probes": {
+    "min": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "nat": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "fo": {
+     "normal": true,
+     "energy": -2.70792864362418
+    },
+    "foNat": {
+     "normal": true,
+     "energy": -2.70792864362418,
+     "occupations": [
+      2.00134416,
+      1.95386422,
+      0.99724521,
+      0.0474063,
+      0.00318792,
+      -4.6e-07,
+      -9.46e-06,
+      -1.081e-05,
+      -0.00052867,
+      -0.00249842
+     ],
+     "dipole": [
+      0.024308968,
+      -0.024308968,
+      -0.020517852
+     ],
+     "norm": null
+    },
+    "plain": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "base": {
+     "normal": true,
+     "energy": -2.70792864362418
+    }
+   }
+  },
+  "h6": {
+   "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs NoAutoStart\n%scf TolE 1e-13 TolG 1e-10 MaxIter 200 end\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\n*\n",
+   "scf": -3.193604675566,
+   "full": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density Unrelaxed\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\n*\n",
+    "occupations": [
+     1.98014628,
+     1.95621003,
+     1.88883306,
+     0.11364827,
+     0.03904905,
+     0.01465063,
+     0.00228,
+     0.0018674,
+     0.00165596,
+     0.00075748,
+     0.00051825,
+     0.00038358
+    ],
+    "dipole": [
+     0.003829344,
+     -0.003829344,
+     -0.039080444
+    ],
+    "norm": 1.027186361,
+    "energy": -3.28268919145569
+   },
+   "first": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density FirstOrder\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\n*\n",
+    "occupations": [
+     2.00031913,
+     1.97016423,
+     1.9056239,
+     0.09894591,
+     0.02958674,
+     0.0,
+     -0.0,
+     -9e-08,
+     -2.812e-05,
+     -0.00014452,
+     -0.00192755,
+     -0.00253963
+    ],
+    "dipole": [
+     0.004112877,
+     -0.004112877,
+     -0.04420465
+    ],
+    "norm": null,
+    "energy": -3.28268919145569
+   },
+   "qd": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 2\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod SC_NEVPT2\n PrintLevel 4\n PTSettings\n    QDType QD_VanVleck\n    QDPopulationAnalysis true\n    QDNatOrbs true\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\n*\n",
+    "energies": [
+     -3.28234199618042,
+     -2.98870656610013
+    ],
+    "occupations": [
+     [
+      1.97003,
+      1.90619,
+      0.09656,
+      0.02722
+     ],
+     [
+      1.97425,
+      1.28585,
+      0.71588,
+      0.02402
+     ]
+    ],
+    "dipoles": [
+     [
+      0.003885981,
+      -0.003885981,
+      -0.052577052
+     ],
+     [
+      0.087070877,
+      -0.087070877,
+      -0.12448403
+     ]
+    ],
+    "transition": [
+     -0.24327,
+     0.24327,
+     3.12273
+    ]
+   },
+   "probes": {
+    "min": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "nat": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "fo": {
+     "normal": true,
+     "energy": -3.28268918949792
+    },
+    "foNat": {
+     "normal": true,
+     "energy": -3.28268918949792,
+     "occupations": [
+      2.00031913,
+      1.97016423,
+      1.90562394,
+      0.09894588,
+      0.02958674,
+      0.0,
+      -0.0,
+      -9e-08,
+      -2.812e-05,
+      -0.00014452,
+      -0.00192755,
+      -0.00253963
+     ],
+     "dipole": [
+      0.004112991,
+      -0.004112991,
+      -0.044203921
+     ],
+     "norm": null
+    },
+    "plain": {
+     "normal": false,
+     "last_stage": "Incorizing ADC"
+    },
+    "base": {
+     "normal": true,
+     "energy": -3.28268918949792
+    }
+   }
+  },
+  "h7": {
+   "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs NoAutoStart\n%scf TolE 1e-13 TolG 1e-10 MaxIter 200 end\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\n*\n",
+   "scf": -3.695075669277,
+   "full": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 1\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density Unrelaxed\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\n*\n",
+    "occupations": [
+     1.98229485,
+     1.97240084,
+     1.92660302,
+     0.99877893,
+     0.06989063,
+     0.02606061,
+     0.0131475,
+     0.00257078,
+     0.0022305,
+     0.00205366,
+     0.00188798,
+     0.00096746,
+     0.00065409,
+     0.00045914
+    ],
+    "dipole": [
+     0.024685585,
+     -0.024685585,
+     -0.09102502
+    ],
+    "norm": 1.046722467,
+    "energy": -3.79397346017596
+   },
+   "first": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 1\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density FirstOrder\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\n*\n",
+    "occupations": [
+     2.00194038,
+     2.00008658,
+     1.9484488,
+     0.99535139,
+     0.05150434,
+     0.00526332,
+     -0.0,
+     -0.0,
+     -1.4e-07,
+     -5.6e-07,
+     -1.462e-05,
+     -4.797e-05,
+     -0.00043774,
+     -0.00209379
+    ],
+    "dipole": [
+     0.026241233,
+     -0.026241233,
+     -0.087003443
+    ],
+    "norm": null,
+    "energy": -3.79397346017596
+   },
+   "qd": {
+    "input": "! ROHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 3\n NOrb 4\n NRoots 2\n Mult 2\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod SC_NEVPT2\n PrintLevel 4\n PTSettings\n    QDType QD_VanVleck\n    QDPopulationAnalysis true\n    QDNatOrbs true\n end\nend\n* xyz 0 2\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\n*\n",
+    "energies": [
+     -3.79288597880804,
+     -3.66516385821383
+    ],
+    "occupations": [
+     [
+      1.94839,
+      0.99709,
+      0.04962,
+      0.0049
+     ],
+     [
+      1.39004,
+      1.16801,
+      0.42685,
+      0.0151
+     ]
+    ],
+    "dipoles": [
+     [
+      0.027888491,
+      -0.027888491,
+      -0.096814903
+     ],
+     [
+      -0.007638891,
+      0.007638891,
+      -0.077278631
+     ]
+    ],
+    "transition": [
+     -0.00459,
+     0.00459,
+     0.04026
+    ]
+   }
+  },
+  "h8": {
+   "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs NoAutoStart\n%scf TolE 1e-13 TolG 1e-10 MaxIter 200 end\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\nH -0.188972612456506 0.377945224913012 14.154048672992314\n*\n",
+   "scf": -4.244540341143,
+   "full": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density Unrelaxed\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\nH -0.188972612456506 0.377945224913012 14.154048672992314\n*\n",
+    "occupations": [
+     1.98292773,
+     1.97401792,
+     1.94501525,
+     1.87003767,
+     0.13294421,
+     0.05080832,
+     0.0217277,
+     0.01175174,
+     0.00235933,
+     0.0021161,
+     0.00195969,
+     0.00172842,
+     0.0009885,
+     0.00074038,
+     0.00045092,
+     0.00042613
+    ],
+    "dipole": [
+     0.007603392,
+     -0.007603392,
+     -0.119784872
+    ],
+    "norm": 1.047593428,
+    "energy": -4.3618373634139
+   },
+   "first": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 1\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod FIC_NEVPT2\n PrintLevel 4\n PTSettings\n    Density FirstOrder\n    NatOrbs True\n    D3TPre 0\n    D4TPre 0\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\nH -0.188972612456506 0.377945224913012 14.154048672992314\n*\n",
+    "occupations": [
+     2.00045037,
+     2.00016859,
+     1.9647104,
+     1.89375629,
+     0.1097057,
+     0.03509591,
+     0.0,
+     0.0,
+     0.0,
+     -0.0,
+     -3.5e-07,
+     -4.33e-06,
+     -5.582e-05,
+     -0.00034079,
+     -0.00134335,
+     -0.00214264
+    ],
+    "dipole": [
+     0.007888322,
+     -0.007888322,
+     -0.127645011
+    ],
+    "norm": null,
+    "energy": -4.3618373634139
+   },
+   "qd": {
+    "input": "! RHF 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs KeepDens NoIter MORead\n%moinp \"hf.gbw\"\n%maxcore 1100\n%casscf\n NEl 4\n NOrb 4\n NRoots 2\n Mult 1\n MaxIter 1\n ActOrbs Unchanged\n CIStep CSFCI\n PTMethod SC_NEVPT2\n PrintLevel 4\n PTSettings\n    QDType QD_VanVleck\n    QDPopulationAnalysis true\n    QDNatOrbs true\n end\nend\n* xyz 0 1\nH 0.188972612456506 0.000000000000000 0.000000000000000\nH -0.188972612456506 0.377945224913012 1.908623385810712\nH 0.188972612456506 0.000000000000000 3.855041294112726\nH -0.188972612456506 0.377945224913012 5.839253724906041\nH 0.188972612456506 0.000000000000000 7.861260678190658\nH -0.188972612456506 0.377945224913012 9.921062153966576\nH 0.188972612456506 0.000000000000000 12.018658152233794\nH -0.188972612456506 0.377945224913012 14.154048672992314\n*\n",
+    "energies": [
+     -4.36134149269155,
+     -4.11912505774628
+    ],
+    "occupations": [
+     [
+      1.96435,
+      1.89357,
+      0.10873,
+      0.03336
+     ],
+     [
+      1.93648,
+      1.59065,
+      0.41635,
+      0.05652
+     ]
+    ],
+    "dipoles": [
+     [
+      0.00651588,
+      -0.00651588,
+      -0.105704794
+     ],
+     [
+      0.199534088,
+      -0.199534088,
+      -0.311683098
+     ]
+    ],
+    "transition": [
+     0.20864,
+     -0.20864,
+     -3.42649
+    ]
+   }
+  }
+ }
+}
