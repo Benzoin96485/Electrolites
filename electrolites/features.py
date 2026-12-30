@@ -428,7 +428,7 @@ register('nonelectrostatic', 'nonelectrostatic',
          doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
-             'analytic EEQ and numerical CEH response with optional external data.')
+             'analytic EEQ and spin-resolved numerical CEH response with optional external data.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
