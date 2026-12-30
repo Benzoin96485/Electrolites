@@ -5,6 +5,8 @@ ground-to-excited transition density of a solved EE-ADC(2) problem.
 It returns length and velocity strengths, multipolar absorption and
 signed electronic circular dichroism (ECD). The optional full
 plane-wave model gives both absorption and natural ECD.
+For transitions **between** computed excited states use
+[`adc_ops.transient`](M3_ADC_ESA.md). Both APIs number ADC roots from zero.
 
 | Parent solver | CPU | One GPU |
 |---|---|---|
