@@ -646,6 +646,22 @@ among these controls. Its origin is unknown. Electrolites uses a
 Hermitian intermediate-state representation for ADC(2). Its results
 do not establish the values of individual EOM-like left or right moments.
 
+## UKS double-hybrid excited-state derivatives and radial grids
+
+For the third full TD root of NH₂ with WB2PLYP, hold the ORCA 7.0.0
+response grid at 99,469 points and change only the SCF radial accuracy
+from `IntAcc 7` to 8 to 9. Against the same level-5 analytic derivative
+the signed discrepancy in the permanent z dipole changes from
++6.32e-5 to +1.54e-3 to −8.34e-4 ea₀. At 8 the hybrid excitation
+contributes +1.60e-3 and the doubles correction +1.02e-5 ea₀.
+The deviation is nonmonotone and dominated by the parent excitation.
+Independently reoptimized field displacements in Electrolites agree
+with its analytic value within 5.54e-9 ea₀.
+This comparison demonstrates sensitivity to quadrature and solver
+settings in numerical slopes. It cannot isolate a defect in either
+program's doubles equations. See the [step, radial and solver
+controls](M3_UDH_TD_GRAD.md#largest-lc-difference).
+
 ## CIS(D) energy slopes and the parent eigenvector threshold
 
 In the [water and formaldehyde controls](M3_CIS_D_GRAD.md#why-the-davidson-settings-matter),

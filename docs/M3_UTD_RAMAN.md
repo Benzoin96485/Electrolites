@@ -51,7 +51,9 @@ the anisotropy from component differences. Over 24 new SCFs and TD
 solves the minimum transition overlap was 0.9999989. Maximum differences
 from the analytic projection were $1.31\,10^{-9}$ Å²/u$^{1/2}$ in
 the tensor, $3.16\,10^{-9}$ Å⁴/u in activity and $7.6\,10^{-10}$ in
-depolarization.
+depolarization. Repeating all 24 displaced calculations on an A100
+gave maxima of $8.61\,10^{-10}$, $3.08\,10^{-9}$ and
+$6.99\,10^{-10}$ in the same order and units.
 
 ## Definitions and interface
 

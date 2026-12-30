@@ -661,7 +661,9 @@ register('triplet_grad', 'triplet_grad',
 
 register('dh_td_grad', 'dh_td_grad',
          doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
-             'TDA and TDDFT with a conventional RKS parent and fitted doubles')
+             'TDA and TDDFT with conventional RKS or UKS parents and fitted doubles')
+register('udh_td_grad', 'udh_td_grad',
+         doc='[G05] Spin-resolved UKS double-hybrid TD gradients and permanent dipoles')
 register('ucis_d_grad', 'ucis_d_grad',
          doc='[G05] Analytic gradients and static dipoles for spin-conserving '
              'RI-CIS(D) states on a conventional UHF reference')
