@@ -15,8 +15,8 @@ from pyscf import gto, mcscf, scf
 from electrolites.dmrg import DMRGCI
 
 
-def benchmark(gpu=False, threads=2, bond=16, check_bond=32):
-    n = 16
+def optimize(gpu=False, threads=2, bond=16, n=16):
+    """Return the reference metrics and orbitals for subsequent fixed-CAS runs."""
     basis = {'H': 'sto-3g', 'H1': gto.basis.load('sto-3g', 'H') + [[1, [.6, 1.]]]}
     atom = [('H' if i < n-1 else 'H1', (0., 0., 3.1*(i//2) + .80*(i % 2))) for i in range(n)]
     mol = gto.M(atom=atom, basis=basis, verbose=0)
@@ -61,8 +61,14 @@ def benchmark(gpu=False, threads=2, bond=16, check_bond=32):
         row['gpu_integral_builds'] = casscf_gpu.STATS['eris']-eris
         if not row['gpu_integral_builds']:
             raise RuntimeError('GPU integral builder unused')
+    return row, mc
+
+
+def benchmark(gpu=False, threads=2, bond=16, check_bond=32):
+    row, mc = optimize(gpu, threads, bond)
     yield row
-    check = mcscf.CASCI(mf, n, n)
+    mol, n = mc.mol, mc.ncas
+    check = mcscf.CASCI(mc._scf, n, n)
     check.fcisolver = DMRGCI(mol, bond_dim=check_bond, n_threads=threads)
     check.canonicalization = False
     check.kernel(mc.mo_coeff)
