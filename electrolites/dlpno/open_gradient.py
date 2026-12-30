@@ -16,7 +16,7 @@ def _validate(mf, localizer):
             or getattr(mf, 'with_solvent', None) or hasattr(mol, 'pbc_intor')):
         raise NotImplementedError('Open-shell response requires nonrelativistic '
                                   'all-electron molecular HF in vacuum')
-    if localizer.lower() not in ('boys', 'fb'):
+    if localizer.lower() not in ('boys', 'fb', 'boys_checked'):
         raise NotImplementedError('Open-shell response requires Boys localization')
     if np.iscomplexobj(mf.mo_coeff) or mol.spin <= 0:
         raise NotImplementedError('Open-shell response requires real high-spin ROHF or UHF')

@@ -3696,8 +3696,8 @@ python -m pytest -q tests/test_dlpno_open_chemistry.py
 
 - [Fragment-dependent DLPNO](M2_MULTILEVEL_DLPNO.md) supports high-spin
   gradients for [standalone MP2](DLPNO_FRAGMENT_GRADIENT.md#high-spin-rohf-and-qro-mp2)
-  with the standard RI parent. Open-shell fragment CC gradients remain
-  unsupported.
+  and [CCSD](DLPNO_FRAGMENT_UCC.md) with the standard RI parent.
+  Fragment triples gradients remain unsupported.
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
   occupations, stationary Boys orbitals and a converged molecular HF
   reference. The implemented model is all-electron, nonrelativistic and in

@@ -129,8 +129,8 @@ def test_mp2_singles_and_subset_order():
     assert abs(g[0, 2]-doubles[1, 2]-fd) < 2e-8
 
 
-def test_fragment_ccsd_gradients_rejected_before_replay():
-    d = CPUUDLPNO(_mf('rohf'), reference='rohf', triples=None, verbose=0,
+def test_fragment_triples_gradients_rejected_before_replay():
+    d = CPUUDLPNO(_mf('rohf'), reference='rohf', triples='t0', verbose=0,
                   fragments=[[0], [1, 2]], **TIGHT)
     with pytest.raises(NotImplementedError, match='fragment'):
         d.nuc_grad_method()

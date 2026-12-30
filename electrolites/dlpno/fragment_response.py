@@ -59,6 +59,16 @@ def _record(state, name, i, j, values):
         state.fragment_derivatives[name] = plan._matrix(i, j, _host(values.d))
 
 
+def validate_open_level(level, *, mp2, triples, plan=None, fixed=False):
+    """Only differentiate the stages used by this fragment energy."""
+    target = 'mp2' if mp2 else 'ccsd'
+    if (fixed or level not in ('auto', target) or (not mp2 and triples)
+            or (plan is not None and (plan.subsystem is not None
+                                      or plan.cc_convention != 'default'))):
+        raise NotImplementedError('Open-shell fragment gradients require standalone MP2 '
+                                  'or iterative CCSD without triples or independent singles')
+
+
 def _validate(state):
     parent = state._base
     plan = parent.fragment_plan
@@ -71,7 +81,7 @@ def _validate(state):
         raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
     mp2 = getattr(parent, 'stop_after', None) == 'mp2'
     if (state.level != ('mp2' if mp2 else 'ccsd') or (not mp2 and parent.triples)):
-        raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or RHF CCSD')
+        raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
     if 'tot' not in parent.e:
         raise RuntimeError('A completed fragment energy is required')
     if not hasattr(state, '_direction'):
@@ -128,7 +138,8 @@ def _screen(state):
         after = np.abs(_host(state.orb.F_lmo.v)) > cut
         if not np.array_equal(before, after):
             raise RuntimeError('Fragment MP2 coupling cut changed during response')
-    for key in ('pao', 'ribfs'):
+    domains = ('pao', 'ribfs', 'lmos') if state.level == 'ccsd' else ('pao', 'ribfs')
+    for key in domains:
         if any(not np.array_equal(x, y) for x, y in
                zip(getattr(state, key), getattr(parent, key), strict=True)):
             raise RuntimeError(f'Fragment {key} domains changed during response')
@@ -177,12 +188,11 @@ def replay(state, *, open_shell=False):
         state.lmp2_pnos()
         if open_shell:
             _check_spin_pairs(state, parent)
-            ranks = [x.shape[1] for x in state.Xpno]
-            expected = tuple(x.shape[1] for x in parent.Xpno)
+        ranks = [x.shape[1] for x in (state.Xpno if open_shell else state.X)]
+        if state.level == 'mp2':
+            expected = tuple(x.shape[1] for x in (parent.Xpno if open_shell else parent.X))
         else:
-            ranks = [x.shape[1] for x in state.X]
-            expected = (tuple(x.shape[1] for x in parent.X) if state.level == 'mp2'
-                        else plan.mp2_ranks)
+            expected = getattr(plan, 'mp2_ranks', None)
         if tuple(ranks) != expected:
             raise RuntimeError('Fragment MP2 PNO ranks changed during response')
         state.diagnostics['fragments']['mp2_ranks'] = ranks
@@ -221,11 +231,12 @@ def replay(state, *, open_shell=False):
     if not np.array_equal(strong, parent.strong):
         raise RuntimeError('Fragment strong pair selection changed during response')
     state.recompute_pnos()
-    ranks = [x.shape[1] for x in state.X]
-    if ranks != [x.shape[1] for x in parent.X]:
+    ranks = [x.shape[1] for x in (state.Xpno if open_shell else state.X)]
+    if ranks != [x.shape[1] for x in (parent.Xpno if open_shell else parent.X)]:
         raise RuntimeError('Fragment CCSD PNO ranks changed during response')
     state.diagnostics['fragments'].update(ccsd_ranks=ranks, strong=int(strong.sum()))
-    state.pno_integrals()
+    if not open_shell:
+        state.pno_integrals()
     energies = state.lccsd_iterations()
     for key, mask in (('lccsd', strong), ('weak', ~strong)):
         _record(state, key, plan.i[mask], plan.j[mask], energies[mask])
@@ -234,4 +245,7 @@ def replay(state, *, open_shell=False):
             + state.de_dipole + state.de_pno_total)
     state.e.update(ccsd=corr, lccsd=state.e_lccsd, weak=state.de_weak,
                    pno_trunc=state.de_pno_total, corr=corr)
+    if open_shell:
+        state.e.update(ref=state.e_ref, tot=state.e_ref+corr)
+        return state.e['tot']
     return corr

@@ -125,9 +125,9 @@ class OpenAdjoint(RefUDLPNO2):
     def __init__(self, base, level, diagnostics, *, ri=None, backend='numpy'):
         self.fragment_plan = getattr(base, 'fragment_plan', None)
         if self.fragment_plan is not None:
-            if (level != 'mp2' or getattr(base, 'stop_after', None) != 'mp2'
-                    or self._fixed_frame or self.fragment_plan.subsystem is not None):
-                raise NotImplementedError('Open-shell fragment response requires standalone MP2')
+            from .fragment_response import validate_open_level
+            validate_open_level(level, mp2=getattr(base, 'stop_after', None) == 'mp2',
+                                triples=base.triples, plan=self.fragment_plan, fixed=self._fixed_frame)
             self.level = level
             self._base = base
         # Rebuild the differentiable orbital and integral state. A local
@@ -351,7 +351,7 @@ class OpenAdjoint(RefUDLPNO2):
                 # A small energy difference alone says little about the
                 # residual. Require the tightened full-block RMS test too.
                 parent = self.ri.base.e
-                e = float(ad.primal(self.cc_energy(g)[0]))
+                e = float(ad.primal(self.cc_energy(g, return_pairs=True)[0]))
                 check.update(energy_error=e-(parent['lccsd']+parent['weak']),
                              residual_max=float(np.max(abs(residual.v), initial=0.)))
                 if not (check['rms'] < self.opt['R_CONVERGENCE']
@@ -564,8 +564,9 @@ class OpenAdjoint(RefUDLPNO2):
                                             reused_root=reused, reused_sources=prepared is not None,
                                             root_check=check,
                                             initial_guess=initial)
-        e, self.de_weak = self.cc_energy(g)
+        e, self.de_weak, pair_energies = self.cc_energy(g, return_pairs=True)
         self.e_lccsd = e-self.de_weak
+        return pair_energies
 
     def triples_sparsity(self, prescreen):
         if prescreen:

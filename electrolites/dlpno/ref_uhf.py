@@ -1177,12 +1177,16 @@ class RefUDLPNO:
         d = self.cc[p]
         return self._G(p, k[0], k[1], d['Bov'], d['pos'])
 
-    def cc_energy(self, Gu):
+    def cc_energy(self, Gu, *, return_pairs=False):
         pl = self.pl
         e = ew = 0.
         plan = self.fragment_plan
+        graph = getattr(self, 'pair_domains', None)
         if plan is not None:
-            pairs = np.zeros(len(pl))
+            # The adjoint replay collects one scalar per spatial pair.
+            # Mutating a differentiable vector for each spin contribution
+            # would copy that entire vector on every addition.
+            pairs = [0.] * len(pl) if return_pairs and graph is None else np.zeros(len(pl))
         for I, (x, s) in enumerate(self.so):
             dd = pl.ij[x, x]
             d = self.cc[dd]
@@ -1190,7 +1194,6 @@ class RefUDLPNO:
             e += single
             if plan is not None:
                 pairs[dd] += single
-        graph = getattr(self, 'pair_domains', None)
         if graph is not None:
             pairs += graph.weak
             ew = float(graph.weak.sum())
@@ -1213,6 +1216,8 @@ class RefUDLPNO:
                 pairs[p] += eij
             if not self.strong[p]:
                 ew += eij
+        if return_pairs:
+            return e, ew, np.array(pairs) if plan is not None else None
         if plan is not None:
             plan.record_cc(self, pairs)
         return e, ew
@@ -1813,6 +1818,9 @@ class RefUDLPNO:
                           ref=self.e_ref)
             self.e['tot'] = self.e_ref + self.e['lmp2']
             return self.e['tot']
+        if plan is not None and plan.subsystem is None:
+            # The second PNO selection overwrites the coupled MP2 basis.
+            plan.mp2_ranks = tuple(x.shape[1] for x in self.Xpno)
         self.recompute_pnos()
         if plan is not None and plan.subsystem is not None:
             plan.project_cc(self)

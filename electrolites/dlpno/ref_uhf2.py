@@ -36,10 +36,9 @@ class RefUDLPNO2(RefUDLPNO):
     def nuc_grad_method(self, method='adjoint', **kwargs):
         """Relaxed open-shell gradient of this projection convention."""
         if getattr(self, 'fragment_plan', None) is not None:
-            if (getattr(self, 'stop_after', None) != 'mp2'
-                    or kwargs.get('level', 'auto') not in ('auto', 'mp2')
-                    or self.fragment_plan.subsystem is not None):
-                raise NotImplementedError('Open-shell fragment gradients require standalone MP2')
+            from .fragment_response import validate_open_level
+            validate_open_level(kwargs.get('level', 'auto'), mp2=getattr(self, 'stop_after', None) == 'mp2',
+                                triples=self.triples, plan=self.fragment_plan)
         if method not in ('auto', 'adjoint'):
             raise ValueError('Open-shell DLPNO gradients require the adjoint method')
         from .open_gradient import OpenShellGradients

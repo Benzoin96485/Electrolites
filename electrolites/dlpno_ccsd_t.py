@@ -199,8 +199,10 @@ class DLPNO_CCSD_T:
         if 'cc_singles_scale' in self.opts:
             raise NotImplementedError('Independent singles PNOs require an energy calculation')
         if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
-            if 'fragments' in self.opts and not self._standalone_mp2:
-                raise NotImplementedError('Open-shell fragment gradients require standalone MP2')
+            if 'fragments' in self.opts:
+                from electrolites.dlpno.fragment_response import validate_open_level
+                validate_open_level(kwargs.get('level', 'auto'), mp2=self._standalone_mp2,
+                                    triples=self.triples)
             if method not in ('auto', 'adjoint'):
                 raise ValueError('Open-shell DLPNO gradients require the adjoint method')
             from electrolites.dlpno.open_gradient import OpenShellGradients

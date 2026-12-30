@@ -66,7 +66,9 @@ def orbitals(mf, kind, opts, previous):
     return np.hstack(blocks)
 
 
-def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False):
+def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False):
+    if singles and ccsd:
+        raise ValueError('The separate singles correction belongs to standalone MP2')
     mf = (scf.ROHF if kind == 'rohf' else scf.UHF)(mol)
     if driver == 'gpu-scf':
         mf = mf.to_gpu()
@@ -82,10 +84,15 @@ def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False)
             from electrolites.dlpno.uhf import UDLPNO
             engine = UDLPNO
         obj = engine(mf, reference=kind, triples=None, c_lmo=cl, **opts)
-        obj.stop_after = 'mp2'
+        if not ccsd:
+            obj.stop_after = 'mp2'
     elif driver == 'gpu':
-        from electrolites.dlpno_mp2 import DLPNO_MP2
-        obj = DLPNO_MP2(mf, singles=singles, uhf_stability=None, c_lmo=cl, **opts)
+        if ccsd:
+            from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
+            obj = DLPNO_CCSD_T(mf, triples=None, uhf_stability=None, c_lmo=cl, **opts)
+        else:
+            from electrolites.dlpno_mp2 import DLPNO_MP2
+            obj = DLPNO_MP2(mf, singles=singles, uhf_stability=None, c_lmo=cl, **opts)
     else:
         raise ValueError(driver)
     obj.kernel()

@@ -1,6 +1,6 @@
 # Analytic nuclear gradients for multi-level DLPNO
 
-RHF DLPNO-MP2, RHF DLPNO-CCSD and high-spin ROHF/QRO DLPNO-MP2 can use the
+RHF and high-spin ROHF/QRO DLPNO-MP2 and DLPNO-CCSD can use the
 [same fragment rules as the energy](M2_MULTILEVEL_DLPNO.md).
 The result is the derivative of **one coupled system** in Hartree/bohr.
 A pair rule changes the local approximation for two occupied orbitals.
@@ -90,6 +90,8 @@ before attributing a large residual to the analytic response.
 
 ## Response of the CCSD energy
 
+For the [high-spin CCSD adjoint](DLPNO_FRAGMENT_UCC.md) use the
+ROHF or QRO interface there. The following example uses RHF.
 Use `triples=None`. CCSD requires all diagonal orbital spaces. Its
 fragment rules cannot use the MP2-only `'hf'` exclusion.
 
@@ -147,7 +149,7 @@ stationary Boys orbitals. Core freezing is global. The energy uses the
 standard dense RI backend and iterative LMP2. A local adjoint can
 differentiate that energy with on-demand RI blocks. The separate
 sparse local **energy** backend, semicanonical-only PNO construction,
-HFLD subsystem projections, open-shell CCSD and triples are outside this
+HFLD subsystem projections and triples are outside this
 gradient interface. Alternate GPU PNO batch and resident-region
 builders with global rank tests are rejected. The direct CuPy path
 still uses host AO derivatives, orbital response, primal amplitude
@@ -242,7 +244,8 @@ The energy and gradient share the following choices.
   occupation scaling enters the singles term.
 - The existing open-shell restrictions still apply. There is no
   `'hf'` pair level, `gross_unordered`, direct-response method,
-  fixed-PNO field response or fragment CC gradient on this path.
+  or fixed-PNO field response on this path. The
+  [CCSD adjoint](DLPNO_FRAGMENT_UCC.md) requires its own CCSD parent.
 
 ### High-spin validation
 
