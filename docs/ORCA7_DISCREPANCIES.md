@@ -7,6 +7,28 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Distant pairs in high-spin DLPNO-CCSD, HFLD and LED
+
+The [40 spectator and 24 fragment calculations](DLPNO_DISTANT_AUDIT.md)
+compare water and ammonia at 10 and 14 Å with the same pair removed
+from the dipole prescreen by setting `TCutDOij=0`. A remote H atom at
++45, −45 or +80 Å changes the ORCA high-spin dipole term to 4.000002
+or 3.999967 times its closed-shell value. With and without the atom,
+the difference of the two screening shifts in the **total** energy
+equals three times the bare dipole term to within 3e−12 Eh. A He
+spectator leaves this difference near zero. Counting orientations alone
+cannot explain the ratio. The origin of the extra weight is uncertain.
+
+There is also evidence of omitted spatial pairs at the fragment level.
+At 14 Å the RHF HFLD prescreen reports −0.061290 µEh but the final
+dispersion is zero. Disabling the prescreen recovers −0.061943 µEh.
+At 10 Å the corresponding CCSD weak LED dispersion is zero versus
+−0.461290 µEh after disabling it. The [separate ledgers](DLPNO_DISTANT_AUDIT.md#separated-fragments)
+retain the original results. They distinguish spatial dipole estimates
+from strong-pair particle assignments. All six older HFLD controls
+have empty distant lists, so this mechanism cannot explain their
+strong-pair discrepancies.
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)

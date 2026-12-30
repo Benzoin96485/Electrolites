@@ -115,6 +115,7 @@ report('cpu_fallback warns and returns PySCF',
        and any('cpu_fallback' in str(x.message) for x in w))
 
 drivers = {
+    'dlpno_f12': 'DLPNOF12',
     'cc_magnetic': 'solve',
     'dlpno_ump2': 'DLPNO_UMP2',
     'cosx': 'cosx',

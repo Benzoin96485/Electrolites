@@ -941,7 +941,7 @@ class RefDLPNO:
 
     def _triplet_t0(self, t):
         """One triplet, with no mutation of the energy or amplitude state."""
-        pl, f = self.pl, self.orb.F_lmo
+        pl = self.pl
         i, j, k = self.trip[t]
         aux, paos, lm, X = self.t_ribfs[t], self.t_paos[t], self.t_lmos[t], self.X_tno[t]
         nv = X.shape[1]
