@@ -3654,6 +3654,25 @@ For the same CH₂ PBE0 TDA root at level 3, the total excited-state energy
 discrepancy increases from 1.80e−6 to 5.38e−6 Eh while the gradient
 discrepancy decreases from 1.82e−3 to 1.30e−4 Eh/bohr.
 
+## DMSO refractive index in SMD
+
+ORCA 7.0.0 reports `Soln=1.4170` and `Soln25=1.4773` for DMSO.
+The [Minnesota table, p. 4](https://comp.chem.umn.edu/solvation/mnsddb.pdf#page=4)
+lists 1.4783 for both. With only `%cpcm soln 1.4783 end` added to
+otherwise identical ORCA inputs, the total energy changes by
+−84.79562 µEh for water, −76.23868 µEh for formate and −28.13270 µEh
+for methyl iodide. Each shift follows the CDS energy within 2e−12 Eh.
+Radii, point counts and the dielectric contribution remain the same.
+Both EEQ and CEH give the same shifts for water and formate.
+
+The [inputs, controls and replay](M6_DRACO.md#dmso-descriptor) indicate
+a likely solvent descriptor discrepancy. They do not identify the
+origin of the data. A separate CH₃I error in our initial interface
+was caused by passing the ECP charge 25 to an element-indexed CDS
+routine. Restoring iodine's atomic number 53 in that call resolved
+the residual in four solvents. The model's electronic Hamiltonian
+retains the ECP and the independent descriptor table is unchanged.
+
 ## C-PCM single-ion Born energy and the two Gregersen–York tables
 
 **Assessment.** ORCA 7.0.0 has a measurable finite-grid bias in a

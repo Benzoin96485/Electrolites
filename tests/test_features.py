@@ -125,6 +125,7 @@ drivers = {
     'cis_d': 'solve_window', 'dh_td': 'solve_window',
     'cc_family': 'kernel', 'pccsd': 'kernel',
     'drop': 'build', 'isodensity': 'build', 'nonelectrostatic': 'solvation',
+    'draco': 'attach',
     'moist': 'attach', 'pressure': 'attach',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators',

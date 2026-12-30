@@ -423,6 +423,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
+| [DRACO dynamic cavities](docs/M6_DRACO.md) | `draco.attach` [E] | Native analytic EEQ, xTB CEH with numerical charge response and an optional standalone control. External parameter data. |
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
 | [Cavities, cavitation and dispersion](docs/M3_CAVITY_TERMS.md) | `drop`, `isodensity`, `nonelectrostatic.solvation` [E] | SvdW-DROP and self-consistent density contours. Accessible-area terms for H, C, N and O with explicit nonaqueous number densities |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies and gradients. Retain negative amplitudes by default or set `suppress_negative=True` |

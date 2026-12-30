@@ -336,6 +336,9 @@ register('isodensity', 'isodensity',
          doc='[C02, M3] Self-consistent isodensity surfaces with first derivatives.')
 register('nonelectrostatic', 'nonelectrostatic',
          doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
+register('draco', 'draco',
+         doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
+             'analytic EEQ and numerical CEH response with optional external data.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')

@@ -42,6 +42,7 @@ and a reproduction of an experiment are separate claims.
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
 | CIS(D) and double hybrids | [Spin-resolved orbital lists](M3_TD_WINDOWS.md) for response and all four RI doubles terms | Real RHF/UHF CIS or RKS/UKS TDA and full TDDFT, both backends. Independent determinants cover three missing ORCA calculations. No individual pair masks or corrected transition moments. |
 | Triplet state gradients | [Vacuum](M3_TRIPLET_GRAD.md) and [LR-C-PCM](M3_TRIPLET_CPCM.md) TDA and full response for conventional RHF/RKS | The full-response extension is for first derivatives. The [ORCA displacement tests](M3_TRIPLET_CPCM_ORCA.md) include a separate [integral reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md). |
+| Charge-dependent solvation | [DRACO](M6_DRACO.md) on iSwiG or DROP surfaces with C-PCM, SMD and COSMO | External DRACO 1.0.0 data. Analytic EEQ or closed-shell CEH with external xTB numerical response. No Hessians. |
 | Solvated TD gradients | [Singlet and triplet](M3_TD_CPCM.md) and [unrestricted spin-conserving](M3_UTD_CPCM.md) LR-C-PCM gradients, relaxed densities and populations for TDA and full TDHF/TDDFT | Conventional RHF/RKS and UHF/UKS, isolated roots, static or optical response with a common moving cavity. [Point solute potentials](M3_TD_POINT_POTENTIAL.md) are optional for gradients and populations, with [two Gaussian width tables](M3_CPCM_WIDTHS.md). Analytic excited-state Hessians require restricted TDA with native solute integrals. |
 | Spin-flip EOM-CCSD | [Left vectors and paired roots](M3_UEOM_SF_LEFT.md) with both residuals for DF-UCCSD on UHF or semicanonical high-spin ROHF, [densities and interstate spectra](M3_UEOM_SF_DENSITY.md), [tracking](M3_UEOM_SF_TRACKING.md), [gradients and relaxed densities](M3_UEOM_SF_GRAD.md), [relaxed charge, spin and natural difference orbitals](M3_UEOM_SF_RELAXED.md) and [optimization](M3_UEOM_SF_SCANNER.md) | Real collinear ΔMₛ = ±1 sectors. Gradients require isolated roots and no frozen virtual orbitals. Optical moments require two roots in one sector. The solver completes observed clusters at the cutoff. Independent starts may be needed for disconnected symmetry sectors. |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
@@ -123,6 +124,9 @@ python -m benchmarks.sci_audit gpu
 OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.cas_magnetic_rms
 python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
 python -m benchmarks.nmr_ab
+python -m pytest -q -rs tests/test_draco*.py
+# The molecular comparison below needs the optional DRACO 1.0.0 archive.
+python -m benchmarks.draco_compare --matched --controls
 python -m pytest -q -rs tests/test_cc_magnetic*.py
 python -m benchmarks.cc_magnetic_origins --verify
 python -m benchmarks.cc_magnetic water-j-all n2-j-all
