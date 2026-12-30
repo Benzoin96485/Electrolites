@@ -27,7 +27,7 @@ def _blocks(mol, coords, exponents, block):
         yield idx, system, (0, n, 0, n, n, t, t, t+1)
 
 
-def _integrals(mol, dm, coords, exponents, q, *, block=None):
+def _integrals(mol, dm, coords, exponents, q, *, block=None, second=True):
     """Return the surface ESP, static potential and both magnetic derivatives."""
     n = mol.nao
     if block is None:
@@ -49,8 +49,9 @@ def _integrals(mol, dm, coords, exponents, q, *, block=None):
         # The imaginary unit has been removed as in _vcd._fock. The
         # derivative represented by libcint ig1 has the opposite sign.
         f1 += eri('int2e_ig1', 3) @ q[idx]
-        e2 -= np.einsum('xij,ji->x', eri('int2e_gg1', 9) @ q[idx], dm)
-    return electronic, potential, f1, e2.reshape(3, 3)
+        if second:
+            e2 -= np.einsum('xij,ji->x', eri('int2e_gg1', 9) @ q[idx], dm)
+    return electronic, potential, f1, e2.reshape(3, 3) if second else None
 
 
 def prepare(mf):
@@ -89,7 +90,7 @@ def prepare(mf):
     return bare, (q, v, coords, point)
 
 
-def response(mf, state):
+def response(mf, state, *, second=True):
     """At zero field, the derivative of the scalar ESP vanishes by time reversal."""
     q, v, coords, point = state
     pcm = mf.with_solvent
@@ -97,7 +98,7 @@ def response(mf, state):
     if dm.ndim == 3:
         dm = dm.sum(axis=0)
     exp = None if point else host(pcm.surface['charge_exp'])**2
-    el, potential, f1, e2 = _integrals(mf.mol, dm, coords, exp, q)
+    el, potential, f1, e2 = _integrals(mf.mol, dm, coords, exp, q, second=second)
     if (not np.allclose(host(pcm.v_grids_n)-el, v, atol=1e-8, rtol=0.)
             or not np.allclose(host(pcm.v), potential, atol=1e-8, rtol=0.)):
         raise ValueError('inconsistent C-PCM charges or density, rebuild and solve SCF again')

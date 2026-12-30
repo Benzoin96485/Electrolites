@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .nbo import _same_density, nbo
-from .nmr import PPM, _london_response, _points, _prepare, _shielding_operators, analyze
+from .nmr import PPM, _london_reference, _london_response, _points, _shielding_operators, analyze
 from ._population import host
 
 __all__ = ['ncs', 'NCS']
@@ -162,7 +162,8 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
     """
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    xp, kind, rsh, _ = _prepare(mf, tol, max_cycle, london=True)
+    ref = _london_reference(mf, tol, max_cycle)
+    mf, xp = ref.mf, ref.xp
     if result is not None and kwargs:
         raise ValueError('give either an NBO result or options for the search')
     mol = mf.mol
@@ -171,6 +172,8 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
     if origin.shape != (3,) or not np.isfinite(origin).all():
         raise ValueError('origin must be one Cartesian point in bohr')
     if result is None:
+        if ref.fock is not None and kwargs.get('fock') is None:
+            kwargs['fock'] = ref.fock
         result = nbo(mf, **kwargs)
         s = result.npa.s
     else:
@@ -183,7 +186,7 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
     if len(result.orbitals) != len(coeff):
         raise ValueError('the NBO result and the SCF object need the same spin blocks')
 
-    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+    first = _london_response(mf, xp, ref.kind, ref.rsh, tol, max_cycle, block_size, ref.f1)
     s1 = host(first.s1)
     blocks = []
     for c, w, u, o, nlmo in zip(coeff, occ, first.u, result.orbitals, nlmos):

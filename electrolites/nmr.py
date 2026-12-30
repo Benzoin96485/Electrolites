@@ -72,7 +72,7 @@ def long_range_k(mol, dm, omega, xp):
     return xp.asarray(k.swapaxes(-1, -2)-k)
 
 
-def _prepare(mf, tol, max_cycle, *, london):
+def _prepare(mf, tol, max_cycle, *, london, fock=None):
     from .multipole import _reference
 
     xp = _reference(mf, tol, max_cycle)
@@ -90,10 +90,28 @@ def _prepare(mf, tol, max_cycle, *, london):
         omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
         if omega < 0:
             raise NotImplementedError('negative range separation')
-    grad = float(abs(xp.asarray(mf.get_grad(mf.mo_coeff, mf.mo_occ, mf.get_fock()))).max())
+    if fock is None:
+        fock = mf.get_fock()
+    grad = float(abs(xp.asarray(mf.get_grad(mf.mo_coeff, mf.mo_occ, fock))).max())
     if not grad < 1e-4:
         raise ValueError(f'the SCF orbital gradient {grad:.1e} is too large for response')
     return xp, kind, (omega, alpha, hyb), grad
+
+
+def _london_reference(mf, tol, max_cycle):
+    """Keep the variational C-PCM Fock for the reference and its London derivative."""
+    fock = f1 = None
+    if getattr(mf, 'with_solvent', None) is not None:
+        from . import _magnetic_pcm
+
+        bare, state = _magnetic_pcm.prepare(mf)
+        f1, _ = _magnetic_pcm.response(mf, state, second=False)
+        # Re-evaluating the original get_fock can replace the stored
+        # solvent charges. The stationary potential is already available.
+        fock = bare.get_fock()+mf.with_solvent.v
+        mf = bare
+    xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=True, fock=fock)
+    return SimpleNamespace(mf=mf, xp=xp, kind=kind, rsh=rsh, grad=grad, f1=f1, fock=fock)
 
 
 def magnetic_kernel(mf, tau=None):
@@ -140,22 +158,22 @@ def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_siz
     atoms are zero-based (default all, ghost atoms included). points are
     coordinates in bohr, which need neither basis functions nor grid points.
     Meta-GGAs use Dobson's gauge-invariant kinetic energy density. For open
-    shells this excludes the temperature-dependent spin part.
+    shells this excludes the temperature-dependent spin part. Equilibrium
+    C-PCM includes the phase derivative of the self-consistent field.
     """
-    xp, kind, (omega, alpha, hyb), grad = _prepare(mf, tol, max_cycle, london=True)
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    mol = mf.mol
-    atoms, coords = _points(mol, atoms, points)
-    d, p, residual = _shielding(mf, xp, kind, (omega, alpha, hyb), coords, tol, max_cycle,
-                                block_size)
+    atoms, coords = _points(mf.mol, atoms, points)
+    ref = _london_reference(mf, tol, max_cycle)
+    d, p, residual = _shielding(ref.mf, ref.xp, ref.kind, ref.rsh, coords, tol, max_cycle,
+                                block_size, ref.f1)
     total = d+p
     return dict(atoms=atoms, coords=coords, dia=d, para=p, total=total,
                 isotropic=np.trace(total, axis1=1, axis2=2)/3, residual=residual,
-                orbital_gradient=grad, backend='cpu' if xp is np else 'gpu')
+                orbital_gradient=ref.grad, backend='cpu' if ref.xp is np else 'gpu')
 
 
-def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size):
+def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
     """First-order Fock and overlap matrices of London orbitals and the orbital response."""
     from ._vcd import _fock
 
@@ -169,6 +187,8 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size):
     slices = mol.aoslice_by_atom()[:, 2:]
     centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
     f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
+    if f1_pcm is not None:
+        f1 += xp.asarray(f1_pcm)
     dm = xp.asarray(mf.make_rdm1())
     if restricted:
         dm = dm[None]
@@ -191,8 +211,8 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size):
                            residual=residual)
 
 
-def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
-    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size, f1_pcm=None):
+    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm)
     dm = host(mf.make_rdm1())
     d0 = dm if dm.ndim == 2 else dm.sum(axis=0)
     return *_expectation(mf.mol, d0, host(sum(first.d1)), coords), first.residual
@@ -238,7 +258,10 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
     origin (bohr) is the zero of the coordinates in the London phases, by default the
     center of nuclear charge. The shielding does not depend on it, but the contributions do.
     """
-    xp, kind, rsh, _ = _prepare(mf, tol, max_cycle, london=True)
+    if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
+        raise ValueError('block_size must be a positive integer')
+    ref = _london_reference(mf, tol, max_cycle)
+    mf, xp = ref.mf, ref.xp
     mol = mf.mol
     atoms, coords = _points(mol, atoms, points)
     c = host(mf.mo_coeff if orbitals is None else orbitals)
@@ -256,7 +279,7 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
         raise ValueError('origin must be one Cartesian point in bohr')
     # moving the origin multiplies every London orbital by a constant phase [B, ao]
     phase = .5*np.cross(origin, centers).T
-    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+    first = _london_response(mf, xp, ref.kind, ref.rsh, tol, max_cycle, block_size, ref.f1)
     s, d0 = mol.intor('int1e_ovlp'), host(mf.make_rdm1())
     c, d0 = (c[None], d0[None]) if restricted else (c, d0)
     occ, out = [], []

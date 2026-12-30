@@ -216,7 +216,7 @@ class Field:
             dm = np.array([a @ a.conj().T for a in c])
         raise AssertionError('complex SCF did not converge')
 
-    def moment(self, i, giao):
+    def moment(self, i, giao, physical=False):
         """Integral of r x j / r^3 about nucleus i, with j in the gauge of that nucleus."""
         mf = self.mf
         grid = dft.gen_grid.Grids(mf.mol)
@@ -225,7 +225,8 @@ class Field:
         r = grid.coords
         rho, _, _, j = self.density(_values(mf.mol, r, self.field, giao), self.dm.sum(0))
         x = mf.mol.atom_coord(i)
-        j = j+.5*rho*np.cross(self.field, x-self.origin)[:, None]
+        offset = r if physical else x[None]
+        j = j+.5*rho*np.cross(self.field, offset-self.origin).T
         r = r-x
         return (grid.weights/np.linalg.norm(r, axis=1)**3) @ np.cross(r, j.T)
 
@@ -267,7 +268,7 @@ def test_pcm_finite_field(xc, spin, point, surface):
     else:
         mf = base.PCM()
         mf.with_solvent.set(**kw)
-    mf.run(dm0=base.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-8, max_cycle=150)
+    mf.run(base.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-8, max_cycle=150)
     assert mf.converged
     q = mf.with_solvent._intermediates['q_sym'].copy()
     m = mag.magnetizability(mf)
@@ -285,6 +286,32 @@ def test_pcm_finite_field(xc, spin, point, surface):
     bare = mag.magnetizability(mf.undo_solvent())
     assert abs(N @ bare['total'] @ N+fine) > 1.e-5
 
+
+
+@pytest.mark.parametrize('point, spin, xc', [
+    (False, 0, None), (True, 1, None), (False, 1, 'tpss'), (True, 0, 'camb3lyp')])
+def test_pcm_shielding_by_physical_current(point, spin, xc):
+    """At each field solve for all charges, then integrate the total current."""
+    from electrolites import nmr, td_point_potential
+
+    mol = gto.M(atom=H3 if spin else H4, basis='6-31g', spin=spin, verbose=0)
+    base = _run(mol, xc)
+    kw = dict(eps=35., lebedev_order=9)
+    if point:
+        mf = td_point_potential.attach(base, **kw)
+    else:
+        mf = base.PCM()
+        mf.with_solvent.set(**kw)
+    mf.run(base.make_rdm1(), conv_tol=1.e-13, conv_tol_grad=1.e-8)
+    assert mf.converged
+    h = .002
+    ref = []
+    for b in np.eye(3):
+        f = Field(mf, h*b, True)
+        ref.append(f.moment(0, True, physical=True)*nmr.PPM/h)
+    tensor = nmr.shielding(mf, atoms=[0])['total'][0]
+    np.testing.assert_allclose(tensor, ref, atol=2.e-3, rtol=0.)
+    assert abs(tensor-tensor.T).max() > .01
 
 
 def _one_center(spin=0):
