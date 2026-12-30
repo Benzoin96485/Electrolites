@@ -261,7 +261,12 @@ def _check_roots(adc, xp, es, selected):
         raise ValueError('expected finite real UADC moments and orthonormal eigenvectors')
     if xp is np:
         # PySCF 2.13 logs Davidson convergence without retaining the flags.
-        sigma, _ = es.gen_matvec(eris=es.transform_integrals())
+        eris = es.transform_integrals()
+        if es.method_type == 'ee':
+            from . import _uadc_ee
+            sigma = _uadc_ee.matvec(es, es.get_imds(eris), eris)
+        else:
+            sigma, _ = es.gen_matvec(eris=eris)
         residual = np.array([np.linalg.norm(sigma(u.copy()) - e*u)
                              for u, e in zip(v.T, es.E[selected])])
     else:
@@ -286,12 +291,18 @@ def solve(adc, indices=(0,), *, group_degenerate=False, degeneracy_tol=1.e-8, re
     """
     if not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
-    xp, es, module, method = _backend(adc)
+    xp, es, module, method = _backend(adc, allow_ee_df=True)
+    if xp is np and es.with_df is not adc.with_df:
+        raise ValueError('density fitting changed after the ADC solve')
     e = host(es.E)
     if e.ndim != 1 or not np.isrealobj(e) or not np.isfinite(e).all():
         raise ValueError('expected finite real UADC energies')
     groups = _groups(e, indices, group_degenerate, degeneracy_tol)
-    _check_roots(adc, xp, es, [i for group in groups for i in group])
+    selection = [i for group in groups for i in group]
+    if (hasattr(es, 'triplet_dimension') and np.argmax(e) in selection
+            and es.next_energy-e.max() <= degeneracy_tol):
+        raise ValueError('increase nroots to include the complete triplet group')
+    _check_roots(adc, xp, es, selection)
     if xp is np:
         ref = adc.make_ref_rdm1(with_frozen=False)
     else:

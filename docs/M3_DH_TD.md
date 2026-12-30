@@ -9,6 +9,8 @@ response and a spin-resolved RI doubles correction. Both RKS and UKS
 accept conventional integrals (default) or a
 [density-fitted SCF and response](M3_TD_DF.md).
 Energies are in hartree and retain the original response root order.
+For [oscillator and rotatory strengths](M3_DH_TD_STRENGTH.md) at
+both energies, use `dh_td_strength.analyze` on the same roots.
 
 ## Usage
 
