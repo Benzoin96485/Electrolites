@@ -466,7 +466,7 @@ register('mp2_magnetic', 'mp2_magnetic',
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
-             'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')
+             'spin-spin ZFS, closed-shell nuclear couplings and longitudinal UHF spin response.')
 register('dlpno_hfc', 'dlpno_hfc',
          doc='[F05] High-spin DLPNO-CCSD first-order densities, HFC and EFG '
              'in ordinary PNO spaces, with QRO and ROHF references.')
