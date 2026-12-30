@@ -7,6 +7,7 @@ import numpy as np
 
 from ._population import array_module, host
 from .cis_d import _evaluate, _unrestricted, solve_frozen, solve_window
+from ._doubles_parent import build_parent
 from ._doubles_window import _SelectedResponse
 from .dhdft import PARAMETERS
 
@@ -63,31 +64,18 @@ def _model(name):
     return name, _PARENTS[parent], np.asarray(weights)
 
 
-def reference(mol, model, *, gpu=False, jfit=None):
+def reference(mol, model, *, gpu=False, jfit=None, jkfit=None):
     """Build an unrun RKS parent, or UKS if mol.spin is nonzero.
 
-    For LC models jfit selects RI-J with exact K. For an unrestricted closed
+    Set jfit for RI-J with exact K, or jkfit to fit both J and K. The
+    doubles auxiliary basis is independent. For an unrestricted closed
     shell use mf.to_uks() and run its kernel from the converged density.
     """
     from pyscf import dft
     name, xc, _ = _model(model)
     lc = _MODELS[name][0] in _LC
-    if jfit is not None and not lc:
-        raise NotImplementedError('jfit is supported for LC models only')
     mf = (dft.UKS if mol.spin else dft.RKS)(mol, xc=xc)
-    if gpu:
-        if lc:
-            # The device semilocal exchange and the long-range K operator
-            # must use the same omega before the very first SCF build.
-            from . import xc_omega
-            xc_omega.apply()
-        mf = mf.to_gpu()
-        if jfit is not None:
-            from . import patch
-            patch('fastdfj')
-    if jfit is not None:
-        mf = mf.density_fit(auxbasis=jfit, only_dfj=True)
-    return mf
+    return build_parent(mf, gpu=gpu, jfit=jfit, jkfit=jkfit, lc=lc)
 
 
 def reweight(result, model):
@@ -114,8 +102,8 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     Neese. TDA gives the same result in both modes. Neither option changes
     the response solution or subtracts another ground-state MP2 energy.
 
-    By default the doubles use full Coulomb integrals. For LC models
-    doubles='orca7-nori' reproduces the observed ORCA 7.0.0 NoRI path,
+    Fitted parents require the default full-Coulomb doubles. For conventional
+    LC parents doubles='orca7-nori' reproduces the ORCA 7.0.0 NoRI path,
     including mixed three-centre integrals and unit WB2GP-PLYP scaling.
     """
     name, xc, _ = _model(model)
@@ -128,9 +116,8 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     if (getattr(mf, 'xc', None) != xc or getattr(mf, 'disp', None)
             or getattr(mf, 'omega', None) or mf.do_nlc()):
         raise ValueError(f'{name} requires the KS parent built by dh_td.reference')
-    df = getattr(mf, 'with_df', None)
-    if df is not None and not (lc and getattr(mf, 'only_dfj', False) and doubles == 'coulomb'):
-        raise NotImplementedError('RI-J requires an LC parent, exact K and Coulomb doubles')
+    if getattr(mf, 'with_df', None) is not None and doubles != 'coulomb':
+        raise NotImplementedError('RI-J and RI-JK parents require Coulomb doubles')
     omega, long_range, hf = mf._numint.rsh_and_hybrid_coeff(xc)
     if lc and (omega <= 0 or not np.isclose(long_range, 1.)):
         raise ValueError('expected full long-range exchange')
@@ -142,7 +129,6 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     result = evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
                       projection=projection, rs=rs)
     result.update(projection=projection, doubles=doubles, parent_xc=xc,
-                  jfit=getattr(df, 'auxbasis', None),
                   omega=omega, hf=hf)
     if isinstance(td, _SelectedResponse):
         result.update(occupied=td.occupied, virtual=td.virtual)

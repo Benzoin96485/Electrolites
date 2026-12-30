@@ -23,8 +23,8 @@ def test_models():
     assert len(models) == 9
     with pytest.raises(ValueError, match='unknown'):
         dh_td.reference(mol, 'PBE-QIDH')
-    with pytest.raises(NotImplementedError, match='LC models'):
-        dh_td.reference(mol, 'B2PLYP', jfit=JFIT)
+    mf = dh_td.reference(mol, 'B2PLYP', jfit=JFIT)
+    assert mf.only_dfj and mf.with_df.auxbasis == JFIT
 
 
 @pytest.mark.parametrize('control', ['nori', 'rijonx'])

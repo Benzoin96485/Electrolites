@@ -22,6 +22,8 @@ def reference(name, singlet, gpu):
 
 
 def compare(name, a):
+    if a['parent_fit'] != 'conventional':
+        raise ValueError('these ORCA controls require conventional RHF')
     ref = DATA['cases'][name]
     subset = slice(0, 3) if a['singlet'] else slice(3, 6)
     terms = np.column_stack([a[k] for k in ('external', 'internal', 'v3', 'components')])[:3]

@@ -13,7 +13,7 @@ from time import perf_counter
 import numpy as np
 from pyscf import gto
 
-from benchmarks.dh_td import CONTROLS as CLOSED, JFIT
+from benchmarks.dh_td import CONTROLS as CLOSED, JFIT, check_control
 from electrolites import dh_td
 from electrolites._population import array_module, host
 
@@ -157,6 +157,7 @@ def dense(mf, tda, nroots=NROOTS):
 
 
 def compare(name, control, a, data=None):
+    check_control(a, control)
     data = data or json.loads(DATA_FILE.read_text())
     parent = next(p for p, m in families(control).items() if a['model'] in m)
     ref = data['controls'][control][name][parent]['tda' if a['tda'] else 'td']
