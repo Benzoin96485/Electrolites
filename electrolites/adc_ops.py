@@ -1,20 +1,24 @@
 """One-photon absorption and ECD from full EE-ADC(2) ISR transition densities.
 
-Use analyze(adc) after an RHF or UHF valence or CVS-EE solve. Results
-are host arrays compatible with ops.spectrum and ecd.spectrum. See
-docs/M3_ADC_OPS.md for orientation, grouping and gauge conventions.
+Use analyze(adc) for ground-state absorption and transient(adc, initial)
+for excited-state absorption after an RHF or UHF valence or CVS-EE solve.
+Results are host arrays compatible with ops.spectrum and ecd.spectrum.
+See docs/M3_ADC_OPS.md and docs/M3_ADC_ESA.md for conventions.
 """
+from itertools import product
+from numbers import Integral
+
 import numpy as np
 from pyscf.adc import radc
 
-from . import adc_population, ops, uadc_population
+from . import _adc_esa, adc_population, ops, uadc_population
 from ._population import host
 from .ops import spectrum
 
-__all__ = ['analyze', 'polarized', 'spectrum']
+__all__ = ['analyze', 'transient', 'transition_density', 'polarized', 'spectrum']
 
 
-def _restricted_metric(es, groups, slices, density, xp):
+def _restricted_metric(es, groups, slices, data, xp):
     """Orthonormalize repeated singlet roots and moments in the same basis.
 
     Both restricted backends store the full columns on the host. Only
@@ -36,7 +40,7 @@ def _restricted_metric(es, groups, slices, density, xp):
         if w[0] <= 1.e-8*w[-1]:
             raise ValueError('linearly dependent vectors in a degenerate ADC group')
         inverse = (q / np.sqrt(w)) @ q.T
-        block = density[rows]
+        block = data[rows]
         block[:] = (xp.asarray(inverse) @ block.reshape(len(group), -1)).reshape(block.shape)
 
 
@@ -93,21 +97,7 @@ def _collapse(result, slices):
             result[key] = np.add.reduceat(a, starts, axis=0)
 
 
-def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=False,
-            angular_points=110, group_degenerate=False, degeneracy_tol=1.e-8):
-    """Analyze positive-energy EE-ADC(2) roots with full transition moments.
-
-    Pass the parent solver. Indices are zero-based, defaulting to all
-    computed roots. For a complete repeated eigenvalue select every member
-    with group_degenerate=True. This returns summed strengths at the mean
-    energy, with a shared adjusted origin and no signed moment arrays.
-    The clustering tolerance is in hartree.
-
-    By default include ECD, magnetic dipole, electric quadrupole, adjusted
-    and second-order isotropic strengths. Set semiclassical=True for full
-    transverse plane-wave absorption and ECD. Origin is 'mass', 'charge' or a point
-    in bohr. Rotatory strengths are in a.u. and in 1e-40 cgs (_cgs suffix).
-    """
+def _states(adc, indices, group_degenerate, degeneracy_tol):
     restricted = isinstance(adc, radc.RADC)
     if restricted:
         xp, es = adc_population._spectrum(adc)
@@ -132,7 +122,6 @@ def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=
             or getattr(mf, 'with_solvent', None) is not None
             or getattr(adc, 'with_solvent', None) is not None):
         raise NotImplementedError('requires nonrelativistic spherical all-electron ADC in vacuum')
-    point = ops._origin(mol, origin, multipoles, semiclassical, angular_points)
     e = host(es.E)
     if (e.ndim != 1 or not e.size or e.dtype.kind != 'f' or not np.isfinite(e).all()
             or es.P.shape != e.shape or es.U.ndim != 2 or es.U.shape[1] != len(e)):
@@ -149,15 +138,12 @@ def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=
         adc_population._check_roots(es, selected)
     else:
         uadc_population._check_roots(adc, xp, es, selected)
-    rho = _density(adc, es, xp, restricted, selected)
     offsets = np.cumsum([0] + list(map(len, groups)))
     slices = [slice(i, j) for i, j in zip(offsets[:-1], offsets[1:])]
-    if restricted:
-        _restricted_metric(es, groups, slices, rho, xp)
-    energy = e[selected]
-    for rows in slices:
-        energy[rows] = energy[rows].mean()
+    return xp, es, restricted, method, groups, slices, selected
 
+
+def _optical(mol, energy, point, xp, rho, multipoles, semiclassical, angular_points, slices):
     def contract(integrals, odd):
         # The same ordered density contains even and odd parts, unlike
         # the X+Y and X-Y amplitudes in linear-response TDHF.
@@ -172,6 +158,35 @@ def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=
     for gauge, key, weight in [('length', 'dipole', energy), ('velocity', 'velocity', 1./energy)]:
         x = result[key]
         result['f_'+gauge+'_tensor'] = 2*weight[:, None, None]*x[:, :, None]*x[:, None, :]
+    return result
+
+
+def analyze(adc, indices=None, *, origin='mass', multipoles=True, semiclassical=False,
+            angular_points=110, group_degenerate=False, degeneracy_tol=1.e-8):
+    """Analyze positive-energy EE-ADC(2) roots with full transition moments.
+
+    Pass the parent solver. Indices are zero-based, defaulting to all
+    computed roots. For a complete repeated eigenvalue select every member
+    with group_degenerate=True. This returns summed strengths at the mean
+    energy, with a shared adjusted origin and no signed moment arrays.
+    The clustering tolerance is in hartree.
+
+    By default include ECD, magnetic dipole, electric quadrupole, adjusted
+    and second-order isotropic strengths. Set semiclassical=True for full
+    transverse plane-wave absorption and ECD. Origin is 'mass', 'charge' or a point
+    in bohr. Rotatory strengths are in a.u. and in 1e-40 cgs (_cgs suffix).
+    """
+    xp, es, restricted, method, groups, slices, selected = _states(
+        adc, indices, group_degenerate, degeneracy_tol)
+    point = ops._origin(es.mol, origin, multipoles, semiclassical, angular_points)
+    rho = _density(adc, es, xp, restricted, selected)
+    if restricted:
+        _restricted_metric(es, groups, slices, rho, xp)
+    energy = host(es.E)[selected]
+    for rows in slices:
+        energy[rows] = energy[rows].mean()
+    result = _optical(es.mol, energy, point, xp, rho, multipoles, semiclassical,
+                      angular_points, slices)
     if group_degenerate:
         _collapse(result, slices)
     # e_ev is the line energy consumed by ecd.spectrum.
@@ -191,3 +206,105 @@ def polarized(result, polarization, *, gauge='length'):
     p /= np.max(np.abs(p))
     p /= np.linalg.norm(p)
     return np.einsum('i,nij,j->n', p, result['f_'+gauge+'_tensor'], p)
+
+
+def _pair_density(adc, data, pairs, *, spin=False):
+    xp, es, restricted, _, groups, slices, selected = data
+    # Reuse the ground transition checks, including active-space consistency
+    # for both spin channels and the stored length oscillator strengths.
+    _density(adc, es, xp, restricted, selected)
+    vectors = es.U[:, selected].T.copy()
+    if restricted:
+        # Restricted solver columns are on the host, including the GPU solver.
+        _restricted_metric(es, groups, slices, vectors, np)
+    pos = {root: i for i, root in enumerate(selected)}
+    return _adc_esa.densities(es, xp, restricted, vectors,
+                              [(pos[i], pos[j]) for i, j in pairs], spin=spin)
+
+
+def transition_density(adc, initial, final, *, spin_resolved=False, degeneracy_tol=1.e-8):
+    """Return D for <initial|O|final> = Tr(O D) between two isolated EE roots.
+
+    Both directions are allowed. Root indices are zero-based. The result is
+    a host AO matrix, or two matrices (alpha, beta) for spin_resolved=True.
+    Use transient with group_degenerate=True for invariant grouped strengths.
+    """
+    if not isinstance(spin_resolved, (bool, np.bool_)):
+        raise ValueError('spin_resolved must be boolean')
+    data = _states(adc, (initial, final), False, degeneracy_tol)
+    rho = _pair_density(adc, data, [(initial, final)], spin=spin_resolved)
+    return host(rho[..., 0, :, :].swapaxes(-2, -1))
+
+
+def _lines(groups, e, initial):
+    all_pairs = isinstance(initial, str) and initial == 'all'
+    if not all_pairs and (not isinstance(initial, Integral) or isinstance(initial, bool)
+                          or not any(initial in g for g in groups)):
+        raise ValueError("initial must be a selected zero-based ADC index or 'all'")
+    levels = {g: e[list(g)].mean() for g in groups}
+    lines, skipped = [], []
+    ordered = sorted(groups, key=lambda g: (levels[g], g))
+    for n, left in enumerate(ordered):
+        if not all_pairs and initial not in left:
+            continue
+        for right in ordered[n+1:]:
+            gap = levels[right]-levels[left]
+            if gap <= 1.e-8:
+                skipped.append((left, right))
+            else:
+                lines.append((gap, left, right))
+    if not lines:
+        raise ValueError('no higher excited state separated by more than 1e-8 Eh')
+    return sorted(lines), tuple(skipped)
+
+
+def transient(adc, initial=0, *, indices=None, origin='mass', multipoles=True,
+              semiclassical=False, angular_points=110, group_degenerate=False,
+              degeneracy_tol=1.e-8, return_density=False):
+    """Upward EE-ADC(2) lines with ordered second-order ISR transition densities.
+
+    ADC root indices are zero-based. Select an initial root or 'all' for
+    every upward pair among indices (all computed roots by default).
+    For a repeated eigenvalue, select the complete group and request
+    group_degenerate=True. This averages populations within the initial
+    group, sums over the final group and omits basis-dependent amplitudes.
+    initial_groups and final_groups contain the full labels for each line.
+
+    For isolated roots return_density=True adds host AO matrices with
+    <initial|O|final> = Tr(O D). Other optical fields follow analyze.
+    See docs/M3_ADC_ESA.md for orientation and perturbation orders.
+    """
+    if not isinstance(return_density, (bool, np.bool_)):
+        raise ValueError('return_density must be boolean')
+    if group_degenerate and return_density:
+        raise ValueError('individual densities are undefined for grouped spectra')
+    data = _states(adc, indices, group_degenerate, degeneracy_tol)
+    xp, es, restricted, method, groups, _, _ = data
+    point = ops._origin(es.mol, origin, multipoles, semiclassical, angular_points)
+    e = host(es.E)
+    lines, skipped = _lines(groups, e, initial)
+    pairs, slices, energy = [], [], []
+    for gap, left, right in lines:
+        start = len(pairs)
+        pairs.extend(product(left, right))
+        slices.append(slice(start, len(pairs)))
+        energy.extend([gap]*(len(pairs)-start))
+
+    rho = _pair_density(adc, data, pairs)
+    result = _optical(es.mol, np.asarray(energy), point, xp, rho, multipoles,
+                      semiclassical, angular_points, slices)
+    if group_degenerate:
+        _collapse(result, slices)
+        size = np.array([len(g) for _, g, _ in lines])
+        for key, value in result.items():
+            if key.startswith(('f_', 'R_', 'df_')):
+                value /= size.reshape((-1,)+(1,)*(value.ndim-1))
+    if return_density:
+        result['transition_density'] = host(rho.swapaxes(1, 2))
+    result.update(initial=np.array([i[0] for _, i, _ in lines]),
+                  final=np.array([j[0] for _, _, j in lines]),
+                  initial_groups=tuple(i for _, i, _ in lines),
+                  final_groups=tuple(j for _, _, j in lines),
+                  skipped_groups=skipped, root_energy=e.copy(), e_ev=result['energy_ev'],
+                  method=method, reference='RHF' if restricted else 'UHF')
+    return result
