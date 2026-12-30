@@ -7,6 +7,11 @@ level. At spin equilibrium only $J=0$ remains occupied. The distinction
 changes the leading centrifugal part of a [body-fixed vibrational
 average](M3_VIBRATIONAL_AVERAGE.md).
 
+For a homonuclear diatomic with an explicitly supplied nuclear spin,
+including spin zero, see [general pair weights](M3_ROTOR_PAIR.md).
+The H/D labels and the automatic assignments below keep their own
+ortho/para convention.
+
 ## Usage
 
 ```python
@@ -206,7 +211,7 @@ change $\partial_{q_i}\omega_j=\phi_{ijj}/2$ to the spacings.
 
 ### Controlling the angular cutoff
 
-Both sectors are reported, so `max_j` must be at least one. In the odd
+Both H/D sectors are reported, so `max_j` must be at least one. In the odd
 sector $\langle J_i^2\rangle\ge1$. For an asymmetric top let
 $B_t=\min(B_k,B_l)$ and $L=J(J+1)$. Its odd excitation energy above
 $B_i+B_t$ is bounded below by

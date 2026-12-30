@@ -91,6 +91,9 @@ def ensemble(rotational, temperature=0., *, rtol=1e-10, max_j=512, spin=None, od
     With spin=None use all rotational states with equal statistical weight.
     A SpinStatistics object selects one pair of equivalent nuclei in an
     explicitly specified electronic and vibrational symmetry sector.
+    Explicit nuclear_spin for a homonuclear diatomic returns symmetric
+    and antisymmetric pair-spin sectors (the latter is None for I=0).
+    The mechanical rotor angular momentum excludes electronic spin.
     For a nonlinear rotor specify the exchange axis in the input ordering.
     With vibrational_parity='thermal', also supply odd_frequency, the
     harmonic energy (hartree) of the single antisymmetric normal mode.
@@ -183,6 +186,8 @@ def response(ff, temperature=0., *, rtol=1.e-10, max_j=512, spin=None):
     frequency = None
     if spin is not None:
         spin = _field_spin(ff, b, spin)
+        if len(b) == 2 and len(w) != 1:
+            raise ValueError('a spin-weighted diatomic requires one vibrational mode')
         if spin.odd_mode is not None and spin.odd_mode >= len(w):
             raise ValueError('odd_mode index out of range')
         if (spin.odd_mode is not None

@@ -5,7 +5,7 @@ The nuclear-spin labels depend on both the isotope and the specified
 electronic and vibrational exchange parities. See docs/M3_ROTOR_SPIN.md.
 """
 from dataclasses import dataclass, field, replace
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 from pyscf.data import nist
@@ -17,7 +17,7 @@ from .vibrational_average import _KB, _array, _directions
 
 @dataclass(frozen=True)
 class SpinStatistics:
-    """Nuclear-spin statistics for two protons ('1H') or two deuterons ('2H').
+    """Nuclear-spin statistics for one pair of equivalent nuclei.
 
     Both electronic_parity and vibrational_parity are required. Give +1
     for symmetric and -1 for antisymmetric under exchange of the pair.
@@ -26,12 +26,18 @@ class SpinStatistics:
     ortho_fraction=None gives spin equilibrium. A fraction in [0,1] holds
     that composition fixed at all temperatures, including 0 K.
 
-    On a force field with geometry, 'auto' recognizes H2/D2 or bent
-    H2O/D2O and verifies the exchange axis. Given only rotational constants
-    specify the isotope and, for a top, exchange_axis (zero-based index of
+    For the H/D model, 'auto' recognizes H2/D2 or bent H2O/D2O and
+    verifies the exchange axis on a field with geometry. Given only
+    constants specify the isotope and, for a top, exchange_axis (index of
     the principal axis for the exchanging half turn). odd_mode identifies
     the one antisymmetric coordinate in a manual model. Use linear rotors
     only for homonuclear diatomics. Spectator spin factors are omitted.
+
+    For a general homonuclear diatomic specify nuclear_spin=I for each
+    nucleus and leave isotope='auto'. Give symmetric_fraction for a fixed
+    fraction in the symmetric *pair-spin* subspace. The electronic sign
+    is the exchange character, including for I=0. This is a mechanical
+    rigid rotor without electronic fine structure. See M3_ROTOR_PAIR.md.
     """
 
     isotope: str = 'auto'
@@ -40,6 +46,8 @@ class SpinStatistics:
     ortho_fraction: float | None = field(default=None, kw_only=True)
     exchange_axis: int | None = field(default=None, kw_only=True)
     odd_mode: int | None = field(default=None, kw_only=True)
+    nuclear_spin: float | None = field(default=None, kw_only=True)
+    symmetric_fraction: float | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         if not isinstance(self.isotope, str) or self.isotope not in ('1H', '2H', 'auto'):
@@ -52,6 +60,24 @@ class SpinStatistics:
                 raise ValueError('give each exchange parity explicitly as +1 or -1')
         if self.ortho_fraction is not None and _number(self.ortho_fraction, 'ortho_fraction') > 1:
             raise ValueError('ortho_fraction must be in [0, 1]')
+        if self.nuclear_spin is not None:
+            spin = self.nuclear_spin
+            # Both pair dimensions must fit signed 64-bit integers.
+            if (isinstance(spin, bool) or not isinstance(spin, Real)
+                    or not 0 <= spin <= 2**31-1 or not (2.*spin).is_integer()):
+                raise ValueError('nuclear_spin must be a nonnegative integer or half-integer '
+                                 'with representable pair weights')
+            if self.isotope != 'auto' or self.ortho_fraction is not None:
+                raise ValueError('use nuclear_spin with symmetric_fraction and no isotope label')
+            if (self.exchange_axis is not None or self.odd_mode is not None
+                    or self.vibrational_parity != 1):
+                raise ValueError('nuclear_spin requires a diatomic stretch with vibrational_parity=+1')
+            if self.symmetric_fraction is not None:
+                x = _number(self.symmetric_fraction, 'symmetric_fraction')
+                if x > 1. or (spin == 0 and x != 1.):
+                    raise ValueError('symmetric_fraction must be in [0, 1] and equal 1 for spin zero')
+        elif self.symmetric_fraction is not None:
+            raise ValueError('symmetric_fraction requires explicit nuclear_spin')
         i = self.exchange_axis
         if i is not None and (isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < 3):
             raise ValueError('exchange_axis must be a principal axis index in 0, 1, 2')
@@ -71,16 +97,29 @@ def _field_spin(ff, b, spin):
     if not all(key in ff for key in ('mass', 'coords', 'atoms')):
         raise ValueError('supply all of atoms, mass and coords for spin statistics on a force field')
     z = _array(ff['atoms'], 'atoms', (n,))
-    if not np.array_equal(np.sort(z), [1, 1] if n == 2 else [1, 1, 8]):
-        raise ValueError('spin statistics on molecular fields require H2, D2, H2O or D2O')
+    if spin.nuclear_spin is not None:
+        if n != 2 or z[0] != z[1] or z[0] <= 0 or z[0] != int(z[0]):
+            raise ValueError('nuclear_spin requires a homonuclear diatomic molecule')
+        i, j = 0, 1
+    else:
+        if n == 2 and not np.array_equal(z, [1, 1]):
+            raise ValueError('use explicit nuclear_spin for other homonuclear diatomics')
+        if n == 3 and not np.array_equal(np.sort(z), [1, 1, 8]):
+            raise ValueError('spin statistics on nonlinear molecular fields require H2O or D2O')
+        i, j = np.flatnonzero(z == 1)
     mass = _array(ff['mass'], 'mass', (n,))
-    i, j = np.flatnonzero(z == 1)
     if mass[i] != mass[j] or np.any(mass <= 0.):
         raise ValueError('spin statistics require an equivalent pair with identical isotope masses')
-    isotope = next((label for label, m in [('1H', 1.007825), ('2H', 2.014102)]
-                    if abs(mass[i]-m) < 5.e-4), None)
-    if isotope is None or spin.isotope not in ('auto', isotope):
-        raise ValueError('isotope assignment inconsistent with the H/D mass in amu')
+    isotope = spin.isotope
+    if z[i] == 1:
+        label = next((key for key, m in [('1H', 1.007825), ('2H', 2.014102)]
+                      if abs(mass[i]-m) < 5.e-4), None)
+        if spin.nuclear_spin is None:
+            if label is None or isotope not in ('auto', label):
+                raise ValueError('isotope assignment inconsistent with the H/D mass in amu')
+            isotope = label
+        elif label is not None and spin.nuclear_spin != {'1H': .5, '2H': 1.}[label]:
+            raise ValueError('nuclear_spin inconsistent with the H/D mass in amu')
     x = _array(ff['coords'], 'coords', (n, 3))
     m = mass*nist.AMU2AU
     r = x-m @ x/m.sum()
@@ -140,8 +179,8 @@ def _boltzmann(gap, kt):
     return np.where(gap == 0., 1., np.exp(-exponent))
 
 
-def _parity_traces(b, t, axis, rtol, max_j):
-    """Sum both rotational parities relative to their own ground energies."""
+def _parity_traces(b, t, axis, rtol, max_j, allowed):
+    """Sum allowed rotational parities relative to their own ground energies."""
     from .vibrational_rotor import _bounds, _shell
 
     # Even and odd under the exchange rotation, before nuclear-spin weights.
@@ -153,13 +192,22 @@ def _parity_traces(b, t, axis, rtol, max_j):
     numer = np.zeros((t.size, 2, len(b)))
     tail = np.zeros_like(excited)
     err = np.zeros_like(excited)
-    last = np.ones(t.size, int)
+    # I=0 diatomics have only one allowed parity. Its first level
+    # may be J=1 even in equilibrium and at zero temperature.
+    first = max(allowed)
+    if max_j < first:
+        raise RuntimeError('the odd sector requires J=1, increase max_j')
+    step = 2 if len(allowed) == 1 else 1
+    last = np.full(t.size, first, int)
     active = np.arange(t.size)
-    for j in range(1, int(max_j)+1):
+    for j in range(first, int(max_j)+1, step):
         if j > 1:
             energy, proj = _shell(b, j, axis=axis)
             parity = (np.arange(len(energy))-j) % 2
-        for p in (0, 1):
+        for p in allowed:
+            if j == 0:
+                # Ground J=0 has unit degeneracy and zero J².
+                continue
             selected = parity == p
             if not np.any(selected):
                 continue
@@ -173,10 +221,10 @@ def _parity_traces(b, t, axis, rtol, max_j):
             break
         with np.errstate(over='ignore'):
             a = b.min()/kt[active]
-        for p in (0, 1):
+        for p in allowed:
             # The odd sector starts at J=1. Its excitations are bounded
             # below by min(B) * (J(J+1) - 2), including asymmetric tops.
-            z, m = _bounds(a, j+1, len(b)-1, offset=2*p)
+            z, m = _bounds(a, j+step, len(b)-1, offset=2*p)
             partition = deg[p]+excited[active, p]
             tail[active, p], err[active, p] = z/partition, m/partition
         last[active] = j
@@ -195,8 +243,11 @@ def _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency):
     """Assign nuclear spin, vibrational parity and fixed or equilibrium populations."""
     if not isinstance(spin, SpinStatistics):
         raise ValueError('spin must be a SpinStatistics object')
-    if spin.isotope == 'auto':
-        raise ValueError('specify the isotope when no equilibrium geometry is supplied')
+    generic = spin.nuclear_spin is not None
+    if not generic and spin.isotope == 'auto':
+        raise ValueError('specify the isotope or nuclear_spin when no geometry is supplied')
+    if generic and len(b) != 2:
+        raise ValueError('nuclear_spin requires a homonuclear diatomic molecule')
     axis = spin.exchange_axis
     if (len(b) == 2) != (axis is None):
         raise ValueError('specify exchange_axis only and always for a nonlinear rotor')
@@ -207,21 +258,24 @@ def _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency):
         odd_frequency = _number(odd_frequency, 'odd_frequency', np.finfo(float).tiny)
     elif odd_frequency is not None:
         raise ValueError("odd_frequency requires vibrational_parity='thermal'")
-    if max_j < 1:
-        raise RuntimeError('the odd sector requires J=1, increase max_j')
-
     kt = t.reshape(-1)*_KB
-    ground, deg, excited, numer, tail, err, last = _parity_traces(b, t, axis, rtol, max_j)
-    # Ortho designates symmetric pair spin. Its rotational exchange
-    # parity is the required total parity times the two specified signs.
-    total = -1 if spin.isotope == '1H' else 1
-    parity_sign = 1 if thermal else spin.vibrational_parity
-    ortho = int(total*spin.electronic_parity*parity_sign < 0)
-    g = np.empty(2, int)
-    g[ortho], g[1-ortho] = (3, 1) if spin.isotope == '1H' else (6, 3)
+    # The symmetric spin subspace has n diagonal product states and
+    # one state per unordered pair. Its required rotation character
+    # includes the total boson/fermion sign and both supplied signs.
+    twice = int(2.*spin.nuclear_spin) if generic else {'1H': 1, '2H': 2}[spin.isotope]
+    n = twice+1
+    total = (-1)**twice
+    parity_sign = 1 if thermal else int(spin.vibrational_parity)
+    symmetric = int(total*int(spin.electronic_parity)*parity_sign < 0)
+    g = np.empty(2, np.int64)
+    g[symmetric], g[1-symmetric] = n*(n+1)//2, n*(n-1)//2
+    allowed = (symmetric,) if n == 1 else (0, 1)
+    ground, deg, excited, numer, tail, err, last = _parity_traces(b, t, axis, rtol, max_j, allowed)
     reduced = deg+excited
     moments = numer/reduced[..., None]
-    log_scaled = np.log(g*deg)+np.log1p(excited/deg)
+    log_scaled = np.zeros_like(reduced)
+    for p in allowed:
+        log_scaled[:, p] = np.log(float(g[p])*deg[p])+np.log1p(excited[:, p]/deg[p])
     odd_vibration = np.full_like(reduced, float(parity_sign < 0))
     even_vibration = 1.-odd_vibration
     if thermal:
@@ -247,13 +301,21 @@ def _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency):
     sectors = ground-kt[:, None]*log_scaled
     scaled = g*reduced
     weights = scaled*_boltzmann(ground, kt[:, None])
-    if spin.ortho_fraction is None:
+    fraction = spin.symmetric_fraction if generic else spin.ortho_fraction
+    if n == 1:
+        # Never normalize with an absolute partition that can vanish
+        # for a sample whose first allowed level lies above J=0.
+        fractions = np.zeros_like(weights)
+        fractions[:, symmetric] = 1.
+        partition = weights[:, symmetric]
+        free = sectors[:, symmetric]
+    elif fraction is None:
         partition = weights.sum(axis=1)
         fractions = weights/partition[:, None]
         free = -kt*(log_scaled[:, 0]+np.log1p(weights[:, 1]/weights[:, 0]))
     else:
         x = np.empty(2)
-        x[ortho], x[1-ortho] = spin.ortho_fraction, 1.-spin.ortho_fraction
+        x[symmetric], x[1-symmetric] = fraction, 1.-fraction
         fractions = np.broadcast_to(x, weights.shape)
         # Ideal mixing at fixed composition, including the absolute energy
         # of each sector's ground level. No logarithm of a vanishing weight.
@@ -270,7 +332,8 @@ def _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency):
     def report(p):
         parity = (-1)**p*parity_sign
         odd_vib = scalar(odd_vibration[:, p])
-        return dict(rovibrational_parity=parity, spin_weight=int(g[p]), origin=ground[p],
+        return dict(rovibrational_parity=parity, spin_exchange_parity=1 if p == symmetric else -1,
+                    spin_weight=int(g[p]), origin=ground[p],
                     fraction=scalar(fractions[:, p]), partition=scalar(weights[:, p]),
                     odd_vibration_fraction=odd_vib,
                     odd_rotation_fraction=odd_vib if parity > 0 else scalar(even_vibration[:, p]),
@@ -281,8 +344,12 @@ def _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency):
     mean = vector(np.einsum('np,npi->ni', fractions, moments))
     odd = scalar((fractions*odd_vibration).sum(axis=1))
     shift = odd_frequency*(odd-scalar(boltz/(1.+boltz))) if thermal else np.zeros_like(t)
+    if generic:
+        labels = dict(symmetric=report(symmetric), antisymmetric=report(1-symmetric) if n > 1 else None)
+    else:
+        labels = dict(ortho=report(symmetric), para=report(1-symmetric))
     return dict(temperature=t, rotational=b.copy(), spin=spin, partition=scalar(partition),
-                ortho=report(ortho), para=report(1-ortho), mean_j2=mean, energy=mean @ b,
+                **labels, mean_j2=mean, energy=mean @ b,
                 odd_vibration_fraction=odd, partition_energy=mean @ b+shift,
                 free_energy=scalar(free), last_j=scalar(last),
                 partition_tail=scalar((fractions*tail).sum(axis=1)),
