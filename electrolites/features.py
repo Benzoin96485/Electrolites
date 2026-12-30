@@ -298,9 +298,12 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('adc_degenerate', 'adc_degenerate',
+         doc='[G12, G15] Derivative matrices and directional splittings in '
+             'complete degenerate ADC(2) subspaces on CPU and GPU')
 register('adc_ops', 'adc_ops',
          doc='[G06, G08, G12] EE-ADC(2) absorption and circular dichroism from ground '
-             'or excited states, RHF and UHF, including core spectra and plane waves')
+             'or excited states, including plane waves, matched core–valence spectra and XES')
 register('adc_population', 'adc_population',
          doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
              'orbitals and doublet Dyson analysis on CPU and GPU')

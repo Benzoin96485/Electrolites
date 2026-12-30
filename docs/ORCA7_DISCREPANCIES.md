@@ -690,6 +690,30 @@ in slopes. Check the measured residual as well as the actual stopping
 criterion before using a doubles-corrected energy as a derivative
 reference.
 
+## ADC(2) targeting of core orbitals
+
+The [ORCA 7 ADC manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+limits core targeting. On H₂O/cc-pVDZ the undocumented use of
+`DoCore true DoCVS true CoreOrb[0]=0,0` in a 7.0.0 ADC2 calculation
+yielded repeated valence pairs at 10.699 and 12.807 eV. Adding
+`FollowCIS true` led to an SVD compression error in
+`mdci_rhf_adc.cpp` line 2166, with return code zero. In the
+documented STEOM-CCSD control the first core state is at 538.642 eV
+and its main excitation removes an electron from orbital 0. See
+the [decks, termination checks and STEOM warnings](M3_ADC_CORE_VALENCE.md#orca-700-targeting-diagnostic).
+These unsupported ADC2 inputs cannot validate CVS spectra.
+
+## ADC(2) slopes at the NH₃ double degeneracy
+
+For the [six-singlet comparison](M3_ADC_DEGENERATE.md#six-singlet-nh₃-comparison-with-orca-700)
+the maximum discrepancy in either of the two first-order slopes,
+using excitation or total energies, is 1.15e-6 Eh/bohr versus
+ORCA 7.0.0 and 1.58e-10 versus adcc. The independently reconstructed
+[ordered-product diagnostic](M1_ADC_RI_CONTROL.md#ordered-product-test)
+reduces the first discrepancy below 9.67e-8. The result is consistent
+with the same sensitivity as in the nondegenerate RI controls.
+The production matrix remains Hermitian.
+
 ## ADC(2) energies and charged-state completion
 
 For RHF water, cc-pVDZ and cc-pVDZ/C, see the [inputs, solver
