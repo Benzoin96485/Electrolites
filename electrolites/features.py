@@ -417,7 +417,7 @@ register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
 register('ccsd_f12', 'ccsd_f12',
-         doc='[D06] Canonical RHF CCSD(2)F12 with C or D approximation '
+         doc='[D06] Canonical RHF and UHF CCSD(2)F12 with C or D approximation '
              'and optional conventional triples.')
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '

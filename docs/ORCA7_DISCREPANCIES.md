@@ -49,6 +49,24 @@ example. It does not identify the internal ORCA algorithm. See the
 For `AvgProp Gtensor` the tested UHF run also needed explicit
 `%eprnmr gtensor true end` to save the equilibrium property.
 
+## Restricted and unrestricted CCSD(2)F12 for a closed shell
+
+The native ORCA 7.0.0 Ne/cc-pVTZ-F12 reference has zero reported spin
+contamination and the same HF energy on both paths. Conventional CCSD
+correlations differ by only 1e−9 Eh, yet the fixed-amplitude F12/C
+corrections are −0.024662149252 Eh on RHF and −0.025845329407 Eh on UHF.
+The UHF minus RHF difference is −0.001183180155 Eh.
+
+For twelve closed-shell comparisons (three systems, two bases and two
+approximations), the difference agrees within 3e−9 Eh with an independent
+opposite-spin quadratic contraction. Across twenty UHF comparisons, this
+diagnostic predicts ORCA minus Electrolites to 1.53e−8 Eh. Adding the
+same-spin counterpart leaves much larger errors for molecules and Ne.
+This pattern indicates a difference in the fixed-amplitude models. The
+outputs alone do not reveal the cause. The production energy preserves
+the RHF limit. See the [inputs, term definition and spin-exchange
+controls](M5_UCCSD_F12.md#native-orca-700-evidence).
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)

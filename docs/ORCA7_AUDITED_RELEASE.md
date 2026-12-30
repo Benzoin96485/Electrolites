@@ -31,7 +31,7 @@ and a reproduction of an experiment are separate claims.
 | AC0, AC0D and NEVPTS | [Direct spin-string contractions](M4_AC0_LARGE.md) with explicit workspace target | All nine terms and existing occupation thresholds. The CI vector, integral cache and dense active-pair problems must still fit. The largest determinant test covers AC0 and NEVPTS. |
 | Complex-translated MC-PDFT | [Analytic gradients, relaxed densities and dipoles](M4_CT_MCPDFT_GRADIENTS.md) including the response of state-averaged orbitals and CI | Isolated same-spin roots, real all-electron CASSCF, exact integrals. The response excludes CI-ct, frozen orbitals and density fitting. |
 | Variational CAS-srDFT | [Nuclear gradients](M4_CAS_SRDFT_GRAD.md) of a stationary CASSCF total or fixed-weight state average | No frozen orbitals, CASCI or individual gradients from an average. The GPU fitted path uses device integral derivatives. Direct ERI derivatives and short-range libxc use the host. ORCA controls use reoptimized energies. |
-| Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF only. Conventional unscaled triples. The largest matched F12 residual in the archived controls is 1.46e−8 Eh for Ne. |
+| Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF and [UHF](M5_UCCSD_F12.md), conventional unscaled triples. The largest matched RHF F12 residual is 1.46e−8 Eh. The UHF comparison isolates a separate quadratic contribution in the ORCA data. |
 | Local explicit correlation | [MP2-F12](M5_DLPNO_F12.md) and [CCSD(T)-F12](M5_DLPNO_CCSD_F12.md) in pair spaces | Dense closed-shell C and D energies. Global fitting kernels, conventional triples and documented domain and singles errors. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
 | Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
@@ -131,7 +131,8 @@ python -m benchmarks.nmr_ab
 python -m pytest -q -rs tests/test_draco*.py
 # The molecular comparison below needs the optional DRACO 1.0.0 archive.
 python -m benchmarks.draco_compare --matched --controls
-python -m pytest -q -rs tests/test_ccsd_f12.py
+python -m pytest -q -rs tests/test_ccsd_f12.py tests/test_uccsd_f12.py
+python -m benchmarks.uccsd_f12
 python -m benchmarks.ccsd_f12 --gpu
 python -m pytest -q -rs tests/test_dlpno_{ccsd_f12,f12,fock_frame,degenerate}.py
 python -m pytest -q -rs tests/test_dlpno_{dipole_bound,distant_pairs,distant_orca}.py
