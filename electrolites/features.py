@@ -711,6 +711,10 @@ register('magnetic_pc', 'magnetic_pc',
          doc='[B02, M6] Scalar DKH, X2C and ZORA spin and nucleus-orbit '
              'magnetic operators with point or Gaussian magnetization')
 
+register('dkh_hfc', 'dkh_hfc',
+         doc='[B02/I02, M6] One-electron DKH spin-orbit hyperfine response '
+             'and explicit mixed terms for open-shell HF and KS')
+
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
              'spin hyperfine tensors with analytic HF and KS nuclear derivatives '

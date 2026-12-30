@@ -3476,6 +3476,41 @@ in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
 
+## Orbital and direct terms in DKH hyperfine response
+
+**Scope.** The [one-electron DKH audit](M6_DKH_HFC.md#orca-700-controls)
+uses `aorb` with `SOCFlags 1,0,0,0`, UHF and no one-centre
+approximation. Of [72 ORCA 7.0.0 inputs](../benchmarks/data/dkh_hfc_orca7.json),
+70 completed. Two axial F–H⁹⁺ responses failed at iteration 127.
+The evidence below uses converged tensors.
+
+* Tightening the CP tolerance to 10⁻¹² matters even at first order.
+  The two ORCA perturbation orders SOC0 and NucOrb then agree within
+  2.71 × 10⁻⁶ MHz over 20 pairs at the specified artificial prefactors.
+  At PC1 the exported SOC0 density contracted with the independent
+  nucleus-orbit operator reproduces nine raw tensors within
+  1.29 × 10⁻¹⁴ bohr⁻³.
+* With DKH2 and PC2, the three `A(DIA)` projections in each of nine
+  molecular cases agree with half the explicit mixed derivative of
+  Sandhoefer et al. [Eq. A5](https://doi.org/10.1063/1.4792362)
+  to the precision printed. The full derivative also follows from
+  independent signed differences of the negative-energy sum.
+* On PH₂ the maximum Cartesian discrepancy using the exported SOC0 and
+  spin densities is 0.0057881 bohr⁻³. Halving the explicit derivative
+  leaves 6.9241 × 10⁻⁵ bohr⁻³. The reverse contraction using the exported
+  NucOrb density and the independently derived SOC matrix leaves
+  6.5758 × 10⁻⁹ bohr⁻³ with the same half term.
+* In seven converged single-p-shell pairs, reversing the second-order
+  NOC correction in the PC2/PC1 orbital ratio reproduces `A(ORB)` within
+  9.07 × 10⁻⁵ MHz at `PPP=10000`. This change leaves appreciable residuals
+  for PH₂ and PHF. The sign test has limited scope.
+
+These data isolate a direct-term normalization difference and a separate
+NOC discrepancy. The origin inside ORCA is unknown. Electrolites keeps
+the parent Hamiltonian derivatives. Run `python -m benchmarks.dkh_hfc_orca`
+for the stored comparisons and see the [reproduction steps](M6_DKH_HFC.md#reproduction)
+for both response density exports.
+
 ## DKH hyperfine spin-dipole term for two radial functions
 
 The [one-electron controls](M6_MAGNETIC_PC.md#tracing-the-dkh-spin-dipole-difference)
