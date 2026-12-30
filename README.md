@@ -498,7 +498,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CISDT, CCSDT and CCSDTQ ground-state derivatives](docs/M6_PROJECTED_GRAD.md) | `projected_grad.kernel(calc)`, `make_rdm12s` [E] | Analytic nuclear gradients, relaxed AO densities and dipoles, fixed-orbital spin 1- and 2-RDMs. RHF, UHF and high-spin ROHF |
 | [CC2 ground-state derivatives](docs/M6_CC2_GRAD.md) | `cc2_grad.kernel` [E] | Analytic gradients and relaxed density and dipole, exact or RI, molecular RHF and UHF |
-| [CISDT, CCSDT and CCSDTQ electric response](docs/M3_PROJECTED_RESPONSE.md) | `projected_response.Response(calc)` [E] | Fixed orbitals, dense polarizability, dipole, poles, oscillator strengths and C₆ on CPU or CUDA |
+| [CISDT, CCSDT and CCSDTQ electric response](docs/M3_PROJECTED_RESPONSE.md) | `projected_response.Response(calc)` and [`Krylov`](docs/M3_PROJECTED_KRYLOV.md) [E] | Fixed orbitals, dense or iterative polarizability, dipole, poles, oscillator strengths and C₆ on CPU or CUDA |
 | [CC2 linear response](docs/M3_CC2_RESPONSE.md) | `cc2_response.CC2`, `polarizability`, `c6` [E] | Fixed RHF or UHF orbitals, real, imaginary and damped frequencies on CPU or GPU |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Fixed-orbital CCSD and EOM-CCSD response at real, imaginary and damped frequencies. Static orbital relaxation and C₆ |
 | [DRACO dynamic cavities](docs/M6_DRACO.md) | `draco.attach` [E] | Native analytic EEQ, xTB CEH with numerical charge response and an optional standalone control. External parameter data. |

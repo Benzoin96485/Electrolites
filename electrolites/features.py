@@ -438,7 +438,7 @@ register('projected_grad', 'projected_grad',
          doc='[E04] Analytic CISDT, CCSDT and CCSDTQ gradients, spin 1- and 2-RDMs '
              'and orbital-relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and GPU.')
 register('projected_response', 'projected_response',
-         doc='[E05] Dense CISDT, CCSDT and CCSDTQ dipoles, complex frequency '
+         doc='[E05] CISDT, CCSDT and CCSDTQ dipoles, dense and Krylov frequency '
              'response, oscillator strengths and C6 for small molecules.')
 register('rotor_distortion', 'rotor_distortion',
          doc='[I13] Quartic centrifugal distortion tensor and body-frame '

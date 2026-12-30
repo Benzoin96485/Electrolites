@@ -137,7 +137,9 @@ determinant links. On CUDA, the left solve, spin contractions, AO
 adjoints, orbital solve and JK cross terms use CuPy and GPU4PySCF.
 Results are returned on the host. The dense CC route is for small
 molecules. Check [projected_response.estimate](M3_PROJECTED_RESPONSE.md)
-first. The density step adds storage proportional to the number of
+first. For larger CC systems select `solver="krylov"` in `kernel` or
+`make_rdm12s`. The [iterative adjoint](M3_PROJECTED_KRYLOV.md)
+uses `max_space` and `max_cycle` for the CC solve. The density step adds storage proportional to the number of
 intermediates through rank $p+1$ times the square of the active
 orbital count, plus fourth-power MO arrays. `max_memory` is in decimal
 MB. Conventional AO integrals and auxiliary blocks have their own

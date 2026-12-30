@@ -39,7 +39,8 @@ print(s["energy"][:5], s["oscillator_strength"][:5])
   additional storage. Allow for the parent, allocator and library work
   areas. For H₈/STO-3G the CCSDTQ response has 3,354 unknowns. For
   H₆/6-31G, CCSDT has 6,999 and CCSDTQ has 23,199. The latter's dense
-  estimate is 193 GB of device memory.
+  estimate is 193 GB of device memory. The [Krylov solver](M3_PROJECTED_KRYLOV.md)
+  reduces this estimate to 1.92 GB for frequencies and dispersion.
 * `freq` is $z=\omega+i\gamma$ in hartree. A scalar gives one $3\times3$
   tensor, a list gives one per entry in input order. Pure real and pure
   imaginary arguments give real tensors. Frequencies related by sign
