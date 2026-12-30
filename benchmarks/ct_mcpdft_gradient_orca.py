@@ -134,17 +134,39 @@ def differences(points, state, step=STEP):
     return np.array([d, h, (4*h-d)/3])
 
 
+# Rounded PySCF CASSCF orbitals for the longer N-H bond of this STO-3G
+# geometry. A fresh unconstrained solve follows symmetric S-orthogonalization.
+_NH2_PAIR = [
+    [1., -.2,  .1, -.1, 0., -.1,  .1],
+    [0.,  .8, -.6,  .1, 0.,  .7, -.7],
+    [0.,  0.,  0.,  0., 1.,  0.,  0.],
+    [0., -.3, -.3,  .4, 0.,  .7,  .8],
+    [0.,  0.,  .7,  .5, 0.,  .6, -.5],
+    [0., -.1,  0.,  .6, 0., -1.2, -.1],
+    [0.,  .3,  .4, -.1, 0., -.1, 1.2],
+]
+
+
+def _pair_weights(mc):
+    """Active projector populations on the two hydrogen 1s functions."""
+    lam, u = np.linalg.eigh(mc._scf.get_ovlp())
+    basis = (u * np.sqrt(lam)) @ u.T
+    act = mc.mo_coeff[:, mc.ncore:mc.ncore+mc.ncas]
+    return np.sum((basis[-2:] @ act)**2, axis=1)
+
+
 def _reference(case, k=0, previous=None):
     from benchmarks.ct_mcpdft_gradient import reference
 
     basis, a, mult, xyz = geometry(case, k)
-    if case == 'nh2' and previous is None:
-        # The two N-H bonds lead to different local CASSCF solutions.
-        # Seed the longer-bond active pair by interchanging the two z's.
-        previous = reference('N 0 0 0; H 0 1.6 1.1; H 0 -1.6 1.15',
-                             basis, a, a, spin=1, refine=True)
-    return reference(xyz, basis, a, a, spin=mult-1, nroots=2 if case == 'sa' else 1,
-                     previous=previous, refine=True)
+    initial = _NH2_PAIR if case == 'nh2' and previous is None else None
+    mc = reference(xyz, basis, a, a, spin=mult-1, nroots=2 if case == 'sa' else 1,
+                   previous=previous, initial_mo=initial, refine=True)
+    if case == 'nh2':
+        h1, h2 = _pair_weights(mc)
+        if not (h1 > .9 and h2 < .1):
+            raise RuntimeError(f'NH2 active pair changed bonds ({h1:.5f}, {h2:.5f})')
+    return mc
 
 
 def compare(level=5, device='cpu'):
