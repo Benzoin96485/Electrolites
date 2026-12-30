@@ -41,7 +41,7 @@ def frame(mc, projected=True):
 
 def benchmark(gpu=False, threads=2, sites=16, bond=16, check_bonds=(32,),
               cutoffs=(.001, .0001), max_discarded=.005, max_det=200000,
-              projected=True):
+              projected=True, metric_backend='auto'):
     if not 4 <= sites <= 16 or sites % 2:
         raise ValueError('sites must be even, between 4 and 16')
     row, mc = optimize(gpu, threads, bond, sites)
@@ -59,6 +59,7 @@ def benchmark(gpu=False, threads=2, sites=16, bond=16, check_bonds=(32,),
         for cut in cutoffs:
             pt = DMRGCSFNEVPT2(ref, backend='gpu' if gpu else 'cpu', cutoff=cut,
                               max_det=max_det, max_discarded=max_discarded)
+            pt.metric_backend = metric_backend
             t = time.perf_counter()
             pt.kernel()
             p = pt.projection
@@ -70,6 +71,7 @@ def benchmark(gpu=False, threads=2, sites=16, bond=16, check_bonds=(32,),
                        dm1=p.dm1_error, dm2=p.dm2_error, shift=p.energy_shift,
                        reference=pt.e_ref, fic=pt.e_corr, sc=pt.e_corr_sc,
                        total=pt.e_tot, total_sc=pt.e_tot_sc, timing=pt.timing,
+                       metric_blocks=pt.metric_blocks,
                        classes=pt.e_class, classes_sc=pt.e_class_sc)
             del pt
 
@@ -84,6 +86,7 @@ if __name__ == '__main__':
     p.add_argument('--cutoffs', nargs='+', type=float, default=[.001, .0001])
     p.add_argument('--max-discarded', type=float, default=.005)
     p.add_argument('--max-det', type=int, default=200000)
+    p.add_argument('--metric-backend', choices=['auto', 'cpu', 'gpu'], default='auto')
     p.add_argument('--pair-only', dest='projected', action='store_false')
     for result in benchmark(**vars(p.parse_args())):
         print(json.dumps(result), flush=True)

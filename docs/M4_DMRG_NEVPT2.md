@@ -149,14 +149,17 @@ For the other commands only the local archive is needed.
 ## Resource limits and derivation
 
 The optional block2 worker evaluates the MPS, the multiplication and
-the RDMs on the CPU. `backend="gpu"` moves the external contractions,
-metric diagonalizations and energy evaluation to a CUDA device. The
+the RDMs on the CPU. `backend="gpu"` moves the external contractions
+and energy evaluation to CUDA. [Metric diagonalization](M4_MRPT_METRIC.md)
+uses the host for small blocks by default. The
 ordinary four-particle density has $n^8$ elements. The guard allows
 eight such float64 tensors in `DMRGCI.max_memory` (MB), including
 workspace. The 1024 MB default admits at most seven active orbitals on
 this path. Allow additional room for the external classes and for
 block2. The 16-orbital CASSCF example in [the solver notes](M4_DMRG.md)
-uses lower-order densities only.
+uses lower-order densities only. For [a sparse projection](M4_DMRG_CSF.md)
+that reaches PT2 at that size, check the discarded weight and the shift
+of the projected reference energy separately.
 
 * [Guo et al., pp. 9–11](https://arxiv.org/pdf/1512.08137#page=10)
   describe SC-NEVPT2 with a DMRG reference, external orbitals and a
@@ -165,7 +168,7 @@ uses lower-order densities only.
 * [Hayashi et al., Eqs. (18)–(21) and (32)–(33)](https://doi.org/10.26434/chemrxiv-2024-7zqx1)
   give the Van Vleck construction. Here it operates in the full external
   spaces, without local pair or domain approximations.
-* [ORCA 7, `3.18.8](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/NEVPT2.html)
+* [ORCA 7, section 3.18.8](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/NEVPT2.html)
   describes the DMRG controls for both contractions. See also the
   [FIC/SC implementation](../electrolites/fic_nevpt2_gpu.py) for
   definitions and metric cutoffs.

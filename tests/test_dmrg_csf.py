@@ -178,6 +178,21 @@ def test_cutoff_stale_reference_and_guardrails():
     assert pt.projection.ndet < 36
     assert pt.projection.energy_shift > 1.e-6
     assert_allclose(pt.e_ref, pt.e_mps+pt.projection.energy_shift, atol=1.e-11, rtol=0.)
+    # The projection is no longer an eigenvector. Contract the same
+    # unoptimized state as a dense determinant vector, including its
+    # energy and the full active Hamiltonian action.
+    from electrolites.fic_nevpt2_gpu import FICNEVPT2
+    full = mcscf.CASCI(mc._scf, mc.ncas, mc.nelecas)
+    full.mo_coeff = mc.mo_coeff.copy()
+    full.ci = selected.to_fci(pt.ci, mc.ncas, mc.nelecas)
+    h, core = full.get_h1eff()
+    full.e_tot = core + fci.direct_spin1.energy(h, full.get_h2eff(), full.ci,
+                                               mc.ncas, mc.nelecas)
+    base = FICNEVPT2(full, backend='cpu')
+    base.spin_project = base.canonical_active = False
+    base.kernel()
+    assert_allclose([pt.e_ref, pt.e_tot, pt.e_tot_sc],
+                    [base.e_ref, base.e_tot, base.e_tot_sc], atol=1.e-10, rtol=0.)
     with pytest.raises(ValueError, match='together'):
         pt.kernel(ci=mc.ci)
     pt.rank = 'reduced'
