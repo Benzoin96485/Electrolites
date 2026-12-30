@@ -7,6 +7,7 @@ import numpy as np
 from pyscf.fci import cistring
 from scipy.linalg import expm
 
+from benchmarks._cc_mcd_sos import magnetic
 from benchmarks.cc2_response_dense import Dense
 
 
@@ -18,14 +19,6 @@ def _generator(h, n):
         for p, q, row, phase in group:
             a[row, col] += phase*h[p, q]
     return a
-
-
-def magnetic(mol, origin):
-    """Construct +L(O)/2 from L(0) and separately integrated linear momentum."""
-    with mol.with_common_orig(np.zeros(3)):
-        l0 = -1j*mol.intor('int1e_cg_irxp', comp=3)
-    p = 1j*mol.intor('int1e_ipovlp', comp=3)  # gradient on bra
-    return .5*(l0-np.cross(origin, p, axis=0))
 
 
 class FiniteField(Dense):

@@ -1,13 +1,14 @@
 """Independent CC2 MCD controls and optional CPU/A100 comparisons."""
 import argparse
-import itertools
 import json
 from time import perf_counter
 
 import numpy as np
 from pyscf import gto, scf
 
-from benchmarks._cc2_mcd_determinants import FiniteField, magnetic
+from benchmarks._cc2_mcd_determinants import FiniteField
+from benchmarks._cc_mcd_sos import _epsilon as _epsilon
+from benchmarks._cc_mcd_sos import broaden, faraday_from_states, magnetic, spectrum_from_states
 from benchmarks.cc2_quadratic import atom_pair
 from benchmarks.cc2_response import defect, molecule
 from benchmarks.ccsdtq_orca import CASES, reference
@@ -23,22 +24,7 @@ def spectrum(mf, z, origin=ORIGIN):
     c, e = mf.mo_coeff[0], mf.mo_energy[0]
     r = c.T @ mf.mol.intor('int1e_r') @ c
     h = c.T @ magnetic(mf.mol, origin) @ c
-    gap = e[1:]-e[0]
-    ops = r, r, h
-    axis = -1, 1, 0
-    t, dt = np.zeros((2, 3, 3, 3), complex)
-    for i, j, k in itertools.permutations(range(3)):
-        mid = ops[j][:, 1:, 1:]-ops[j][:, 0, 0, None, None]*np.eye(len(gap))
-        a, b = 1/(gap+axis[i]*z), 1/(gap-axis[k]*z)
-        perm = np.argsort((i, j, k))
-
-        def term(s, u):
-            return np.einsum('in,jnm,km->ijk', ops[i][:, 0, 1:]*s, mid,
-                             ops[k][:, 1:, 0]*u).transpose(perm)
-
-        t -= term(a, b)
-        dt -= term(-axis[i]*a*a, b)+term(a, axis[k]*b*b)
-    return t, dt
+    return spectrum_from_states(e, r, h, z)
 
 
 def cases(name, fit=None):
@@ -66,49 +52,12 @@ def finite(q, d, shifts=FREQ, steps=(.002, .001)):
                 errors=[abs(v-t).max() for v in tests], residual=result['residual'])
 
 
-def _epsilon():
-    e = np.zeros((3, 3, 3))
-    e[0, 1, 2] = e[1, 2, 0] = e[2, 0, 1] = 1.
-    return e-e.swapaxes(0, 1)
-
-
 def faraday(mf, origin):
     """Andersen Eqs. (3)–(4) using physical moments -r and -L/2."""
     c, e = mf.mo_coeff[0], mf.mo_energy[0]
     d = -(c.T @ mf.mol.intor('int1e_r') @ c)
     m = -(c.T @ magnetic(mf.mol, origin) @ c)
-    gap, eps = e-e[0], _epsilon()
-    rows = []
-    for j in range(1, len(gap)):
-        g = gap[j]
-        # Include the ground state in the second SOS of Eq. (3).
-        group = np.abs(gap-g) < 1.e-9
-        mix = np.einsum('ak,bk,k->ba', m[:, 1:, 0], d[:, j, 1:], 1./gap[1:])
-        mix += np.einsum('ak,bk,k->ba', m[:, j, ~group], d[:, ~group, 0],
-                         1./(gap[~group]-g))
-        b = np.einsum('abc,a,bc', eps, d[:, 0, j], mix).imag
-        a = .5*np.einsum('abc,a,ck,bk', eps, d[:, 0, j], m[:, j, group],
-                          d[:, group, 0]).imag
-        rows.append((g, a, b))
-    return np.array(rows)
-
-
-def broaden(terms, freq, include_negative=True):
-    """Full contraction with unnormalized Lorentzians, including mirror poles."""
-    w = np.atleast_1d(freq)
-    g, a, b = terms.T
-
-    def bands(x):
-        delta = g-x[:, None].real
-        den = delta**2+x[:, None].imag**2
-        line = x[:, None].imag/den
-        return line @ b, (2*line*delta/den) @ a
-
-    bp, ap = bands(w)
-    if include_negative:
-        bm, am = bands(-w.conj())
-        bp, ap = bp+bm, ap+am
-    return 2*bp, 2*ap
+    return faraday_from_states(e, d, m)
 
 
 def hydrogen():
