@@ -83,25 +83,36 @@ def _derivatives(maps, ds, dt, dv, dw):
     return hcore, c.T @ ds @ c, large, small
 
 
-def _one_body(ints, d, ewdm, atoms):
-    maps = ints._maps
-    if not maps.tr.full:
-        raise ValueError('nuclear gradients need a linearly independent primitive basis')
-    xp = maps.xp
+def core_derivatives(ints):
+    """Static nuclei and optional laboratory-frame electric field terms."""
     mol = ints.xmol
     field = _field(ints) if np.any(ints.field) else None
-    adj = ints._adjoint(d, False)
-    charge = d[0] + d[1]
     derivatives = scalar_rel._integral_derivatives(mol)
     rows = mol.aoslice_by_atom()[:, 2:]
-    terms = xp.empty((3, len(atoms), 3))
-    for i, ia in enumerate(atoms):
+
+    def one_center(ia):
         ds, dt, dv, dw = derivatives(ia)
         if field is not None:
             sl = slice(*rows[ia])
             for a, op in zip((dv, dw), field, strict=True):
                 a[:, sl, :] -= op[:, sl, :]
                 a[:, :, sl] -= op[:, sl, :].swapaxes(1, 2)
+        return ds, dt, dv, dw
+
+    return one_center
+
+
+def _one_body(ints, d, ewdm, atoms):
+    maps = ints._maps
+    if not maps.tr.full:
+        raise ValueError('nuclear gradients need a linearly independent primitive basis')
+    xp = maps.xp
+    adj = ints._adjoint(d, False)
+    charge = d[0] + d[1]
+    derivatives = core_derivatives(ints)
+    terms = xp.empty((3, len(atoms), 3))
+    for i, ia in enumerate(atoms):
+        ds, dt, dv, dw = derivatives(ia)
         h, s, large, small = _derivatives(maps, ds, dt, dv, dw)
         terms[0, i] = xp.einsum('xij,ij->x', h, charge)
         terms[1, i] = (xp.einsum('xij,ij->x', large, adj[0])
@@ -119,7 +130,7 @@ def _blocks(loc, start, end, max_ao, limit):
         start = stop
 
 
-def _tiles(ints, atom, components, max_memory):
+def _tiles(ints, atom, components, max_memory, reserve):
     """Stream shell pairs i,j. Pack only the undifferentiated k,l pair."""
     mol = ints.xmol
     loc = list(map(int, mol.ao_loc_nr()))
@@ -129,7 +140,7 @@ def _tiles(ints, atom, components, max_memory):
     # Live g, exchange, both Z's, spin densities, map derivatives and
     # slack for the full quaternion slab before reducing it on the host.
     r, p = _size(n), _size(ints.mol.nao)
-    fixed = 8*(2*r*p + 2*p*p + 70*n*n)
+    fixed = max(reserve, 8*(2*r*p + 2*p*p + 70*n*n))
     budget = min(1.e6*max_memory, fixed+192.e6)
     per = (components+14)*8*r
     size = int((budget-fixed)//per)
@@ -150,28 +161,34 @@ def _tiles(ints, atom, components, max_memory):
 
 
 def _interaction(ints, d, atoms, max_memory):
+    maps = (ints.large, ints.small)
+    blocks = [[a @ d @ b.T for b in maps] for a in maps]
+    return interaction(ints, blocks, atoms, max_memory)
+
+
+def interaction(ints, blocks, atoms, max_memory, reserve=0):
     """Explicit ERI term with both rectangular orbital maps held fixed.
 
     Differentiate slot i and use the two scalar pair symmetries and
     interchange of the electrons. k>=l is packed with symmetric exchange.
     Includes all ordered LL, LS, SL, SS pairs of electron densities.
     """
-    xp = ints._maps.xp
+    from ._population import array_module
+    xp = array_module(blocks[0][0])
     mol = ints.xmol
     k, lidx = xp.tril_indices(mol.nao)
     w = xp.where(k == lidx, 1., 2.)
-    maps = (ints.large, ints.small)
-    total = [a @ (d[0]+d[1]) @ a.T for a in maps]
+    total = [blocks[i][i].sum(axis=0) for i in (0, 1)]
     labels = ((('int2e_ip1', 3), ('int2e_ip1spsp2', 12)),
               (('int2e_ipspsp1', 12), ('int2e_ipspsp1spsp2', 48)))
     grad = xp.zeros((len(atoms), 3))
-    for u, a in enumerate(maps):
-        for v, b in enumerate(maps):
+    for u in (0, 1):
+        for v in (0, 1):
             label, comp = labels[u][v]
-            cross = a @ d @ b.T
+            cross = blocks[u][v]
             charge = total[v][k, lidx]
             for row, ia in enumerate(atoms):
-                for i, j, shells in _tiles(ints, ia, comp, max_memory):
+                for i, j, shells in _tiles(ints, ia, comp, max_memory, reserve):
                     raw = mol.intor(label, comp=comp, aosym='s2kl', shls_slice=shells)
                     # Identity-identity entry of each Pauli block.
                     g = xp.asarray(np.ascontiguousarray(raw[comp//3-1::comp//3]))
@@ -187,11 +204,7 @@ def _interaction(ints, d, atoms, max_memory):
     return host(grad)
 
 
-def gradient(state, atoms, components):
-    ints = state.integrals
-    mol = ints.mol
-    xp = ints._maps.xp
-    d = ints._spins(state.density)
+def centers(mol, atoms, components):
     if not isinstance(components, (bool, np.bool_)):
         raise TypeError('components must be boolean')
     atoms = tuple(range(mol.natm) if atoms is None else atoms)
@@ -199,6 +212,15 @@ def gradient(state, atoms, components):
                              and 0 <= i < mol.natm for i in atoms) or len(set(atoms)) != len(atoms)):
         raise ValueError('give distinct zero-based atom indices')
     atoms = tuple(map(int, atoms))
+    return atoms
+
+
+def gradient(state, atoms, components):
+    ints = state.integrals
+    mol = ints.mol
+    xp = ints._maps.xp
+    d = ints._spins(state.density)
+    atoms = centers(mol, atoms, components)
     j, k = ints.get_jk(d)
     f = ints.hcore + j.sum(axis=0)-k
     ewdm = xp.sum(d @ f @ d, axis=0)
