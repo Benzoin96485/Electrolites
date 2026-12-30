@@ -1,4 +1,4 @@
-"""Restricted closed-shell DLPNO-MP2-F12 energies (D06/F02).
+"""Closed-shell DLPNO-MP2-F12 and DLPNO-CCSD(T)-F12 energies (D06/F02).
 
     from electrolites.dlpno_mp2 import DLPNO_MP2
     from electrolites.dlpno_f12 import DLPNOF12
@@ -8,7 +8,7 @@
     f12.e_dlpno, f12.e_f12, f12.e_cabs, f12.e_tot
 
 The reference defines the localized orbitals, retained pairs and PNO spaces.
-See docs/M5_DLPNO_F12.md for Pavošević et al. (2016) and the precise domains.
+See docs/M5_DLPNO_F12.md and docs/M5_DLPNO_CCSD_F12.md for the equations.
 """
 from copy import copy
 
@@ -51,7 +51,7 @@ def _solver(dlpno):
 
 
 class DLPNOF12(MP2F12):
-    """Add F12 to a finished RHF DLPNO-MP2 calculation or its solver.
+    """Add F12 to a finished RHF DLPNO-MP2 or DLPNO-CCSD(T) calculation or its solver.
 
     The fitting set is the DLPNO auxiliary basis. CABS and geminal arguments
     have the MP2F12 conventions. Approximation D is the default. max_memory
@@ -64,18 +64,26 @@ class DLPNOF12(MP2F12):
         super().__init__(s.mf, cabs, s.auxmol, gamma=gamma, geminal=geminal,
                          approximation=approximation, fit='operator', decontract=decontract,
                          cabs_tol=cabs_tol)
-        if 'lccsd' in s.e:
-            raise NotImplementedError('DLPNO-MP2-F12 needs an MP2 solver')
-        if s.opt['LMP2_MODE'] != 'iterative':
+        self.coupled_cluster = 'lccsd' in s.e
+        if not self.coupled_cluster and s.opt['LMP2_MODE'] != 'iterative':
             raise NotImplementedError('DLPNO-MP2-F12 needs iterated MP2 amplitudes')
         if not 0 < cabs_tol < 1e-2:
             raise ValueError('cabs_tol must be between zero and 1e-2')
         if not np.isfinite(max_memory) or max_memory <= 0:
             raise ValueError('max_memory must be positive and finite')
         self.max_memory = max_memory
-        self.e_dlpno = self.e_mp2 = s.e['lmp2']
-        self.mp2_components = dict(iterative=s.e_lmp2, pno=s.de_pno_total,
-                                   eliminated=s.de_lmp2_eliminated, dipole=s.de_dipole)
+        self.e_t = 0.
+        if self.coupled_cluster:
+            self.e_dlpno = s.e['ccsd']
+            self.e_t = s.e.get('t', 0.)
+        else:
+            self.e_dlpno = self.e_mp2 = s.e['lmp2']
+            self.mp2_components = dict(iterative=s.e_lmp2, pno=s.de_pno_total,
+                                       eliminated=s.de_lmp2_eliminated, dipole=s.de_dipole)
+
+    @property
+    def e_corr(self):
+        return self.e_dlpno + self.e_f12 + self.e_t
 
     # ------------------------------------------------------------------
     def build(self):
@@ -126,17 +134,40 @@ class DLPNOF12(MP2F12):
             del sp._ao[op], v
             if op in ('gf', 'tau', 'f2'):
                 self._dens[op] = b[:, :, act].transpose(0, 2, 1)
-            if op in ('g', 'f', 'f2'):
+            if op in ('g', 'f', 'f2') or (op == 'gf' and self.coupled_cluster):
                 self._b[op] = b
         self._b['fF'] = np.einsum('xy,xkp->ykp', fact, self._b['f'], optimize=True)
+        if self.coupled_cluster:
+            self._singles_transform()
+
+    def _singles_transform(self):
+        s, sp = self._dlpno, self.space
+        c = sp.coeff[0]
+        # singles-transformed orbitals |i^t> = sum_a t_i^a |a_ii>
+        pl = s.pl
+        ct = np.zeros((self.mol.nao, s.n))
+        for i in range(s.n):
+            p = pl.ij[i, i]
+            ct[:, i] = s.orb.C_pao[:, s.pao[p]] @ (host(s.X[p]) @ host(s.T1[i]))
+        v = _f12.kernel_3c(sp.rimol, self.mol.nbas, sp.aux, 'g', None, ct, self.mol.nbas,
+                           self.max_memory)
+        self._b['gt'] = np.einsum('kmx,mp->xkp', v, c[:self.mol.nao, :sp.nobs], optimize=True)
+        t = c[:self.mol.nao, :sp.nobs].T @ s.orb.S @ ct
+        self._dens['gft'] = np.einsum('xkp,py->yxk', self._b['gf'], t, optimize=True)
 
     def _domains(self):
         """Occupied, fitting and CABS domains of the F12 pairs."""
         sp, s, opt = self.space, self._dlpno, self._dlpno.opt
         self.pair_cut = opt['T_CUT_DO_IJ'] * F12_PAIR_SCALE
-        doi = s.doi_ij >= self.pair_cut
-        self.f12_pairs = [p for p, (i, j) in enumerate(s.pl.pairs)
-                          if i <= j and (doi[i, j] or i == j)]
+        if self.coupled_cluster:
+            # Pavošević, dissertation §4.2.1, p. 99.
+            doi = s.doi_ij > self.pair_cut
+            self.f12_pairs = [p for p, (i, j) in enumerate(s.pl.pairs)
+                              if i <= j and s.strong[p] and doi[i, j]]
+        else:
+            doi = s.doi_ij >= self.pair_cut
+            self.f12_pairs = [p for p, (i, j) in enumerate(s.pl.pairs)
+                              if i <= j and (doi[i, j] or i == j)]
         cut = self.domain_cut = opt['T_CUT_DO'] * DOMAIN_SCALE
         self._occ_domain = s.doi_ij >= cut
         np.fill_diagonal(self._occ_domain, True)
@@ -223,7 +254,7 @@ class DLPNOF12(MP2F12):
             f[x][nc:no] = self._f[nc:no, nc + x]
         return h, f
 
-    def _pair_terms(self, p):
+    def _pair_terms(self, p, work=None):
         """Return 2V, B and X_F for one unordered pair and its C_ab."""
         s, xp = self._dlpno, self.xp
         i, j = s.pl.pairs[p]
@@ -254,23 +285,108 @@ class DLPNOF12(MP2F12):
                                   + 2 * _one_electron_b(sp, w, 0, 0, self.approximation))
             out['xf'] += weight * (c * c * cl['f2F'] - sp.outside(w, wf))
         w = .375 * f + .125 * f.T
-        return out, sp.coupling(w)
+        cab = sp.coupling(w)
+        if work is not None:
+            n = no + npno
+            self._cc_terms(p, out, cab, w[:n, :n].copy(), u[:, :n].copy(), no, aux, work)
+        return out, cab
+
+    def _cc_terms(self, p, pair, cab, w, u, no, aux, work):
+        """Eq. (4.12) with the standard approximation, Eqs. (4.18)–(4.19)."""
+        i, j = pair['pair']
+        t = self.xp.asarray(self._dlpno.T[p])
+        tt = 2 * t - t.T
+        factor = 1 if i == j else 2
+        pair['coupling'] = 2 * factor * float((tt * cab).sum())
+        pair['singles'] = factor * self._singles(p, w, u, aux)
+        pair['doubles'] = self._doubles_closed(p, tt, u, no, aux)
+        work.append((pair, tt, w, u, no, aux))
+        self._finish_ladder(work)
+
+    def _singles(self, p, w, u, aux):
+        """2 <t1 (ij)|1/r12 Q|w> in the standard approximation, for one
+        ordered pair."""
+        xp, (i, j) = self.xp, self._dlpno.pl.pairs[p]
+        n = self.space.nobs
+        inv, d = self._metric('gf', aux), self._dens
+        tii, tij = xp.asarray(d['gft'][i, i][aux]), xp.asarray(d['gft'][i, j][aux])
+        tjj, tji = xp.asarray(d['gft'][j, j][aux]), xp.asarray(d['gft'][j, i][aux])
+        ii, ij, jj = (xp.asarray(d['gf'][x, y][aux]) for x, y in ((i, i), (i, j), (j, j)))
+        direct = float(tii @ inv @ jj + ii @ inv @ tjj)
+        exchange = float((tij + tji) @ inv @ ij)
+
+        def three(name, x):
+            return xp.asarray(self._b[name][x][aux][:, :n]) @ u[:n]
+
+        inv = self._metric('g', aux)
+        g = (three('gt', i).T @ inv @ three('g', j) + three('g', i).T @ inv @ three('gt', j))
+        # (2 - P12) (3 + P12) / 8 = (5 - P12) / 8.
+        return 2 * (.625 * direct - .125 * exchange - float(((2 * g - g.T) * w).sum()))
+
+    def _doubles_closed(self, p, tt, u, no, aux):
+        """Closed part 2 <tt|1/r12|w> for the unprojected geminal w."""
+        xp, (i, j), n = self.xp, self._dlpno.pl.pairs[p], self.space.nobs
+        bi, bj = (xp.asarray(self._b['gf'][x][aux]) @ u[:n, no:] for x in (i, j))
+        v = bi.T @ self._metric('gf', aux) @ bj
+        return 2 * float((tt * (.375 * v + .125 * v.T)).sum())
+
+    def _doubles_ladder(self, work):
+        """-2 sum <ab|rs> w_rs tt_ab of the pairs in work, with one pass over
+        the integrals (X|a r)."""
+        xp, sp = self.xp, self.space
+        n, no = sp.nobs, sp.nocc[0]
+        c = xp.asarray(sp.coeff[0][:self.mol.nao, :n])
+        blocks = [xp.zeros((len(aux), u.shape[1] - m, u.shape[1])) for _, _, _, u, m, aux in work]
+        loc = sp.aux.ao_loc
+        size = max(int(np.diff(loc).max()), int(self.max_memory * 1e6 / 16 / self.mol.nao**2))
+        for k0, k1 in _f12._batches(loc, size):
+            v = df.incore.aux_e2(self.mol, sp.aux, 'int3c2e', aosym='s1',
+                                 shls_slice=(0, self.mol.nbas, 0, self.mol.nbas, k0, k1))
+            v = xp.asarray(v).transpose(2, 0, 1)
+            v = xp.matmul(c[:, no:].T, xp.matmul(v, c))         # [X, a, r]
+            for b, (_, _, _, u, m, aux) in zip(blocks, work):
+                a0, a1 = np.searchsorted(aux, (loc[k0], loc[k1]))
+                if a1 > a0:
+                    x = v[xp.asarray(aux[a0:a1] - loc[k0])]
+                    b[a0:a1] = xp.matmul(u[no:n, m:].T, xp.matmul(x, u[:n]))
+        for b, (pair, tt, w, u, m, aux) in zip(blocks, work):
+            fit = (self._metric('g', aux) @ b.reshape(len(b), -1)).reshape(b.shape)
+            left = xp.tensordot(tt, b, axes=(0, 1)).transpose(1, 0, 2)          # [X, b, r]
+            pair['doubles'] -= 2 * float((left * xp.matmul(fit, w.T)).sum())
+
+    def _finish_ladder(self, work, force=False):
+        size = sum(len(w[5]) * w[3].shape[1] * (w[3].shape[1] - w[4]) * 8e-6 for w in work)
+        if work and (force or size > self.max_memory):
+            self._doubles_ladder(work)
+            for w in work:
+                factor = 1 if w[0]['pair'][0] == w[0]['pair'][1] else 2
+                w[0]['doubles'] *= factor
+            work.clear()
 
     def kernel(self):
         self.build()
         self.pairs, coupling = [], {}
+        work = [] if self.coupled_cluster else None
         for p in self.f12_pairs:
-            pair, cab = self._pair_terms(p)
+            pair, cab = self._pair_terms(p, work)
             self.pairs.append(pair)
-            coupling[p] = host(cab)
+            if not self.coupled_cluster:
+                coupling[p] = host(cab)
         self.e_2v, self.e_b, self.e_xf = (sum(t[k] for t in self.pairs) for k in ('v', 'b', 'xf'))
-        self.e_coupling = self._relaxed(coupling)
-        self.e_f12 = self.e_2v + self.e_b - self.e_xf + self.e_coupling
+        if self.coupled_cluster:
+            self._finish_ladder(work, force=True)
+            self.e_coupling, self.e_singles, self.e_doubles = (
+                sum(t[k] for t in self.pairs) for k in ('coupling', 'singles', 'doubles'))
+        else:
+            self.e_coupling = self._relaxed(coupling)
+            self.e_singles = self.e_doubles = 0.
+        self.e_f12 = (self.e_2v + self.e_b - self.e_xf + self.e_coupling
+                      + self.e_singles + self.e_doubles)
         self.e_cabs = cabs_singles(self.space, self.approximation)
         self._b = self._dens = self._inverse = None
-        lib.logger.note(self, 'E(DLPNO-MP2) = %.12f  F12/%s correction = %.12f  '
-                        'CABS singles = %.12f', self.e_dlpno, self.approximation,
-                        self.e_f12, self.e_cabs)
+        lib.logger.note(self, 'E(DLPNO-%s) = %.12f  F12/%s correction = %.12f  '
+                        'CABS singles = %.12f', 'CCSD' if self.coupled_cluster else 'MP2',
+                        self.e_dlpno, self.approximation, self.e_f12, self.e_cabs)
         return self.e_corr
 
     def _relaxed(self, coupling):
