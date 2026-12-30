@@ -132,6 +132,7 @@ drivers = {
     'cosx': 'cosx',
     'cosx_mp2': 'cosx_mp2',
     'composite_3c': 'composite',
+    'mp2_dynamic': 'polarizability', 'nearir_xtb': 'force_field',
     'anharmonic': 'vpt2',
     'cvs_grad': 'kernel', 'eom_degenerate': 'kernel', 'tda_hessian': 'kernel',
     'tda_response': 'polarizability',

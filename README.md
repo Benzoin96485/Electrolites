@@ -150,8 +150,9 @@ pair. High-spin CCSD separates the reference, unordered fragment pairs
 and five correlation components. The total includes global singles.
 [Field response](docs/DLPNO_FRAGMENT_FIELD.md) gives relaxed densities
 and dipoles for total energies and individual terms of closed-shell
-and high-spin DLPNO-MP2 and CCSD. For RHF,
-[fragment triples](docs/DLPNO_FRAGMENT_TRIPLES.md) include gradients and
+and high-spin DLPNO-MP2 and CCSD. Fragment triples for
+[RHF](docs/DLPNO_FRAGMENT_TRIPLES.md) and [high-spin ROHF/QRO](docs/DLPNO_FRAGMENT_UTRIPLES.md)
+include gradients and
 one-electron response through T0 and iterative triples. These derivatives hold the
 choice of discrete pair and orbital domains fixed.
 
@@ -286,7 +287,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, [analytic and numerical Hessians, dipole derivatives](docs/M6_ADFT_HESSIAN.md), [analytic polarizability derivatives and static Raman](docs/M6_ADFT_RAMAN.md) and RI-RPA. Optional GPU exchange fit. |
 | Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients for [fixed](docs/M3_REGMP2_RESPONSE.md) and [optimized](docs/M3_OOMP2_REGULARIZATION.md) orbitals, plus [fixed high-spin ROHF](docs/M3_REGMP2_ROHF.md) |
-| [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
+| [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields. [Real and imaginary frequency RI-MP2](docs/M3_MP2_DYNAMIC.md) for RHF and UHF via `freq=`. |
 | [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
 | [Iterative CCSDTQ](docs/M5_CCSDTQ.md) | `ccsdtq.CCSDTQ` [E] | RHF, UHF and high-spin ROHF energies on CPU or one GPU, exact or fitted integrals and frozen orbitals. Requires the `selected-ci` extra. |
 | [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
@@ -522,7 +523,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Unrestricted DLPNO-MP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2.DLPNO_UMP2` [E] | UHF, broken symmetry and UKS including moving-grid gradients and relaxed densities. Single-GPU acceleration of integral and pair operations. |
 | [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
 | [HF-3c, PBEh-3c and B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c.composite`, `basis_3c`, `corrections` [E] | Molecular SCF and derivatives on CPU or GPU with host D3, gCP and SRB. Install `.[composite]`. |
-| [Anharmonic vibrations and near-IR bands](docs/M3_VPT2.md) | `anharmonic.force_field`, `zero_point`, `vpt2`, `nearir` [E] | Displaced analytic Hessians and polar tensors on CPU or GPU, perturbative and resonance-coupled levels on the host. Supports supplied force fields. |
+| [Anharmonic vibrations and near-IR bands](docs/M3_VPT2.md) | `anharmonic.force_field`, `zero_point`, `vpt2`, `nearir` [E] | Displaced analytic Hessians and polar tensors on CPU or GPU, perturbative and resonance-coupled levels on the host. Supports supplied force fields and [GFN2-xTB displacements](docs/M3_NEARIR_XTB.md) via `nearir_xtb.force_field`. |
 | [Resonance Raman](docs/M3_RRAMAN.md) and [thermal states](docs/M3_RRAMAN_THERMAL.md) | `rraman.resonance_raman`, `rraman.adiabatic_hessians`, `rraman.spectrum` [E] | Single electronic intermediate, vertical gradients or mixed harmonic surfaces. Linear transition dipoles, Stokes and anti-Stokes branches, CPU and CUDA. |
 | [Vibronic spectral integration on CUDA](docs/M3_ESD_GPU.md) | `backend='gpu'` on spectral functions, `spectral_backend='gpu'` on electronic adapters [E] | Thermal absorption, emission, rates and circular spectra with frequency changes and mode mixing. The integrator can use a different device from the electronic solver. |
 | [Vibronic absorption and fluorescence](docs/M3_VIBRONIC.md) | `vibronic.from_td`, `vibronic.spectrum` [E] | Thermal spectra and finite-window radiative rates, including Duschinsky mixing and optional phase-tracked Herzberg–Teller derivatives on CPU or GPU |

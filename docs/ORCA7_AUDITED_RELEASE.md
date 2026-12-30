@@ -41,11 +41,12 @@ and a reproduction of an experiment are separate claims.
 | Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF and [UHF](M5_UCCSD_F12.md), conventional unscaled triples. The largest matched RHF F12 residual is 1.46e−8 Eh. The UHF comparison isolates a separate quadratic contribution in the ORCA data. |
 | Local explicit correlation | [MP2-F12](M5_DLPNO_F12.md) and [CCSD(T)-F12](M5_DLPNO_CCSD_F12.md) in pair spaces | Dense closed-shell C and D energies. Global fitting kernels, conventional triples and documented domain and singles errors. |
 | Fragment field response | [Relaxed densities and dipoles by energy and fragment pair](DLPNO_FRAGMENT_FIELD.md) | Fixed discrete domains, RHF or high-spin MP2 and CCSD. Global singles do not belong to individual pairs. |
-| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection and a global frozen core. For RHF, [T0 and iterative triples](DLPNO_FRAGMENT_TRIPLES.md) include gradients, relaxed densities and dipoles. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
+| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection and a global frozen core. [RHF](DLPNO_FRAGMENT_TRIPLES.md) and [ROHF/QRO](DLPNO_FRAGMENT_UTRIPLES.md) T0 and iterative triples include gradients, relaxed densities and dipoles. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
 | Doublet pair spaces | [NEV-PNOs and independent singles](DLPNO_NEV_DOUBLET.md) in CCSD, T0 and LED | One alpha SOMO and at least one active doubly occupied orbital. The [SOMO sign control](DLPNO_SOMO_SIGN.md) changes only the auxiliary pair. No analytic gradients in this mode. |
 | RHF pair ranks | [Gross populations, unordered thresholds and optional independent singles](DLPNO_CC_RANKS.md) for DLPNO-CCSD(T) and LED, plus [HFLD controls](DLPNO_CC_RANKS.md#hfld-controls) | Independent singles apply to energies. Analytic gradients require shared spaces. Pair ranks alone do not determine the virtual localization. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
 | Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations, or [mixed GVPT2 states](M3_VIBRATIONAL_RESONANCE.md) with a finite ensemble. Optional classical rotation for nonlinear molecules or [quantum rigid rotation](M3_VIBRATIONAL_ROTOR.md) for linear and nonlinear systems, without permutation weights. NH₂ g-tensor corrections depend critically on magnetic origin. |
+| Electric response | [Static MP2 and double hybrids](M3_MP2_POLARIZABILITY.md) and [frequency-dependent RI-MP2](M3_MP2_DYNAMIC.md) including orbital relaxation | Real RHF and UHF for dynamic response. Undamped real and imaginary frequencies. Avoid poles. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
@@ -60,7 +61,7 @@ and a reproduction of an experiment are separate claims.
 | Excited-state Hessians and IR beyond the TDA | [Full TDHF and TDDFT](M3_TD_HESSIAN.md) energy derivatives, 9×9 static response and IR on CPU and GPU | Conventional RHF/RKS, one isolated positive frequency in a stable spin sector. Dense signed response. Compare selected-state dipoles with numerical frequency output separately. |
 | Open-shell Hessians and IR | [Two orbital frames and signed response](M3_UTD_HESSIAN.md), shared or separate spin fields, 9×9 multipole response | Isolated spin-conserving UHF and UKS roots in vacuum and LR-C-PCM. Dense matrices and fourth XC derivatives for DFT |
 | Harmonic IR of excited CIS/TDA states | [Analytic dipole derivatives](M3_TDA_IR.md) and isotope-dependent IR on CPU or GPU | Isolated singlet or triplet on a conventional RHF/RKS reference in vacuum or LR-C-PCM. Verify the [selected-state dipole](ORCA7_DISCREPANCIES.md#dipole-derivatives-in-excited-state-frequency-jobs) independently of the frequencies. |
-| Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
+| Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU. [Mixed-level NEARIR](M3_NEARIR_XTB.md) accepts GFN2-xTB displacements on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
 | Koopmans CASPT2 | [CASPT2-K and plain FIC-CASPT2](M5_CASPT2K.md) on CPU and GPU, using the same convergence checks | Fixed-orbital and determinant controls. The class A denominator in ten of twelve ORCA records is below the bound for the fitted operator used here. Coupled energies can differ. |
 | Restricted active spaces | [ORMAS SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md), [frozen-core diagnosis](M5_FROZEN_CORE.md) and [HF and N₂ curves](M5_FIC_MRCI.md) | One common orthonormal root set for QD. Core repair requires full CI vectors. Published constants depend on the fit window and degree. |
 | Sparse MPS projection | [Spin-adapted extraction, SC and FIC energies](M4_DMRG_CSF.md), [metric projection on the host or device](M4_MRPT_METRIC.md) | The reported total uses the projected reference. Check CSF threshold and bond dimension independently. |
@@ -268,14 +269,14 @@ python -m benchmarks.dlpno_ccsd_f12 --gpu
 python -m pytest -q -rs tests/test_vibrational_average.py tests/test_vibrational_resonance.py tests/test_vibrational_rotor.py
 python -m benchmarks.vibrational_rotor hf hdo df --gpu
 python -m benchmarks.vibrational_average_orca --verify
-python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py
+python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py tests/test_mp2_dynamic.py
 python -m benchmarks.mp2_magnetic
 python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
 python -m benchmarks.mp2_magnetic_noc
 python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py tests/test_cc_soc_zfs.py
 python -m benchmarks.cc_soc_zfs --fields
-python -m pytest -q -rs tests/test_dlpno_fragment_triples.py
+python -m pytest -q -rs tests/test_dlpno_fragment_triples.py tests/test_dlpno_fragment_utriples.py
 python -m pytest -q -rs tests/test_casscf_ramsey.py tests/test_cas_srdft_roots*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_field*.py
 python -m pytest -q -rs tests/test_cas_ramsey.py tests/test_dlpno_ucc_empty.py
@@ -298,7 +299,7 @@ python -m pytest -q -rs tests/test_cosx.py tests/test_cosx_variational.py tests/
 python -m pytest -q -rs tests/test_composite_3c.py tests/test_3c_overlap.py
 python -m benchmarks.composite_3c_pairs
 python -m benchmarks.composite_3c_gradient
-python -m pytest -q -rs tests/test_vpt2.py tests/test_harmonic_modes.py
+python -m pytest -q -rs tests/test_vpt2.py tests/test_harmonic_modes.py tests/test_nearir_xtb.py
 python -m benchmarks.vpt2
 python -m benchmarks.vpt2_zpe
 python tests/test_qdpt.py

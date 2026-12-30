@@ -7,6 +7,25 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Mixed-level near-IR intensities
+
+[Displaced GFN2-xTB controls](M3_NEARIR_XTB.md#evidence-from-orca-700)
+cover 20 H₂O and H₂CO spectra and 49 modified Hessians. In H₂CO the
+10 + 11 transition at 6307.76 cm⁻¹ is odd under exchange of the
+hydrogens. Its even Cartesian component must vanish. At `Delq=0.1`
+the native result is +0.025 e bohr for that component and 66.15 km/mol
+for the band. Differencing dipoles rounded to three decimals on one
+diagonal reproduces it. Keeping eight decimals and all four corners
+gives a component below 3e−13 e bohr and an intensity of 1.02025 km/mol.
+The latter changes by less than 0.002 km/mol on reducing the step by
+a factor of four. The inputs and printed outputs support a loss of
+precision and a stencil effect. They do not reveal the internal data path.
+
+A separate partner selection test brackets the native overtone cutoff
+between signed gaps of 438.948 and 438.950 cm⁻¹. A fixed frequency
+ratio misclassifies 14 of the 49 cases. The diagnostic reproduction
+keeps the empirical cutoff separate from the production resonance check.
+
 ## Two conventions for CCSD solvation
 
 [100 native cases and independent derivative checks](M3_CC_PCM.md)
