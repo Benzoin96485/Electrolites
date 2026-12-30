@@ -63,17 +63,17 @@ def _coupling(base, layout, left, right):
         _check(size, budget, 'amplitudes')
         return None
     p, q = np.array([x[:2] for x in terms], dtype=np.int64).T
-    l = Layout(left[p], left[q])
-    r = Layout(right[p], right[q])
-    size += l.nbytes()+r.nbytes()+64*len(terms)
+    left_layout = Layout(left[p], left[q])
+    right_layout = Layout(right[p], right[q])
+    size += left_layout.nbytes()+right_layout.nbytes()+64*len(terms)
     _check(size, budget, 'amplitudes and overlaps')
-    sl = Ragged.from_list(l, [base.overlap[i][0][j, :, :left[k]] for i, k, j, _ in terms])
-    sr = Ragged.from_list(r, [base.overlap[i][1][j, :, :right[k]] for i, k, j, _ in terms])
+    sl = Ragged.from_list(left_layout, [base.overlap[i][0][j, :, :left[k]] for i, k, j, _ in terms])
+    sr = Ragged.from_list(right_layout, [base.overlap[i][1][j, :, :right[k]] for i, k, j, _ in terms])
     w = cp.asarray([x[-1] for x in terms])
     ids = np.arange(len(terms))
-    plan = ChainPlan(layout, p, [op(l, ids), op(layout, q), op(r, ids, True)],
+    plan = ChainPlan(layout, p, [op(left_layout, ids), op(layout, q), op(right_layout, ids, True)],
                      max_batch_bytes=min(1 << 27, max(1, (budget-size)//4)))
-    base.gpu_stats.update(links=len(terms), overlap_bytes=l.nbytes()+r.nbytes())
+    base.gpu_stats.update(links=len(terms), overlap_bytes=left_layout.nbytes()+right_layout.nbytes())
     return lambda residual, t: plan.run(residual, [sl, t, sr], w=w)
 
 

@@ -202,7 +202,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | Double hybrids (25 named) | RKS, UKS | [E] | [E] | — |
 | DF-CCSD, DF-CCSD(T) | RHF | [E] | [E] | — |
 | DF-UCCSD, DF-UCCSD(T) | UHF, high-spin ROHF | [E] | [E] DF-UCCSD and DF-UCCSD(T) on UHF and high-spin ROHF | — |
-| DLPNO-MP2 | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
+| DLPNO-MP2 | RHF, ROHF / QRO, [UHF / UKS](docs/M5_DLPNO_UMP2.md) | [E] | [E] CPU, optional GPU acceleration | Unrestricted relaxed densities |
 | DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
@@ -438,6 +438,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [Unrestricted DLPNO-MP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2.DLPNO_UMP2` [E] | UHF, broken symmetry and UKS including moving-grid gradients and relaxed densities. Single-GPU acceleration of integral and pair operations. |
 | [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
 | [HF-3c, PBEh-3c and B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c.composite`, `basis_3c`, `corrections` [E] | Molecular SCF and derivatives on CPU or GPU with host D3, gCP and SRB. Install `.[composite]`. |
 | [Anharmonic vibrations and near-IR bands](docs/M3_VPT2.md) | `anharmonic.force_field`, `zero_point`, `vpt2`, `nearir` [E] | Displaced analytic Hessians and polar tensors on CPU or GPU, perturbative and resonance-coupled levels on the host. Supports supplied force fields. |

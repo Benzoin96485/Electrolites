@@ -97,7 +97,10 @@ def boys_curvature(mol, coefficients):
         return dict(scaled_curvature=0., mode_curvature=0., residual=0.,
                     stationary_residual=0.), np.empty(0)
     scale = 1/np.sqrt(np.maximum(abs(diagonal), 1.))
-    action = lambda x: scale*hop(scale*x)
+
+    def action(x):
+        return scale*hop(scale*x)
+
     operator = LinearOperator((len(g), len(g)), matvec=action, dtype=float)
     if len(g) == 1:
         mode = np.ones(1)

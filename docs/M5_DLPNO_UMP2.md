@@ -1,6 +1,6 @@
 # M5 · DLPNO-MP2 on general UHF and UKS references
 
-This covers the remaining part of roadmap row D05. `DLPNO_MP2` correlates one
+This covers the unrestricted part of roadmap row D05. `DLPNO_MP2` correlates one
 set of spatial orbitals from RHF, high-spin ROHF, or a quasi-restricted
 representation of UHF. `DLPNO_UMP2` keeps separate alpha and beta orbitals.
 It accepts real, integer-occupied UHF determinants, broken-symmetry ones included, and the UKS
