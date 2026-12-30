@@ -32,14 +32,18 @@ def density_fit(self, auxbasis=None, with_df=None):
     and returns self. Supplied SCF orbitals and energies are unchanged.
     External DF objects and precomputed integrals are unsupported.
     """
-    from .dfuccsd import _auxmol
+    from pyscf import df
 
     if with_df is not None:
         raise NotImplementedError('pass auxbasis instead of a prebuilt ADC fit')
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
                                  or not auxbasis):
         raise ValueError('expected a PySCF auxiliary basis specification')
-    auxmol = _auxmol(self.mol, auxbasis)
+    # Choosing a basis on a CPU-only host must not initialize GPU4PySCF.
+    # The integral driver is loaded lazily in build().
+    if auxbasis is None:
+        auxbasis = df.make_auxbasis(self.mol, mp2fit=True)
+    auxmol = df.make_auxmol(self.mol, auxbasis)
     if auxmol.nao < 1:
         raise ValueError('ADC auxiliary basis is empty')
     self._clear()
