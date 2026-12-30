@@ -36,6 +36,7 @@ and a reproduction of an experiment are separate claims.
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
 | Iterative triples | [CCSDT-1 through -4, CC3, CCSDT and CISDT](M5_CC_TRIPLES.md) and [independent projected equations](M5_PROJECTED_TRIPLES.md) | The projection supports RHF, UHF and high-spin ROHF on CPU and CUDA. Use `estimate()` before allocating. CISDT follows the reference root. |
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ uses a rank-restricted determinant space for small molecules. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
+| CSF-ROPT2 gradients | [Exact or RI perturbation integrals](M5_CSF_ROPT2_ANALYTIC.md#shell-sliced-integral-derivatives) | CPU or GPU orbital and external response. Use an isolated, stationary CSF with exact SCF J/K and a complete MO basis. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
 | Spin-resolved cluster-in-molecule | [UMP2, UCCSD and UCCSD(T)](M5_UCIM.md), spin-resolved contributions, explicit domains and distant pairs | Real molecular UHF and dense cluster calculations. A small MP2 energy error gives no bound on CCSD fitting error. |
 | CIM with local UHF pair spaces | [DLPNO-UMP2, PNO-UCCSD and semicanonical (T)](M5_UCIM_DLPNO.md) | Independent spin domains. Full cluster CC residual projections, dense triples and no triples natural orbital truncation. |
@@ -206,6 +207,11 @@ python -m pytest -q -rs tests/test_petite*.py tests/test_symmetry*.py
 python -m benchmarks.symmetry_orca --petite --gpu
 python -m pytest -q -rs tests/test_scaled_zora.py tests/test_scalar_rel.py
 python -m pytest -q -rs tests/test_trah.py tests/test_csf_rohf.py tests/test_csf_cepa0.py
+python -m pytest -q -rs tests/test_csf_ropt2*.py tests/test_csf_projection.py
+python -m benchmarks.csf_ropt2_analytic --gpu
+python -m benchmarks.csf_ropt2_analytic --blocked --full-fd
+python -m benchmarks.csf_ropt2_analytic --gpu --refine-hno
+python -m benchmarks.csf_ropt2_blocked --gpu --ri
 python -m pytest -q -rs tests/test_smartscf.py tests/test_smartscf_gpu.py
 python -m benchmarks.smartscf_orca
 python -m pytest -q -rs tests/test_nbo.py tests/test_ncs.py

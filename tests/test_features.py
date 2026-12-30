@@ -122,7 +122,7 @@ drivers = {
     'vibrational_rotor': 'ensemble', 'ailft_three_soc': 'spectrum',
     'vibrational_average': 'average',
     'adld': 'interaction_density',
-    'mp2_magnetic': 'shielding', 'oomp2': 'MP2',
+    'mp2_magnetic': 'shielding', 'oomp2': 'MP2', 'csf_ropt2': 'gradient',
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
     'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
