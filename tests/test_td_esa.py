@@ -291,7 +291,7 @@ def test_invalid_inputs():
         ops.transient(td)
     with pytest.raises(NotImplementedError, match='full X,Y'):
         ops.transient(td._scf.TDA(), method='quadratic')
-    with pytest.raises(NotImplementedError, match='RHF/RKS'):
+    with pytest.raises(ValueError, match='run the response'):
         ops.transient(td._scf.to_uhf().TDHF(), method='quadratic')
     with pytest.raises(NotImplementedError, match='frozen'):
         ops.transient(copy(td).set(frozen=1), method='quadratic')

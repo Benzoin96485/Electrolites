@@ -121,13 +121,13 @@ def _probe(folder, deck, mol, ground, energy, index, tda):
     return state, dict(energy=e, gap=gap, gradient=values[2:], dipole=_moments(folder, deck, mode=mode))
 
 
-def audit(path):
+def audit(path, *, jobs=None):
     from .tda_ir_orca import _job, _modes
     from .utd_hessian import track
     from .vpt2_zpe import _read_hessian
 
     rows = {}
-    for label, deck in inputs():
+    for label, deck in inputs() if jobs is None else jobs:
         case = '-'.join(label.split('-')[:3])
         tag = label[len(case)+1:]
         folder = Path(path)/label
@@ -165,21 +165,21 @@ def export_issue(folder, mol):
     return True
 
 
-def run(path, orca):
+def run(path, orca, *, jobs=None):
     """Write fresh jobs, checking ORCA termination separately from JSON conversion."""
     import subprocess
 
     binary = Path(orca).resolve(strict=True)
     convert = binary.with_name('orca_2json')
     path.mkdir(parents=True)
-    for name, deck in inputs():
+    for name, deck in inputs() if jobs is None else jobs:
         folder = path/name
         folder.mkdir()
         (folder/'calc.inp').write_text(deck)
         with (folder/'calc.out').open('w') as out:
             subprocess.run([binary, 'calc.inp'], cwd=folder, stdout=out,
                            stderr=subprocess.STDOUT, check=True)
-        if not ('-y-' in name or '-scf' in name):
+        if jobs is None and not ('-y-' in name or '-scf' in name):
             # Repeat the default export on the original 112 jobs. A failed
             # conversion does not invalidate a normally terminated energy.
             with (folder/'convert.log').open('w') as out:

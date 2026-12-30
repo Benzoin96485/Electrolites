@@ -33,7 +33,7 @@ def _potential(mf, dm, exchange, *, symmetric=False):
     return f
 
 
-def _stationary(mf, root, exchange, h1, explicit):
+def _stationary(mf, root, exchange, h1, explicit, *, nuclear_second=True):
     """Differentiate the stationary HF part in two parallel MO frames."""
     xp = array_module(root.p)
     d, z, p, w = root.d, root.delta, root.p, root.w
@@ -57,8 +57,9 @@ def _stationary(mf, root, exchange, h1, explicit):
     mixed += _product(z1, v1)
     h += mixed+mixed.T
     if explicit is not None:
-        h[:len(ds), :len(ds)] += tda_hessian._integrals(d).second(
-            mf, d, z, p, w.sum(axis=0), exchange, None)
+        if nuclear_second:
+            h[:len(ds), :len(ds)] += tda_hessian._integrals(d).second(
+                mf, d, z, p, w.sum(axis=0), exchange, None)
         trans1[:, :len(ds)] += dp
     return h, trans, trans1
 
@@ -92,7 +93,7 @@ def _gradient(bare, root, kind, exchange, solvent, block_size):
     return g
 
 
-def _prepare(td, state, min_gap, block_size, root_tol, max_memory, fixed, nfields, *, second=True):
+def _prepare(td, state, min_gap, block_size, root_tol, max_memory, fixed, nfields, *, second=True, biased=False):
     if max_memory is None:
         max_memory = td._scf.max_memory
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
@@ -102,7 +103,7 @@ def _prepare(td, state, min_gap, block_size, root_tol, max_memory, fixed, nfield
     mf = td._scf
     if not mf.converged:
         raise ValueError('reference did not converge')
-    if not fixed:
+    if not fixed and not biased:
         tda_response._field_free(td, None)
     _, c, occ, keep, amps, tda = excited_population._fixed(td, state)
     if len(c) != 2 or not keep.all():
@@ -118,11 +119,16 @@ def _prepare(td, state, min_gap, block_size, root_tol, max_memory, fixed, nfield
     return bare, root, kind, exchange, solvent, work
 
 
-def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None, field_derivative=None):
+def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None,
+            field_derivative=None, bias_derivative=None):
+    """Only the electric and mixed blocks are returned under a nuclear bias."""
+    if bias_derivative is not None and field_derivative is None:
+        raise ValueError('a bias derivative requires a mixed response')
     fixed = fields is not None and field_derivative is None
     nf = fields.shape[-3] if fields is not None else 0
     bare, root, kind, exchange, solvent, work = _prepare(
-        td, state, min_gap, block_size, root_tol, max_memory, fixed, nf)
+        td, state, min_gap, block_size, root_tol, max_memory, fixed, nf,
+        biased=bias_derivative is not None)
     mf, space = bare._scf, root.space
     mol, xp = mf.mol, space.xp
     if nf:
@@ -140,6 +146,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
             explicit = tda_hessian._integrals(root.d).first(
                 mf, root.d, root.delta, root.p, exchange, None)
             s1, h1 = explicit[:2]
+            if bias_derivative is not None:
+                h1 += bias_derivative(mol)
             f1 = h1.copy()
             if kind:
                 f1 += _utd_grid.first(mf, kind, root.d, block_size)
@@ -150,7 +158,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                 h1 = xp.concatenate((h1, field_ops), axis=1)
                 f1 = xp.concatenate((f1, field_ops), axis=1)
         cp = space.differentiate(s1, f1)
-        h, trans, trans1 = _stationary(mf, root, exchange, h1, explicit)
+        h, trans, trans1 = _stationary(
+            mf, root, exchange, h1, explicit, nuclear_second=bias_derivative is None)
         if kind:
             hxc, txc, txc1 = _utd_grid.second(mf, kind, root, block_size, fixed)
             h += hxc
@@ -180,6 +189,9 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     if field_derivative is not None:
         result.update(field_gradient=electric, field_hessian=host(h[-nf:, -nf:]),
                       mixed_hessian=host(h[:-nf, -nf:]))
+        if bias_derivative is not None:
+            return {k: result[k] for k in ('field_gradient', 'field_hessian', 'mixed_hessian',
+                                           'separation', 'cpscf_residual', 'cptd_residual', 'workspace_mb')}
         h = h[:-nf, :-nf]
     if fixed:
         d = root.d
