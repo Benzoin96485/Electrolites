@@ -15,7 +15,8 @@ orbitals, reference CI vector and retained contracted space fixed.
 The derivative densities are not required to be positive semidefinite.
 Use the expectation for natural occupations. There is no response of
 the optimized orbitals, reference CI or contraction coefficients in any
-of these quantities.
+of these quantities. For static derivatives including those responses,
+use the separate [relaxed interface](M5_FIC_NEVPT_RELAX.md).
 
 ## Example
 

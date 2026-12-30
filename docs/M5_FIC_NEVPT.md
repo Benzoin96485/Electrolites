@@ -65,6 +65,9 @@ at fixed orbitals, reference CI and contracted space. Its default
 `kind='dyall'` includes the field dependence of the projected Dyall
 operator. `kind='fixed'` keeps the gaps constant. Use `kind='expectation'`
 for the same normalized state as `result.make_rdm1()`.
+`result.properties().relaxed()` additionally differentiates the CASCI
+root and retained contracted directions. [Static relaxation](M5_FIC_NEVPT_RELAX.md)
+also includes selected orbital responses and ERI derivatives.
 
 ## Checks against the original definitions
 
@@ -242,7 +245,8 @@ establishing the internal choices of every ORCA run.
   given if the last terms grow or the smallest zeroth-order gap is below 0.05 Eh.
 - Additivity was checked only through fourth order on singlet fragments
   with CASSCF orbitals satisfying the generalized Brillouin condition.
-- No relaxed density and no gradients.
+- [Static relaxed densities](M5_FIC_NEVPT_RELAX.md) are available for isolated
+  roots. Nuclear gradients are outside the interface.
 - The projected denominator must be invertible. A small-gap warning does
   not guarantee a convergent series or resolve a reference degeneracy.
 

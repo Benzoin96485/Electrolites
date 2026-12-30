@@ -142,6 +142,11 @@ dl.kernel()
 print(dl.fragment_energies.pairs)  # both pair orders included
 ```
 
+[Analytic fragment gradients](docs/DLPNO_FRAGMENT_GRADIENT.md) are available
+for closed-shell MP2 and CCSD. The direct calculation partitions the
+correlation gradient by fragment pair. The adjoint gives the total.
+The choice of discrete pair and orbital domains is held fixed.
+
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
 fragments, request `led=True` on the CC driver. Supply isolated
 calculations or specify integer charges to run them at the complex geometry.
@@ -411,7 +416,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas.restrict` [E] | CI and CASSCF with occupation restrictions, [SC, FIC and QD-NEVPT2](docs/M4_ORMAS_NEVPT2.md) |
 | [Mixed core diagnosis and CASCI repair](docs/M5_FROZEN_CORE.md) | `frozen_core.check_frozen`, `frozen_core.separate_core` [E] | For full-CI references, recheck roots and energy after separating the frozen shell |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling and vertical excitations, plus [equilibrium C-PCM with point groups](docs/M3_CAS_CPCM_SYMMETRY.md) |
-| [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies and [one-electron properties](docs/M5_FIC_NEVPT_PROPERTIES.md) at fixed orbitals and reference CI, up to eight active orbitals |
+| [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, [fixed-reference properties](docs/M5_FIC_NEVPT_PROPERTIES.md), [relaxed densities and integral derivatives](docs/M5_FIC_NEVPT_RELAX.md) for isolated roots in small active spaces |
 | [FIC-DDCI3](docs/M5_FIC_DDCI3.md) | `fic_mrci.fic_ddci3` [E] | CPU and GPU energies, unrelaxed 1-RDM and state selection by reference weight or lowest Ritz energy. |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals. [HF and N₂ curves](docs/M5_FIC_MRCI.md#hf-and-n₂-spectroscopic-constants) |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md), [DFT/MRCI(2)](docs/M5_DFT_MRCI2.md) and [p-DFT/MRCI](docs/M5_DFT_MRCI_PRUNED.md) | `dftmrci.kernel`, `dftmrci2.kernel` and `dftmrci_pruned.kernel` [E] | R2016 and R2016-short from BHLYP, sparse CSF matrix, iterative selection, selected spin states, densities, transition moments, spectra and ORCA file exchange |

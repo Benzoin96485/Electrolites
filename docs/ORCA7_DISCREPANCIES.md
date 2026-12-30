@@ -7,6 +7,23 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Empty fragment pair sets in DLPNO-MP2 gradients
+
+In four ORCA 7.0.0 gradient calculations all fragment pairs were assigned
+to the HF layer. The native output reports zero included pairs and zero
+correlation for both (H₂)₃ and H₂O···H₂···He. It then reports a missing
+`test.TLMP2_0.tmp.proc0` file during density construction and produces no
+`.engrad`, even though the process returns zero. Both wildcard and explicit
+pair lists give this result. The corresponding single points agree with
+RHF, whose gradient is the zero-correlation limit. Leaving just one
+fragment self-pair correlated restores gradients for both systems.
+
+[Inputs and reproduction](DLPNO_FRAGMENT_GRADIENT.md#empty-pair-list-in-the-native-gradient)
+include a check for normal termination and a nonempty gradient file.
+For nonempty pair sets, the controls separate [response tolerances](DLPNO_FRAGMENT_GRADIENT.md#residual-from-the-response-solve)
+from [population and density conventions](DLPNO_FRAGMENT_GRADIENT.md#separating-the-conventions).
+Neither numerical effect explains an absent gradient file.
+
 ## CAM-B3LYP magnetizability in C-PCM
 
 The [magnetizability controls](M3_MAGNETIZABILITY.md#independent-finite-fields-and-native-results)

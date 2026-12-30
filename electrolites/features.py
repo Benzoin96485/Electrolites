@@ -334,7 +334,7 @@ register('sci_nevpt2', 'sci_nevpt2',
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
-             'expectations and frozen-reference one-electron derivatives')
+             'expectations, fixed-reference and relaxed static derivatives')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',
@@ -652,7 +652,7 @@ register('dlpno_mp2', 'dlpno_mp2',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_MP2')],
          doc='[roadmap M1-4] standalone DLPNO-MP2 (no CCSD/triples): RHF '
              'energy and analytic gradient, high-spin ROHF/QRO energy with '
-             'the RMP2 singles. Multi-level energies via fragments and pair_levels '
+             'the RMP2 singles. Multi-level energies and RHF fragment gradients '
              '(dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
 
 register('somf', 'somf',
