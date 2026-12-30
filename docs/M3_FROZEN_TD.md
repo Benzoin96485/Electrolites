@@ -6,6 +6,8 @@ integer count of leading occupied molecular orbitals to freeze in the
 excitation calculation. The ground state uses all electrons. The same
 active occupied space enters the response solver, T and U terms, and
 the orbital energy denominators. All virtual orbitals remain active.
+A [density-fitted parent](M3_TD_DF.md) retains its SCF operator in
+the frozen response. The doubles auxiliary basis remains independent.
 UHF and UKS parents freeze the same number of leading orbitals in each
 spin, see [unrestricted parents](#unrestricted-parents).
 

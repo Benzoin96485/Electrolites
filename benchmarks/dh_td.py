@@ -30,12 +30,18 @@ def response(mf, singlet, tda, gpu):
     return solve_response(td, tda, lindep=1e-20)
 
 
-def compare(name, a, control='global'):
-    """Check both stages and every supported weighting for this parent."""
-    data = CONTROLS[control]
-    if (a['jfit'] != (JFIT if control == 'rijonx' else None)
+def check_control(a, control):
+    """Require the parent and doubles fits of the selected ORCA data."""
+    if (a['parent_fit'] != ('ri-j' if control == 'rijonx' else 'conventional')
+            or a['jfit'] != (JFIT if control == 'rijonx' else None)
             or a['doubles'] != ('orca7-nori' if control == 'nori' else 'coulomb')):
         raise ValueError('inconsistent ORCA control, J fitting or doubles convention')
+
+
+def compare(name, a, control='global'):
+    """Check both stages and every supported weighting for this parent."""
+    check_control(a, control)
+    data = CONTROLS[control]
     case = data['cases'][name][a['model']]['tda' if a['tda'] else 'td']
     s = slice(0, 3) if a['singlet'] else slice(3, 6)
     parent = np.asarray(case['uncorrected'][s])

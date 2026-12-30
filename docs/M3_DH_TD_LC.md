@@ -20,15 +20,19 @@ order. It does not provide corrected transition moments or gradients.
 | Forward-only doubles projection of Grimme and Neese | conventional (default) | `projection='x'` |
 | Conventional parent, full Coulomb doubles, response-normalized X+Y | conventional | defaults |
 | Match the ORCA 7.0.0 RIJONX control with def2/J | `jfit='def2-universal-jfit'` | defaults |
+| Fit J and both full and long-range K | `jkfit='def2-universal-jkfit'` | defaults |
 | Match the ORCA 7.0.0 NoRI control | conventional | `doubles='orca7-nori'` |
 
 The two ORCA controls have distinct SCF and response operators. The
 `jfit` option fits only the Coulomb matrix and keeps exact exchange.
-`auxbasis` sets the separate doubles fit. A fitted K matrix or a combination
-of fitted J and `orca7-nori` is rejected. The RI-J option is limited to
-the LC models. Set `gpu=True` in `reference` for GPU execution. This applies
-the [device XC omega fix](M2_DH_MGGA_RSH_GRAD.md) before SCF, and
+`jkfit` selects [RI-JK](M3_TD_DF.md) with a separate metric for
+long-range exchange. `auxbasis` sets the independent doubles fit. Both
+fitted parents require Coulomb doubles. Set `gpu=True` in `reference`
+for GPU execution. This applies the [device XC omega fix](M2_DH_MGGA_RSH_GRAD.md) before SCF, and
 [fastdfj](README_fastdfj.md) for the RI-J parent.
+The [LC RI-JK checks](M3_TD_DF.md#diagnostics-and-limits) use independent
+long-range integrals. ORCA 7 manual §5.7.13 limits LC response to AO
+RIJONX, RIJCOSX and NoRI.
 
 ```python
 from pyscf import gto, tdscf
@@ -49,7 +53,8 @@ print(fwd['excitation'], scaled['excitation'], nori['excitation'])
 ```
 
 Reweighting preserves the parent, projection and integrals. Results
-include `projection`, `doubles`, `jfit`, `omega`, `hf` (short-range HF
+include `projection`, `doubles`, `parent_fit`, `jfit`, `jkfit`,
+`parent_residual`, `omega`, `hf` (short-range HF
 fraction), `parent_xc`, the applied `scaling` and the four unscaled
 components. Each energy is in hartree.
 

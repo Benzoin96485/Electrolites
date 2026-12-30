@@ -68,6 +68,8 @@ def molecule(name):
 
 def dense(mf, nroots, td=None, frozen=None):
     """Lowest spin-conserving UHF TDA roots from the explicit A matrix on the CPU."""
+    if getattr(mf, 'with_df', None) is not None:
+        raise ValueError('get_ab uses conventional integrals. Use cis_d.solve_window for DF')
     from pyscf.tdscf import uhf
     cpu = mf.to_cpu() if hasattr(mf, 'to_cpu') else mf
     aa, ab, bb = uhf.get_ab(cpu, frozen=frozen)[0]
@@ -100,6 +102,8 @@ def reference(name, gpu=False, nroots=NROOTS+2):
 
 
 def compare(name, a, data=None):
+    if a['parent_fit'] != 'conventional':
+        raise ValueError('these ORCA controls require conventional UHF')
     ref = (data or json.loads(DATA_FILE.read_text()))['cases'][name]
     n = len(ref['s2'])
     terms = np.column_stack([a[k] for k in ('external', 'internal', 'v3', 'components')])[:n]
