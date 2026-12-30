@@ -150,7 +150,7 @@ def _canonical(mf):
     ref = scf.UHF(mol)
     ref._eri = g
     ref.get_hcore = lambda *args, **kwargs: h
-    ref.run(dm0=mf.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-10)
+    ref.run(mf.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-10)
     assert ref.converged
     np.testing.assert_allclose(ref.make_rdm1()[0], d, atol=1e-7, rtol=0.)
     gh = scf.addons.convert_to_ghf(ref)

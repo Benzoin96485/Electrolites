@@ -298,14 +298,19 @@ by solving for a zero eigenvalue of the folded singles system. With the
 default benchmark SCF settings, independently converged CPU and GPU
 references gave roots 0.0692516021245 and 0.0692516032827 Hartree.
 The table records the largest absolute differences at $(.071,.071)$.
+For the last row, both input densities are passed explicitly to the
+host SCF kernel. In PySCF 2.13.0, `run(dm0=start)` assigns an attribute,
+while `run(start)` supplies the density to the kernel. The latter is
+required here to compare refinement of two independent determinants.
+The resulting host stationarity defects are below $10^{-13}$.
 The maximum magnitude of $\partial_u\beta$ here exceeds 101445.
 
 | Compared calculations | Absolute root shift (Hartree) | Beta difference | Slope difference | Relative slope difference |
 |---|---:|---:|---:|---:|
-| Same CPU orbitals, CPU vs CUDA response | 8.60e-16 | 1.51e-12 | 2.18e-10 | 2.15e-15 |
+| Same CPU orbitals, CPU vs CUDA response | 8.33e-16 | 1.14e-12 | 7.71e-10 | 7.60e-15 |
 | Separate CPU and GPU SCF | 1.16e-9 | 1.14e-4 | 1.33e-1 | 1.31e-6 |
-| GPU orbitals replayed on CPU vs GPU | 1.25e-14 | 1.14e-9 | 1.35e-6 | 1.33e-11 |
-| Both densities refined by a common tight host SCF | 3.61e-16 | 1.12e-10 | 1.28e-7 | 1.27e-12 |
+| GPU orbitals replayed on CPU vs GPU | 1.09e-14 | 1.16e-9 | 1.37e-6 | 1.35e-11 |
+| Both densities refined by a common tight host SCF | 6.69e-15 | 6.35e-10 | 7.07e-7 | 6.97e-12 |
 
 A term with a simple pole at $p$ contributes a derivative proportional
 to $(\omega-p)^{-2}$. The estimate $2|\delta p/(\omega-p)|$ is

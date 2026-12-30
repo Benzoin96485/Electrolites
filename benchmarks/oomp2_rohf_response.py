@@ -49,7 +49,7 @@ def polish(mf):
         return ref.get_grad(u, occ, f)
 
     x = np.zeros(len(idx[0]))
-    if abs(residual(x)).max() > 5.e-13:
+    if x.size and abs(residual(x)).max() > 5.e-13:
         sol = root(residual, x, method='krylov', options={'fatol': 5.e-13, 'maxiter': 20})
         if abs(sol.fun).max() > 5.e-12:
             raise RuntimeError('ROHF residual after refinement')
@@ -61,7 +61,7 @@ def polish(mf):
     return mf
 
 
-def reference(mol, fit=False, gpu=False, perturbation=None, dm=None):
+def reference(mol, fit=False, gpu=False, perturbation=None, dm=None, *, refine=False):
     mf = scf.rohf.ROHF(mol)
     if fit:
         mf = mf.density_fit(auxbasis=JK)
@@ -81,13 +81,14 @@ def reference(mol, fit=False, gpu=False, perturbation=None, dm=None):
         h = h + perturbation
         mf.get_hcore = lambda *args: h
     mf.direct_scf_tol = 1.e-14
-    mf.run(dm0=dm, conv_tol=1.e-12, conv_tol_grad=1.e-8, max_cycle=160)
+    # StreamObject.run passes only positional arguments to the SCF kernel.
+    mf.run(dm, conv_tol=1.e-12, conv_tol_grad=1.e-8, max_cycle=160)
     if not mf.converged and oxygen:
         first = polish(mf)
         mf.kernel(dm0=first.make_rdm1())
     if not mf.converged:
         raise RuntimeError('ROHF did not converge')
-    if oxygen:
+    if oxygen or refine:
         return polish(mf)
     return mf
 
@@ -111,7 +112,7 @@ def slope(values, h):
 
 def finite(name, kinds, *, frozen=0, fixed=False, fit=False, gpu=False, full=False):
     mol = molecule(name)
-    mf = reference(mol, fit, gpu)
+    mf = reference(mol, fit, gpu, refine=fixed)
     base = [solve(mf, kind, frozen, fixed) for kind in kinds]
     dm = mf.make_rdm1()
     rng = np.random.default_rng(102)
@@ -140,18 +141,18 @@ def finite(name, kinds, *, frozen=0, fixed=False, fit=False, gpu=False, full=Fal
     for u in moves:
         probe('nuclear', np.einsum('xij,ij->x', gradients, u),
               lambda h: reference(mol.set_geom_(xyz+h*u, unit='Bohr', inplace=False),
-                                  fit, gpu, dm=dm), .002)
+                                  fit, gpu, dm=dm, refine=fixed), .002)
     dip = np.array([x.dipole('AU') for x in base])
     for u in axes:
         op = np.einsum('x,xij->ij', u, field)
         probe('dipole', (mol.atom_charges() @ xyz-dip) @ u,
-              lambda h: reference(mol, fit, gpu, h*op, dm), .0004)
+              lambda h: reference(mol, fit, gpu, h*op, dm, refine=fixed), .0004)
     den = np.array([host(x.make_rdm1()) for x in base])
     # The ROHF orbital response of triplet O2 has large higher derivatives
     # along this probe. Check the local slope below the field scale used
     # for dipoles. Tightening the SCF alone cannot remove truncation error.
     probe('density', np.einsum('xsij,ij->x', den, rand),
-          lambda h: reference(mol, fit, gpu, h*rand, dm), .0001 if name == 'o2' else .0004)
+          lambda h: reference(mol, fit, gpu, h*rand, dm, refine=fixed), .0001 if name == 'o2' else .0004)
     for i, (k, r, m) in enumerate(zip(kinds, out, base)):
         r['trace'] = float(abs(np.einsum('sij,ij->s', den[i], mol.intor('int1e_ovlp'))
                                -mol.nelec).max())

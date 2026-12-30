@@ -31,7 +31,7 @@ def pole(q):
 def refine(mf):
     """Reoptimize the two input densities by the same tight host procedure."""
     start = mf.make_rdm1()
-    trial = scf.UHF(mf.mol).run(dm0=start, conv_tol=1.e-13, conv_tol_grad=1.e-10, max_cycle=200)
+    trial = scf.UHF(mf.mol).run(start, conv_tol=1.e-13, conv_tol_grad=1.e-10, max_cycle=200)
     if not trial.converged:
         raise RuntimeError('tight SCF failed')
     best = trial.copy()
