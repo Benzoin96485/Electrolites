@@ -59,3 +59,33 @@ def test_molecular_gradient(key):
         after = dev.to_cpu().run(conv_tol=1.e-12)
         assert abs(after.e_tot-host.e_tot) < 1.e-9
         assert after.with_solvent._terms()['energy'] == pytest.approx(a['cds'], abs=1.e-12)
+
+
+@pytest.mark.parametrize('program', ['XTB', 'TBLITE'])
+def test_open_ceh_device_stencil(program):
+    """Both electronic solvers pass the molecular spin and preserve the surface."""
+    from benchmarks.draco_hessian import RADICAL
+    from electrolites import draco_hessian
+    from pyscf import gto
+
+    path = os.getenv('ELECTROLITES_'+program)
+    if not path or not draco_data.archive_path().is_file():
+        pytest.skip('optional CEH and DRACO data')
+    mol = gto.M(atom=RADICAL, spin=1, basis='sto-3g', verbose=0)
+    results = []
+    for gpu in (False, True):
+        mf = scf.UHF(mol).density_fit()
+        if gpu:
+            mf = mf.to_gpu()
+        mf = draco.attach(mf, charges='ceh', step=.002, **{program.lower(): path})
+        mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9, max_cycle=350)
+        assert mf.converged
+        original = mf.with_solvent.surface
+        response = draco_hessian.analyze(mf, method='gradient', step=.002)
+        assert mf.with_solvent.surface is original
+        assert isinstance(original['grid_coords'], cp.ndarray if gpu else np.ndarray)
+        assert response['minimum_overlap'] > .999
+        results.append(response)
+    for key in ('gradient', 'hessian', 'dipole_derivative'):
+        assert isinstance(results[1][key], np.ndarray)
+        assert abs(results[0][key]-results[1][key]).max() < 4.e-6

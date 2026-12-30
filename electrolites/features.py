@@ -199,7 +199,8 @@ register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
-             'Full two-electron Breit-Pauli response for RHF in vacuum.')
+             'Full two-electron Breit-Pauli response for RHF in vacuum. '
+             'Unrestricted TDA multiplets with spin-conserving and spin-flip roots.')
 register('symmetry', 'symmetry',
          doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
              'and optional unique shell quartets for conventional J/K')
@@ -209,6 +210,15 @@ register('scalar_rel', 'scalar_rel',
 register('x2c_coulomb', 'x2c_coulomb',
          doc='[B02] Projected scalar X2C Coulomb RHF and UHF, electric and spin '
              'observables and analytic nuclear forces on CPU and CUDA.')
+register('x2c_mean_field', 'x2c_mean_field',
+         doc='[B02] Molecular mean-field X2C from the scalar Dirac-Coulomb '
+             'RHF/UHF equations with nuclear gradients, fields and spin tensors')
+register('x2c_spinor', 'x2c_spinor',
+         doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
+             'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('x2c_magnetic_response', 'x2c_magnetic_response',
+         doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
+             'one- and two-electron SOC and both energy branches')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],
@@ -316,6 +326,9 @@ register('radc_grad', 'radc_grad',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_ion_vibration', 'adc_ion_vibration',
+         doc='[G12, G14] IP, EA and CVS-IP ADC(2) vibrational spectra, '
+             'tracked ionic surfaces and Dyson weight derivatives on CPU and GPU')
 register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
@@ -419,7 +432,7 @@ register('nonelectrostatic', 'nonelectrostatic',
          doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
-             'analytic EEQ and numerical CEH response with optional external data.')
+             'analytic EEQ and spin-resolved numerical CEH response with optional external data.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
@@ -452,12 +465,24 @@ register('rotor_distortion', 'rotor_distortion',
 register('cc_polarizability', 'cc_polarizability',
          doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
              'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
+register('ccsd_mcd', 'ccsd_mcd',
+         doc='[E05, I10] Damped orbital CCSD magnetic circular dichroism and '
+             'analytic frequency slopes at fixed HF orbitals on CPU and GPU.')
+register('cc2_mcd', 'cc2_mcd',
+         doc='[E05, I10] Damped CC2 orbital magnetic circular dichroism and '
+             'analytic frequency slopes at fixed HF orbitals on CPU and GPU.')
 register('cc2_quadratic', 'cc2_quadratic',
          doc='[E05] CC2 electric quadratic response and analytic frequency '
              'derivatives of polarizability and first hyperpolarizability on CPU and GPU.')
 register('ccsd_quadratic', 'ccsd_quadratic',
          doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
              'and complex input frequencies, CPU and GPU.')
+register('rotor_profile', 'rotor_profile',
+         doc='[I13] Thermal line shapes and finite-bin absorption and transmission '
+             'with explicit broadening parameters on CPU and GPU.')
+register('rotor_lte', 'rotor_lte',
+         doc='[I13] Einstein A and integrated absorption for thermal or fixed '
+             'spin mixtures of rotational and isolated rovibrational lines.')
 register('rotor_lines', 'rotor_lines',
          doc='[I13] Low-J electric dipole lines and polarization-summed strengths '
              'for linear and nonlinear molecules. Isolated rovibrational bands.')
@@ -554,10 +579,10 @@ register('ccsd_f12', 'ccsd_f12',
              'and optional conventional triples.')
 register('ucim', 'ucim',
          doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
-             'for molecular UHF on CPU or multiple GPUs. Fixed-domain UMP2 derivatives.')
+             'for UHF with local pair spaces and fixed-domain canonical derivatives.')
 register('cim', 'cim',
          doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF. '
-             'Analytic fixed-domain MP2 derivatives.')
+             'Analytic fixed-domain MP2, CCSD and CCSD(T) derivatives.')
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')
@@ -576,7 +601,7 @@ register('vibrational_average', 'vibrational_average',
              'from cubic force constants and displaced electronic derivatives.')
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
-             'densities, dipoles and analytic gradients. Orbital optimization for RHF and UHF.')
+             'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
@@ -794,6 +819,9 @@ register('dh_td', 'dh_td',
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
              'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
+register('stda_grad', 'stda_grad',
+         doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
+             'of the selected pairs, perturbative energy shifts and static solvent')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '

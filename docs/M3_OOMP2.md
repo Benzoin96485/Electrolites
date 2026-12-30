@@ -1,11 +1,12 @@
 # Regularized and orbital-optimized RI-MP2 (D03)
 
-`electrolites.oomp2` provides density-fitted MP2 for RHF and UHF
+`electrolites.oomp2` provides density-fitted MP2 for RHF, UHF and high-spin ROHF
 references with κ, σ and σ² regularization and spin-component scaling.
 Both `MP2` and `OOMP2` return an energy, relaxed one-particle density,
 dipole moment and analytic nuclear gradient. [The fixed-orbital method](M3_REGMP2_RESPONSE.md)
 relaxes the HF constraint through an adjoint and supports
-[high-spin ROHF](M3_REGMP2_ROHF.md). `OOMP2` optimizes the orbitals.
+[high-spin ROHF](M3_REGMP2_ROHF.md). `OOMP2` optimizes the orbitals,
+including a [common spatial basis for ROHF](M3_OOMP2_ROHF.md).
 
 ## Use
 
@@ -23,7 +24,7 @@ print(mp.dipole(), mp.gradient(), mp.response_diagnostics)
 oo = OOMP2(mf, auxbasis='def2-svp-ri', kappa=1.45, frozen=0).run()
 print(oo.converged, oo.e_tot, oo.e_ref)
 print(oo.dipole(), oo.gradient())                # Debye, Hartree/Bohr
-dm = oo.make_rdm1()                              # AO basis, per spin for UHF
+dm = oo.make_rdm1()                              # AO basis, per spin for UHF and ROHF
 ```
 
 * Give at most one of `kappa`, `sigma` (both in 1/Hartree) and `sigma2`
@@ -58,7 +59,9 @@ once. These are the definitions of the ORCA 7.0.0 manual, section 3.10.18
 
 `OOMP2` makes $`E[C]=E_\mathrm{HF}[C]+E_2[C]`$ stationary. The energies
 $`\varepsilon`$ are the eigenvalues of the active occupied and virtual blocks
-of the Fock matrix of the current determinant. No singles term is included.
+of the Fock matrix of the current determinant. For ROHF, select the
+active orbitals after diagonalizing the full occupied blocks. No singles
+term is included in the optimized functional.
 The same energy follows from the functional $`2\langle t|K\rangle-\langle
 t|f^{-1}|t\rangle`$ with $`f=-r/\Delta`$, which is stationary at $`t=fK`$.
 
@@ -98,9 +101,9 @@ g_{pq}=Y_{pq}-Y_{qp}.
 ```
 
 The occupied-virtual rotations are optimized by limited-memory BFGS with
-energy backtracking. With a frozen core the energy also depends on the
-core-active rotations. They are optimized too, so the energy is fully
-stationary with a frozen core.
+energy backtracking. RHF and UHF also optimize the core-active rotations.
+ROHF uses [frozen eigenspace constraints](M3_OOMP2_ROHF.md#energy-and-constraints)
+which contribute to the orbital gradient, density and energy-weighted density.
 
 **Properties of OOMP2.** At the stationary point the density
 $`\gamma=\gamma_\mathrm{ref}+D`$ is the derivative with respect to the core
@@ -210,7 +213,7 @@ and 5e-5 a.u. This remainder is not explained.
 
 ## Limits
 
-* ROHF is available for fixed-orbital MP2 only. Kohn-Sham orbitals, solvent,
+* ROHF uses a highest-weight determinant. Kohn-Sham orbitals, solvent,
   QM/MM, periodic systems, complex orbitals, fractional occupations and frozen
   virtual orbitals raise an error.
 * [Fixed-orbital response](M3_REGMP2_RESPONSE.md) requires separated occupied

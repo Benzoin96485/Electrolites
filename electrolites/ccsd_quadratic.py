@@ -136,13 +136,28 @@ def _multiplier(c, v, dx, du):
     x, hx, wx = dx
     u, _, wu = du
     hxu = c.transform(hx, u[0])
-    a = _dipole_jac(c, v, u)
     b = _curvature(c, x, u, wx, wu, hxu)
+    if v is None:  # Differentiated direction (zero operator, x').
+        return _reference(c, hx, u)+_dual(c, b)
+    a = _dipole_jac(c, v, u)
     return _reference(c, v, u)+_reference(c, hx, u)+_dual(c, lr._sum(a, b))
 
 
-def _space(c, mf, max_memory, requested, damped):
-    """Allow for up to nine linear directions and one live curvature pair."""
+def _pair(c, vy, vz, dy, dz):
+    """Mixed second source and G intermediates for two one-body directions."""
+    (y, hy, wy), (z, _, wz) = dy, dz
+    hyz = c.transform(hy, z[0])
+    terms = [_curvature(c, y, z, wy, wz, hyz)]
+    if vy is not None:
+        terms.append(_dipole_jac(c, vy, z))
+    if vz is not None:
+        terms.append(_dipole_jac(c, vz, y))
+    _third_blocks(c, hy, hyz, y[0], z[0])
+    return lr._sum(*terms), hyz, c._linear(hyz)
+
+
+def _space(c, mf, max_memory, requested, damped, slopes=False):
+    """Allow nine linear directions, optional slopes and a live curvature pair."""
     if max_memory is None:
         if c.xp is np:
             free = (mf.max_memory-lib.current_memory()[0])*1.e6
@@ -161,6 +176,10 @@ def _space(c, mf, max_memory, requested, damped):
     # real or complex sources, right amplitudes and contraction work.
     words = 2 if damped else 1
     fixed = 8*(n**4+words*(16*(block+n*n)+n**4+95*size))
+    if slopes:
+        # Six additional optical directions, plus differentiated pair
+        # sources and mixed second amplitudes held across adjoint solves.
+        fixed += 8*words*(6*(block+n*n)+60*size)
     limit = int((free-fixed)//(24*size))
     if limit < min(12, size):
         raise ValueError('insufficient max_memory for CCSD quadratic response')
@@ -255,14 +274,11 @@ class _Triple:
         pairs = [(j, k) for j in range(3) for k in range(3) if b != d or j <= k]
         rhs = []
         for j, k in pairs:
-            (y, hy, wy), (z, _, wz) = fields[b][j], fields[d][k]
-            hyz = c.transform(hy, z[0])
-            rhs.append(lr._sum(_curvature(c, y, z, wy, wz, hyz),
-                               _dipole_jac(c, v[j], z), _dipole_jac(c, v[k], y)))
-            _third_blocks(c, hy, hyz, y[0], z[0])
-            weights = c._linear(hyz)
+            dy, dz = fields[b][j], fields[d][k]
+            source, hyz, weights = _pair(c, v[j], v[k], dy, dz)
+            rhs.append(source)
             for i, (x, _, _) in enumerate(fields[a]):
-                p[i, j, k] = _dipole_second(c, v[i], y, z)+_third(c, hyz, weights, x)
+                p[i, j, k] = _dipole_second(c, v[i], dy[0], dz[0])+_third(c, hyz, weights, x)
             del hyz, weights
         # Transpose the *solve*, not the Jacobian. This eliminates explicit
         # first-order Lambda vectors in favour of mixed second amplitudes.
@@ -311,21 +327,8 @@ def _lookup(store, shifts):
     return None
 
 
-def hyperpolarizability(mycc, freq=(0., 0.), *, tol=1.e-8, max_cycle=80,
-                        max_space=120, max_memory=None):
-    """First electric hyperpolarizability of fixed-orbital CCSD in atomic units.
-
-    Supply (u, v) or a sequence of frequency pairs in Hartree. The result
-    ``beta[i,j,k]`` corresponds to (-u-v, u, v), with a leading sample axis
-    for a sequence. Static beta is the negative third field derivative of
-    the fixed-orbital energy. A field adds +F.r to the electronic Hamiltonian.
-    A pair of complex inputs uses analytic continuation with the exact sum
-    constraint. Positive imaginary parts give the retarded continuation.
-    ``residual`` bounds the relative residuals of the real source solves.
-    The real RHF/UHF/ROHF reference, integral, frozen-core and device rules
-    are those of ``cc_polarizability.polarizability``.
-    """
-    orig, triples = _pairs(freq)
+def _prepare(mycc, tol, max_cycle, max_space, max_memory, damped, slopes=False):
+    """Validate the real CCSD ground state and prepare electric sources."""
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not 0 < tol < 1
             or not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1
             or not isinstance(max_space, Integral) or max_space < 12):
@@ -342,14 +345,34 @@ def hyperpolarizability(mycc, freq=(0., 0.), *, tol=1.e-8, max_cycle=80,
         if any(a is not None and a.dtype.kind == 'c' for a in arrays):
             raise ValueError('CCSD response requires real orbitals and amplitudes')
     cc, ops, _ = lr._setup(mycc, max_memory)
-    damped = any(z.imag for zs in triples for z in zs)
-    space = _space(cc, mycc, max_memory, max_space, damped)
+    space = _space(cc, mycc, max_memory, max_space, damped, slopes)
     amp = np.max([float(abs(r).max()/abs(d).max())
                   for r, d in zip(lr._residual(cc), (cc.d1, cc.d2))])
     if not np.isfinite(amp) or amp > 1.e-5:
         raise ValueError(f'the amplitudes do not solve the CCSD equations ({amp:.1e})')
     source = [lr._source(cc, cc.operator(v)) for v in ops]
     settings = (tol, max_cycle, space, logger.new_logger(mycc))
+    return cc, ops, source, settings, amp
+
+
+def hyperpolarizability(mycc, freq=(0., 0.), *, tol=1.e-8, max_cycle=80,
+                        max_space=120, max_memory=None):
+    """First electric hyperpolarizability of fixed-orbital CCSD in atomic units.
+
+    Supply (u, v) or a sequence of frequency pairs in Hartree. The result
+    ``beta[i,j,k]`` corresponds to (-u-v, u, v), with a leading sample axis
+    for a sequence. Static beta is the negative third field derivative of
+    the fixed-orbital energy. A field adds +F.r to the electronic Hamiltonian.
+    A pair of complex inputs uses analytic continuation with the exact sum
+    constraint. Positive imaginary parts give the retarded continuation.
+    ``residual`` bounds the relative residuals of the real source solves.
+    The real RHF/UHF/ROHF reference, integral, frozen-core and device rules
+    are those of ``cc_polarizability.polarizability``.
+    """
+    orig, triples = _pairs(freq)
+    damped = any(z.imag for zs in triples for z in zs)
+    cc, ops, source, settings, amp = _prepare(mycc, tol, max_cycle, max_space, max_memory, damped)
+    space = settings[2]
     first = second = error = 0.
     out, store = [], {}
     for zs in triples:

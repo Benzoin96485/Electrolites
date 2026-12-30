@@ -1,6 +1,7 @@
 # Regularized OO-RI-MP2 and a one-electron control
 
-`OOMP2` supports κ, σ and σ² with RHF and UHF. For example, optimize
+`OOMP2` supports κ, σ and σ² with RHF, UHF and
+[high-spin ROHF](M3_OOMP2_ROHF.md). For example, optimize
 σ² with both a core and spin scaling on an open-shell reference.
 
 ```python

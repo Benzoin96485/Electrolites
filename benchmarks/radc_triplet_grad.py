@@ -23,7 +23,8 @@ def external(mol, field, frozen, fit, roots, tighten, *, ncvs=0, all_active=Fals
         raise RuntimeError('RHF did not converge')
     if tighten:
         mf.diis = False
-        mf.run(dm0=mf.make_rdm1(), conv_tol=1.e-14, conv_tol_grad=3.e-13, max_cycle=180)
+        # StreamObject.run forwards positional arguments to the SCF kernel.
+        mf.run(mf.make_rdm1(), conv_tol=1.e-14, conv_tol_grad=3.e-13, max_cycle=180)
         if not mf.converged:
             raise RuntimeError('additional RHF iterations did not converge')
     shift = -(mol.atom_charges() @ mol.atom_coords()) @ field

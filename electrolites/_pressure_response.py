@@ -1,8 +1,91 @@
-"""Moving-basis coupled orbital equations in a static pressure model."""
+"""Moving-basis orbital response for pressure and equilibrium DRACO Hessians."""
+import sys
+
 import numpy as np
 from pyscf import lib
 
 from ._population import array_module, host
+
+
+def rks_ao_response(mf):
+    """Project the complete equilibrium AO response, including the medium once.
+
+    With GPU4PySCF 1.8.1 the separate Hessian MO path contracts the XC
+    kernel into its own input (W16). Repeated TPSS products can then differ
+    for identical densities. Strip MO tags to keep the AO path throughout.
+    """
+    import cupy as cp
+    vind = None
+
+    def response(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
+        nonlocal vind
+        if vind is None:
+            # Build after H1, inside the backend's equilibrium PCM context.
+            vind = mf.gen_response(hermi=1)
+        v = vind(cp.asarray(dms).view(cp.ndarray))
+        return (mo_coeff.T @ v @ mo_coeff[:, mo_occ > 0]).reshape(len(dms), -1)
+    return response
+
+
+def gpu_response(inner, mf, settings, reaction=None):
+    """Select the CPHF potential on one private GPU Hessian driver.
+
+    When the SCF builds the response, its pressure and solvent contributions
+    are already present. Only the MO route needs the additional potential.
+    """
+    if (hasattr(mf, 'xc') and mf.mo_occ.ndim == 1
+            and mf._numint._xc_type(mf.xc) == 'MGGA'):
+        # Consult an already installed W23 repair without loading a patch.
+        patched = sys.modules.get(__package__+'.fastxchess')
+        if patched is None or not patched.stats()['inplace_repaired']:
+            settings['get_veff_resp_mo'] = rks_ao_response(mf)
+            if not settings.get('grid_response', False):
+                settings['make_h1'] = _fixed_rks_h1(inner, mf)
+            return
+    if reaction is None:
+        return
+    original = inner.get_veff_resp_mo
+    xp = array_module(mf.mo_coeff)
+
+    def response(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
+        v = original(mol, dms, mo_coeff, mo_occ, hermi=hermi, **kwargs)
+        total = dms if dms.ndim == 3 else dms[0]+dms[1]
+        dv = reaction(total)
+
+        def project(c, w):
+            return (c.T @ dv @ c[:, w > 0]).reshape(len(total), -1)
+
+        if mo_occ.ndim == 1:
+            return v+project(mo_coeff, mo_occ)
+        return v+xp.hstack([project(c, w) for c, w in zip(mo_coeff, mo_occ)])
+
+    settings['get_veff_resp_mo'] = response
+
+
+def _fixed_rks_h1(inner, mf):
+    """Explicit fixed-grid pressure diagnostic, with the SCF grid and orbitals.
+
+    GPU4PySCF 1.8.1 also overwrites a density derivative in the fixed-grid
+    H1 contraction (W23). Use the analytical PySCF first derivative for
+    this request only. The normal moving-grid driver never visits that
+    contraction. The pressure derivative is still added by _with_fock.
+    """
+    def make_h1(coeff, occ, *args, **kwargs):
+        import cupy as cp
+        cpu = mf.undo_pressure().to_cpu()
+        grid = inner.grids if inner.grids is not None else mf.grids
+        cpu.grids.coords, cpu.grids.weights = host(grid.coords), host(grid.weights)
+        cpu.grids.non0tab = cpu.grids.screen_index = None
+        h = cpu.Hessian()
+        if hasattr(inner, 'auxbasis_response'):
+            h.auxbasis_response = inner.auxbasis_response
+        ao = h.make_h1(host(coeff), host(occ))
+        co = coeff[:, occ > 0]
+        out = cp.empty((len(ao), 3, coeff.shape[1], co.shape[1]))
+        for atom, block in enumerate(ao):
+            out[atom] = coeff.T @ cp.asarray(block) @ co
+        return out
+    return make_h1
 
 
 def checked_solver(hessian, label='pressure'):

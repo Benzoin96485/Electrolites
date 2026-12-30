@@ -1,6 +1,6 @@
-"""Analytic CIM-MP2 response at fixed domain, shell and PAO selections.
+"""Analytic CIM response at fixed domain, shell and PAO selections.
 
-See docs/M5_CIM_GRAD.md for the differentiated energy, limitations and
+See docs/M5_CIM_GRAD.md and docs/M5_CIM_CC_GRAD.md for the models and
 independent finite differences. The cluster adjoints run on the reference
 backend. SCF and Boys adjoints and primitive AO integrals run on the host.
 """
@@ -44,7 +44,7 @@ def _rhf(c0, s, mf, fixed, no, diagnostics):
 
 def _reference(base, mf, s, diagnostics):
     """Match the orbital ordering and block energies used by CIM."""
-    unrestricted = base.method == 'ump2'
+    unrestricted = base.method.startswith('u')
     coeff = base.mo_coeff if unrestricted else [base.mo_coeff]
     eps = base.mo_energy if unrestricted else [base.mo_energy]
     if any(c.shape != s.shape for c in coeff):
@@ -102,7 +102,7 @@ class _Orbitals:
         noncanonical Fock response in the amplitude adjoint.
         """
         v, s, orb = self.vir, self.s, self.base.orb
-        unrestricted = self.base.method == 'ump2'
+        unrestricted = self.base.method.startswith('u')
         if len(cols) == len(v) and (unrestricted or not dipole):
             return v
         if unrestricted:
@@ -127,7 +127,7 @@ class _Orbitals:
 
     def cluster(self, x):
         nodes, base, spin = x.orbitals, self.base, self.spin
-        if base.method == 'ump2':
+        if base.method.startswith('u'):
             nodes = nodes[base.spin[nodes] == spin]-spin*base.nactive[0]
             fock = base.orb[spin].fock
         else:
@@ -170,8 +170,8 @@ def _weights(x, job, result):
 
 
 def _model(base):
-    if base.method not in ('mp2', 'ump2'):
-        raise NotImplementedError('CIM derivatives require canonical MP2 clusters')
+    if base.method not in ('mp2', 'ump2', 'ccsd', 'uccsd', 'ccsd(t)', 'uccsd(t)'):
+        raise NotImplementedError('CIM derivatives require canonical MP2, CCSD or CCSD(T) clusters')
     mf = base.mf
     if (mf.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'only_dfj', False)):
@@ -244,7 +244,7 @@ def _stationary(base, stats):
             y = y @ expm(k-k.T)
         return y
 
-    unrestricted = base.method == 'ump2'
+    unrestricted = base.method.startswith('u')
     old = [x.lmo for x in base.orb] if unrestricted else [base.orb.C_lmo]
     y = [polish(x) for x in old]
     if all(a is b for a, b in zip(y, old)):
@@ -290,6 +290,15 @@ class Response:
         # Always reconstruct the parent, including all screening decisions.
         base.build()
         margins = _margins(base)
+        interaction = Interactions
+        if 'ccsd' in base.method:
+            from ._cim_cc_grad import CoupledCluster
+            interaction = CoupledCluster
+            # Recompute the reference energy with tight amplitudes without
+            # changing any settings on the user's energy driver.
+            base = copy(base)
+            base.conv_tol = min(base.conv_tol, 1e-12)
+            base.conv_tol_normt = min(base.conv_tol_normt, 1e-10)
         self.result = base.kernel()
         self.mf = mf = (base.mf.to_cpu() if base.gpu else base.mf).copy()
         # UCIM accepts occupied/virtual rotations. Both parents compute
@@ -297,7 +306,7 @@ class Response:
         # HF Pulay term even if the caller's eigenvalues are stale.
         mf.mo_coeff = np.asarray(base.mo_coeff)
         mf.mo_energy = np.asarray(base.mo_energy)
-        if base.method == 'ump2':
+        if base.method.startswith('u'):
             mf.mo_occ = (np.arange(mf.mo_energy.shape[1]) < np.asarray(base.nocc)[:, None]).astype(float)
         else:
             mf.mo_occ = 2.*(np.arange(mf.mo_energy.size) < base.nocc)
@@ -312,7 +321,7 @@ class Response:
             r = ad.Variable(mol.intor('int1e_r', comp=3))
         fixed, blocks = _reference(base, mf, s, stats)
         spaces = [_Orbitals(base, s, r, z, block, stats) for z, block in enumerate(blocks)]
-        self.integrals = eri = Interactions(base, xp, stats)
+        self.integrals = eri = interaction(base, xp, stats)
         if any(rank != stats.get('cd_rank') for rank in self.result.eri_ranks):
             raise RuntimeError('inconsistent CIM Cholesky rank')
         total = ad.Variable(np.asarray(0.))
@@ -335,6 +344,13 @@ class Response:
         stats.update(virtual_ranks=ranks, replay_energy=float(total.v),
                      replay_error=float(total.v-self.result.e_corr),
                      tail_error=float(ad.primal(tail)-self.result.parts['dipole']))
+        if base.method.endswith('(t)'):
+            cc = stats['cc_clusters']
+            stats['triples_error'] = sum(x['triples'] for x in cc)-self.result.parts['t']
+            aligned = zip(cc, self.result.cluster_energies, strict=True)
+            if not (abs(stats['triples_error']) < 2e-9 and
+                    all(abs(x['triples']-y['t']) < 2e-9 for x, y in aligned)):
+                raise RuntimeError('CIM response cannot reproduce the central (T) energy')
         if not all(abs(stats[k]) < 2e-8 for k in ('replay_error', 'tail_error')):
             raise RuntimeError(f"CIM response cannot reproduce parent energy: {stats['replay_error']:.2e}")
         self.s_bar, f, self.r_bar = ad.gradients(total, [s, fixed, r])

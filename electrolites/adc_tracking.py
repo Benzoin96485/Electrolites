@@ -4,13 +4,14 @@ from pyscf.adc import radc_ip_cvs
 
 from ._population import host
 from .adc_population import _check_roots, _spectrum
-from .uadc_tracking import Selection, _ADCTracker, _Frame, _gram
+from .uadc_tracking import Selection, _ADCTracker, _Frame, _check_charged_transform, _gram
 
 __all__ = ['RADCTracker', 'Selection']
 
 
 def _frame(adc):
-    xp, es = _spectrum(adc)
+    xp, es = _spectrum(adc, allow_charged_df=True)
+    _check_charged_transform(adc, es, xp)
     if getattr(es, 'truncated_multiplet', False):
         raise ValueError('complete the last degenerate CVS group before tracking')
     _check_roots(es, range(len(es.E)))

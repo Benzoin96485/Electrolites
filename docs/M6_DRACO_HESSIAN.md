@@ -60,7 +60,7 @@ python -m benchmarks.draco_hessian --stretch
 |---|---|
 | `method='response'`, native EEQ, iSwiG C-PCM or COSMO | Analytic through second order, with point or Gaussian solute potential |
 | Same with `draco.attach(..., model='smd')` | Analytic electrostatics plus centered differences of the PySCF SMD CDS gradient at displaced geometries, without extra SCFs |
-| `method='gradient'` | Centered differences of complete relaxed SCF gradients and solute dipoles, also for DROP, xTB CEH or `ExternalDraco` |
+| `method='gradient'` | Centered differences of complete relaxed SCF gradients and solute dipoles, also for DROP, xTB or tblite CEH and `ExternalDraco` |
 | `mf.Hessian()` | Only the first row, to keep all numerical differentiation explicit |
 
 The SCF must be converged with real canonical molecular RHF, UHF, RKS
@@ -76,7 +76,9 @@ Becke grids. The GPU backend must support moving grids. Open-shell
 ROHF/ROKS, dispersion corrections, X2C, MM, pressure, perturbed core
 Hamiltonians, nonlocal correlation, frozen solvents, general dielectric
 operators and arbitrary nonelectrostatic terms are outside this scope.
-See [DRACO](M6_DRACO.md) for charge-provider restrictions.
+See [DRACO](M6_DRACO.md) for charge-provider restrictions and
+[open-shell CEH](M6_DRACO_OPEN_CEH.md) for the spin, charge precision
+and state-continuity controls on the numerical gradient stencil.
 
 `step` is in bohr, default 0.001, and `order` is 2 or 4. These controls
 affect only an actual numerical differentiation. A full gradient stencil
@@ -230,8 +232,9 @@ Two backend details matter for DFT.
   XC contraction in the MO response. In synthetic DF-TPSS water on
   A100, repeated products for the same density batch differed by up to
   6.08e−5. The [existing analysis](README_mgga_repro.md) covers the
-  in-place contraction. Here RKS uses the SCF AO response on plain
-  density arrays and projects the resulting potential to MOs.
+  in-place contraction. On the unpatched path [the shared
+  driver](M3_RKS_HESSIAN_RESPONSE.md) uses the RKS meta-GGA SCF AO
+  response on plain density arrays and projects the potential to MOs.
   This response already includes the equilibrium solvent once. The
   repeated product discrepancy was then below 3e−15 and the Hessian
   differed from CPU by less than 5e−10 Eh/bohr². No global patch or

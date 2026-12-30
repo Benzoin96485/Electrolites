@@ -18,7 +18,8 @@ from . import cim
 from ._population import array_module, host, real_array
 
 __all__ = ['METHODS', 'UCIM', 'Job', 'Result', 'solve']
-METHODS = ('ump2', 'uccsd', 'uccsd(t)')
+_LOCAL = ('dlpno-ump2', 'pno-uccsd', 'pno-uccsd(t)')
+METHODS = ('ump2', 'uccsd', 'uccsd(t)', *_LOCAL)
 
 
 @dataclass
@@ -30,6 +31,8 @@ class Result(cim.Result):
     spin: np.ndarray = None
     pairs: np.ndarray = None
     triples: np.ndarray = None
+    pair_components: dict = None
+    local_clusters: list = None
 
     @property
     def by_spin(self):
@@ -75,6 +78,7 @@ class Job:
     conv_tol: float
     conv_tol_normt: float
     max_cycle: int
+    local: object = None
 
     @property
     def nocc(self):
@@ -83,9 +87,9 @@ class Job:
     @property
     def cost(self):
         no, nv = sum(self.nocc), sum(map(len, self.eps))-sum(self.nocc)
-        if self.method == 'uccsd(t)':
+        if self.method in ('uccsd(t)', 'pno-uccsd(t)'):
             return float(no**3*nv**3*(no+nv))
-        if self.method == 'uccsd':
+        if self.method in ('uccsd', 'pno-uccsd'):
             return float(no**2*nv**4)
         return float(no**2*nv**2*(no+nv))
 
@@ -166,6 +170,11 @@ def _integrals(job, xp):
 
 
 def _solve(job, xp):
+    if job.method not in METHODS or (job.method in _LOCAL) != (job.local is not None):
+        raise ValueError('UCIM job method and local reference are inconsistent')
+    if job.local is not None:
+        from ._ucim_dlpno import solve
+        return solve(job, xp)
     cc = job.method != 'ump2'
     do_t = job.method == 'uccsd(t)'
     out, pick = {}, job.central
@@ -376,7 +385,12 @@ def _dipoles(x, r):
 class UCIM(cim.CIM):
     """Spin-orbital CIM on a converged molecular UHF in vacuum.
 
-    Choose ``ump2``, ``uccsd`` or ``uccsd(t)``. ``distance`` (angstrom),
+    Choose ``ump2``, ``uccsd``, ``uccsd(t)``, ``dlpno-ump2``, ``pno-uccsd``
+    or ``pno-uccsd(t)``.
+    PNO-UCCSD projects the dense UHF doubles residual into spin pair
+    spaces. Singles and the RI fitting basis remain complete. Its (T)
+    uses all quasi-canonical cluster orbitals and no triples truncation.
+    ``distance`` (angstrom),
     ``doi_threshold``, ``distant``, ``virtual_threshold``,
     ``ao_cut``, ``merge`` and ``integrals`` follow CIM. ``frozen`` is a common
     count per spin or a pair of counts. ``c_lmo`` can supply a basis for
@@ -384,13 +398,18 @@ class UCIM(cim.CIM):
     boolean neighbourhood matrix with a true diagonal, in active alpha then
     active beta order. ``dipole_min_distance`` (angstrom) can force close
     pairs into the explicit space. A GPU4PySCF UHF selects GPU execution.
+    The local RI solver takes ``pno``, a ``dlpno_options`` mapping and an
+    optional DLPNO-UMP2 GPU workspace budget ``gpu_memory`` in MiB.
     """
 
     def __init__(self, mf, method='ump2', *, distance=None, doi_threshold=None, threshold=None,
                  distant=None, virtual_threshold=None, frozen=None, auxbasis=None, c_lmo=None,
-                 ao_cut=0., merge=True, integrals='ri', domains=None, dipole_min_distance=0.):
+                 ao_cut=0., merge=True, integrals='ri', domains=None, dipole_min_distance=0.,
+                 pno=None, dlpno_options=None, gpu_memory=None):
         method = str(method).lower().replace(' ', '')
-        if not method.startswith('u'):
+        if method == 'dlpno-mp2':
+            method = 'dlpno-ump2'
+        if method not in _LOCAL and not method.startswith('u'):
             method = 'u'+method
         if method not in METHODS:
             raise ValueError(f'method must be one of {METHODS}')
@@ -399,11 +418,20 @@ class UCIM(cim.CIM):
                 raise ValueError('domains replaces the distance or DOI criterion')
             if distant is None:
                 distant = 'none'
-        super().__init__(mf, method[1:], distance=distance, doi_threshold=doi_threshold,
+        local = method in _LOCAL
+        super().__init__(mf, 'mp2' if local else method[1:], distance=distance, doi_threshold=doi_threshold,
                          threshold=threshold, distant=distant, virtual_threshold=virtual_threshold,
                          frozen=frozen, auxbasis=auxbasis, c_lmo=c_lmo, ao_cut=ao_cut,
                          merge=merge, integrals=integrals)
         self.method, self.domains = method, domains
+        if local:
+            from ._ucim_dlpno import options
+            if self.integrals != 'ri' or self.ao_cut or self.virtual_threshold:
+                raise ValueError('UCIM local solvers require RI and select their own PAO and AO domains')
+            self.dlpno = True
+            self.dlpno_options = options(method, pno, dlpno_options, gpu_memory)
+        elif any(x is not None for x in (pno, dlpno_options, gpu_memory)):
+            raise ValueError('PNO options require a UCIM local solver')
         self.dipole_min_distance = cim._positive(dipole_min_distance, 'dipole_min_distance')
         if self.dipole_min_distance and self.distant != 'dipole':
             raise ValueError("dipole_min_distance requires distant='dipole'")
@@ -419,6 +447,10 @@ class UCIM(cim.CIM):
         xp, c, eps, nocc = _reference(mf)
         self.gpu = xp is not np
         self.mo_coeff, self.mo_energy = c, eps
+        if self.dlpno and self.dlpno_options['gpu_memory'] is not None and not self.gpu:
+            raise ValueError('gpu_memory requires a GPU reference')
+        if self.dlpno and any(y.shape != (mol.nao, mol.nao) for y in c):
+            raise NotImplementedError('UCIM local solvers require full-rank UHF orbital spaces')
         core = su.count_frozen_core(mol) if self.frozen is None else self.frozen
         if not isinstance(core, (list, tuple)):
             core = (core, core)
@@ -445,13 +477,21 @@ class UCIM(cim.CIM):
         ao = mol.aoslice_by_atom()[:, 2:]
         self.ao_atom = np.repeat(np.arange(mol.natm), ao[:, 1]-ao[:, 0])
         self.doi = self.doi_virtual = None
-        if self.doi_threshold is not None or self.virtual_threshold or self.distant == 'dipole':
+        outer = self.doi_threshold is not None or self.virtual_threshold or self.distant == 'dipole'
+        if self.dlpno or outer:
             if self.gpu:
                 from .dlpno.setup import compute_doi
             else:
                 from .dlpno.reference_cpu import compute_doi
             pao = np.hstack([space.vir @ space.pao for space in self.orb])
-            self.doi, all_uv, _ = compute_doi(mol, lmo, pao, self.doi_grid, need_uv=False)
+            local_grid = self.dlpno_options['DOI_GRID'] if self.dlpno else None
+            if self.dlpno:
+                self._local_overlaps = compute_doi(mol, lmo, pao, local_grid, need_uv=False)[:2]
+        if outer:
+            if self.dlpno and np.array_equal(local_grid, self.doi_grid):
+                self.doi, all_uv = self._local_overlaps
+            else:
+                self.doi, all_uv, _ = compute_doi(mol, lmo, pao, self.doi_grid, need_uv=False)
             self.doi = .5*(self.doi+self.doi.T)
             self.doi_virtual = np.vstack((all_uv[:self.nactive[0], :mol.nao],
                                           all_uv[self.nactive[0]:, mol.nao:]))
@@ -494,13 +534,21 @@ class UCIM(cim.CIM):
         atoms = np.unique(self.ao_atom[np.max(abs(np.hstack(c)), axis=1) >= self.ao_cut])
         if not len(atoms):
             raise ValueError('UCIM: ao_cut removed all atoms')
+        local = None
+        if self.dlpno:
+            from ._ucim_dlpno import Reference
+            ij, iu = self._local_overlaps
+            nodes = x.orbitals
+            local = Reference(self.mo_coeff, self.mo_energy, self.nocc, float(self.mf.e_tot),
+                              self.dlpno_options, (ij[np.ix_(nodes, nodes)], iu[nodes]))
         return Job(self.method, self.mf.mol, self.gpu, self.integrals, self.aux, atoms, x.atoms,
                    tuple(y[np.isin(self.ao_atom, atoms)] for y in c), tuple(eps), tuple(u),
                    np.isin(x.orbitals, x.central), self._environment(x), self.mf.max_memory,
-                   self.conv_tol, self.conv_tol_normt, self.max_cycle)
+                   self.conv_tol, self.conv_tol_normt, self.max_cycle, local)
 
     def _result(self, energies, timings):
         pairs = np.zeros_like(self.dipole)
+        local = [e.pop('local') for e in energies] if self.dlpno else None
         triples = np.zeros((len(self.spin), 4))
         for x, e in zip(self.clusters, energies, strict=True):
             pairs[np.ix_(x.central, x.orbitals)] = e.pop('pairs')
@@ -511,6 +559,10 @@ class UCIM(cim.CIM):
             pairs[i, j] = pairs[j, i] = .5*val
         pairs += .5*self.dipole
         result = Result(**vars(r), spin=self.spin.copy(), pairs=pairs, triples=triples)
+        if local is not None:
+            from ._ucim_dlpno import components
+            result.local_clusters = local
+            result.pair_components = components(self, result)
         if not np.isclose(result.e_occ.sum(), r.e_corr, atol=1e-11, rtol=1e-11):
             raise RuntimeError('UCIM orbital shares do not reconstruct the correlation energy')
         return result

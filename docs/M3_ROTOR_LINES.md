@@ -4,7 +4,9 @@
 [isolated rovibrational bands](#isolated-rovibrational-bands) for linear
 $l=0$ molecules, symmetric tops and general nonlinear rotors.
 The Hamiltonian acts on a finite set of rotational shells. The result is
-a stick spectrum with polarization-summed line strengths.
+a stick spectrum with polarization-summed line strengths. Use
+[rotor_lte](M3_ROTOR_LTE.md) for spontaneous emission and integrated
+thermal absorption.
 
 ## Pure rotational spectrum
 
@@ -73,6 +75,12 @@ are outside its scope.
   at crossings can give wrong assignments. Both states of a pure
   rotational line satisfy $0\leq J\leq$ `max_j`. This finite range
   can miss transitions even at low frequency.
+- On nonlinear rotors, `exchange_axis=0,1,2` separates levels by
+  parity under a half turn about $a,b,c$, respectively. This is
+  optional for spin-free calculations and required for
+  [ortho and para spectra](M3_ROTOR_LTE.md#exchange-species-of-an-equivalent-pair).
+  Use the same option for `band` and `fundamental`. The returned
+  `parity` in each level table is purely rotational.
 - `lower` and `upper` index these levels. Lines are in order of positive
   transition energy, with `delta_j` defined as upper minus lower $J$.
   `energy` and `width` are in Eh and `wavenumber` in cm⁻¹. `strength`
