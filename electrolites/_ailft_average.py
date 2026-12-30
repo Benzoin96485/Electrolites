@@ -76,7 +76,7 @@ class _Selected:
         else:
             self.minimal = None
 
-    def solve(self, h, g, xp, gap_tol, min_valence):
+    def _subspace(self, h, g, xp, gap_tol, min_valence):
         m = self.sector.matrix(h, g)
         e, u = xp.linalg.eigh(xp.asarray(.5*(m+m.T)))
         e = host(e)
@@ -95,6 +95,11 @@ class _Selected:
             if overlap < min_valence:
                 raise LostState(f'S={self.spin} minimum squared valence projection '
                                 f'{overlap:.6g} is below {min_valence:g}')
+        return e, u, vectors, gap, overlap
+
+    def solve(self, h, g, xp, gap_tol, min_valence):
+        e, _, vectors, gap, overlap = self._subspace(h, g, xp, gap_tol, min_valence)
+        k = self.count
         dm1, dm2 = np.zeros((9, 9)), np.zeros((9,)*4)
         ci = np.zeros(self.shape)
         for v in vectors.T:
@@ -103,6 +108,23 @@ class _Selected:
             dm1 += one
             dm2 += two
         return e[:k], gap, overlap, dm1/k, dm2/k
+
+    def derivatives(self, h, g, xp, reference):
+        """Derivatives at fixed eigenvectors and the spectral relaxation term."""
+        e, u, _, gap, _ = reference
+        k = self.count
+        a, b = u[:, :k], u[:, k:]
+        first = xp.asarray(self.sector.matrix(h[1], g[1])) @ a
+        second = xp.asarray(self.sector.matrix(h[2], g[2])) @ a
+        fixed = np.array([e[:k].mean(), float(xp.vdot(a, first))/k,
+                          float(xp.vdot(a, second))/k])
+        response = 0.
+        if k < len(e):
+            # Equal weights inside the cluster cancel all internal terms.
+            # Only the selected-to-excluded resolvent is required.
+            de = xp.asarray(e[k:, None] - e[None, :k])
+            response = -2.*float(xp.sum((b.T @ first)**2/de))/k
+        return fixed, response, gap
 
 
 def _expect(h, g, one, two):
@@ -214,3 +236,19 @@ class Ensemble:
         e = sum(self.weights[s]*energy[s] for s in self.spins)
         return Average(e, energy, self.weights.copy(), self.dim.copy(), self.counts.copy(),
                        gap, valence, roots, dm1, dm2)
+
+    def derivatives(self, h, g, frame):
+        """Unweighted relaxation per spin. Reuse eigenspaces only at this frame."""
+        fixed = np.zeros(3)
+        response, gaps = {}, {}
+        for s, weight in self.weights.items():
+            if s in self.ci:
+                if s not in frame:
+                    frame[s] = self.ci[s]._subspace(
+                        h[0], g[0], self.xp, self.gap_tol, self.min_valence)
+                part, response[s], gaps[s] = self.ci[s].derivatives(h, g, self.xp, frame[s])
+            else:
+                part = np.array([_expect(a, b, *self.fixed[s]) for a, b in zip(h, g)])
+                response[s] = 0.
+            fixed += weight*part
+        return fixed, response, gaps
