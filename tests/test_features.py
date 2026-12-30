@@ -161,6 +161,7 @@ drivers = {
     'cc_family': 'kernel', 'pccsd': 'kernel',
     'drop': 'build', 'isodensity': 'build', 'nonelectrostatic': 'solvation',
     'draco': 'attach', 'draco_hessian': 'analyze',
+    'isodensity_hessian': 'analyze',
     'nonradiative': 'ic_dynamics',
     'cosmors': 'ln_gamma',
     'moist': 'attach', 'pressure': 'attach',

@@ -437,6 +437,9 @@ register('nonelectrostatic', 'nonelectrostatic',
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and spin-resolved numerical CEH response with optional external data.')
+register('isodensity_hessian', 'isodensity_hessian',
+         doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
+             'Hessians with equilibrium orbital response and IR')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
