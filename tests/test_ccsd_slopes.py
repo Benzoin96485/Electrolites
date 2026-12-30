@@ -109,6 +109,13 @@ def test_small_slopes_at_both_ends(tiny):
             assert abs(q[k]-t).max() < 3.e-7*abs(t).max()
 
 
+def test_dispersion_by_parts():
+    row = check.dispersion(24)
+    assert row['exact'] > .1
+    assert row['direct_error'] < 3.e-10
+    assert row['slope_error'] < 3.e-10
+
+
 @pytest.mark.parametrize('spin', [0, 1])
 def test_determinant_cauchy_integral(spin):
     row = check.determinants(spin)
