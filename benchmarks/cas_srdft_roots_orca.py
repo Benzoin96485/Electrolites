@@ -48,6 +48,10 @@ def run(path, name, k):
 
 def extract(path, name, k):
     folder = path / f'{name}_{k}'
+    return extract_point(folder, name, deck(name, k), 'EXACT')
+
+
+def extract_point(folder, name, expected, algorithm):
     raw = (folder/'job.out').read_text()
     text = re.sub(r' +', ' ', raw)
     key = name.removeprefix('CI-')
@@ -56,7 +60,7 @@ def extract(path, name, k):
     xc = key.removesuffix('0')
     checks = [
         'Program Version 7.0.0 ', 'ORCA TERMINATED NORMALLY',
-        'CASSCF CONVERGED AFTER', 'Algorithm ... EXACT', 'Algorithm ... TRAH',
+        'CASSCF CONVERGED AFTER', 'Algorithm ... '+algorithm, 'Algorithm ... TRAH',
         'AngularGrid ... 7 ', 'final CI ... lr-CAS / sr-DFT',
         'Range separation parameter mu (erf(mu*r12)/r12) ... 0.400000',
         'solve Eqs. variationally ... on', 'final energy evaluation with OTPD ... off',
@@ -67,7 +71,7 @@ def extract(path, name, k):
         'percentage of correlation functional ... 100.00000',
         'CI states using the linearized model ... ' + ('on' if linear else 'off'),
     ]
-    if ((folder/'job.inp').read_text() != deck(name, k)
+    if ((folder/'job.inp').read_text() != expected
             or any(c not in text for c in checks)
             or ('Solve final CI-DFT eigenvalue equations' in text) != linear):
         raise ValueError(f'failed or different ORCA calculation at {folder}')
@@ -111,10 +115,10 @@ def printed_exchange(sr):
     sr.functional.codes[0] = name
 
 
-def reference(xc, level=4, rounded=False):
+def reference(xc, level=4, rounded=False, auxbasis=None):
     shift = np.zeros((2, 3))
     shift[1, 2] = 3.-1.55/BOHR
-    return solve('lih', xc, (.5, .5), exchange='spinfree', delta=shift,
+    return solve('lih', xc, (.5, .5), exchange='spinfree', delta=shift, auxbasis=auxbasis,
                  correlation='VWN5' if xc == 'srLDA' else 'PW92', level=level,
                  configure=printed_exchange if rounded else None)
 

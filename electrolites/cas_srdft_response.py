@@ -13,9 +13,9 @@ from types import SimpleNamespace
 import numpy as np
 from pyscf import ao2mo
 from pyscf.fci import direct_spin1, direct_uhf
-from pyscf.mcscf.df import _DFCAS
 
 from . import dcdcas_grad as casscf
+from . import _srdft_df as density_fit
 from ._population import array_module, host
 from ._srdft_kernel import Kernel, interaction
 from .cas_srdft import CASsrDFT, _spin_dm
@@ -194,24 +194,43 @@ class Response(casscf.Response):
     grid_basis: object = field(repr=False)
     grid_motion: object = field(repr=False)
     grid_weight: object = field(repr=False)
+    _fit_lr: object = field(default=None, repr=False, kw_only=True)
+
+    def df_terms(self, atmlst=None):
+        """Separate primary, auxiliary and metric terms for both operators."""
+        if self._fit is None:
+            raise ValueError('density fitting was not requested')
+        atoms = casscf._atoms(self.mol, atmlst)
+        full = density_fit.components(self._fit, self.mol, atoms)
+        with self.mol.with_range_coulomb(self.mu):
+            lr = density_fit.components(self._fit_lr, self.mol, atoms)
+        return dict(full=full, long_range=lr)
 
     def gradient(self, atmlst=None):
         """Total nuclear derivative in Eh/bohr in the requested atom order."""
         atoms = casscf._atoms(self.mol, atmlst)
         grad = super().gradient(atoms)
+        with self.mol.with_range_coulomb(self.mu):
+            if self._fit_lr is None:
+                grad += self._long_range(atoms)
+            else:
+                grad += host(sum(self._fit_lr.terms(self.mol, atoms).values()))
+        grad += host(self.grid_basis+self.grid_motion+self.grid_weight)[list(atoms)]
+        if not np.isfinite(grad).all():
+            raise ValueError('nonfinite CAS-srDFT state gradient')
+        return grad
+
+    def _long_range(self, atoms):
         xp = array_module(self.one)
         c = xp.asarray(self.mo_coeff)
         two = casscf._transform(c, self.two_lr)
         slices = self.mol.aoslice_by_atom()
-        with self.mol.with_range_coulomb(self.mu):
-            for k, atom in enumerate(atoms):
-                start, end, i, j = slices[atom]
-                shell = (start, end, 0, self.mol.nbas, 0, self.mol.nbas, 0, self.mol.nbas)
-                dg = xp.asarray(self.mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
-                grad[k] -= host(4*dg.reshape(3, -1) @ two[i:j].ravel())
-        grad += host(self.grid_basis+self.grid_motion+self.grid_weight)[list(atoms)]
-        if not np.isfinite(grad).all():
-            raise ValueError('nonfinite CAS-srDFT state gradient')
+        grad = np.zeros((len(atoms), 3))
+        for k, atom in enumerate(atoms):
+            start, end, i, j = slices[atom]
+            shell = (start, end, 0, self.mol.nbas, 0, self.mol.nbas, 0, self.mol.nbas)
+            dg = xp.asarray(self.mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
+            grad[k] -= host(4*dg.reshape(3, -1) @ two[i:j].ravel())
         return grad
 
 
@@ -236,8 +255,7 @@ def _validate(sr, state, kind, device, max_det, size, gap_tol, curvature_tol):
     if (weights.shape != sr.weights.shape or not abs(weights.sum()-1.) < 1.e-11
             or np.any(weights < 0) or not np.allclose(weights, sr.weights, rtol=0., atol=1.e-12)):
         raise ValueError('invalid or changed state weights after optimization')
-    if isinstance(mc, _DFCAS):
-        raise NotImplementedError('the individual-state derivative requires exact integrals')
+    fitted, extra_mb = density_fit.check_fits(sr)
     if (mc.nelecas[0] < mc.nelecas[1] or getattr(mc, 'internal_rotation', False)
             or getattr(mc, 'extrasym', None) is not None or mol.has_ecp()
             or getattr(mol, 'pseudo', None) or getattr(mc, 'with_x2c', None) is not None):
@@ -251,13 +269,15 @@ def _validate(sr, state, kind, device, max_det, size, gap_tol, curvature_tol):
     nv = nci+n*(n-1)//2
     estimate = 8.e-6*(20*n**4 + 8*dim**2 + nci*(2*a**4 + n*n)
                        + 8*nv**2 + 6*nv*ns*n*n + size*(16*n*n+40*n+256))
+    estimate += extra_mb
     if estimate > mc.max_memory:
         raise MemoryError(f'CAS-srDFT response estimate {estimate:.1f} MB exceeds max_memory')
     if device == 'gpu':
         import cupy as xp
     else:
         xp = np
-    return xp, dict(estimated_memory_mb=estimate, device=device, state=int(state), kind=kind)
+    return xp, dict(estimated_memory_mb=estimate, device=device, state=int(state), kind=kind,
+                    density_fit=fitted)
 
 
 def response(sr, state, *, kind, device=None, max_det=400, block_size=1024,
@@ -277,9 +297,13 @@ def response(sr, state, *, kind, device=None, max_det=400, block_size=1024,
     c = xp.asarray(sr.mo_coeff)
     h = c.T @ xp.asarray(mc.h_bare) @ c
     va = _channels(c, s.vc, s.vs)
-    g_lr, g_full = [xp.asarray(ao2mo.kernel(m, sr.mo_coeff, compact=False,
-                                            max_memory=mc.max_memory).reshape((n,)*4))
-                    for m in (mc.mol, mol)]
+    if info['density_fit']:
+        fitted, long_range = density_fit.build(sr, xp, info)
+        g_lr, g_full = long_range.g, fitted.g
+    else:
+        g_lr, g_full = [xp.asarray(ao2mo.kernel(m, sr.mo_coeff, compact=False,
+                                                max_memory=mc.max_memory).reshape((n,)*4))
+                        for m in (mc.mol, mol)]
     g_sr = g_full-g_lr
     dc = xp.zeros_like(h)
     dc[:nc, :nc] = 2*xp.eye(nc)
@@ -346,8 +370,13 @@ def response(sr, state, *, kind, device=None, max_det=400, block_size=1024,
     integrated = float((g_sr*two).sum()) + total
     if not abs(integrated-short-float((va*delta).sum())) < 5.e-7:
         raise ValueError('inconsistent short-range grid response')
+    lr = pair-two
+    full_grad = lr_grad = None
+    if info['density_fit']:
+        full_grad = fitted.derivative(two, info['full'])
+        lr_grad = long_range.derivative(lr, info['long_range'])
     return Response(mol.copy(), sr.mo_coeff.copy(), float(energy), one, two, -.5*_sym(field0),
-                    info, sr.mu, pair-two, basis, motion, weight)
+                    info, sr.mu, lr, basis, motion, weight, _fit=full_grad, _fit_lr=lr_grad)
 
 
 def gradient(sr, state, *, kind, atmlst=None, **options):

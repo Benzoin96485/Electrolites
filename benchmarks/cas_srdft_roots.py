@@ -4,8 +4,9 @@ import argparse
 import numpy as np
 from pyscf import fci, gto, mcscf, scf
 
-from benchmarks.cas_srdft_grad import SYSTEMS, overlaps, rank
+from benchmarks.cas_srdft_grad import SYSTEMS, overlaps
 from benchmarks.dcdcas_gradient import finite_difference
+from electrolites._population import array_module, host
 from electrolites.cas_srdft import CASsrDFT
 from electrolites.cas_srdft_response import response
 
@@ -23,30 +24,51 @@ CASES = {
     'free': dict(system='ion', xc='srPBE0', weights=(.5, .5), basis='sto-3g',
                  exchange='spinfree'),
 }
+CASES.update({
+    'lih-df': dict(CASES['lih'], auxbasis='weigend'),
+    'ion-df': dict(CASES['ion'], auxbasis='weigend'),
+    'soft-df': dict(CASES['lih'], auxbasis='weigend', mu=.06),
+    'water-df': dict(CASES['water'], auxbasis='weigend', mu=.15),
+})
 
 
 def solve(system, xc, weights, *, basis='6-31g', mu=.4, level=1, initial=None,
-          delta=None, field=None, auxbasis=None, configure=None, **opts):
+          delta=None, field=None, auxbasis=None, configure=None, gpu=False, **opts):
     atom, spin, ncas, ne = SYSTEMS[system]
     mol = gto.M(atom=atom, spin=spin, charge=int(system == 'ion'), basis=basis, verbose=0)
     if delta is not None:
         mol.set_geom_(mol.atom_coords()+delta, unit='Bohr')
-    mf = scf.RHF(mol)
+    if gpu:
+        from gpu4pyscf import scf as cuda
+        from electrolites import casscf_gpu
+        mf = (cuda.ROHF if spin else cuda.RHF)(mol)
+    else:
+        mf = scf.RHF(mol)
     if auxbasis:
         mf = mf.density_fit(auxbasis=auxbasis)
     if field is not None:
-        h = mf.get_hcore()+field
+        h = mf.get_hcore()
+        h = h+array_module(h).asarray(field)
         mf.get_hcore = lambda *args: h
     mf.run(conv_tol=1.e-13)
     if not mf.converged:
         raise RuntimeError('HF failed')
-    mc = mcscf.CASSCF(mf, ncas, ne)
-    if spin:
+    if gpu:
+        mc = casscf_gpu.CASSCF(mf, ncas, ne, auxbasis=auxbasis, density_fit=bool(auxbasis))
+        if field is not None:
+            # The GPU wrapper converts the SCF reference back to a host
+            # object. Preserve the perturbed bare Hamiltonian on that copy.
+            mc._scf.get_hcore = lambda *args: host(h)
+    else:
+        mc = mcscf.CASSCF(mf, ncas, ne)
+    if spin or gpu:
         mc.fix_spin_(ss=.5*spin*(1+.5*spin), shift=1.)
     else:
         mc.fcisolver = fci.direct_spin0.FCI(mol)
     mc.state_average_(list(weights))
     sr = CASsrDFT(mc, xc=xc, mu=mu, **opts)
+    if field is not None and not np.allclose(sr.mc.h_bare, host(h), rtol=0., atol=1.e-12):
+        raise RuntimeError('the external potential was lost from the long-range Hamiltonian')
     sr.grids.level = level
     if configure is not None:
         configure(sr)
@@ -73,6 +95,24 @@ def solve(system, xc, weights, *, basis='6-31g', mu=.4, level=1, initial=None,
 
 def energies(sr):
     return np.array([sr.e_states_ss, sr.e_states])
+
+
+def ranks(sr):
+    from pyscf.mcscf.df import _DFCAS
+    if not isinstance(sr.mc, _DFCAS):
+        return None
+
+    def rank(obj):
+        fit = obj.with_df
+        if sr.gpu and fit._build()[1]['tag'] == 'eig':
+            from gpu4pyscf.mp.dfmp2_addons import CONFIG_THRESH_LINDEP
+            import cupy
+            from gpu4pyscf.mp.dfmp2_addons import get_j2c_bdiv
+            metric = get_j2c_bdiv(fit._build()[0])
+            return int((cupy.linalg.eigvalsh(metric) > CONFIG_THRESH_LINDEP).sum())
+        return int(fit.get_naoaux())
+
+    return rank(sr.base), rank(sr.mc)
 
 
 def curvature(sr, step=.004):
@@ -123,7 +163,7 @@ def check(case, *, device='cpu', atom=1, axis=2, step=.004, field_step=.0004,
           all_coords=False):
     sr = solve(**case)
     mol = sr.base.mol
-    reference_rank = rank(sr)
+    reference_rank = ranks(sr)
     states = [[response(sr, i, kind=k, device=device) for i in range(len(sr.weights))]
               for k in ('ss', 'linearized')]
     grads = np.array([[r.gradient() for r in mode] for mode in states])
@@ -134,7 +174,7 @@ def check(case, *, device='cpu', atom=1, axis=2, step=.004, field_step=.0004,
 
     def value(**change):
         moved = solve(**case, initial=sr, **change)
-        if rank(moved) != reference_rank:
+        if ranks(moved) != reference_rank:
             raise ValueError('fit rank changed on displacement')
         match = min(overlaps(sr, moved))
         if not match > .95:
@@ -160,15 +200,20 @@ def main():
     p.add_argument('--all', action='store_true')
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--level', type=int, default=1)
+    p.add_argument('--step', type=float, default=.004, help='outer displacement in bohr')
+    p.add_argument('--field-step', type=float, default=.0004, help='outer field in atomic units')
     p.add_argument('--auxbasis')
     p.add_argument('--curvature', action='store_true')
     args = p.parse_args()
-    case = dict(CASES[args.case], level=args.level, auxbasis=args.auxbasis)
+    case = dict(CASES[args.case], level=args.level)
+    if args.auxbasis:
+        case['auxbasis'] = args.auxbasis
     if args.curvature:
         print('fixed-potential, kernel, errors', curvature(solve(**case)))
         return
     states, sums, geo, field, minimum = check(
-        case, all_coords=args.all, device='gpu' if args.gpu else 'cpu')
+        case, all_coords=args.all, device='gpu' if args.gpu else 'cpu',
+        step=args.step, field_step=args.field_step)
     for k, mode in enumerate(states):
         for i, r in enumerate(mode):
             print(r.diagnostics['kind'], i, 'E, G[1, z], mu[z]',
