@@ -153,7 +153,7 @@ def _values(values):
     return values
 
 
-def _sample(coords, d, measure, step, extrapolate):
+def _sample(coords, d, measure, step, extrapolate, mixed):
     # A single evaluation supplies every property at each geometry, including
     # in the five-point stencil. Copy before a callback can reuse its buffers.
     center = {k: _array(v, k).copy() for k, v in measure(coords.copy()).items()}
@@ -169,28 +169,45 @@ def _sample(coords, d, measure, step, extrapolate):
     second = np.empty_like(first)
     for i, direction in enumerate(d):
         first[i], second[i] = an._differences(sample, zero, step, extrapolate)
+    if mixed:
+        # Equal lengths on (i+j)/sqrt(2) and (i-j)/sqrt(2) keep the
+        # finite-step mixed derivatives covariant under either mode flip.
+        full = np.empty((len(d),)+second.shape)
+        for i, di in enumerate(d):
+            full[i, i] = second[i]
+            for j in range(i):
+                direction = (di+d[j])/np.sqrt(2)
+                plus = an._differences(sample, zero, step, extrapolate)[1]
+                direction = (di-d[j])/np.sqrt(2)
+                minus = an._differences(sample, zero, step, extrapolate)[1]
+                full[i, j] = full[j, i] = .5*(plus-minus)
+        second = full
     out, begin = {}, 0
     for k, v in center.items():
         shape = (len(d),)+v.shape
         end = begin+v.size
         out[k] = dict(equilibrium=v, first=first[:, begin:end].reshape(shape),
-                      second=second[:, begin:end].reshape(shape))
+                      second=second[..., begin:end].reshape(second.shape[:-1]+v.shape))
         begin = end
     return out
 
 
-def surfaces(ff, coords, evaluate, *, step=.05, extrapolate=False):
+def surfaces(ff, coords, evaluate, *, step=.05, extrapolate=False, mixed=False):
     """Sample several properties along existing modes without building a new force field.
 
     evaluate(coords in bohr) must return a mapping of names to real arrays
     or scalars in one fixed frame. Returns a mapping of names to keyword
     arguments for average(ff, **surface). step is dimensionless. Extrapolate
     adds ±2*step to eliminate the leading second-order truncation error.
+    mixed=True returns the full (mode, mode, ...) Hessian needed for
+    vibrational_resonance, using additional mode-pair displacements.
     """
     step = _stencil(step, extrapolate)
+    if not isinstance(mixed, (bool, np.bool_)):
+        raise ValueError('mixed must be a boolean')
     coords = _array(coords, 'coords')
     d = _directions(ff, coords)
-    return _sample(coords, d, lambda x: _values(evaluate(x)), step, extrapolate)
+    return _sample(coords, d, lambda x: _values(evaluate(x)), step, extrapolate, mixed)
 
 
 def _property_function(properties, options):
@@ -276,7 +293,7 @@ def _compact_field(mf, mass, gradient, gradient_tol):
 
 
 def scf_surfaces(mf, properties=('dipole',), *, options=None, ff=None, mass=None, step=.05,
-                 extrapolate=False, gradient_tol=1e-5):
+                 extrapolate=False, gradient_tol=1e-5, mixed=False):
     """Return (field, surfaces) from one shared set of displaced SCFs.
 
     Use a converged molecular RHF/RKS or UHF/UKS reference at a minimum.
@@ -290,10 +307,16 @@ def scf_surfaces(mf, properties=('dipole',), *, options=None, ff=None, mass=None
     callable mf -> mapping. options maps built-in names to keyword arguments
     for the respective electronic property functions. See surfaces for the
     step convention and average for contraction of each returned surface.
+    With an existing force field, mixed=True also samples mode pairs and
+    returns full property Hessians for vibrational_resonance.
     """
     from .multipole import _reference
 
     step = _stencil(step, extrapolate)
+    if not isinstance(mixed, (bool, np.bool_)):
+        raise ValueError('mixed must be a boolean')
+    if mixed and ff is None:
+        raise ValueError('mixed derivatives require a supplied force field')
     gradient_tol = an._number(gradient_tol, 'gradient_tol')
     evaluate = _property_function(properties, options)
     _reference(mf, 1e-10, 80)
@@ -341,7 +364,7 @@ def scf_surfaces(mf, properties=('dipole',), *, options=None, ff=None, mass=None
             values[force] = project @ (g0 if obj is center else _gradient(obj))
         return values
 
-    out = _sample(coords, d, measure, step, extrapolate)
+    out = _sample(coords, d, measure, step, extrapolate, mixed)
     if build:
         # Differentiating g_i twice along j gives phi_ijj. This matrix
         # generally is not symmetric in i and j.
