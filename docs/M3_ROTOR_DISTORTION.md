@@ -31,7 +31,7 @@ rigid, quartic = rd.block(t, 2)       # H02 and H04 in Eh, one M block
   HF/KS vacuum setting of `vibrational_average.scf_surfaces`, with analytic
   gradient and Hessian support, no symmetry, external fields or density fitting.
   `mass` can override the most abundant isotopes. The independently tested
-  electronic references here are RHF and UHF.
+  electronic references here are RHF, UHF, LDA/VWN RKS and PBE0 UKS.
   The returned `response_residual` is the largest absolute residual of
   the projected nuclear orbital response equations, in atomic units.
 * `from_hessian` accepts a real symmetric Hessian in `(3N,3N)` or
@@ -203,6 +203,47 @@ These are maximum absolute tensor differences in cm⁻¹. For NH₂ the
 default GPU driver happens to be closer to ORCA, but differs from the
 default CPU result by $1.59\times10^{-8}$ cm⁻¹. Checking the underlying
 response equations improves the CPU and GPU agreement for all four cases.
+
+### KS numerical integration and independent Hessian checks
+
+Use `python -m benchmarks.rotor_distortion_ks --grid-check` for two
+STO-3G calculations at the [stored geometries](../benchmarks/rotor_distortion_ks.py).
+The gradient test in `from_scf` follows the nuclei when building the
+integration grid. The semilocal XC contributions to the Hessian use
+the backend fixed-grid derivative. To test what is differentiated,
+the benchmark independently rebuilds the internal Hessian by displacing
+all three vibrational degrees of freedom and reconverging the SCF for
+each gradient. One calculation holds the original quadrature points
+and weights fixed. The second rebuilds the grid and includes its
+response in each gradient.
+
+For a bent triatomic, let $P$ span the three inverse-mass-weighted
+gradients of squared pair distances. Cartesian QR gives $P^TP=1$.
+Each displacement $hP_i$ leaves the centre of mass fixed and
+satisfies the Eckart conditions. The finite differences projected with
+$P^T$ give $K=P^THP$. Hence $PKP^T$ reproduces the Hessian within
+the internal displacement space. The two steps are 0.004 and 0.002 bohr.
+The table reports maximum differences in $\tau$ in cm⁻¹. The last
+three columns extrapolate the Hessian as $(4K_{h/2}-K_h)/3$.
+
+| System | Fixed 3, 0.004 | Fixed 3, 0.002 | Fixed 3 | Moving 3 | Moving 5 |
+|---|---:|---:|---:|---:|---:|
+| H₂O RKS LDA/VWN | 1.10e−7 | 2.71e−8 | 4.54e−10 | 3.59e−6 | 5.98e−7 |
+| NH₂ UKS PBE0 | 7.69e−8 | 1.93e−8 | 1.07e−10 | 1.10e−6 | 8.40e−8 |
+
+Numbers 3 and 5 refer to the PySCF integration level. At a fixed
+level the displaced and analytic calculations share the same basis,
+equilibrium geometry and isotope masses. Refining the grid decreases
+the difference due to grid motion in both examples. The fixed-grid
+extrapolations also agree with the analytic harmonic wavenumbers within
+$4.7\times10^{-5}$ cm⁻¹.
+
+With `--gpu` at level 3 the benchmark uses the same SCF and response
+grid on an A100. The maximum absolute difference from the CPU in $\tau$
+was $8.04\times10^{-13}$ cm⁻¹ for H₂O and $1.02\times10^{-12}$ cm⁻¹ for
+NH₂. The maximum orbital residual on that device was
+$1.12\times10^{-16}$ in atomic units. The production code respects
+the grid settings on the supplied reference.
 
 ### Why some printed off-diagonal components differ
 

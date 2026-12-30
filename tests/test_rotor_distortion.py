@@ -206,17 +206,22 @@ def test_native_hessian(name):
     np.testing.assert_allclose(t['tau']*an.CM, tau, rtol=0, atol=tolerance[name])
 
 
+def _cupy():
+    cp = pytest.importorskip('cupy')
+    try:
+        if not cp.cuda.runtime.getDeviceCount():
+            pytest.skip('GPU required')
+    except cp.cuda.runtime.CUDARuntimeError:
+        pytest.skip('GPU required')
+    return cp
+
+
 @pytest.mark.parametrize('name', DATA)
 @pytest.mark.parametrize('backend', ['cpu', 'gpu'])
 def test_independent_scf(name, backend):
     gpu = backend == 'gpu'
     if gpu:
-        cp = pytest.importorskip('cupy')
-        try:
-            if not cp.cuda.runtime.getDeviceCount():
-                pytest.skip('GPU required')
-        except cp.cuda.runtime.CUDARuntimeError:
-            pytest.skip('GPU required')
+        cp = _cupy()
     mf = reference(rows()[name], gpu=gpu)
     if gpu:
         assert isinstance(mf.mo_coeff, cp.ndarray)
@@ -243,3 +248,32 @@ def test_independent_scf(name, backend):
         mf.converged = False
         with pytest.raises(ValueError, match='converge'):
             rd.from_scf(mf)
+
+
+@pytest.mark.parametrize('name', ['h2o', 'nh2'])
+def test_ks_internal_hessian(name):
+    from benchmarks.rotor_distortion_ks import numerical, reference as ks
+
+    mf = ks(name)
+    analytic = rd.from_scf(mf)
+    large, small, extrapolated = numerical(mf)
+    for key, tol in [('tau', 5.e-9), ('omega', 1.e-3)]:
+        def error(t):
+            return abs(t[key]-analytic[key]).max()*an.CM
+        assert 3.0 < error(large)/error(small) < 5.0
+        assert error(extrapolated) < tol
+
+
+@pytest.mark.parametrize('name', ['h2o', 'nh2'])
+def test_ks_device_gpu(name):
+    from benchmarks.rotor_distortion_ks import reference as ks
+
+    cp = _cupy()
+    mf = ks(name, gpu=True)
+    assert isinstance(mf.mo_coeff, cp.ndarray)
+    gpu = rd.from_scf(mf)
+    cpu = rd.from_scf(ks(name))
+    assert gpu['response_residual'] <= 1.e-8
+    tau = abs(gpu['tau']-cpu['tau']).max()*an.CM
+    print(name, 'CPU/GPU tau (cm^-1)', tau, 'device residual', gpu['response_residual'])
+    assert tau < 1.e-8
