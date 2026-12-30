@@ -8,7 +8,7 @@ from pyscf.adc import radc
 
 from ._population import array_module, host
 
-__all__ = ['below']
+__all__ = ['below', 'audit']
 
 
 def _ovvv(es, eris, i, xp):
@@ -74,14 +74,20 @@ def _blocks(es, eris, size, xp):
 
 
 def _inertia(es, eris, imds, thresholds, tolerance, block_size):
-    xp = array_module(imds)
-    n = len(imds)
     sign = -1. if es.method_type == 'ip' else 1.
+    blocks = _blocks(es, eris, block_size, array_module(imds))
+    return _sweep(sign*imds, blocks, thresholds, tolerance)
+
+
+def _sweep(singles, blocks, thresholds, tolerance):
+    """Shifted inertia in an orthogonal singles basis, with streamed C and GC."""
+    xp = array_module(singles)
+    n = len(singles)
     shifts = xp.asarray(thresholds)
-    matrices = sign*imds[None, :, :]-shifts[:, None, None]*xp.eye(n)
+    matrices = singles[None, :, :]-shifts[:, None, None]*xp.eye(n)
     gaps = xp.full(len(shifts), xp.inf)
     inertia = xp.zeros(len(shifts), dtype=xp.int64)
-    for c, gc, d, unique in _blocks(es, eris, block_size, xp):
+    for c, gc, d, unique in blocks:
         c = c.reshape(d.size, n)
         gc = gc.reshape(d.size, n)
         for k, shift in enumerate(thresholds):
@@ -180,3 +186,34 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
     result = _inertia(es, eris, imds, cuts.astype(float), tolerance, int(block_size))
     result.update(method_type=kind, workspace_mb=mb)
     return result
+
+def _audit(adc, counter, margin, options):
+    """Bracket each resolved group and compare both cumulative counts."""
+    if (not isinstance(margin, Real) or isinstance(margin, bool)
+            or not np.isfinite(margin) or margin <= 0.):
+        raise ValueError('require a positive finite margin in hartree')
+    es = getattr(adc, '_adc_es', None)
+    e = host(getattr(es, 'E', None))
+    if e.ndim != 1 or not len(e) or e.dtype.kind not in 'iuf' or not np.isfinite(e).all():
+        raise ValueError('require a completed ADC spectrum of finite real energies')
+    order = np.argsort(e, kind='stable')
+    e = e[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(e) > 2*margin)+1]
+    stops = np.r_[starts[1:], len(e)]
+    bounds = np.column_stack((e[starts]-margin, e[stops-1]+margin))
+    info = counter(adc, bounds.ravel(), **options)
+    observed = info['count'].reshape(-1, 2)
+    expected = np.column_stack((starts, stops))
+    matches = (expected == observed).all(axis=1)
+    return dict(complete=bool(matches.all()), order=order, bounds=bounds, matches=matches,
+                expected=expected, observed=observed, counts=info)
+
+
+def audit(adc, *, margin=1.e-6, **kwargs):
+    """Compare ranks on both sides of every resolved physical RHF ADC(2) group.
+
+    Combine overlapping ±margin intervals in Eh. A match counts states
+    in each interval and all lower gaps. Check eigenvector residuals
+    separately. Other keywords pass through to below().
+    """
+    return _audit(adc, below, margin, kwargs)

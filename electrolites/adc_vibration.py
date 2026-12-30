@@ -155,14 +155,15 @@ def _model(mol):
 
 
 def _verify_count(adc, energies, i):
-    """Count all lower restricted roots and check the selected interval."""
-    from . import radc_count
+    """Check the physical count in the parent spin space at both cuts."""
+    from . import radc_count, uadc_count
 
+    counter = uadc_count if isinstance(adc._scf, scf.uhf.UHF) else radc_count
     lo = .5*(energies[i-1] + energies[i]) if i else 0.
     hi = .5*(energies[i] + energies[i+1])
-    count = radc_count.below(adc, [lo, hi])['count']
+    count = counter.below(adc, [lo, hi])['count']
     if not np.array_equal(count, [i, i+1]):
-        raise RuntimeError(f'inconsistent restricted EE root count {count}, increase nroots')
+        raise RuntimeError(f'inconsistent EE root count {count}, increase nroots')
 
 
 def _reference(mf, geometry):
@@ -238,7 +239,7 @@ class Scanner(lib.GradScanner):
 
     Each successful call returns (total energy, gradient) and sets result
     to a Point. PySCF geometry optimizers can use the scanner directly.
-    For RHF, verify_count=True also checks the physical root count on
+    For RHF and UHF, verify_count=True checks the physical root count on
     either side of the selected energy using Schur complements.
     """
     def __init__(self, mf, index=0, *, nroots=None, backend='gpu', frozen=None,
@@ -266,8 +267,6 @@ class Scanner(lib.GradScanner):
         self.uhf = isinstance(mf, scf.uhf.UHF)
         if not isinstance(verify_count, (bool, np.bool_)):
             raise TypeError('verify_count must be boolean')
-        if verify_count and self.uhf:
-            raise NotImplementedError('independent EE counts require RHF')
         self.verify_count = verify_count
         self._tracker = (UADCTracker if self.uhf else RADCTracker)(
             indices=(index,), threshold=threshold, ambiguity_tol=ambiguity_tol,
