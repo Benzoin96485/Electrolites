@@ -219,6 +219,13 @@ specified PySCF version and basis sets.
 | NH₂, uncontracted cc-pVDZ-DK | 2.93e−12 | 7.61e−11 |
 | PH₂, uncontracted cc-pVDZ-DK | 2.73e−12 | 6.22e−12 |
 | HBr, cc-pVDZ-DK | 4.55e−12 | 2.75e−11 |
+| HI, ANO-RCC@6s5p3d on I, cc-pVDZ-DK on H | 1.82e−12 | 1.44e−10 |
+| Xe, ANO-RCC@6s5p3d | 3.64e−12 | 3.60e−25 |
+
+HI and Xe use the finite Dyall nuclear charge model. The zero atomic
+gradient is a translation check. HI gives a nontrivial force comparison.
+For magnetic observables of an odd-electron spinor see
+[the Kramers-pair construction](M6_SPINOR_DOUBLET.md).
 
 The spherical spinor ERI test has maximum absolute error 1.28e−13
 on CPU and A100. Differentiating an independent spinor Coulomb probe
@@ -262,7 +269,7 @@ do
         python -m benchmarks.x2c_spinor --finite --field --label "$label" $device
     done
 done
-for label in oh nh2 ph2 Br
+for label in oh nh2 ph2 Br I Xe
 do
     python -m benchmarks.x2c_spinor --label "$label" --matched
 done
