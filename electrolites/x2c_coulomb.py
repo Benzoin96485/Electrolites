@@ -99,7 +99,29 @@ class Derivative:
         return self.one + self.two
 
 
-class Integrals:
+class _MolecularSystem:
+    """Guard the geometry, field and real-nucleus observable selections."""
+    def _signature(self):
+        return ((self.mol.charge, self.mol.spin, self.field.tobytes(), self.origin.tobytes())
+                + tuple((m.cart, m.omega, m._atm.tobytes(), m._bas.tobytes(),
+                         m._env[gto.PTR_ENV_START:].tobytes()) for m in (self.mol, self.xmol)))
+
+    def _check(self):
+        if self._built != self._signature():
+            raise ValueError('molecule or fields changed, rebuild X2C Coulomb integrals')
+
+    def _atoms(self, atoms):
+        if atoms is None:
+            return np.flatnonzero(self.mol.atom_charges()).tolist()
+        indices = list(atoms)
+        if not all(isinstance(k, Integral) and not isinstance(k, bool) and
+                   0 <= k < self.mol.natm and self.mol.atom_charge(k) > 0.
+                   for k in indices):
+            raise ValueError('expected the index of a real nucleus')
+        return list(map(int, indices))
+
+
+class Integrals(_MolecularSystem):
     """Transformed AO integrals on the requested array backend.
 
     eri[pair(i,j), pair(k,l)] uses lower triangle order. large and small
@@ -120,15 +142,6 @@ class Integrals:
             self.xmol, self.large, self.small, block_size, max_memory)
         self.block_size, self.max_memory = block_size, float(max_memory)
         self._exchange = eri._exchange(self.eri, self.mol.nao)
-
-    def _signature(self):
-        return ((self.mol.charge, self.mol.spin, self.field.tobytes(), self.origin.tobytes())
-                + tuple((m.cart, m.omega, m._atm.tobytes(), m._bas.tobytes(),
-                         m._env[gto.PTR_ENV_START:].tobytes()) for m in (self.mol, self.xmol)))
-
-    def _check(self):
-        if self._built != self._signature():
-            raise ValueError('molecule or fields changed, rebuild X2C Coulomb integrals')
 
     def _density(self, dm):
         self._check()
@@ -196,16 +209,6 @@ class Integrals:
         derivative = self.electric(dm, v, w)
         nuclear = self.mol.atom_charges() @ (self.mol.atom_coords() - origin)
         return Derivative(nuclear - derivative.one, -derivative.two)
-
-    def _atoms(self, atoms):
-        if atoms is None:
-            return np.flatnonzero(self.mol.atom_charges()).tolist()
-        indices = list(atoms)
-        if not all(isinstance(k, Integral) and not isinstance(k, bool) and
-                   0 <= k < self.mol.natm and self.mol.atom_charge(k) > 0.
-                   for k in indices):
-            raise ValueError('expected the index of a real nucleus')
-        return list(map(int, indices))
 
     def efg(self, dm, atoms=None, *, quad_moments=None):
         """EFG (au) and contact density (bohr^-3) including map derivatives.
@@ -280,6 +283,12 @@ def build(mol, *, uncontract=True, light_speed=None, gpu=False, block_size=None,
     shells in the first index. max_memory is a workspace budget in MB.
     GPU mode uses libcint for primitive AO slabs and device contractions.
     """
+    helper, field, origin = _helper(mol, uncontract, light_speed, gpu, field, origin)
+    return Integrals(_Maps(helper), field, origin, block_size,
+                     mol.max_memory if max_memory is None else max_memory)
+
+
+def _helper(mol, uncontract, light_speed, gpu, field, origin):
     if not isinstance(mol, gto.Mole) or not mol._built or mol.nao < 1:
         raise TypeError('build a molecular basis first')
     if mol.omega or mol.has_ecp() or getattr(mol, '_pseudo', None):
@@ -297,8 +306,7 @@ def build(mol, *, uncontract=True, light_speed=None, gpu=False, block_size=None,
     if np.any(field):
         helper.external = tuple(np.einsum('x,xij->ij', field, a)
                                 for a in helper.dipole_operator(origin))
-    return Integrals(_Maps(helper), field, origin, block_size,
-                     mol.max_memory if max_memory is None else max_memory)
+    return helper, field, origin
 
 
 class _ProjectedHF:
