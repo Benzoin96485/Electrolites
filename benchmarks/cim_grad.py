@@ -1,4 +1,4 @@
-"""Rebuild CIM-MP2 energies at opposite geometries and one-body fields.
+"""Rebuild CIM energies at opposite geometries and one-body fields.
 
     python -m benchmarks.cim_grad --gpu --json /scratch/cim_grad.json
     python -m benchmarks.cim_grad --unrestricted --gpu --json /scratch/ucim_grad.json
@@ -153,6 +153,8 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
             dh = h*(off if label == 'ao' else y if label == 'field' else np.stack((y, -y)))
         displaced = _scf(m, fitted, mf.make_rdm1(), dh)
         q = cls(displaced, **kw)
+        if 'ccsd' in q.method:
+            q.conv_tol = q.conv_tol_normt = 1e-12
         en = q.kernel().e_tot
         current = _selection(parent, q)
         for key, a, b in zip(('cluster', 'tail', 'cd'), selected, current):
@@ -175,12 +177,16 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
                clusters=len(parent.clusters), trace=(r.density*mf.get_ovlp()).sum(axis=(-2, -1)).tolist(),
                translation=float(abs(gradient.sum(axis=0)).max()),
                steps=steps, analytic=analytic, fd_minus_analytic=residuals)
+    if 'cc_clusters' in r.diagnostics:
+        row['cc_clusters'] = r.diagnostics['cc_clusters']
     if gpu:
         device = cls(mf.to_gpu(), **kw).response()
         row['device'] = dict(backend=device.diagnostics['backend'],
                              gradient=float(np.max(abs(device.gradient()-gradient))),
                              density=float(np.max(abs(device.make_rdm1()-density))),
                              replay_error=device.diagnostics['replay_error'])
+        if 'cc_clusters' in device.diagnostics:
+            row['device']['cc_clusters'] = device.diagnostics['cc_clusters']
     return row
 
 

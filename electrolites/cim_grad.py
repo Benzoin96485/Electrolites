@@ -1,6 +1,6 @@
-"""Analytic CIM-MP2 response at fixed domain, shell and PAO selections.
+"""Analytic CIM response at fixed domain, shell and PAO selections.
 
-See docs/M5_CIM_GRAD.md for the differentiated energy, limitations and
+See docs/M5_CIM_GRAD.md and docs/M5_CIM_CC_GRAD.md for the models and
 independent finite differences. The cluster adjoints run on the reference
 backend. SCF and Boys adjoints and primitive AO integrals run on the host.
 """
@@ -170,8 +170,8 @@ def _weights(x, job, result):
 
 
 def _model(base):
-    if base.method not in ('mp2', 'ump2'):
-        raise NotImplementedError('CIM derivatives require canonical MP2 clusters')
+    if base.method not in ('mp2', 'ump2', 'ccsd'):
+        raise NotImplementedError('CIM derivatives require canonical MP2 or CCSD clusters')
     mf = base.mf
     if (mf.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'only_dfj', False)):
@@ -290,6 +290,15 @@ class Response:
         # Always reconstruct the parent, including all screening decisions.
         base.build()
         margins = _margins(base)
+        interaction = Interactions
+        if 'ccsd' in base.method:
+            from ._cim_cc_grad import CoupledCluster
+            interaction = CoupledCluster
+            # Recompute the reference energy with tight amplitudes without
+            # changing any settings on the user's energy driver.
+            base = copy(base)
+            base.conv_tol = min(base.conv_tol, 1e-12)
+            base.conv_tol_normt = min(base.conv_tol_normt, 1e-10)
         self.result = base.kernel()
         self.mf = mf = (base.mf.to_cpu() if base.gpu else base.mf).copy()
         # UCIM accepts occupied/virtual rotations. Both parents compute
@@ -312,7 +321,7 @@ class Response:
             r = ad.Variable(mol.intor('int1e_r', comp=3))
         fixed, blocks = _reference(base, mf, s, stats)
         spaces = [_Orbitals(base, s, r, z, block, stats) for z, block in enumerate(blocks)]
-        self.integrals = eri = Interactions(base, xp, stats)
+        self.integrals = eri = interaction(base, xp, stats)
         if any(rank != stats.get('cd_rank') for rank in self.result.eri_ranks):
             raise RuntimeError('inconsistent CIM Cholesky rank')
         total = ad.Variable(np.asarray(0.))

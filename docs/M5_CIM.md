@@ -6,8 +6,8 @@ converged, real, closed-shell molecular RHF in vacuum with a positive gap.
 The SCF can use conventional or fitted integrals. The chemical core is
 frozen by default. `frozen=0` correlates all occupied orbitals. Other
 nonnegative counts are available for the canonical cluster solvers.
-Canonical MP2 clusters also provide [analytic gradients, relaxed densities
-and dipoles](M5_CIM_GRAD.md). The other solvers provide energies only.
+Canonical [MP2](M5_CIM_GRAD.md) and [CCSD](M5_CIM_CC_GRAD.md)
+clusters also provide analytic gradients, relaxed densities and dipoles.
 
 ```python
 from electrolites.cim import CIM

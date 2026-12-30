@@ -147,7 +147,7 @@ def test_fixed_pivot_schur_derivative():
 
 def test_invalid_and_restarted_driver(chain):
     with pytest.raises(NotImplementedError, match='MP2'):
-        CIM(chain, 'ccsd').response()
+        CIM(chain, 'dlpno-ccsd').response()
     with pytest.raises(NotImplementedError, match='MP2'):
         CIM(chain, 'dlpno-mp2').nuc_grad_method()
     g = CIM(chain).nuc_grad_method()
