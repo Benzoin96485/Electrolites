@@ -1,4 +1,4 @@
-"""HF-3c, PBEh-3c and B3LYP-3c energies and derivatives.
+"""HF-3c, PBEh-3c, HSE-3c and B3LYP-3c energies and derivatives.
 
 A "3c" method is a mean-field calculation in a fixed small basis set plus
 atom-pairwise corrections that depend on the geometry only:
@@ -18,7 +18,8 @@ The result is an ordinary
 RHF/UHF/RKS/UKS object, so scanners, geometry optimizers and thermochemistry
 work as usual. D3, gCP and SRB are evaluated on the CPU with the s-dftd3
 library of ``pyscf-dispersion``. The equations, the source of every
-parameter and the supported elements are in ``docs/M6_COMPOSITE_3C.md``.
+parameter and the supported elements are in ``docs/M6_COMPOSITE_3C.md``
+and ``docs/M6_HSE_3C.md``.
 """
 import ctypes
 import json
@@ -43,15 +44,31 @@ _METHODS = {
                  d3=(1., .8777, 0., .4171, 2.9149), gcp=('hf', 'minix')),
     'pbeh3c': dict(name='PBEh-3c', xc='PBEH3C', basis='def2-msvp',
                    d3=(1., 0., 1., .4860, 4.5), gcp=('pbeh3c', None)),
+    # The library's hse3c level differs from Table S1. Only borrow
+    # atom factors and damping from pbeh3c, see _counterpoise.
+    'hse3c': dict(name='HSE-3c', xc='HSE3C', basis='def2-msvp',
+                  d3=(1., 0., 1., .44110, 4.51820), gcp=('pbeh3c', None)),
     'b3lyp3c': dict(name='B3LYP-3c', xc='B3LYP5', basis='def2-msvp',
                     d3=(1., 1.9889, 1., .3981, 4.4211), gcp=('dft', 'sv(p)')),
 }
 
+# Brandenburg, Caldeweyher and Grimme, DOI 10.1039/C6CP01697A, Table S1.
+# HJS Eq. (42) uses six numerator powers (2:7) and nine denominator
+# powers (1:9). The leading 1 in the denominator is implicit in Libxc.
+_HJS = (.0000008986, .0822661747, -.1405847975, .1488803147, -.1058446440,
+        .0497445704, 8.2051102554, -13.1479358747, 11.7388225392,
+        -4.6420352940, 1.5681751604, -.6467545549, .4096383705,
+        -.0591716296, .0274713086)
+_PBE_C = (.03, (1 - np.log(2)) / np.pi**2, 1.)  # beta, gamma, B
+
 # name: (functional with the default parameters, external parameters by libxc id)
 _XC = {
     'PBEH3C': ('0.42*HF + 0.58*GGA_X_PBE, GGA_C_PBE',
-               {101: (1.0245, 10. / 81),                         # kappa, mu
-                130: (.03, (1 - np.log(2)) / np.pi**2, 1.)}),    # beta, gamma, B
+               {101: (1.0245, 10. / 81), 130: _PBE_C}),
+    # 525 and 526 use the identical HJS kernel. Separate IDs keep the
+    # full and short-range copies distinct when PySCF combines terms.
+    'HSE3C': ('0.42*SR_HF(0.11) + 525 - 0.42*526, 130',
+              {525: (*_HJS, 0.), 526: (*_HJS, .11), 130: _PBE_C}),
 }
 
 # The HF-3c article ends at Xe. ORCA's def-ECPs of Tl-Rn have no source that
@@ -73,12 +90,31 @@ def _spec(method):
 
 # ---------------------------------------------------------------- functionals
 
-def _register_functionals():
-    """Make PBEH3C known to PySCF's libxc interface."""
-    for name, (code, params) in _XC.items():
+def _hse_range(xc, objects, spin):
+    # The short-range HF term has an explicit range. Parsing the
+    # registered name loses this distinction in PySCF 2.13 and tries
+    # to infer a single CAM range from two different HJS components.
+    xc.rsh_coeff = (.11, 0., .42)
+
+
+_functional_lock = Lock()
+
+
+def _register_functionals(name):
+    """Register only the requested functional on PySCF's Libxc interface."""
+    if name not in _XC:
+        return
+    code, params = _XC[name]
+    with _functional_lock:
         if name in libxc.XC_ALIAS:
-            continue
-        libxc.register_custom_functional_(name, code, ext_params=params)
+            if name == 'HSE3C' and libxc.XC_ALIAS[name] != code:
+                raise RuntimeError('conflicting PySCF HSE3C functional')
+            return
+        if not hasattr(libxc, 'register_custom_functional_'):
+            raise NotImplementedError('custom 3c functionals require PySCF with '
+                                      'Libxc external parameters (tested with 2.13)')
+        kwargs = {'callback': _hse_range} if name == 'HSE3C' else {}
+        libxc.register_custom_functional_(name, code, ext_params=params, **kwargs)
         # parse_xc finds the hybrid coefficients through the alias.
         libxc.XC_ALIAS[name] = code
 
@@ -86,19 +122,38 @@ def _register_functionals():
 def _register_device_functionals():
     """Set the same external parameters on GPU4PySCF's device functionals."""
     from gpu4pyscf.dft import libxc as gxc, numint
-    if getattr(numint._init_xcfuns, '_composite_3c', False):
-        return
     orig = numint._init_xcfuns
+    wrapped = orig
+    while wrapped is not None:
+        if getattr(wrapped, '_composite_3c', False):
+            return
+        wrapped = getattr(wrapped, '__wrapped__', None)
+    if gxc._libxc is None:
+        raise NotImplementedError('custom 3c functionals require GPU Libxc')
     setter = gxc._libxc.xc_func_set_ext_params
     setter.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_double))
     setter.restype = None
 
     def _init_xcfuns(xc_code, spin):
         xcfuns = orig(xc_code, spin)
-        custom = _XC.get(str(xc_code).upper())
+        name = str(xc_code).upper()
+        custom = _XC.get(name)
         if custom:
+            if name == 'HSE3C':
+                from .xc_omega import _declare_info
+                _declare_info(gxc._libxc)
             for xcfun, _ in xcfuns:
                 values = custom[1].get(int(xcfun.func_id))
+                if name == 'HSE3C':
+                    if not xcfun.on_gpu or values is None:
+                        raise NotImplementedError('HSE-3c requires device HJS and PBE correlation')
+                    info = gxc._libxc.xc_func_get_info(xcfun.xc_func)
+                    if gxc._libxc.xc_func_info_get_n_ext_params(info) != len(values):
+                        raise RuntimeError('unexpected HSE-3c Libxc parameter count on device')
+                    if xcfun.func_id in (525, 526):
+                        xcfun._electrolites_fixed_omega = values[-1]
+                        if not hasattr(gxc._libxc, 'xc_func_get_ext_params_value'):
+                            xcfun._electrolites_omega = values[-1]
                 if values is not None and xcfun.on_gpu:
                     setter(xcfun.xc_func,
                            (ctypes.c_double * len(values))(*values))
@@ -351,9 +406,14 @@ def _uses_equal_slope():
 
 
 def _counterpoise(mol, charges, spec, grad):
-    """Apply the published overlap to just the affected s-dftd3 pairs."""
+    """Use isolated s-dftd3 pairs where the published parameters differ."""
     model = spec['gcp']
-    out = _gcp(mol, *model, grad)
+    hse = spec['name'] == 'HSE-3c'
+    if hse:
+        # Every HSE pair changes. Accumulate the new terms directly.
+        out = dict(energy=0., gradient=np.zeros((len(charges), 3)) if grad else None)
+    else:
+        out = _gcp(mol, *model, grad)
     if len(charges) < 2:
         return out
     members = np.asarray(charges)
@@ -362,14 +422,15 @@ def _counterpoise(mol, charges, spec, grad):
     raw = {z: _linked_exponent(el) for z, el in elem.items()}
     changed = {z for z in groups if raw[z] != _sto._REFERENCE[elem[z]]}
     legacy = grad and _uses_equal_slope()
-    if not changed and not legacy:
+    if not hse and not changed and not legacy:
         return out
 
     xyz = mol.atom_coords()
+    eta = _sto._ETA['PBEh-3c' if hse else spec['name']]
     for zi, zj in combinations_with_replacement(groups, 2):
-        gap = _sto._ETA[spec['name']] * abs(raw[zi]-raw[zj])
+        gap = eta * abs(raw[zi]-raw[zj])
         equal = legacy and 0 < gap < .1
-        if not equal and zi not in changed and zj not in changed:
+        if not hse and not equal and zi not in changed and zj not in changed:
             continue
         # One copy of each unordered pair. Bound the quadrature work arrays
         # even for large sets of equivalent neighbours.
@@ -387,9 +448,11 @@ def _counterpoise(mol, charges, spec, grad):
                     continue
                 q, dq = _sto.scale(spec['name'], elem[zi], elem[zj],
                                    raw[zi], raw[zj], dist[keep], equal)
-                out['energy'] += np.dot(q-1, e[keep])
+                if not hse:
+                    q -= 1
+                out['energy'] += np.dot(q, e[keep])
                 if grad:
-                    delta = (q-1)*de[keep] + dq*e[keep]
+                    delta = q*de[keep] + dq*e[keep]
                     update = vec[keep] * (delta/dist[keep])[:, None]
                     out['gradient'][j[keep]] += update
                     out['gradient'][i] -= update.sum(axis=0)
@@ -469,7 +532,14 @@ class _Composite:
         obj.scf_summary = {}
         return obj
 
+    def _check_hse(self):
+        # An external omega would change the HF operator alone, breaking
+        # the match to the two fixed HJS kernels.
+        if self.method_3c == 'HSE-3c' and (self.xc != 'HSE3C' or self.omega not in (None, .11)):
+            raise ValueError('HSE-3c requires its original XC and omega=0.11')
+
     def do_disp(self, disp=None):
+        self._check_hse()
         return True
 
     def get_dispersion(self, disp=None, with_3body=None, verbose=None):
@@ -479,6 +549,7 @@ class _Composite:
 
     def components_3c(self):
         """Energy contributions of the last SCF: scf, d3, gcp, srb, total."""
+        self._check_hse()
         parts = corrections(self.mol, self.method_3c)
         total = float(self.e_tot)
         return {'scf': total - sum(parts.values()), **parts, 'total': total}
@@ -495,7 +566,7 @@ class _Composite:
                      self.method_3c)
 
     def to_gpu(self):
-        if self.method_3c == 'PBEh-3c':
+        if self.method_3c in ('PBEh-3c', 'HSE-3c'):
             _register_device_functionals()
         return _wrap(self.undo_3c().to_gpu(), self.method_3c)
 
@@ -511,6 +582,7 @@ class _Composite:
     to_hf = to_ks = convert_from_ = x2c = x2c1e = sfx2c1e = _unsupported
 
     def _derivative(self, name, mixin):
+        self._check_hse()
         # Built from the plain object: in GPU4PySCF nuc_grad_method calls
         # self.Gradients, which would lead back here.
         driver = getattr(self.undo_3c(), name)()
@@ -518,7 +590,10 @@ class _Composite:
         return lib.set_class(driver, (mixin, driver.__class__))
 
     def nuc_grad_method(self):
-        return self._derivative('nuc_grad_method', _CompositeGrad)
+        driver = self._derivative('nuc_grad_method', _CompositeGrad)
+        if self.method_3c == 'HSE-3c':
+            driver.grid_response = True
+        return driver
 
     Gradients = nuc_grad_method
 
@@ -550,7 +625,7 @@ def composite(mol, method, unrestricted=None, gpu=False, density_fit=False,
 
     Args:
         mol: built molecule. Its basis and ECP are replaced in a copy.
-        method: 'HF-3c', 'PBEh-3c' or 'B3LYP-3c'.
+        method: 'HF-3c', 'PBEh-3c', 'HSE-3c' or 'B3LYP-3c'.
         unrestricted: use UHF/UKS. Default: only if ``mol.spin`` is not zero.
         gpu: return a GPU4PySCF object.
         density_fit: fit J and K. Not part of the definition of the methods.
@@ -574,7 +649,7 @@ def composite(mol, method, unrestricted=None, gpu=False, density_fit=False,
     if spec['xc'] is None:
         mf = (scf.UHF if unrestricted else scf.RHF)(mol)
     else:
-        _register_functionals()
+        _register_functionals(spec['xc'])
         mf = (dft.UKS if unrestricted else dft.RKS)(mol, xc=spec['xc'])
     if density_fit:
         mf = mf.density_fit(auxbasis=auxbasis)

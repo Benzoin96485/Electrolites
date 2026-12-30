@@ -27,7 +27,7 @@ _LEGACY = np.r_[
               8.9566, 9.3705, 5.8732])/3,
     2.06750, 2.27020, 2.45460, 2.56800, 2.75230, 2.92990,
 ]
-_ETA = {'HF-3c': 1.1526, 'PBEh-3c': 1.32492, 'B3LYP-3c': 1.2371}
+_ETA = {'HF-3c': 1.1526, 'PBEh-3c': 1.32492, 'B3LYP-3c': 1.2371, 'HSE-3c': 1.40858}
 
 
 def equivalent(z):
@@ -111,11 +111,23 @@ def legacy_slope(dlog):
 
 
 def scale(method, zi, zj, ai, aj, r, equal_slope=False):
-    """Energy and gradient factors for S_library -> S_reference."""
+    """Energy and slope factors for the Slater overlap and radial exponential.
+
+    HSE-3c in Brandenburg et al. Table S1 shares the PBEh-3c atomic
+    factors and short-distance damping. Use the latter library level as
+    the baseline and replace both radial terms. See M6_HSE_3C.md.
+    """
     n, m, eta = _n(zi), _n(zj), _ETA[method]
-    s0, d0 = overlap(r, n, m, eta*ai, eta*aj)
+    source = _ETA['PBEh-3c'] if method == 'HSE-3c' else eta
+    s0, d0 = overlap(r, n, m, source*ai, source*aj)
     s1, d1 = overlap(r, n, m, eta*_REFERENCE[zi], eta*_REFERENCE[zj])
     if equal_slope:
-        d0 = _equal_log_derivative(r, n, m, eta*ai, eta*aj, s0)
+        d0 = _equal_log_derivative(r, n, m, source*ai, source*aj, s0)
     factor = np.sqrt(s0/s1)
-    return factor, factor*(d0-d1)/2
+    dlog = (d0-d1)/2
+    if method == 'HSE-3c':
+        prev = .27649*r**1.956
+        target = .29083*r**1.95260
+        factor *= np.exp(prev-target)
+        dlog += (1.956*prev-1.95260*target)/r
+    return factor, factor*dlog
