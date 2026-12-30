@@ -320,12 +320,18 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, solver='aut
     RI factors and amplitudes to the very same orbitals. Auto chooses
     dense diagonalization through 512 active pairs, otherwise iteration.
     """
+    return _solve_window(td, occupied, virtual, pair_mask, solver)
+
+
+def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False):
+    """Share the projected parent action with the restricted gradient driver."""
     mf = td._scf
     frozen = getattr(td, 'frozen', None)
     if td.xy is not None or (frozen is not None and not
                              (isinstance(frozen, (int, np.integer)) and frozen == 0)):
         raise ValueError('pass a fresh response without a pre-existing frozen space')
-    if (getattr(td, 'wfnsym', None) is not None or getattr(td, 'with_solvent', None) is not None
+    if (getattr(td, 'wfnsym', None) is not None
+            or (not solvent and getattr(td, 'with_solvent', None) is not None)
             or hasattr(td.mol, 'lattice_vectors')):
         raise NotImplementedError('molecular response in vacuum without symmetry selection required')
     occ = host(mf.mo_occ)
@@ -333,7 +339,7 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, solver='aut
         _, _, tda = _utd.reference(td)
         occupied, virtual = _spins(occupied, 'occupied'), _spins(virtual, 'virtual')
     else:
-        _reference(mf)
+        _reference(mf, solvent=solvent)
         if array_module(mf.mo_coeff) is np:
             from pyscf.tdscf import rhf, rks
         else:
