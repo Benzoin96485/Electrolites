@@ -61,7 +61,8 @@ def overlap(td, other, state):
     return float(values[state-1])
 
 
-def differences(td, state, build, directions, center, hessian, gradient, steps, energy_only=False):
+def differences(td, state, build, directions, center, hessian, gradient, steps, energy_only=False,
+                *, records=None):
     """Independent total energy differences and analytic gradient differences."""
     xyz = td.mol.atom_coords()
     d = np.asarray(directions)
@@ -79,13 +80,19 @@ def differences(td, state, build, directions, center, hessian, gradient, steps, 
             for sign in (1, -1):
                 geom = xyz+sign*step*direction
                 moved = build(td.mol.set_geom_(geom, unit='Bohr', inplace=False))
-                minimum = min(minimum, overlap(td, moved, state))
+                match = overlap(td, moved, state)
+                minimum = min(minimum, match)
                 if getattr(td._scf, 'with_solvent', None) is not None:
                     changed += (len(td._scf.with_solvent.v_grids_n)
                                 != len(moved._scf.with_solvent.v_grids_n))
-                e.append(float(moved._scf.e_tot) + float(moved.e[state-1])-center)
+                energy = float(moved._scf.e_tot) + float(moved.e[state-1])
+                e.append(energy-center)
                 if not energy_only:
                     g.append(tda_hessian.gradient(moved, state).ravel())
+                if records is not None:
+                    records.append(dict(direction=direction.ravel().tolist(), step=sign*step,
+                                        overlap=match, energy=energy,
+                                        gradient=None if energy_only else g[-1].tolist()))
             energies.append(e)
             if not energy_only:
                 gradients.append((g[0]-g[1])/(2*step))

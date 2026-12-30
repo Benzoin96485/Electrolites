@@ -40,7 +40,9 @@ print(r['cpcm']['solute_potential'], r['gradient'], p['mulliken']['charges'])
 ```
 
 Use `mf.TDA()` for TDA, `mf.TDDFT()` for KS response and
-`td.singlet = False` before solving a restricted triplet. For a
+`td.singlet = False` before solving a restricted triplet. For an
+isolated closed-shell TDA root, [tda_hessian.analyze](M3_TDA_POINT_HESSIAN.md)
+returns the total analytic Hessian as well as the gradient. For a
 spin-conserving UHF or UKS excitation use
 [utd_cpcm.analyze](M3_UTD_CPCM.md) and the same
 [population driver](M3_EXCITED_POPULATION.md). Its `relaxed=True`
@@ -80,12 +82,12 @@ before solving the roots as in the example.
   orbitals on the TD object after construction. PySCF forwards
   the factories' second positional argument to the solvent mode.
   The SCF and TD objects check their references, field revisions and
-  cavity agreement. Native gradient drivers read Gaussian widths from
-  the surface. These drivers, Hessians, TD reset, scanners, direct
+  cavity agreement. Native gradient and Hessian drivers read Gaussian
+  widths from the surface. These drivers, TD reset, scanners, direct
   SCF response, `get_ab` and device conversions raise explicitly.
   For a new backend, attach there and solve there. The restricted
-  [triplet gradient](M3_TRIPLET_CPCM.md) and `tda_hessian.gradient`
-  first-derivative interfaces are supported.
+  [triplet gradient](M3_TRIPLET_CPCM.md) and [TDA gradient and
+  Hessian](M3_TDA_POINT_HESSIAN.md) interfaces use the selected model.
 * The scope is real molecular calculations with a spherical
   all-electron basis, point nuclei, integer occupations and isolated
   roots. Use conventional J/K and the XC and active spaces supported
@@ -140,8 +142,9 @@ an external calculation does not identify all its integral conventions.
 
 On CPU the SCF and TD action use `int1e_grids` in AO blocks along
 the surface, allowing up to 32 MB or 10% of `max_memory` per block,
-whichever is smaller. Analytic differentiation uses PySCF's point limit
-for the auxiliary charges (exponent $10^{16}$). GPU4PySCF uses
+whichever is smaller. Analytic AO derivatives use PySCF's point limit
+for the auxiliary charges (exponent $10^{16}$). The nuclear potential
+derivatives use the Coulomb formula on each backend. GPU4PySCF uses
 `charge_exponents=None` for the point integrals and their AO derivatives.
 The GPU grid routine is resolved at call time, allowing the user to
 enable `fastpcmbatch` before or after attaching the point driver.
