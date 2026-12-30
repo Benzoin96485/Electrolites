@@ -7,6 +7,17 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## One-electron κ orbital optimization
+
+For UHF H₂⁺ and H₃²⁺ at κ = 0.55, `OO-RI-MP2` reports zero doubles
+correlation but raises the reference energy by 1.09 and 0.54 µEh.
+The native density traces are 0.9999557 and 0.9999804. Four control
+settings on each system retain one electron. [The single-electron test
+and independent replay](M3_OOMP2_REGULARIZATION.md) retain all 60
+inputs including explicit gradient refusals. An order-dependent
+same-spin contraction reproduces both traces and the larger systems.
+This diagnostic violates particle conservation and stays in the benchmark.
+
 ## ROHF regularization and the zero open-shell limit
 
 [Four orientations](M3_REGMP2_ROHF.md#rigid-rotations-at-zero-field)

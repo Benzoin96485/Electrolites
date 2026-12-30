@@ -7,7 +7,7 @@ With D = e_a + e_b - e_i - e_j the doubles energy is
     r = 1                          MP2
     r = (1 - exp(-kappa D))^2      kappa
     r = 1 - exp(-sigma D)          sigma
-    r = 1 - exp(-sigma2 D^2)       sigma2 (fixed orbitals only)
+    r = 1 - exp(-sigma2 D^2)       sigma2
 
 with separate factors for opposite and same spins. Fixed-orbital ROHF adds
 undamped semicanonical singles (docs/M3_REGMP2_ROHF.md). ``OOMP2`` makes
@@ -580,11 +580,6 @@ class OOMP2(MP2):
     conv_tol_grad = 1e-6
     max_cycle = 100
     max_step = .3
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.reg.kind == 'sigma2':
-            raise NotImplementedError('sigma2 is available for fixed orbitals only')
 
     def _check(self):
         super()._check()

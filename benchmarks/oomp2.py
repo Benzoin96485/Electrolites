@@ -65,6 +65,7 @@ class _Incomplete(oomp2.OOMP2):
     frozen core is the lowest eigenvectors of the complete occupied Fock block,
     without core-active rotations."""
     weight_df = 1.
+    exchange = False
 
     def _evaluate(self, c, density=True):
         if self.frozen:
@@ -75,26 +76,48 @@ class _Incomplete(oomp2.OOMP2):
                 u[:n, :n] = np.linalg.eigh(x[:, :n].T @ (self.h1+v) @ x[:, :n])[1]
                 rotated.append(x @ u)
             c = rotated
-        energy = super()._evaluate(c, False)
+        r = super()._evaluate(c, False)
         if not density:
-            return energy
-        reg, full = self.reg, oomp2._one_body
-
-        def product(xp, reg, k, d, h, gram):
-            t = reg(xp, d)*k/d
-            return gram(t, t)
-        try:
-            oomp2._one_body = product
-            if reg.kind == 'kappa':             # one factor 1 - exp(-kappa D)
-                self.reg = oomp2._Regularizer(sigma=reg.value)
-            r = super()._evaluate(c)
-        finally:
-            self.reg, oomp2._one_body = reg, full
-        for key in ('e_os', 'e_ss', 'e_tot'):
-            r[key] = energy[key]
-        for g, f, p, n in zip(r['grad'], r['fock'], r['p'], self.nocc):
-            x = 2*(f[n:, :n] @ p[:n, :n] - p[n:, n:] @ f[n:, :n])
-            g[n:, :n] -= (1-self.weight_df)*x
+            return r
+        # Small, explicit benchmark sums. Do not modify the library's
+        # global differentiated kernels, even temporarily.
+        r['p'], r['gam'], r['grad'] = [], [], []
+        nf = self.frozen
+        for s, (e, n, b) in enumerate(zip(r['e'], self.nocc, r['b'])):
+            p, gamma = np.zeros_like(r['fock'][s]), np.zeros_like(b)
+            for same, scale in [(False, self.c_os), (True, self.c_ss)]:
+                u = s if same else (s+1) % len(self.nocc)
+                ed, m, bd = r['e'][u], self.nocc[u], r['b'][u]
+                g, h = e[n:]-e[nf:n, None], ed[m:]-ed[nf:m, None]
+                d = g[:, None, :, None]+h[None, :, None, :]
+                k = np.einsum('iaQ,jbQ->ijab', b, bd, optimize=True)
+                w = self.reg(np, d)
+                if self.reg.kind == 'kappa':
+                    w = -np.expm1(-self.reg.value*d)
+                t = -w*(k-k.swapaxes(2, 3) if same else k)/d
+                to = tv = tg = t
+                if same and self.uhf and self.reg.kind == 'kappa' and self.exchange:
+                    # Diagnostic only. The order-dependent variant loses
+                    # electron number, even in a one-electron molecule.
+                    i, j, a, v = np.ogrid[tuple(slice(n) for n in d.shape)]
+                    extra = -w*(1-w)*k.swapaxes(2, 3)/d
+                    to = t+np.where(a < v, extra, 0.)
+                    tg = t+np.where(a > v, extra, 0.)
+                    tv = np.where(i > j, tg, np.where(i < j, -tg.swapaxes(0, 1), 0.))
+                z = scale*(.5 if same else 1.)
+                p[nf:n, nf:n] -= z*np.einsum('ijab,kjab->ik', to, to, optimize=True)
+                p[n:, n:] += z*np.einsum('ijab,ijcb->ac', tv, tv, optimize=True)
+                gamma += 2*scale*np.einsum('ijab,jbQ->iaQ', tg, bd, optimize=True)
+            r['p'].append(p)
+            r['gam'].append(gamma)
+        gp = self._g([x @ p for x, p in zip(r['c'], r['p'])], r['c'])
+        for s, (x, n, f, p) in enumerate(zip(r['c'], self.nocc, r['fock'], r['p'])):
+            y = (2*self.weight_df)*(f @ p)
+            y[:, :n] += 2*(f+x.T @ gp[s] @ x)[:, :n]
+            yo, yv = self.ints.yz(x, x[:, nf:n], x[:, n:], r['gam'][s])
+            y[:, nf:n] += yo
+            y[:, n:] += yv
+            r['grad'].append(y-y.T)
         return r
 
 
@@ -103,22 +126,28 @@ def replay(name, weight=None):
     case = CASES[name]
     oo = _Incomplete(reference(name), 'def2-svp-ri', **case['kw'])
     oo.weight_df = case['weight'] if weight is None else weight
+    solve_incomplete(oo)
+    return dict(e_tot=float(oo.e_tot), e_ref=float(oo.e_ref),
+                dipole=oo.dipole(unit='AU').tolist())
+
+
+def solve_incomplete(oo, tol=1.e-8):
+    """Iterate the benchmark equations from an independent SCF guess."""
     oo._setup()
     r = oo._evaluate(oo._c0)
     for _ in range(100):
         g = [np.zeros_like(x) for x in r['grad']]
         for x, y, n in zip(g, r['grad'], oo.nocc):
             x[n:, :n] = y[n:, :n]
-        if max(abs(x).max() for x in g) < 1e-8:
+        if max(abs(x).max() for x in g) < tol:
             break
         step = [-.8*x/oo._diagonal(r, s) for s, x in enumerate(g)]
         r = oo._evaluate([c @ scipy.linalg.expm(x-x.T) for c, x in zip(r['c'], step)])
     else:
-        raise RuntimeError(name)
+        raise RuntimeError('incomplete orbital equations did not converge')
     oo._store(r)
     oo.converged = True
-    return dict(e_tot=float(oo.e_tot), e_ref=float(oo.e_ref),
-                dipole=oo.dipole(unit='AU').tolist())
+    return oo
 
 
 def collect(folder):

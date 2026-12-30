@@ -15,7 +15,8 @@ AUX = 'def2-svp-ri'
 OH = dict(atom='O 0 0 0; H .1 .2 .95', basis='6-31g', spin=1, verbose=0)
 WATER = dict(atom='O 0 0 0; H .1 .75 .52; H 0 -.78 .6', basis='6-31g', verbose=0)
 OPTIONS = [{}, dict(kappa=1.2), dict(sigma=.7), dict(kappa=1.45, frozen=1, c_os=1.2, c_ss=.4),
-           dict(sigma=.9, frozen=1, c_os=1.3, c_ss=0.)]
+           dict(sigma=.9, frozen=1, c_os=1.3, c_ss=0.), dict(sigma2=.5),
+           dict(sigma2=.75, frozen=1, c_os=1.2, c_ss=1./3)]
 
 
 def solve(mol, uhf=None, field=None, fit=False):
@@ -143,7 +144,8 @@ def test_closed_shell_limit(kw):
 
 @pytest.mark.parametrize('system,fit,kw', [
     (WATER, False, dict(kappa=1.45, frozen=1)), (OH, False, dict(sigma=.9, c_os=1.2, c_ss=1/3)),
-    (OH, True, dict(frozen=1))])
+    (OH, True, dict(frozen=1)), (WATER, True, dict(sigma2=.5, frozen=1)),
+    (OH, False, dict(sigma2=.75, c_os=1.2, c_ss=1/3))])
 def test_dipole_and_nuclear_gradient(system, fit, kw):
     mol = gto.M(**system)
     oo = optimize(solve(mol, fit=fit), **kw)
@@ -201,6 +203,7 @@ def test_limits_and_restart():
     oo = optimize(mf)
     assert abs(optimize(mf, kappa=80.).e_tot-oo.e_tot) < 1e-9
     assert abs(optimize(mf, sigma=80.).e_tot-oo.e_tot) < 1e-9
+    assert abs(optimize(mf, sigma2=500.).e_tot-oo.e_tot) < 1e-9
     assert abs(optimize(mf, c_os=0., c_ss=0.).e_tot-mf.e_tot) < 1e-10
     start = OOMP2(mf, AUX)
     start.kernel(mo_coeff=displaced(oo))
@@ -218,8 +221,8 @@ def test_rejects():
                dict(frozen=6), dict(frozen=-1), dict(frozen=[0]), dict(c_os=-1.)):
         with pytest.raises(ValueError):
             MP2(mf, AUX, **kw)
-    with pytest.raises(NotImplementedError):
-        OOMP2(mf, AUX, sigma2=.5)
+    with pytest.raises(ValueError):
+        OOMP2(mf, AUX, sigma2=.5, kappa=1.)
     with pytest.raises(NotImplementedError, match='ROHF'):
         OOMP2(scf.ROHF(gto.M(**OH)).run(), AUX)
     for other in (mol.RKS(), mf.PCM()):
@@ -266,7 +269,8 @@ def test_orca_orbital_gradient(name):
 
 
 @pytest.mark.parametrize('system,fit', [(WATER, True), (OH, False)])
-def test_gpu(system, fit):
+@pytest.mark.parametrize('reg', [dict(kappa=1.45), dict(sigma2=.7)])
+def test_gpu(system, fit, reg):
     cp = pytest.importorskip('cupy')
     try:
         cp.cuda.runtime.getDeviceCount()
@@ -278,7 +282,7 @@ def test_gpu(system, fit):
     if fit:
         gpu = gpu.density_fit(auxbasis='def2-universal-jkfit')
     gpu.run(conv_tol=1e-12, conv_tol_grad=1e-8)
-    kw = dict(kappa=1.45, frozen=1, c_os=1.2, c_ss=1/3)
+    kw = dict(**reg, frozen=1, c_os=1.2, c_ss=1/3)
     a, b = optimize(cpu, **kw), optimize(gpu, **kw)
     assert abs(a.e_tot-b.e_tot) < 1e-9
     assert np.allclose(a.dipole(), b.dipole(), rtol=0, atol=1e-7)
