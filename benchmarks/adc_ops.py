@@ -247,7 +247,7 @@ def host_pairs(mf):
     return ao2mo.incore.full(ao, mf.mo_coeff).reshape(pairs, pairs)
 
 
-def conventional_blocks(adc, pairs, xp):
+def conventional_blocks(adc, pairs, xp, *, with_vvvv=True):
     """Expand exact host pairs directly into the restricted device layouts."""
     active = np.flatnonzero(adc.get_frozen_mask())
     i, j = active[:, None], active[None, :]
@@ -259,6 +259,9 @@ def conventional_blocks(adc, pairs, xp):
     for key in ('oooo', 'ovoo', 'oovv', 'ovvo', 'ovvv'):
         a, b, c, d = (axis[k] for k in key)
         setattr(ints, key, pairs[index[a, b][:, :, None, None], index[c, d]])
+    if not with_vvvv:
+        ints.vvvv = None
+        return ints
     vv = index[o:, o:]
     # Destination rows ab, columns cd, value (ac|bd). Keep one a-slab
     # while expanding to avoid two simultaneous four-virtual tensors.

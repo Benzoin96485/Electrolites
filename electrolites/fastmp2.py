@@ -135,6 +135,20 @@ def get_int4c2e_ovpq(mol, orbo, orbv, orbp, orbq, vhfopt=None,
 
 
 def _ovpq(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
+    # A large angular-momentum GINT kernel can increase the per-thread
+    # CUDA stack for the entire context. It remains allocated after the
+    # last integral block, even when the CuPy memory pool is empty.
+    runtime = cp.cuda.runtime
+    limit = runtime.cudaLimitStackSize
+    stack = runtime.deviceGetLimit(limit)
+    try:
+        return _transform(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega)
+    finally:
+        if runtime.deviceGetLimit(limit) > stack:
+            runtime.deviceSetLimit(limit, stack)
+
+
+def _transform(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
     from gpu4pyscf.scf import int4c2e
     if omega is None:
         omega = 0.0
@@ -218,21 +232,21 @@ def _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb, on_device,
                 int4c2e.loop_int4c2e_general(vhfopt, omega=omega):
             # b0:b1 = i range, c0:c1 = j range (GPU4PySCF's naming i0..j1)
             X = int4c[0]                          # [L, K, J, I]
-            L, K, J, I = X.shape
+            L, K, J, ni_ao = X.shape
             ni = i1 - i0
             # (ij|kl) and (ji|kl): occupied/virtual on (i, j), output (l, k);
             # in slices of l so the temporaries stay bounded
-            step = max(1, CHUNK // (K * max(J * I, J * ni, I * ni)))
+            step = max(1, CHUNK // (K * max(J * ni_ao, J * ni, ni_ao * ni)))
             for p0 in range(0, L, step):
                 p1 = min(L, p0 + step)
                 _half_into(X[p0:p1], (co[c0:c1], co[b0:b1]),
                            (orbv[c0:c1], orbv[b0:b1]), H, l0 + p0, k0)
             # (kl|ij) and (lk|ij): occupied/virtual on (k, l), output (j, i);
             # in slices of j
-            step = max(1, CHUNK // (I * max(L * K, L * ni, K * ni)))
+            step = max(1, CHUNK // (ni_ao * max(L * K, L * ni, K * ni)))
             for p0 in range(0, J, step):
                 p1 = min(J, p0 + step)
-                Xt = X[:, :, p0:p1].reshape(L, K, (p1 - p0), I)
+                Xt = X[:, :, p0:p1].reshape(L, K, (p1 - p0), ni_ao)
                 Xt = cp.ascontiguousarray(Xt.transpose(2, 3, 0, 1))
                 _half_into(Xt, (co[l0:l1], co[k0:k1]),
                            (orbv[l0:l1], orbv[k0:k1]), H, c0 + p0, b0)
