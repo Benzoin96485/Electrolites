@@ -7,6 +7,22 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## CIM with RI-MP2 gradients
+
+For He₂ and the water dimer, changing only `CIMTHRESH` changes the
+single-point energy and splits one cluster into two. With `ENGRAD`
+the full gradient array and the printed total energy stay identical to
+ordinary RI-MP2 for both thresholds. All 36 jobs terminate normally.
+The split single-point energies differ from the corresponding gradient
+jobs by 0.50 μEh and 21.66 mEh, respectively. The extrapolated
+single-point derivatives differ by +2.73×10⁻⁵ and −1.59×10⁻⁵ Eh/bohr.
+Both signed displacements at both step sizes preserve the cluster count.
+
+The tested commands appear to select the conventional RI-MP2 gradient.
+These runs do not establish how other methods handle `ENGRAD`. Use the
+[inputs, archived data and finite differences](M5_CIM_GRAD.md#orca-700-engrad-dispatch)
+to separate a change of model from a derivative error.
+
 ## All-alpha DLPNO systems
 
 [HeH²⁺, H₂⁺, triplet H₂ and quartet H₃](DLPNO_ALL_ALPHA.md#orca-700-zero-beta-boundary)

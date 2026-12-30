@@ -128,6 +128,7 @@ drivers = {
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
     'cc2_grad': 'kernel', 'projected_response': 'Response',
     'projected_grad': 'make_rdm12s',
+    'ccsd_quadratic': 'hyperpolarizability', 'rotor_lines': 'spectrum',
     'rotor_distortion': 'tensor',
     'cc_polarizability': 'polarizability',
     'cc2_response': 'CC2', 'dh_dynamic': 'polarizability',

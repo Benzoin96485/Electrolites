@@ -446,6 +446,12 @@ register('rotor_distortion', 'rotor_distortion',
 register('cc_polarizability', 'cc_polarizability',
          doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
              'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
+register('ccsd_quadratic', 'ccsd_quadratic',
+         doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
+             'and complex input frequencies, CPU and GPU.')
+register('rotor_lines', 'rotor_lines',
+         doc='[I13] Low-J electric dipole lines and polarization-summed strengths '
+             'for linear and nonlinear molecules.')
 register('cc2_response', 'cc2_response',
          doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
              'response and C6 for RHF and UHF on CPU and GPU.')
@@ -541,7 +547,8 @@ register('ucim', 'ucim',
          doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
              'for molecular UHF on CPU or multiple GPUs.')
 register('cim', 'cim',
-         doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF.')
+         doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF. '
+             'Analytic fixed-domain MP2 derivatives.')
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')
