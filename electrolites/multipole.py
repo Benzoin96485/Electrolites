@@ -36,9 +36,10 @@ def _origin(mf, origin):
     return _vector(origin, 3, 'origin')
 
 
-def _check(mf):
+def _check(mf, *, allow_ecp=False):
     mol = mf.mol
-    if (hasattr(mol, 'lattice_vectors') or mol.has_ecp() or getattr(mol, 'pseudo', None)
+    if (hasattr(mol, 'lattice_vectors') or (mol.has_ecp() and not allow_ecp)
+            or getattr(mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'with_solvent', None) is not None
             or getattr(mf, 'mm_mol', None) is not None
@@ -134,8 +135,8 @@ def moments(mf, *, origin=None, dm=None):
     return dict(**_moment_blocks(m), origin=origin, backend='cpu' if xp is np else 'gpu')
 
 
-def _reference(mf, tol, max_cycle, *, allow_single=False):
-    _check(mf)
+def _reference(mf, tol, max_cycle, *, allow_single=False, allow_ecp=False):
+    _check(mf, allow_ecp=allow_ecp)
     if not mf.converged:
         raise ValueError('converge the SCF reference first')
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not np.isfinite(tol) or tol <= 0
