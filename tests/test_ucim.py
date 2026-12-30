@@ -134,10 +134,13 @@ def test_unequal_spin_domains_and_environment(chain, exact):
         assert count == len(values) and abs(mean-np.mean(values)) < 1e-10
         assert abs(r.pairs[j, k]*2-mean) < 1e-14
         assert r.pairs[j, k] == r.pairs[k, j]
-    unmerged = UCIM(chain, distance=x.distance, merge=False, **opts).kernel()
+    # This compares individual orbital indices. Re-localizing the
+    # symmetric He sites can permute those labels without changing E.
+    loc = [o.lmo for o in x.orb]
+    unmerged = UCIM(chain, distance=x.distance, merge=False, c_lmo=loc, **opts).kernel()
     assert len(unmerged.clusters) == len(x.spin)
     np.testing.assert_allclose(unmerged.pairs, r.pairs, atol=1e-13)
-    omitted = UCIM(chain, domains=x.near, **opts).kernel()
+    omitted = UCIM(chain, domains=x.near, c_lmo=loc, **opts).kernel()
     np.testing.assert_allclose(omitted.pairs, p, atol=1e-10, rtol=0)
     assert not omitted.outside_pairs
 
@@ -196,7 +199,12 @@ def test_absent_spin_and_one_electron(exact):
     x = UCIM(h3, distance=2., **opts)
     r = x.kernel()
     pairs, _ = _literal(x, exact)
-    assert r.e_corr == r.by_spin['aa'] < -1e-8
+    # e_corr sums the occupied rows first, by_spin flattens the selected
+    # entries. These two reductions can differ in the final bit.
+    spin = r.by_spin
+    assert spin['bb'] == spin['ab'] == r.e_os == 0.
+    assert spin['aa'] < -1.e-8
+    np.testing.assert_array_max_ulp(r.e_corr, spin['aa'], maxulp=4)
     np.testing.assert_allclose(r.pairs, pairs, atol=1e-10)
     empty = UCIM(h3, distance=0., **opts).kernel()
     assert empty.e_corr == 0. and not empty.outside_pairs
