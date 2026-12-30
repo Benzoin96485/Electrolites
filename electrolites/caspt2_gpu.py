@@ -51,6 +51,8 @@ Conventions that matter beyond 1e-8 Eh (all checked against ORCA 6.1.1,
 """
 import copy
 import functools
+from math import comb
+from numbers import Real
 import time
 
 import numpy as np
@@ -308,6 +310,23 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
         r_d.transpose(5, 4, 3, 2, 0, 1))
     s['E', 'E', 'F', 'E'] = s['E', 'F', 'E', 'E'].transpose(5, 4, 3, 2, 1, 0)
     return s
+
+
+def host_active_strings(civec, eps, norb, nelec):
+    """``active_strings`` with NumPy (``mrpt2_ref.FullSpace``); ``eps`` may
+    also be a full matrix, F = sum_tu eps_tu E_tu."""
+    from electrolites.fic_mrci import _Strings
+    ci = np.ascontiguousarray(civec, dtype=np.float64)
+    # its opaque operator 'H' with zero ERIs is F
+    eps = np.asarray(eps)
+    f = np.diag(eps) if eps.ndim == 1 else eps
+    st = _Strings(ci, f, np.zeros((norb,) * 4), norb, nelec, np)
+    return {kinds: np.asarray(st(tuple('H' if k == 'F' else k
+                                       for k in kinds)))
+            for kinds in (('E',), ('F',), ('E', 'E'), ('F', 'E'), ('E', 'F'),
+                          ('F', 'E', 'E'), ('E', 'E', 'F'), ('E', 'F', 'E'),
+                          ('E', 'E', 'E'), ('E', 'F', 'E', 'E'),
+                          ('E', 'E', 'F', 'E'))}
 
 
 def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
@@ -1007,6 +1026,13 @@ def _is_df(mc):
 
 
 # ---------------------------------------------------------------- solver
+def _check_pcg(max_cycle, tol):
+    if (not isinstance(max_cycle, (int, np.integer)) or isinstance(max_cycle, bool)
+            or max_cycle < 0 or not isinstance(tol, Real) or isinstance(tol, bool)
+            or not np.isfinite(tol) or tol <= 0):
+        raise ValueError('need nonnegative integer max_cycle and positive finite PCG tolerance')
+
+
 class CASPT2(lib.StreamObject):
     """FIC-CASPT2 on a CASSCF/CASCI reference (PySCF or ``casscf_gpu``).
 
@@ -1032,6 +1058,8 @@ class CASPT2(lib.StreamObject):
             average in XMS: what the MS-MR contraction uses).
         density_fit : None = as the reference.
         root : the CAS state (state-averaged references).
+        backend : 'gpu' (default) or 'cpu' (NumPy, small active spaces;
+            the same equations and conventions).
         fock_dm_ao : active-space density (AO basis) the Fock operator is
             built from; None (default) = the state's own (what ORCA does
             for each state of a state-averaged reference); XMS-CASPT2
@@ -1057,7 +1085,6 @@ class CASPT2(lib.StreamObject):
     classes only.
     """
 
-    xp = cp
     canonical_active = True  # a selected determinant list requires fixed active orbitals
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
@@ -1070,6 +1097,7 @@ class CASPT2(lib.StreamObject):
         self.root = root
         self.density_fit = density_fit
         self.auxbasis = auxbasis
+        self.backend = 'gpu'
         self.shift = 0.
         self.imag_shift = 0.
         self.ipea = 0.
@@ -1088,19 +1116,42 @@ class CASPT2(lib.StreamObject):
         self.h_block_size = None
         self.e_corr = None
         self.e_class = None
+        self.converged = False
         self.timing = {}
+
+    @property
+    def xp(self):
+        if self.backend not in ('cpu', 'gpu'):
+            raise ValueError("backend must be 'cpu' or 'gpu'")
+        return cp if self.backend == 'gpu' else np
 
     # ---------------------------------------------------- setup
     def _reference(self, mo_coeff=None, ci=None):
         mc = self.mc
         mo = mc.mo_coeff if mo_coeff is None else mo_coeff
         ci = mc.ci if ci is None else ci
+        many = isinstance(ci, (list, tuple))
+        count = len(ci) if many else 1
+        if (not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool)
+                or not 0 <= self.root < count):
+            raise ValueError('root is outside the supplied CI vectors')
         e_ref = mc.e_tot
-        if isinstance(ci, (list, tuple)):
+        if many:
             ci = ci[self.root]
-            e_ref = mc.e_states[self.root] if hasattr(mc, 'e_states') \
-                else np.atleast_1d(e_ref)[self.root]
-        return np.asarray(mo), np.asarray(ci), e_ref
+            energies = getattr(mc, 'e_states', None)
+            energies = np.atleast_1d(e_ref if energies is None else energies)
+            if len(energies) != count:
+                raise ValueError('expected an energy for each root')
+            e_ref = energies[self.root]
+        mo, ci = np.asarray(host(mo)), np.asarray(host(ci))
+        shape = tuple(comb(mc.ncas, n) for n in mc.nelecas)
+        if (mo.ndim != 2 or mo.shape[0] != self.mol.nao_nr() or mo.shape[1] < mc.ncore + mc.ncas
+                or np.iscomplexobj(mo) or not np.isfinite(mo).all()):
+            raise ValueError('finite real spin-restricted orbitals are needed')
+        if (ci.shape != shape or np.iscomplexobj(ci) or not np.isfinite(ci).all()
+                or abs(np.linalg.norm(ci) - 1.) > 1.e-6):
+            raise ValueError('expected a finite real normalized full CAS CI vector')
+        return np.asarray(mo, dtype=float), np.asarray(ci, dtype=float, order='C'), e_ref
 
     def _fock_dm1(self, mo, ci):
         """The active 1-RDM (basis: mo's active orbitals) of the Fock
@@ -1128,7 +1179,7 @@ class CASPT2(lib.StreamObject):
         vj, vk = self._jk(np.asarray(dms))
         vj = host(vj)
         vk = host(vk)
-        hcore = mc.get_hcore()
+        hcore = np.asarray(host(mc.get_hcore()))
         f = mo.T @ (hcore + vj[0] - .5 * vk[0]) @ mo
         h = hcore + (vj[1] - .5 * vk[1] if nf else 0.)
         return f, mo.T @ h @ mo
@@ -1220,6 +1271,26 @@ class CASPT2(lib.StreamObject):
         f, h = self._fock(mo, ci)
         return mo, ci, f, h
 
+    def _active_hamiltonian(self, ci):
+        """(h, g, dm1): core-dressed one-electron integrals and ERIs over
+        the active orbitals, consistent with the right-hand side's
+        integrals (exact or fitted)."""
+        data = self._data
+        n = self.mc.ncas
+        a = slice(data.off['a'], data.off['a'] + n)
+        if data.L is not None:
+            la = data.L('a', 'a')
+            g = self.xp.einsum('pqP,rsP->pqrs', la, la)
+        else:
+            g = data.eri[a, a, a, a]
+        g = host(g)
+        dm1 = self._fock_dm1(self.mo_coeff, ci)
+        f = host(data.tensors['f'][a, a])
+        # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
+        h = f - np.einsum('rs,pqrs->pq', dm1, g) \
+            + .5 * np.einsum('rs,prsq->pq', dm1, g)
+        return h, g, dm1
+
     # ---------------------------------------------------- kernel
     def _prepare(self, mo_coeff, ci, log):
         """Reference, canonical orbitals, integrals, active strings and
@@ -1230,6 +1301,9 @@ class CASPT2(lib.StreamObject):
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
         nelec = mc.nelecas
+        if (not isinstance(nf, (int, np.integer)) or isinstance(nf, bool)
+                or not 0 <= nf <= ncore):
+            raise ValueError('nfrozen must lie between zero and ncore')
         mo, ci, e_ref = self._reference(mo_coeff, ci)
         self._block_cache = {}
         if self.spin_project:
@@ -1287,7 +1361,8 @@ class CASPT2(lib.StreamObject):
         tm['rhs'] = time.perf_counter() - t1
 
     def _strings(self, ci, n, nelec):
-        return active_strings(ci, self._eps[1], n, nelec)
+        fn = active_strings if self.backend == 'gpu' else host_active_strings
+        return fn(ci, self._eps[1], n, nelec)
 
     def _h_plan(self, nc, nv):
         """None (H class stored) or the [(a0, a1)] blocks of its first
@@ -1310,7 +1385,8 @@ class CASPT2(lib.StreamObject):
         """{(P, Q): S}, {(P, Q): H0 - E0} of class ``cls`` on its model
         external space."""
         st = self._data.strings
-        data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]))
+        data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]),
+                           xp=self.xp)
         return _model_blocks(cls, data, _fock_terms, float(st['F',]))
 
     def _subspaces(self, lindep=None):
@@ -1424,7 +1500,7 @@ class CASPT2(lib.StreamObject):
                 cv = hb.coords(self._h_rhs(a0, a1), masks)
             cr = None
             if raw is not None:
-                r = cp.zeros((a1 - a0, nc, nv, nc))
+                r = self.xp.zeros((a1 - a0, nc, nv, nc))
                 for Q in _h_partners():
                     if raw[Q].size:
                         M.contract_terms(
@@ -1459,18 +1535,18 @@ class CASPT2(lib.StreamObject):
     def _h_energy(self, cv, u, D):
         """The H class's E2 terms in one block: v.u - shift u.u -
         imag^2 sum u^2 / (D + shift), and u.u."""
-        e = sum(float(cp.sum(c * x)) for c, x in zip(cv, u))
-        uu = sum(float(cp.sum(x * x)) for x in u)
+        e = sum(float(self.xp.sum(c * x)) for c, x in zip(cv, u))
+        uu = sum(float(self.xp.sum(x * x)) for x in u)
         e -= self.shift * uu
         if self.imag_shift:
             e -= self.imag_shift ** 2 * sum(
-                float(cp.sum(x * x / (d + self.shift)))
+                float(self.xp.sum(x * x / (d + self.shift)))
                 for x, d in zip(u, D))
         return e, uu
 
     def _raw_zero(self, skip_h=True):
         dims = self._data.dims
-        return {P: cp.zeros(int(np.prod(_shape(P, dims))))
+        return {P: self.xp.zeros(int(np.prod(_shape(P, dims))))
                 for cls in CLASSES for P in PATTERNS[cls]
                 if not (skip_h and P == 'H')}
 
@@ -1488,7 +1564,7 @@ class CASPT2(lib.StreamObject):
             den = self._h_den(D)
             u = [-(c + r if cr is not None else c) / d
                  for c, r, d in zip(cv, cr or cv, den)]
-            out += [sum(float(cp.sum(a * b)) for a, b in zip(c, u))
+            out += [sum(float(self.xp.sum(a * b)) for a, b in zip(c, u))
                     for c in ce]
         return out
 
@@ -1497,6 +1573,9 @@ class CASPT2(lib.StreamObject):
         log = logger.new_logger(self)
         t0 = time.perf_counter()
         tm = self.timing
+        self.converged = False
+        self.cycles, self.residual_norm = 0, None
+        self._resid = None
         self._prepare(mo_coeff, ci, log)
         t1 = time.perf_counter()
         subs = self._subs = self._subspaces()
@@ -1543,16 +1622,16 @@ class CASPT2(lib.StreamObject):
             # equations solved, reduced ones with H eliminated) is second
             # order in the error of x, v.x alone first order
             for s, c, r, d in zip(subs, x, self._resid, den):
-                e_cl[s.cls] -= float(cp.sum(c * r))
+                e_cl[s.cls] -= float(self.xp.sum(c * r))
                 if self.shift or self.imag_shift:
                     # the shift terms are not stationary at the solution
                     # x_s: -2 shift x_s.(x_s - x) [+ the imaginary
                     # shift's], with x_s - x ~ r / den
                     z = r / d
-                    e = self.shift * float(cp.sum(c * z))
+                    e = self.shift * float(self.xp.sum(c * z))
                     if self.imag_shift:
                         e += self.imag_shift ** 2 * float(
-                            cp.sum(c * z / (s.D + self.shift)))
+                            self.xp.sum(c * z / (s.D + self.shift)))
                     e_cl[s.cls] -= 2 * e
                     z = None
             if hb is not None:          # x_H = -D^-1 (v_H + C_HR x_R)
@@ -1569,11 +1648,14 @@ class CASPT2(lib.StreamObject):
                 del raw
         else:
             e_cl = e_d
+            self.cycles = 0
+            self.converged = True
         tm['solve'] = time.perf_counter() - t1
         self.e_class = e_cl
         self.e_class_d = e_d
         self.e_corr = sum(e_cl.values())
-        self.norm = float(sum(cp.sum(a * a) for a in x)) + norm_h
+        self.converged = bool(self.converged and np.isfinite(self.e_corr))
+        self.norm = float(sum(self.xp.sum(a * a) for a in x)) + norm_h
         self.e_tot = self.e_ref + self.e_corr
         self.amplitudes = x
         tm['total'] = time.perf_counter() - t0
@@ -1677,10 +1759,10 @@ class CASPT2(lib.StreamObject):
         e = {cls: 0. for cls in CLASSES}
         for s, v, c in zip(subs, vt, x):
             d = s.D + self.shift
-            val = float(cp.sum(v * c))
-            val -= self.shift * float(cp.sum(c * c))
+            val = float(self.xp.sum(v * c))
+            val -= self.shift * float(self.xp.sum(c * c))
             if self.imag_shift:
-                val -= self.imag_shift ** 2 * float(cp.sum(c * c / d))
+                val -= self.imag_shift ** 2 * float(self.xp.sum(c * c / d))
             e[s.cls] += val
         return e
 
@@ -1692,7 +1774,7 @@ class CASPT2(lib.StreamObject):
         raw = self._raw_zero(skip_h=hb is not None)
         for s, c in zip(subs, x):
             self._scatter(raw, s, s.W @ c)
-        sig = {P: cp.zeros_like(v) for P, v in raw.items()}
+        sig = {P: self.xp.zeros_like(v) for P, v in raw.items()}
         for X in CLASSES:
             for Y in CLASSES:
                 if X == Y:
@@ -1737,10 +1819,10 @@ class CASPT2(lib.StreamObject):
             return out
 
         def dot(a, b):
-            return float(sum(cp.sum(p * q) for p, q in zip(a, b)))
+            return float(sum(self.xp.sum(p * q) for p, q in zip(a, b)))
 
         def rz_of(r):
-            return float(sum(cp.sum(ri * ri / d) for ri, d in zip(r, den)))
+            return float(sum(self.xp.sum(ri * ri / d) for ri, d in zip(r, den)))
         r = apply(x)
         for ri, v in zip(r, vt):
             ri += v
@@ -1749,13 +1831,24 @@ class CASPT2(lib.StreamObject):
         rz = rz_of(r)
         bnorm = np.sqrt(dot(vt, vt))
         tol = self.pcg_tol()
-        for it in range(self.max_cycle):
+        _check_pcg(self.max_cycle, tol)
+        self.converged = False
+        for it in range(self.max_cycle + 1):
             rn = np.sqrt(dot(r, r))
             log.debug('  PCG %3d  |r| = %.3e', it, rn)
             if rn < tol * max(bnorm, 1e-30):
+                self.converged = True
+                log.info('CASPT2 PCG converged in %d iterations', it)
+                break
+            if it == self.max_cycle:
+                log.warn('CASPT2 PCG not converged: |r| = %.3e', rn)
                 break
             ap = apply(p)
-            alpha = rz / dot(p, ap)
+            pap = dot(p, ap)
+            if rz == 0. or pap == 0. or not np.isfinite([pap, rz]).all():
+                log.warn('CASPT2 PCG breakdown at iteration %d, |r| = %.3e', it, rn)
+                break
+            alpha = rz / pap
             for xi, ri, pi, a in zip(x, r, p, ap):
                 xi += alpha * pi
                 ri -= alpha * a
@@ -1766,9 +1859,7 @@ class CASPT2(lib.StreamObject):
                 pi *= beta
                 pi += ri / d
             rz = rz_new
-        else:
-            log.warn('CASPT2 PCG not converged: |r| = %.3e', rn)
         self.cycles = it
+        self.residual_norm = float(rn)
         self._resid = r
-        log.info('CASPT2 PCG converged in %d iterations', it)
         return x
