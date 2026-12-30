@@ -320,6 +320,63 @@ python -m benchmarks.dlpno_fragment_orca /scratch/new-open-controls --orca /path
 python -m pytest -q tests/test_dlpno_fragment_open.py
 ```
 
+### Keeping the GPU4PySCF reference
+
+The public `DLPNO_MP2` wrapper converts its mean field to PySCF for
+solver construction. The lower-level `UDLPNO` entry can keep the
+GPU4PySCF object and its device coefficients. It provides the
+doubles-only objective, like `CPUUDLPNO`. The orbital response
+explicitly transfers the overlap, UHF coefficients and UHF Fock
+matrices to the host. It requests the Fock matrix with the reference's
+own density on its original device. Before this fix the direct
+entry could compute the ROHF energy and then fail on an implicit
+CuPy-to-NumPy overlap conversion in `OrbitalInputs`.
+
+```python
+from electrolites.dlpno.uhf import UDLPNO
+
+# Converged GPU4PySCF UHF, stationary Boys columns in DOMO, SOMO order.
+mp = UDLPNO(mf_gpu, reference='qro', qro_fock='spin_blocks',
+            c_lmo=cl, triples=None, **rules)
+mp.stop_after = 'mp2'
+mp.kernel()
+g = mp.nuc_grad_method(backend='cupy', ri_backend='gpu').kernel()
+assert mp.mf is mf_gpu
+```
+
+On A100 with PySCF 2.13.0, GPU4PySCF 1.8.1 and CuPy 14.0.1, the
+following runs recomputed each SCF on the GPU at every displacement.
+The maximum absolute discrepancy between dense and local gradients
+was 1.18e-14 Eh/bohr. Errors follow the previous three-step protocol.
+
+| H₅ doublet | Energy (Eh) | Error 1 | Error 2 | Error 3 |
+|---|---:|---:|---:|---:|
+| ROHF | −2.804950647895 | −1.69e-9 | −1.12e-9 | −1.18e-10 |
+| UHF → QRO | −2.804950432110 | −1.68e-9 | −1.12e-9 | −1.54e-10 |
+
+```bash
+python -m benchmarks.dlpno_fragment_open doublet --driver gpu-scf
+python -m benchmarks.dlpno_fragment_open doublet --driver gpu-scf --kind qro --qro-fock spin_blocks
+```
+
+On (H₂)₂···NH₂ the initial GPU UHF reference missed the convergence
+criterion in 150 iterations with `conv_tol=1e-12` and
+`conv_tol_grad=2e-9`. The response refused this reference. Rebuilding
+the Fock matrix each time (`mf.direct_scf = False`) converged at step
+55. Keeping incremental builds and changing only `mf.diis_space`
+from 8 to 14 converged at step 45. Those two SCF energies differed by
+2.71e-11 Eh. Combining both changes gave −57.961457920701 Eh for
+the frozen-core QRO MP2 total. The maximum gradient discrepancy
+against an independent host SCF and CPU correlation calculation was
+1.08e-10 Eh/bohr. No option changes are applied automatically.
+
+As an additional empty-spin-pair check, replacing triplet HeH⁺ by
+one-electron doublet HeH²⁺ at the same coordinates gave correlation
+energies below 1e-29 Eh in magnitude with a PySCF reference and GPU
+correlation. The corresponding direct GPU4PySCF one-electron initial
+guess failed in the eigensolver before correlation. The tested host
+reference route remains available for that case.
+
 ## RHF reproduction
 
 ```bash
