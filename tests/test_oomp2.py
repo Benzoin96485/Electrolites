@@ -220,7 +220,9 @@ def test_rejects():
             MP2(mf, AUX, **kw)
     with pytest.raises(NotImplementedError):
         OOMP2(mf, AUX, sigma2=.5)
-    for other in (mol.RKS(), scf.ROHF(gto.M(**OH)), mf.PCM()):
+    with pytest.raises(NotImplementedError, match='ROHF'):
+        OOMP2(scf.ROHF(gto.M(**OH)).run(), AUX)
+    for other in (mol.RKS(), mf.PCM()):
         with pytest.raises(NotImplementedError):
             MP2(other)
     with pytest.raises(ValueError):

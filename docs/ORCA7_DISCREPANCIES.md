@@ -7,6 +7,23 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## ROHF regularization and the zero open-shell limit
+
+[Four orientations](M3_REGMP2_ROHF.md#rigid-rotations-at-zero-field)
+of triplet O₂ with two frozen core orbitals give native total energy
+ranges of 262.295 and 228.415 µEh at κ = 0.81 and 1.1. The κ = 100
+control spans 0.000097 µEh. Only the same-spin components show changes
+of this scale. The exchange diagnostic tested on UHF also explains
+the discrepancy with a transverse field on O₂ to 1.5e−10 Eh. The
+zero-field degeneracies leave the semicanonical spin axes undetermined
+in the spatial orbital export.
+
+For [singlet water](M3_REGMP2_ROHF.md#singlet-water-control), 12 ROHF
+MP2 inputs stop at `TMatrix::CopyBlock` with an empty 5–4 column range
+in `GUESS`. Removing MP2 gives the same stop. Four RHF controls finish.
+The [archive](../benchmarks/data/regmp2_rohf.json) distinguishes these
+failures from numerical discrepancies.
+
 ## Correlation potential in CI-ctPBE
 
 For LiH, the two CI-ctPBE roots differ from ORCA 7.0.0 by −2671.73
