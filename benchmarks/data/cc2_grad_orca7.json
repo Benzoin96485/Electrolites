@@ -1,0 +1,528 @@
+{
+  "program": "ORCA 7.0.0",
+  "units": "hartree, hartree/bohr, e bohr",
+  "runs": {
+    "water": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.999574897922,
+      "gradient": [
+        [
+          0.004141361892,
+          0.011041801293,
+          -0.088318521572
+        ],
+        [
+          -0.001715986788,
+          -0.039268853475,
+          0.04902824552
+        ],
+        [
+          -0.002425375103,
+          0.028227052182,
+          0.039290276052
+        ]
+      ],
+      "z_last": 9.0178e-07,
+      "unrelaxed": [
+        0.031782111,
+        -0.001607766,
+        -0.646840187
+      ],
+      "relaxed": [
+        0.031906941,
+        -0.001719993,
+        -0.649342819
+      ]
+    },
+    "water-tight": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.999574897922,
+      "gradient": [
+        [
+          0.004141343622,
+          0.011041777561,
+          -0.088318140908
+        ],
+        [
+          -0.001715979326,
+          -0.039268595816,
+          0.049028001173
+        ],
+        [
+          -0.002425364296,
+          0.028226818255,
+          0.039290139735
+        ]
+      ],
+      "z_last": 1.9409e-12,
+      "unrelaxed": [
+        0.031782111,
+        -0.001607766,
+        -0.646840187
+      ],
+      "relaxed": [
+        0.031906934,
+        -0.001719559,
+        -0.649342827
+      ]
+    },
+    "water-field0": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField -0.00060000000000,0.00048000000000,-0.00064000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.99997152003
+    },
+    "water-geom0": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0.000276036641079 -0.000655373236770 -0.000649056858404\nH 0.029367761775873 1.420060053731195 -1.118681046867519\nH 0.080356201583049 -1.449404680494425 -1.110669896274077\n*\n",
+      "energy": -74.999470241406
+    },
+    "water-field1": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField -0.00030000000000,0.00024000000000,-0.00032000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.999772955982
+    },
+    "water-geom1": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0.000138018320539 -0.000327686618385 -0.000324528429202\nH 0.029683880887936 1.420030026865597 -1.119340523433759\nH 0.080178100791524 -1.449702340247212 -1.110334948137039\n*\n",
+      "energy": -74.999522673194
+    },
+    "water-field2": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField 0.00030000000000,-0.00024000000000,0.00032000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.999377346258
+    },
+    "water-geom2": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO -0.000138018320539 0.000327686618385 0.000324528429202\nH 0.030316119112064 1.419969973134403 -1.120659476566241\nH 0.079821899208476 -1.450297659752787 -1.109665051862962\n*\n",
+      "energy": -74.999626915344
+    },
+    "water-field3": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField 0.00060000000000,-0.00048000000000,0.00064000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -74.999180301403
+    },
+    "water-geom3": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO O\n S 3\n  1 130.70932 0.15432897\n  2 23.808861 0.53532814\n  3 6.4436083 0.44463454\n S 3\n  1 5.0331513 -0.09996723\n  2 1.1695961 0.39951283\n  3 0.380389 0.70011547\n P 3\n  1 5.0331513 0.15591627\n  2 1.1695961 0.60768372\n  3 0.380389 0.39195739\nend\nend\n* xyz 0 1\nO -0.000276036641079 0.000655373236770 0.000649056858404\nH 0.030632238224127 1.419939946268805 -1.121318953132481\nH 0.079643798416951 -1.450595319505575 -1.109330103725923\n*\n",
+      "energy": -74.999678725219
+    },
+    "nh2": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868107175159,
+      "gradient": [
+        [
+          0.003045858539,
+          0.004852549809,
+          -0.069287044919
+        ],
+        [
+          -0.001073622602,
+          -0.035511284863,
+          0.036934737589
+        ],
+        [
+          -0.001972235937,
+          0.030658735054,
+          0.03235230733
+        ]
+      ],
+      "z_last": 2.8912e-06,
+      "unrelaxed": [
+        0.031127357,
+        -0.001944743,
+        -0.689006709
+      ],
+      "relaxed": [
+        0.031181395,
+        -0.00197745,
+        -0.690191979
+      ]
+    },
+    "nh2-tight": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868107175159,
+      "gradient": [
+        [
+          0.003045887568,
+          0.004852583289,
+          -0.069287700484
+        ],
+        [
+          -0.001073636623,
+          -0.035511463311,
+          0.036935114288
+        ],
+        [
+          -0.001972250945,
+          0.030658880022,
+          0.032352586196
+        ]
+      ],
+      "z_last": 1.9951e-12,
+      "unrelaxed": [
+        0.031127357,
+        -0.001944743,
+        -0.689006709
+      ],
+      "relaxed": [
+        0.031181394,
+        -0.001977553,
+        -0.690191936
+      ]
+    },
+    "nh2-field0": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField -0.00060000000000,0.00048000000000,-0.00064000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868530925175
+    },
+    "nh2-geom0": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0.000276036641079 -0.000655373236770 -0.000649056858404\nH 0.029367761775873 1.500060053731195 -1.218681046867519\nH 0.080356201583049 -1.519404680494425 -1.210669896274077\n*\n",
+      "energy": -54.868021060019
+    },
+    "nh2-field1": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField -0.00030000000000,0.00024000000000,-0.00032000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868318629096
+    },
+    "nh2-geom1": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0.000138018320539 -0.000327686618385 -0.000324528429202\nH 0.029683880887936 1.500030026865597 -1.219340523433759\nH 0.080178100791524 -1.519702340247213 -1.210334948137038\n*\n",
+      "energy": -54.868064203718
+    },
+    "nh2-field2": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField 0.00030000000000,-0.00024000000000,0.00032000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.867896564796
+    },
+    "nh2-geom2": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN -0.000138018320539 0.000327686618385 0.000324528429202\nH 0.030316119112064 1.499969973134403 -1.220659476566241\nH 0.079821899208476 -1.520297659752788 -1.209665051862961\n*\n",
+      "energy": -54.868149974149
+    },
+    "nh2-field3": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf EField 0.00060000000000,-0.00048000000000,0.00064000000000 EFieldOrigin 0,0,0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.867686799436
+    },
+    "nh2-geom3": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN -0.000276036641079 0.000655373236770 0.000649056858404\nH 0.030632238224127 1.499939946268805 -1.221318953132481\nH 0.079643798416951 -1.520595319505575 -1.209330103725923\n*\n",
+      "energy": -54.868192600492
+    },
+    "h4": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad NoFrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nend\n* xyz 0 1\nH 0 0 0\nH 0 .2 1.6\nH .4 2.7 2.1\nH 1.7 3.0 3.2\n*\n",
+      "energy": -2.191661775103,
+      "gradient": [
+        [
+          0.005632177398,
+          0.00598081066,
+          -0.081611394445
+        ],
+        [
+          0.008605169402,
+          0.039030090742,
+          0.106743686323
+        ],
+        [
+          -0.096208535214,
+          -0.049530835715,
+          -0.089817727856
+        ],
+        [
+          0.081971188414,
+          0.004519934313,
+          0.064685435978
+        ]
+      ],
+      "z_last": 2.9516e-06,
+      "unrelaxed": [
+        -0.034058949,
+        -0.01538131,
+        -0.005406236
+      ],
+      "relaxed": [
+        -0.034753945,
+        -0.015647924,
+        -0.005607108
+      ]
+    },
+    "h4-tight": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad NoFrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nend\n* xyz 0 1\nH 0 0 0\nH 0 .2 1.6\nH .4 2.7 2.1\nH 1.7 3.0 3.2\n*\n",
+      "energy": -2.191661775103,
+      "gradient": [
+        [
+          0.00563220183,
+          0.005980945325,
+          -0.081611330256
+        ],
+        [
+          0.00860508675,
+          0.039029938692,
+          0.106743654735
+        ],
+        [
+          -0.096208507468,
+          -0.049530928214,
+          -0.089817788595
+        ],
+        [
+          0.081971218888,
+          0.004520044197,
+          0.064685464115
+        ]
+      ],
+      "z_last": 2.1816e-19,
+      "unrelaxed": [
+        -0.034058949,
+        -0.01538131,
+        -0.005406236
+      ],
+      "relaxed": [
+        -0.034753368,
+        -0.015646634,
+        -0.005605559
+      ]
+    },
+    "nh2_all": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad NoFrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868232715959,
+      "gradient": [
+        [
+          0.003044040861,
+          0.004852589635,
+          -0.069246783164
+        ],
+        [
+          -0.00107323114,
+          -0.035479734431,
+          0.03691438448
+        ],
+        [
+          -0.001970809722,
+          0.030627144796,
+          0.032332398684
+        ]
+      ],
+      "z_last": 2.6382e-06,
+      "unrelaxed": [
+        0.031121919,
+        -0.001943682,
+        -0.688886601
+      ],
+      "relaxed": [
+        0.031177087,
+        -0.001976664,
+        -0.690096818
+      ]
+    },
+    "nh2_all-tight": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad NoFrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nNewGTO N\n S 3\n  1 99.106169 0.15432897\n  2 18.052312 0.53532814\n  3 4.8856602 0.44463454\n S 3\n  1 3.7804559 -0.09996723\n  2 0.8784966 0.39951283\n  3 0.2857144 0.70011547\n P 3\n  1 3.7804559 0.15591627\n  2 0.8784966 0.60768372\n  3 0.2857144 0.39195739\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -54.868232715959,
+      "gradient": [
+        [
+          0.003043996693,
+          0.004852618363,
+          -0.069245815042
+        ],
+        [
+          -0.001073225134,
+          -0.035478890717,
+          0.03691393907
+        ],
+        [
+          -0.001970771558,
+          0.030626272354,
+          0.032331875972
+        ]
+      ],
+      "z_last": 1.9834e-12,
+      "unrelaxed": [
+        0.031121919,
+        -0.001943682,
+        -0.688886601
+      ],
+      "relaxed": [
+        0.031177089,
+        -0.001976772,
+        -0.690096822
+      ]
+    },
+    "ch2": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO C\n S 3\n  1 71.616837 0.15432897\n  2 13.045096 0.53532814\n  3 3.5305122 0.44463454\n S 3\n  1 2.9412494 -0.09996723\n  2 0.6834831 0.39951283\n  3 0.2222899 0.70011547\n P 3\n  1 2.9412494 0.15591627\n  2 0.6834831 0.60768372\n  3 0.2222899 0.39195739\nend\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nend\n* xyz 0 3\nC 0 0 0\nH 0 1.87 .80\nH 0 -1.87 .80\n*\n",
+      "energy": -38.458212266306,
+      "gradient": [
+        [
+          0.0,
+          -0.0,
+          0.02693320755
+        ],
+        [
+          -0.0,
+          -0.008666587342,
+          -0.013466603775
+        ],
+        [
+          -0.0,
+          0.008666587342,
+          -0.013466603775
+        ]
+      ],
+      "z_last": 8.3473e-06,
+      "unrelaxed": [
+        0.0,
+        -0.0,
+        0.093806552
+      ],
+      "relaxed": [
+        0.0,
+        -0.0,
+        0.093930391
+      ]
+    },
+    "ch2-tight": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO C\n S 3\n  1 71.616837 0.15432897\n  2 13.045096 0.53532814\n  3 3.5305122 0.44463454\n S 3\n  1 2.9412494 -0.09996723\n  2 0.6834831 0.39951283\n  3 0.2222899 0.70011547\n P 3\n  1 2.9412494 0.15591627\n  2 0.6834831 0.60768372\n  3 0.2222899 0.39195739\nend\nNewGTO H\n S 3\n  1 3.42525091 0.15432897\n  2 0.62391373 0.53532814\n  3 0.1688554 0.44463454\nend\nend\n* xyz 0 3\nC 0 0 0\nH 0 1.87 .80\nH 0 -1.87 .80\n*\n",
+      "energy": -38.458212266306,
+      "gradient": [
+        [
+          0.0,
+          -0.0,
+          0.026935037685
+        ],
+        [
+          -0.0,
+          -0.008666433879,
+          -0.013467518843
+        ],
+        [
+          -0.0,
+          0.008666433879,
+          -0.013467518843
+        ]
+      ],
+      "z_last": 3.0184e-12,
+      "unrelaxed": [
+        0.0,
+        -0.0,
+        0.093806552
+      ],
+      "relaxed": [
+        0.0,
+        -0.0,
+        0.093920356
+      ]
+    },
+    "water_631g": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 18.731137 0.0334946\n  2 2.8253937 0.23472695\n  3 0.6401217 0.81375733\n S 1\n  1 0.1612778 1\nend\nNewGTO O\n S 6\n  1 5484.6717 0.0018311\n  2 825.23495 0.0139501\n  3 188.04696 0.0684451\n  4 52.9645 0.2327143\n  5 16.89757 0.470193\n  6 5.7996353 0.3585209\n S 3\n  1 15.539616 -0.1107775\n  2 3.5999336 -0.1480263\n  3 1.0137618 1.130767\n S 1\n  1 0.2700058 1\n P 3\n  1 15.539616 0.0708743\n  2 3.5999336 0.3397528\n  3 1.0137618 0.7271586\n P 1\n  1 0.2700058 1\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -76.11275740271,
+      "gradient": [
+        [
+          0.000130957495,
+          0.008414384029,
+          -0.005683131748
+        ],
+        [
+          0.000112789107,
+          -0.023734887003,
+          0.006208315959
+        ],
+        [
+          -0.000243746603,
+          0.015320502974,
+          -0.000525184211
+        ]
+      ],
+      "z_last": 1.0091e-05,
+      "unrelaxed": [
+        0.048917314,
+        -0.007539523,
+        -0.993766479
+      ],
+      "relaxed": [
+        0.049056787,
+        -0.007710592,
+        -0.996546305
+      ]
+    },
+    "water_631g-tight": {
+      "input": "! RHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 18.731137 0.0334946\n  2 2.8253937 0.23472695\n  3 0.6401217 0.81375733\n S 1\n  1 0.1612778 1\nend\nNewGTO O\n S 6\n  1 5484.6717 0.0018311\n  2 825.23495 0.0139501\n  3 188.04696 0.0684451\n  4 52.9645 0.2327143\n  5 16.89757 0.470193\n  6 5.7996353 0.3585209\n S 3\n  1 15.539616 -0.1107775\n  2 3.5999336 -0.1480263\n  3 1.0137618 1.130767\n S 1\n  1 0.2700058 1\n P 3\n  1 15.539616 0.0708743\n  2 3.5999336 0.3397528\n  3 1.0137618 0.7271586\n P 1\n  1 0.2700058 1\nend\nend\n* xyz 0 1\nO 0 0 0\nH .03 1.42 -1.12\nH .08 -1.45 -1.11\n*\n",
+      "energy": -76.11275740271,
+      "gradient": [
+        [
+          0.000131120369,
+          0.008414304645,
+          -0.005686421113
+        ],
+        [
+          0.000112738753,
+          -0.023736582561,
+          0.006209949337
+        ],
+        [
+          -0.000243859122,
+          0.015322277915,
+          -0.000523528223
+        ]
+      ],
+      "z_last": 2.003e-12,
+      "unrelaxed": [
+        0.048917314,
+        -0.007539523,
+        -0.993766479
+      ],
+      "relaxed": [
+        0.04905667,
+        -0.007710277,
+        -0.99654403
+      ]
+    },
+    "nh2_631g": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 18.731137 0.0334946\n  2 2.8253937 0.23472695\n  3 0.6401217 0.81375733\n S 1\n  1 0.1612778 1\nend\nNewGTO N\n S 6\n  1 4173.511 0.0018348\n  2 627.4579 0.013995\n  3 142.9021 0.068587\n  4 40.23433 0.232241\n  5 12.82021 0.46907\n  6 4.390437 0.360455\n S 3\n  1 11.626358 -0.114961\n  2 2.71628 -0.169118\n  3 0.772218 1.145852\n S 1\n  1 0.2120313 1\n P 3\n  1 11.626358 0.06758\n  2 2.71628 0.323907\n  3 0.772218 0.740895\n P 1\n  1 0.2120313 1\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -55.618743739526,
+      "gradient": [
+        [
+          -2.6126673e-05,
+          0.003703364574,
+          -0.000791950733
+        ],
+        [
+          0.000176703056,
+          -0.015803928936,
+          0.001934702011
+        ],
+        [
+          -0.000150576383,
+          0.012100564363,
+          -0.001142751278
+        ]
+      ],
+      "z_last": 9.6903e-06,
+      "unrelaxed": [
+        0.042521243,
+        -0.003147994,
+        -0.941029452
+      ],
+      "relaxed": [
+        0.042568002,
+        -0.003202962,
+        -0.942045203
+      ]
+    },
+    "nh2_631g-tight": {
+      "input": "! UHF AUTOCI-CC2 Bohrs VeryTightSCF NoSOSCF NoTRAH NoRI NoCOSX NoSym NoAutoStart EnGrad FrozenCore\n%maxcore 1800\n%method Z_Tol 1e-11 end\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolRMSP 1e-11 TolMaxP 1e-10\n     TolErr 1e-10 TolG 1e-10 TolX 1e-10 ConvCheckMode 0 MaxIter 250 end\n%autoci STol 1e-10 ETol 1e-12 MaxIter 120 Density Relaxed end\n%basis\nNewGTO H\n S 3\n  1 18.731137 0.0334946\n  2 2.8253937 0.23472695\n  3 0.6401217 0.81375733\n S 1\n  1 0.1612778 1\nend\nNewGTO N\n S 6\n  1 4173.511 0.0018348\n  2 627.4579 0.013995\n  3 142.9021 0.068587\n  4 40.23433 0.232241\n  5 12.82021 0.46907\n  6 4.390437 0.360455\n S 3\n  1 11.626358 -0.114961\n  2 2.71628 -0.169118\n  3 0.772218 1.145852\n S 1\n  1 0.2120313 1\n P 3\n  1 11.626358 0.06758\n  2 2.71628 0.323907\n  3 0.772218 0.740895\n P 1\n  1 0.2120313 1\nend\nend\n* xyz 0 2\nN 0 0 0\nH .03 1.5 -1.22\nH .08 -1.52 -1.21\n*\n",
+      "energy": -55.618743739526,
+      "gradient": [
+        [
+          -2.6265099e-05,
+          0.003703447701,
+          -0.000788914188
+        ],
+        [
+          0.000176730898,
+          -0.015801603562,
+          0.001933224278
+        ],
+        [
+          -0.000150465799,
+          0.012098155861,
+          -0.00114431009
+        ]
+      ],
+      "z_last": 9.3211e-12,
+      "unrelaxed": [
+        0.042521243,
+        -0.003147994,
+        -0.941029452
+      ],
+      "relaxed": [
+        0.042567918,
+        -0.0032034,
+        -0.942043175
+      ]
+    }
+  }
+}
