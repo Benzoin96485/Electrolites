@@ -7,102 +7,9 @@ import cupy as cp
 import numpy as np
 
 from . import _asa_modes as modes
+from ._vibronic_gpu import _gaussian, fourier, trace
 
-
-def _inverse_log(matrices):
-    """Batched inverses and analytic log determinants of I ± ZD.
-
-    I ± ZD are strictly accretive. D is contractive. In the full thermal
-    trace D is orthogonal, but the populated leg has |z| < 1 and the cross
-    block is nonsingular. Thus all unpivoted Schur pivots have positive
-    real part, including along Z -> sZ, 0 <= s <= 1. Their log sum starts
-    at zero and preserves the branch through every winding of det(I ± ZD).
-    A principal log of the product can flip the sign of the propagator.
-    """
-    matrices = cp.ascontiguousarray(matrices, dtype=cp.complex128)
-    count, n, cols = matrices.shape
-    if n != cols or not n or not count:
-        raise ValueError('expected a nonempty batch of square oscillator matrices')
-    handle = cp.cuda.device.get_cublas_handle()
-    blas = cp.cuda.cublas
-    offsets = cp.arange(count, dtype=cp.uintp)*cp.uintp(matrices.strides[0])
-    ptr = offsets+cp.uintp(matrices.data.ptr)
-    info = cp.empty(count, dtype=cp.int32)
-    # The C-contiguous input is factored as its transpose. A null pivot
-    # pointer disables row exchanges. The inverse has the same layout.
-    blas.zgetrfBatched(handle, n, ptr.data.ptr, n, 0, info.data.ptr, count)
-    pivots = matrices.diagonal(axis1=1, axis2=2)
-    logdet = cp.log(pivots).sum(axis=1)
-    failed = (info != 0) | (pivots.real <= 0.).any(axis=1)
-    inverse = cp.empty_like(matrices)
-    dest = offsets+cp.uintp(inverse.data.ptr)
-    blas.zgetriBatched(handle, n, ptr.data.ptr, n, 0, dest.data.ptr, n, info.data.ptr, count)
-    if bool((failed | (info != 0)).any()):
-        raise np.linalg.LinAlgError('singular or non-accretive ASA oscillator propagator')
-    return inverse, logdet
-
-
-def _gaussian(z, matrix, b, log_c2):
-    """Sum paired Hermite generating functions, retaining both inverses."""
-    samples, n = z.shape
-    zd = z[:, :, None]*matrix
-    eye = cp.eye(n)
-    mats = cp.stack((eye-zd, eye+zd)).reshape(2*samples, n, n)
-    inverse, logs = _inverse_log(mats)
-    minus, plus = inverse[:samples], inverse[samples:]
-    mean = (minus @ (z*b)[:, :, None])[:, :, 0]
-    vacuum = cp.exp(log_c2 + mean @ b - .5*(logs[:samples]+logs[samples:]))
-    return vacuum, mean, minus, plus
-
-
-def _absorption(ground, excited, k, overlap, kt, moments):
-    """Analytic trace over *all* initial levels, with optional affine dipoles."""
-    q = np.exp(-ground/kt) if kt else np.zeros_like(ground)
-    if moments is not None:
-        mu, deriv = moments
-    if overlap is None:
-        freq, k, q = map(cp.asarray, (ground, k, q))
-        if moments is not None:
-            mu, deriv = map(cp.asarray, moments)
-
-        def parallel(t):
-            z = cp.exp(-1j*cp.outer(t, freq))
-            delta = z-1.
-            vacuum = cp.exp((delta+q*delta.conj()) @ (.5*k*k/(1.-q)))
-            if moments is not None:
-                zg = q*z.conj()
-                mean = (1.+(zg-z)/(1.-q))*(.5*k)
-                cov = .5*(zg+z)/(1.-q)
-                field = mu+mean @ deriv
-                vacuum *= (field*field).sum(axis=1)+cov @ (deriv*deriv).sum(axis=1)
-            return vacuum[:, None]
-
-        return parallel
-
-    a2, cross, d2, a, b, log_c2 = overlap
-    matrix = cp.asarray(np.block([[a2, cross], [cross.T, d2]]))
-    bias = cp.asarray(np.r_[a, b])
-    freq = cp.asarray(np.r_[ground, -excited])
-    log_c2 += np.log1p(-q).sum()
-    q = cp.asarray(q)
-    if moments is not None:
-        origin = cp.asarray(mu+a @ deriv/np.sqrt(2.))
-        linear = np.vstack((np.eye(len(a))+a2, cross.T)) @ deriv/np.sqrt(2.)
-        metric = cp.asarray((linear @ linear.T).ravel())
-        linear = cp.asarray(linear)
-
-    def mixed(t):
-        z = cp.exp(1j*cp.outer(t, freq))
-        z[:, :len(q)] *= q
-        vacuum, mean, minus, plus = _gaussian(z, matrix, bias, log_c2)
-        if moments is not None:
-            field = origin+mean @ linear
-            cov = .5*(minus+plus)*z[:, None, :]
-            # Both vertices carry the same time phase, with no conjugation.
-            vacuum *= (field*field).sum(axis=1)+cov.reshape(len(t), -1) @ metric
-        return vacuum[:, None]
-
-    return mixed
+__all__ = ['correlation', 'fourier']
 
 
 _laguerre = cp.ElementwiseKernel(
@@ -220,7 +127,8 @@ def correlation(ground, excited, k, squeeze, pairs, overlap, kt, moments):
 
     if not isinstance(pairs, modes.Transitions):
         if kt or overlap is not None or moments is not None:
-            return _absorption(ground, excited, k, overlap, kt, moments)
+            mu, deriv = (np.ones(1), None) if moments is None else moments
+            return trace(ground, excited, k, mu, overlap, deriv, kt, absorption_only=True)
         if squeeze is not None:
             squeeze = cp.asarray(squeeze)
         if pairs is not None:
@@ -241,37 +149,3 @@ def correlation(ground, excited, k, squeeze, pairs, overlap, kt, moments):
         return values.T
 
     return resolved
-
-
-def fourier(detuning):
-    """Prepare a complex transform on the requested frequencies without binning."""
-    x = cp.asarray(detuning)
-    m = len(x)
-    step = (detuning[-1]-detuning[0])/max(1, m-1)
-    uniform = m >= 64 and np.allclose(np.diff(detuning), step, rtol=1e-11, atol=1e-10)
-
-    def accumulate(value, t, corr, width):
-        # GEMM is faster on modest grids. Cap each temporary phase array at
-        # 64 MiB. For long uniform scans use a chirp transform on each of the
-        # 16 uniform Gauss node series, restoring the block's full time offset.
-        if not uniform or m*len(t) < 262144:
-            block = max(1, 4194304//t.size)
-            for start in range(0, m, block):
-                sl = slice(start, start+block)
-                value[sl] += cp.exp(1j*cp.outer(x[sl], t.ravel())) @ corr
-            return
-        from cupyx.scipy.signal import ZoomFFT
-
-        series = corr.reshape(*t.shape, -1)
-        for start in range(0, m, 8192):
-            sl = slice(start, start+8192)
-            count, lo = len(x[sl]), detuning[start]
-            transform = ZoomFFT(len(t), [-lo, -lo-count*step], m=count, fs=2*np.pi/width)
-            phase = cp.exp(1j*cp.outer(x[sl], t[0]))
-            block = max(1, 4194304//((len(t)+count)*t.shape[1]))
-            for col in range(0, corr.shape[1], block):
-                part = slice(col, col+block)
-                z = transform(series[:, :, part], axis=0)
-                value[sl, part] += (z*phase[:, :, None]).sum(axis=1)
-
-    return accumulate

@@ -21,14 +21,14 @@ def _pack(d, m):
     return np.concatenate((d.real, d.imag, -m.imag, m.real), axis=-1)
 
 
-def _profile(args, energy, grid, broadening, moments, slopes, center, cache):
+def _profile(args, energy, grid, broadening, moments, slopes, center, cache, backend):
     ground, excited, k, overlap = args
     d, m = moments
     strengths = np.array([np.vdot(d, d).real, np.vdot(m, m).real, np.vdot(m, d).imag])
     if slopes is None:
         if energy not in cache:
             cache[energy] = vs._integrate(ground, excited, k, np.ones(1), overlap, None,
-                                          energy, grid, *broadening)
+                                          energy, grid, *broadening, backend=backend)
         lines, integrals, points = cache[energy]
         return (strengths[:, None, None]*lines.T, strengths[:, None]*integrals,
                 strengths[2]*lines.T, points)
@@ -41,7 +41,7 @@ def _profile(args, energy, grid, broadening, moments, slopes, center, cache):
     if center == 'excited':
         mu -= k @ slope
     lines, integrals, points = vs._integrate(ground, excited, k, mu, overlap, slope,
-                                             energy, grid, *broadening, paired=True)
+                                             energy, grid, *broadening, paired=True, backend=backend)
     scale = np.array([norms[0]**2, norms[1]**2, norms.prod()])
     profile = lines[:, :6].T.reshape(2, 3, -1).transpose(1, 0, 2)
     # The third channel is a signed interference, even for a single mode.
@@ -60,7 +60,7 @@ def _ratio(difference, total):
 def spectrum(frequency, displacement, e00, transition_dipole, magnetic_dipole, *, grid,
              temperature=298.15, gamma=50., sigma=0., excited_frequency=None,
              duschinsky=None, dipole_derivative=None, magnetic_derivative=None,
-             dipole_origin='ground', populations=None, measure='normalized'):
+             dipole_origin='ground', populations=None, measure='normalized', backend='cpu'):
     """Thermal CD and CPL from one state or three spin-orbit sublevels.
 
     Supply d=<g|-r|e> and m=<g|-(L+g_e S)/2|e>, both of shape (3,) or
@@ -74,7 +74,9 @@ def spectrum(frequency, displacement, e00, transition_dipole, magnetic_dipole, *
     interval (s^-1). Absorption sums final sublevels. Emission weights
     initial sublevels thermally or by populations. g_abs and g_lum include
     magnetic intensity in the denominator and are NaN off the bands.
+    backend='gpu' integrates both channels on CUDA and returns NumPy arrays.
     """
+    vs._check_backend(backend)
     if measure not in ('normalized', 'ground'):
         raise ValueError("measure must be 'normalized' or 'ground'")
     vs._check_origin(dipole_origin)
@@ -102,7 +104,8 @@ def spectrum(frequency, displacement, e00, transition_dipole, magnetic_dipole, *
     result = dict(grid=grid, e00=energies if multi else float(energies), mode_frequency=ground,
                   excited_frequency=excited, displacement=k, transition_dipole=d, magnetic_dipole=m,
                   rotatory_strength=np.sum(d*m.conj(), axis=-1).imag, gamma=gamma, sigma=sigma,
-                  temperature=temperature, dipole_origin=dipole_origin, measure=measure)
+                  temperature=temperature, dipole_origin=dipole_origin, measure=measure,
+                  spectral_backend=backend)
     slopes = None
     if dipole_derivative is not None or magnetic_derivative is not None:
         dims = (*shape[:-1], len(k), 3)
@@ -117,7 +120,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, magnetic_dipole, *
     cache = {}
     profiles, integrals, fc, points = map(np.array, zip(*(
         _profile(args, energy, grid, (vs._KT*temperature, gamma, sigma),
-                 moments[i], None if slopes is None else slopes[i], dipole_origin, cache)
+                 moments[i], None if slopes is None else slopes[i], dipole_origin, cache, backend)
         for i, energy in enumerate(np.atleast_1d(energies)))))
     electric, magnetic, rotatory = profiles.transpose(1, 0, 2, 3)
     alpha = nist.ALPHA
@@ -176,7 +179,7 @@ def _moments(td, state, point, gauge):
 
 
 def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0., origin='mass',
-            gauge='length', ht_step=None, dipole_origin='ground', **options):
+            gauge='length', ht_step=None, dipole_origin='ground', spectral_backend='cpu', **options):
     """CD and circular fluorescence for one spin-conserving TD root.
 
     Use a one-based state index. The vertical-gradient model uses the
@@ -186,6 +189,7 @@ def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0., origin='ma
     """
     from . import _vibronic_ht as ht
 
+    vs._check_backend(spectral_backend)
     if gauge not in ('length', 'velocity'):
         raise ValueError("gauge must be 'length' or 'velocity'")
     vs._check_origin(dipole_origin)
@@ -218,13 +222,13 @@ def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0., origin='ma
         pair, root, score = ht._match(ref, td.mol, trial, moment)
         info.update(ht_center_root=root, ht_center_overlap=score)
     model.update(transition_dipole=pair[:3], magnetic_dipole=pair[3:])
-    result = spectrum(**model, grid=grid, dipole_origin=dipole_origin, **options)
+    result = spectrum(**model, grid=grid, dipole_origin=dipole_origin, backend=spectral_backend, **options)
     result.update(info, origin=point, gauge=gauge)
     return result
 
 
 def from_soc(singlets, triplets, state=1, *, grid, origin='mass', include_spin=True,
-             gamma=50., sigma=0., measure='normalized', **options):
+             gamma=50., sigma=0., measure='normalized', spectral_backend='cpu', **options):
     """CD and circular phosphorescence from one isolated scalar triplet.
 
     Arguments for surfaces, SOC, sublevel weights and ht_step are those of
@@ -234,6 +238,7 @@ def from_soc(singlets, triplets, state=1, *, grid, origin='mass', include_spin=T
     """
     from .mcd import _td_operators
 
+    vs._check_backend(spectral_backend)
     if not isinstance(include_spin, (bool, np.bool_)):
         raise ValueError('include_spin must be boolean')
     point = _origin(singlets.mol, origin)
@@ -249,21 +254,26 @@ def from_soc(singlets, triplets, state=1, *, grid, origin='mass', include_spin=T
     model, info = ph._td_model(singlets, triplets, state, origin=point, magnetic=magnetic, **options)
     if dm is not None:
         model['magnetic_derivative'] = dm
-    result = spectrum(**model, grid=grid, gamma=gamma, sigma=sigma, measure=measure)
+    result = spectrum(**model, grid=grid, gamma=gamma, sigma=sigma, measure=measure,
+                      backend=spectral_backend)
     result.update(info, origin=point, gauge='length', include_spin=bool(include_spin))
     return result
 
 
 def run(mf, nroots=4, *, grid, state=1, triplet=False, tda=True, solver='auto', conv_tol=1e-9,
-        max_cycle=200, lindep=None, **options):
-    """Solve restricted TD roots for a singlet or a spin-orbit mixed triplet."""
+        max_cycle=200, lindep=None, spectral_backend='cpu', **options):
+    """Solve restricted TD roots for a singlet or a spin-orbit mixed triplet.
+
+    spectral_backend selects the integrator independently of the SCF backend.
+    """
     from . import soc_td
 
+    vs._check_backend(spectral_backend)
     if not isinstance(triplet, (bool, np.bool_)):
         raise ValueError('triplet must be boolean')
     channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep,
                                             singlet_only=not triplet)
     func = from_soc if triplet else from_td
-    result = func(*channels, state=state, grid=grid, **options)
+    result = func(*channels, state=state, grid=grid, spectral_backend=spectral_backend, **options)
     result['response'] = meta
     return result

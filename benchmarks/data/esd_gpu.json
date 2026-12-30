@@ -1,0 +1,199 @@
+{
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "cupy": "14.0.1",
+  "numpy": "2.3.5",
+  "scipy": "1.17.1",
+  "cuda": 12090,
+  "OMP_NUM_THREADS": "1",
+  "MKL_NUM_THREADS": "1",
+  "OPENBLAS_NUM_THREADS": "1",
+  "rows": [
+    {
+      "case": "tiny",
+      "samples": 3,
+      "modes": 1,
+      "repeat": 5,
+      "cpu_points": 2624,
+      "gpu_points": 2624,
+      "cpu_first_s": 0.0033042680006474257,
+      "gpu_first_s": 0.3769689560867846,
+      "cpu_median_s": 0.002281398046761751,
+      "gpu_median_s": 0.004277753876522183,
+      "speedup": 0.533316808917611,
+      "errors": {
+        "absorption": 3.596316867436263e-17,
+        "fluorescence": 8.402807206231572e-16,
+        "oscillator_strength": 4.483789139547202e-15,
+        "radiative_rate": 1.7309670645389072e-15
+      }
+    },
+    {
+      "case": "parallel",
+      "samples": 2049,
+      "modes": 12,
+      "repeat": 5,
+      "cpu_points": 3904,
+      "gpu_points": 3904,
+      "cpu_first_s": 0.016345401061698794,
+      "gpu_first_s": 0.14339421992190182,
+      "cpu_median_s": 0.013779032044112682,
+      "gpu_median_s": 0.0067928931675851345,
+      "speedup": 2.028448218479949,
+      "errors": {
+        "absorption": 4.8159052162096875e-16,
+        "fluorescence": 8.626297315863388e-16,
+        "absorption_fc": 8.152689730465269e-16,
+        "fluorescence_fc": 4.1585132444893776e-16,
+        "absorption_ht": 2.227388249219497e-15,
+        "fluorescence_ht": 4.218619318211069e-15,
+        "oscillator_strength": 2.0029715307844843e-15,
+        "radiative_rate": 6.246676080067635e-15
+      }
+    },
+    {
+      "case": "irregular",
+      "samples": 2049,
+      "modes": 12,
+      "repeat": 5,
+      "cpu_points": 3904,
+      "gpu_points": 3904,
+      "cpu_first_s": 0.3781981149222702,
+      "gpu_first_s": 0.008071199990808964,
+      "cpu_median_s": 0.37530212802812457,
+      "gpu_median_s": 0.006100502796471119,
+      "speedup": 61.51986820581754,
+      "errors": {
+        "absorption": 1.2035880132534415e-15,
+        "fluorescence": 1.5093491879507617e-15,
+        "absorption_fc": 1.2808538819161542e-15,
+        "fluorescence_fc": 1.039413054284027e-15,
+        "absorption_ht": 7.133309830629446e-15,
+        "fluorescence_ht": 1.4066774649939316e-14,
+        "oscillator_strength": 3.505225045916787e-15,
+        "radiative_rate": 4.1644770246776104e-16
+      }
+    },
+    {
+      "case": "large",
+      "samples": 16385,
+      "modes": 72,
+      "repeat": 5,
+      "cpu_points": 5888,
+      "gpu_points": 5888,
+      "cpu_first_s": 0.15588695090264082,
+      "gpu_first_s": 0.30350585002452135,
+      "cpu_median_s": 0.14767400710843503,
+      "gpu_median_s": 0.012341687921434641,
+      "speedup": 11.965462751003422,
+      "errors": {
+        "absorption": 2.422717746007284e-15,
+        "fluorescence": 4.14147818822051e-15,
+        "absorption_fc": 2.2537207908354705e-15,
+        "fluorescence_fc": 4.422426060221588e-15,
+        "absorption_ht": 2.488591833314293e-15,
+        "fluorescence_ht": 4.812468663215377e-15,
+        "oscillator_strength": 2.9052783217665e-15,
+        "radiative_rate": 1.3757240342597898e-14
+      }
+    },
+    {
+      "case": "mixed",
+      "samples": 2049,
+      "modes": 6,
+      "repeat": 5,
+      "cpu_points": 7296,
+      "gpu_points": 7296,
+      "cpu_first_s": 1.7490452339407057,
+      "gpu_first_s": 0.1638089509215206,
+      "cpu_median_s": 1.6261497989762574,
+      "gpu_median_s": 0.01486515486612916,
+      "speedup": 109.39339775608418,
+      "errors": {
+        "absorption": 8.190256700602155e-15,
+        "fluorescence": 8.299132640125995e-15,
+        "absorption_fc": 8.20607583849783e-15,
+        "fluorescence_fc": 8.452041871099202e-15,
+        "absorption_ht": 8.97211756894405e-15,
+        "fluorescence_ht": 8.045066740162131e-15,
+        "oscillator_strength": 0.0,
+        "radiative_rate": 1.037804382166629e-14
+      }
+    },
+    {
+      "case": "wide",
+      "samples": 2049,
+      "modes": 18,
+      "repeat": 5,
+      "cpu_points": 2688,
+      "gpu_points": 2688,
+      "cpu_first_s": 5.720801413059235,
+      "gpu_first_s": 0.036840524058789015,
+      "cpu_median_s": 5.597954133991152,
+      "gpu_median_s": 0.02083326899446547,
+      "speedup": 268.7026282566742,
+      "errors": {
+        "absorption": 1.4924311480345166e-15,
+        "fluorescence": 6.122344409578827e-15,
+        "absorption_fc": 1.7939292233303697e-15,
+        "fluorescence_fc": 4.6053314858377205e-15,
+        "absorption_ht": 3.473371669099129e-15,
+        "fluorescence_ht": 8.814426536843563e-15,
+        "oscillator_strength": 5.9615240374578945e-16,
+        "radiative_rate": 2.459447990629165e-15
+      }
+    },
+    {
+      "case": "triplet",
+      "samples": 1537,
+      "modes": 3,
+      "repeat": 5,
+      "cpu_points": [
+        7104,
+        7104,
+        7104
+      ],
+      "gpu_points": [
+        7104,
+        7104,
+        7104
+      ],
+      "cpu_first_s": 1.4997701209504157,
+      "gpu_first_s": 0.2738981149159372,
+      "cpu_median_s": 1.3951233951374888,
+      "gpu_median_s": 0.0397925591096282,
+      "speedup": 35.05990633308942,
+      "errors": {
+        "phosphorescence": 4.668710314022293e-16,
+        "phosphorescence_fc": 4.660433882834655e-16,
+        "phosphorescence_ht": 1.6641616271625637e-14,
+        "sublevel_phosphorescence": 4.033423916583887e-16,
+        "sublevel_rates": 5.031675552225219e-15,
+        "radiative_rate": 3.2753169251495245e-15
+      }
+    },
+    {
+      "case": "paired",
+      "samples": 2049,
+      "modes": 6,
+      "repeat": 5,
+      "cpu_points": 7296,
+      "gpu_points": 7296,
+      "cpu_first_s": 1.6046727020293474,
+      "gpu_first_s": 0.02520426199771464,
+      "cpu_median_s": 1.6578127050306648,
+      "gpu_median_s": 0.015153862070292234,
+      "speedup": 109.39869304212921,
+      "errors": {
+        "cd": 8.08920119332864e-15,
+        "cpl": 8.42980110359679e-15,
+        "cd_fc": 8.129960736415788e-15,
+        "cd_ht": 1.012321367875898e-14,
+        "cpl_fc": 8.45533942240271e-15,
+        "cpl_ht": 1.0220680303016495e-14,
+        "differential_oscillator_strength": 3.803773473926212e-15,
+        "differential_rate": 1.1060881151203025e-14,
+        "radiative_rate": 4.73849126648892e-15
+      }
+    }
+  ]
+}
