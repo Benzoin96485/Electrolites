@@ -17,6 +17,7 @@ and a reproduction of an experiment are separate claims.
 
 | Area | Included and tested | Limits |
 |---|---|---|
+| Stationary double hybrids | [RKS and UKS energies, gradients and dipoles](M3_OODH.md) and [native PBE-QIDH controls](M3_OODH_ORCA.md) | Common optimized determinant. Exact fractions differ from the ORCA preset. The O₂⁺ wavenumber remains 2.87 cm⁻¹ above the published value. |
 | Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF, UHF and [high-spin ROHF](M3_REGMP2_ROHF.md) with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. [RHF and UHF orbital optimization](M3_OOMP2_REGULARIZATION.md) and [common-orbital ROHF](M3_OOMP2_ROHF.md) include σ². ROHF uses doubles only in the optimizer. The open-shell κ exchange diagnostic is restricted to validation. |
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
@@ -27,11 +28,12 @@ and a reproduction of an experiment are separate claims.
 | Two-electron picture change | [Scalar X2C Coulomb RHF/UHF](M6_X2C_COULOMB.md) with field and nuclear derivatives. Full RKB checks and 624 displaced SCFs. | The one-electron projector stays fixed during each calculation. No spin-dependent interaction, Gaunt, Breit or DFT terms. ORCA's scalar one-electron model is only a baseline. |
 | Molecular mean-field X2C | [Scalar Dirac–Coulomb RHF/UHF](M6_X2C_MEAN_FIELD.md), polar decoupling of the converged molecular Fock operator and 768 displaced SCFs | Uses the supplied basis for both components and retains all scalar repulsion terms. Spinor DHF controls are exact in concentric s bases. |
 | Spinor X2C | [Complex Dirac–Coulomb stationary solutions and stability](M6_X2C_SPINOR.md), 912 displaced SCFs, matched four-component energies and gradients, CPU and CUDA | Uses a common spatial basis. An unrestricted solution can converge at a saddle. Stability eliminates the negative branch before testing the electronic curvature. |
+| Spinor doublets | [Zeeman and hyperfine matrices](M6_SPINOR_DOUBLET.md) checked with explicit determinants, point ions through Z = 54, real-space fields and CUDA | A single time-reversed pair. [London/RMB](M6_SPINOR_LONDON.md) includes many-electron basis derivatives with an explicit choice of orbital continuation. |
 | Spin-orbit hyperfine response | [Direct spin and orbital derivative](M6_X2C_MAGNETIC_RESPONSE.md) with spin-linear one- and two-electron sources | Collinear UHF with rotations into both branches. Verified with 84 signed complex SCFs. Two-spin interactions, Gaunt and Breit are omitted. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
 | Liquid thermodynamics | [openCOSMO-RS 24a](M6_COSMORS.md), [partial enthalpies](M6_COSMORS_RESPONSE.md) and [conformer equilibrium](M6_COSMORS_CONFORMERS.md) | Neutral mixtures. Single conformers and 298.15 K for pure-solvent ΔG. Published parameters and centroid volumes by default. ORCA parameter and volume choices are explicit. |
-| Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md), [analytic pressure Hessians](M3_PRESSURE_HESSIAN.md) and [GPU response controls](M3_PRESSURE_GPU_RESPONSE.md) | Static pressure and fixed radii. Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
+| Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md), [analytic pressure Hessians](M3_PRESSURE_HESSIAN.md) and [GPU response controls](M3_PRESSURE_GPU_RESPONSE.md) | Static pressure, area-based DPCM, no CFC. [Isodensity Hessians](M3_ISODENSITY_HESSIAN.md) require fixed projection identities. Nonlocal dielectric source conventions still differ. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
 | Canonical CCSD in solution | [PTE, PTE(S), PTES and PTED](M3_CC_PCM.md) with equilibrium field gradients and solute dipoles | Real RHF and UHF. Use `ptes-half` for ORCA 7 setting 2. The paper uses full feedback. Unrelaxed and orbital-relaxed densities differ. |
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
 | Iterative triples | [CCSDT-1 through -4, CC3, CCSDT and CISDT](M5_CC_TRIPLES.md) and [independent projected equations](M5_PROJECTED_TRIPLES.md) | The projection supports RHF, UHF and high-spin ROHF on CPU and CUDA. Use `estimate()` before allocating. CISDT follows the reference root. |
@@ -103,6 +105,8 @@ and a reproduction of an experiment are separate claims.
 | Orbital X-ray spectra | [SGS-DFT](M3_SGSDFT.md) with SOMF, multipole strengths and resonant RIXS | 14 ORCA cases and independent frame and map checks. The core-hole spectrum is unrelaxed and has no empirical alignment. |
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
 | Open-shell multiplets | [Three UHF/UKS TDA sectors](M3_SOC_MULTIPLETS.md), 21 spin projections checked against a determinant calculation. CPU and CUDA. | Rejects incomplete degenerate groups and excessive spin contamination. Finite spin tolerance changed one CH₂ SOC element by 0.53 cm⁻¹ relative to explicit projection. |
+| Spin projection | [Single-angle spin integration](M3_SOC_PROJECTION.md). Signed SOC, E1 and projected Hamiltonian matrices checked against 3003 determinants. | Projection removes spin contamination in the supplied space. CH₂ still differs from FCI by 0.03625 Eh in the expanded singles model. |
+| Projected TDA magnetism | [Zeeman, spin and angular momentum tests](M3_SOC_PROJECTED_MAGNETISM.md), independent determinant matrices and finite-field scans on CPU and A100 | Common origin, finite state space and linear electronic Zeeman operator. The SI-TDA approximation differs from CPKS. |
 | Restricted orbital windows | [Analytic parent gradients and densities](M3_TD_WINDOW_GRAD.md) for TDA or full X/Y, including LR-C-PCM, core windows, frozen orbitals and pair masks | Fixed canonical selection, without localization or derivatives of perturbative corrections. Verify reported gradients against reoptimized energies. |
 | RHF RI-CIS(D) gradients | [Nuclear gradients and static permanent dipoles](M3_CIS_D_GRAD.md) with independent spin scales, frozen spaces and masks | Isolated conventional RHF CIS parents in vacuum. The matched reference includes the pair correlation energy. Transition moments remain open. |
 | Doubles shifts in optical spectra | [Absorption and ECD](M3_DH_TD_STRENGTH.md) for RI-CIS(D) and double hybrids | Parent transition densities, corrected gaps. The native control has 322 roots, of which 312 use matched fits. |
@@ -115,6 +119,7 @@ and a reproduction of an experiment are separate claims.
 | GPU pressure and DRACO Hessians | [Restricted meta-GGA response](M3_RKS_HESSIAN_RESPONSE.md) via the AO kernel on affected GPU4PySCF installations | Electronic and equilibrium solvent terms enter once. The explicit fixed-grid diagnostic uses a PySCF first derivative on the same grid. |
 | Solvated TD gradients | [Singlet and triplet](M3_TD_CPCM.md) and [unrestricted spin-conserving](M3_UTD_CPCM.md) LR-C-PCM gradients, relaxed densities and populations for TDA and full TDHF/TDDFT | Conventional RHF/RKS and UHF/UKS, isolated roots, static or optical response with a common moving cavity. [Point solute potentials](M3_TD_POINT_POTENTIAL.md) are optional for gradients and populations, with [two Gaussian width tables](M3_CPCM_WIDTHS.md). Analytic excited-state Hessians require restricted TDA with native solute integrals. |
 | Spin-flip EOM-CCSD | [Left vectors and paired roots](M3_UEOM_SF_LEFT.md) with both residuals for DF-UCCSD on UHF or semicanonical high-spin ROHF, [densities and interstate spectra](M3_UEOM_SF_DENSITY.md), [tracking](M3_UEOM_SF_TRACKING.md), [gradients and relaxed densities](M3_UEOM_SF_GRAD.md), [relaxed charge, spin and natural difference orbitals](M3_UEOM_SF_RELAXED.md) and [optimization](M3_UEOM_SF_SCANNER.md) | Real collinear ΔMₛ = ±1 sectors. Gradients require isolated roots and no frozen virtual orbitals. Optical moments require two roots in one sector. The solver completes observed clusters at the cutoff. Independent starts may be needed for disconnected symmetry sectors. |
+| EOM-CCSD(2) derivatives | [Analytic nuclear gradients, relaxed AO densities and dipoles](M3_EOM_CCSD2_GRAD.md) | RHF EE singlets, IP and EA. Compare the same root or [complete cluster and first-order splittings](M3_EOM_CCSD2_DEGENERATE.md) at each geometry. Check the signed change from the MP2 reference. |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
 | Thermal nonradiative transitions | [CUDA rate integration](M3_NONRADIATIVE_GPU.md), including vibronic IC in a finite basis | Harmonic golden-rule models. Converge the basis and broadening and inspect the quadrature error for the chosen gap. |
 | Vibronic dynamics | [Finite harmonic basis and real-time propagation](M3_IC_DYNAMICS.md) on CPU and GPU, checked against QUANTICS | A local linear model with explicit cutoffs. The TD adapter uses same-spin restricted excited states. A population trace alone does not determine a lifetime. |
@@ -124,6 +129,7 @@ and a reproduction of an experiment are separate claims.
 | Verified neutral ADC(2) | [Adaptive windows with physical rank checks](M3_ADC_EE.md) | Canonical gas-phase RHF or UHF. Overlapping groups share one count interval. |
 | Triplet EE-ADC(2) | [Spin-odd projection, transitions, densities and gradients](M3_RADC_TRIPLET.md) and [core triplets](M3_RADC_TRIPLET_CVS.md) on CPU and GPU | Real closed-shell RHF. The extra root flags split groups. No spin-orbit interaction. |
 | EE-ADC(2) vibrations | [Geometry scans, IR and Herzberg–Teller derivatives](M3_ADC_VIBRATION.md) | Isolated RHF singlets or spin-conserving UHF valence roots. Analytic gradients at displaced geometries. SCF on the host, ADC and response on CPU or GPU. |
+| Local ADC vibronic model | [Parallel transport of excitation labels](M3_ADC_IC.md), determinant controls and three-state formaldehyde dynamics on CPU and A100 | Fixed transport convention, no correlated intermediate-state basis derivative or ground-state nonadiabatic coupling. |
 | Charged ADC(2) vibrations | [Dyson weights, modes and vibrational bands](M3_ADC_ION_VIBRATION.md) for IP, EA and CVS-IP | Isolated roots. Restricted doublet sum or one unrestricted spin channel. No continuum electron or absolute cross section. |
 | ADC(2) RIXS | [Coherent resonant amplitudes and spectra](M3_ADC_RIXS.md) on CPU and GPU | Selected neutral core and valence states. Electric dipoles, explicit widths. Interference can depend strongly on the number of retained poles. |
 | Four-center GPU integrals | [Stable s/p quadrature and signed range separation](M1_ERI_SINGLE_ROOT.md) | MP2 and general occupied-first transforms. Tested against analytic primitives and libcint on GPU4PySCF 1.8.1. |
@@ -141,6 +147,7 @@ and a reproduction of an experiment are separate claims.
 | Solution NMR | [GIAO, orbital and natural shielding, NICS and spin couplings](M3_NMR_CPCM.md) with Gaussian or point solute potentials, CPU and GPU | Real HF and KS references. The unrestricted longitudinal spin response carries the total first-order density into the reaction field. |
 | NMR | [Orbital contributions](M3_NMR.md#division-over-orbitals), [thermal spin response](M3_PNMR.md), [coupled spectra and isotope fractions](M3_NMR_SPECTRUM.md) | One spin-bearing isotope per element and independent labels. Heteronuclear secular approximation. Complete homonuclear spin coupling within each retained cluster. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [scalar-relativistic spin derivatives](M6_MAGNETIC_PC_GRAD.md), [electric and spectral response with picture change](M6_ELECTRIC_PC_GRAD.md), [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), [scalar point potentials](M6_SCALAR_POINT_POTENTIAL.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
+| Three-shell absorption | [E1 and E2 lines and polarized spectra](M4_AILFT_INTENSITIES.md) | One coupled block, fixed origin. Compare degenerate manifolds. The native tests use RAS transition moments at common orbitals. |
 | Three-shell orbital optimization | [State averages and analytic curvature](M4_AILFT_ORBITAL.md) | Supply the parent orbitals, shells, rotations and root set. A negative curvature can signal symmetry breaking. [Native full-block controls](M4_AILFT_CAHF.md) check the trace at fixed orbitals. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md), [three-shell spin-orbit spectra and fits](M4_AILFT_THREE_SOC.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. Some ORCA spin-free jobs stop after the CI roots. See the independent Kramers tests before comparing SOC. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
@@ -183,6 +190,11 @@ python -m benchmarks.nmr_j_pcm water-hf nh2-hf --diagnose
 python -m benchmarks.magnetizability_pcm h2o2_camb3lyp h2o2_camb3lyp_shift --diagnose
 python -m pytest -q -rs tests/test_cas_pcm*.py
 python -m benchmarks.cas_pcm_symmetry --orders 17 29
+python -m pytest -q -rs tests/test_eom_ccsd2_grad*.py tests/test_eom_ccsd2_degenerate*.py
+python -m benchmarks.eom_ccsd2_grad --gpu
+python -m benchmarks.eom_ccsd2_grad_orca
+python -m benchmarks.eom_ccsd2_degenerate --gpu --dz
+python -m benchmarks.eom_ccsd2_degenerate_orca
 python -m pytest -q -rs tests/test_eom_ccsd2_left*.py
 python tests/test_eom_ccsd2_gpu.py
 python -m benchmarks.eom_ccsd2_left_nitrogen
@@ -199,6 +211,9 @@ python -m pytest -q -rs tests/test_sgsdft.py
 python -m benchmarks.sgsdft_controls
 python -m benchmarks.sgsdft_map
 python -m pytest -q -rs tests/test_soc_response.py tests/test_rocis_soc_gpu.py
+python -m pytest -q -rs tests/test_soc_multiplets.py tests/test_soc_projection.py
+python -m benchmarks.soc_projection
+python -m pytest -q -rs tests/test_soc_magnetism.py tests/test_adc_ic*.py
 python tests/test_soc_td.py
 python -m benchmarks.soc_response
 python -m benchmarks.soc_formaldehyde
@@ -282,6 +297,7 @@ python -m benchmarks.adld_vv10 --gpu --level 3
 python -m benchmarks.hfld_nev water_oh_fixed weak normal_loose weakonly --backend gpu
 python -m pytest -q -rs tests/test_eda_dh.py tests/test_solvent_corr.py
 python -m pytest -q -rs tests/test_ailft*.py tests/test_exchange_analysis*.py
+python -m benchmarks.ailft_intensities --molecule --gpu
 python -m benchmarks.ailft_orbital --gpu --extended
 python -m benchmarks.ailft_three_soc --gpu
 python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py
@@ -291,6 +307,9 @@ python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
 python -m pytest -q -rs tests/test_dcdcas_df_gradient.py tests/test_dcdcas_excited.py
 python -m benchmarks.dcdcas_gradient_orca --ri --root 1
+python -m pytest -q -rs tests/test_oodh*.py
+python -m benchmarks.oodh_orca
+python -m benchmarks.oodh --oxygen --gpu --finite
 python -m pytest -q -rs tests/test_regmp2_*.py tests/test_oomp2*.py
 python -m benchmarks.oomp2_regularization
 python -m benchmarks.regmp2_kappa
@@ -330,6 +349,10 @@ python -m benchmarks.x2c_mean_field --oh-rotation
 python -m pytest -q -rs tests/test_x2c_spinor*.py
 python -m benchmarks.x2c_spinor --scan
 python -m benchmarks.x2c_spinor --stabilize --label oh
+python -m pytest -q -rs tests/test_spinor_doublet*.py
+python -m benchmarks.spinor_doublet --atom 54 --gpu
+python -m pytest -q -rs tests/test_spinor_london*.py
+python -m benchmarks.spinor_london --label b --gpu
 python -m pytest -q -rs tests/test_adc_ion*.py tests/test_stda_grad*.py
 python -m pytest -q -rs tests/test_draco*.py
 # The molecular comparison below needs the optional DRACO 1.0.0 archive.

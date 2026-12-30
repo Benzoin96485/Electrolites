@@ -24,6 +24,23 @@ fixed orbitals is large. Subsequent optimization of the restricted
 average lowers its energy by only 0.15507 mEh. These controls apply
 to this RAS-CASSCF input and executable.
 
+## PBE-QIDH optimization and the two RIJK paths
+
+For H₂O with the PBE-QIDH preset and def2-SVP, the two native RIJK
+optimization paths give first-hydrogen z slopes from single-point
+energies of 0.0089810153 and 0.0089809836 Eh/bohr. Their analytic
+values are 0.0090070121 and 0.0089723102 Eh/bohr. The difference
+persists with unrounded fractions and on NH₂.
+
+[Independent variations at the exported orbitals](M3_OODH_ORCA.md)
+resolve the terms involving the occupied–virtual Fock block and the
+XC kernel. A closed-shell UKS control separates their contributions.
+The largest full derivative is 2.20e−4 Eh/rad per spin even after
+matching PBE constants and increasing the grids. Deleting selected
+terms leaves about 1e−7 Eh/rad. The comparison also documents an
+input error in an earlier test with unequal LDA and GGA settings.
+The corrected cases use both correlation coefficients.
+
 ## High-spin RIJK-OO-MP2 gradients and backend selection
 
 For triplet O₂ at 1.197 Å, `ROHF RIJK-OO-MP2 def2/JK NoFrozenCore`
@@ -990,6 +1007,32 @@ printed roots. These jobs do not validate energies or properties.
 The comparison uses the intermediate-state representation for our
 moments. The [ORCA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes EOM-like transition moments.
+
+## EOM-CCSD(2) root convergence on water
+
+At a fixed strict SCF tolerance, the RHF ionization energy calculation
+with three roots gave a total state energy differing from the independent
+solution by 6.76e−7 Eh. The difference fell to 2.27e−8 Eh with
+`CheckEachRoot false` and 7.32e−10 Eh after requesting six roots with the same switch.
+The IP optimization actually used five roots, limited by the occupied space.
+The [150 native calculations](M3_EOM_CCSD2_GRAD.md#orca-700-convergence-controls)
+include signed slopes from three displacement sizes. With both controls
+the largest difference between energy slopes and analytic derivatives
+in the EE, IP and EA sectors was 2.81e−9 Eh/bohr. A separate request for
+`DTol 1e-14` generated a warning resetting the tolerance and reproduced
+the looser results. This measures sensitivity to convergence settings
+for one system. It does not establish an error in the EOM equations.
+
+## Splitting two spatially degenerate NH₃ roots in RHF EOM-CCSD(2)
+
+The [24 displaced energies](M3_EOM_CCSD2_DEGENERATE.md#orca-700-displacement-check)
+resolve two roots in each of EE, IP and EA using separate ORCA runs for each
+state. Match opposite displacement signs by branch before taking differences.
+The largest extrapolated slope difference is −7.91e−7 Eh/bohr for EA.
+Taking the same difference of the ORCA and independent right-eigenvalue
+offsets accounts for −7.912e−7 Eh/bohr. Using the independent eigenvalues
+leaves less than 6e−10 Eh/bohr in every branch. The single-point offsets
+do not distinguish solver tolerances from integral or method differences.
 
 ## Electron attachment to N₂ in RHF EOM-CCSD(2)
 
@@ -3394,6 +3437,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [Contact couplings](M3_NMR.md#orca-700) | `IntAcc 7.5` leaves errors of about 1% for range-separated hybrids. | They vanish with `IntAcc 11`. |
 | [GOSTSHYP amplitudes](M3_PRESSURE.md#validation) | Water at 1 GPa with small radii has five negative contributions. ORCA 7 retains these, whereas the author manuscript excludes them. | Matching by surface point gives a maximum energy difference of 4.96e−14 Eh with retention. Both conventions pass independent displacement checks. |
 | [Nonlocal electrostatics](M3_MOIST.md#nonlocal-sphere-controls) | On Na⁺ at 1202 points, the relaxed NLE model energies differ by 3.42 μEh. | Discretization and replacing a point charge with a distributed source partly cancel. The analytic sphere alone cannot discriminate between solvers. |
+| [NLE on a moving water contour](M3_ISODENSITY_HESSIAN.md) | At dielectric constants 78.355 and 1.776356 the total energy differs by 8.02 μEh, dropping to 0.0283 μEh in the local limit. | A direct normal derivative in the screened layer difference alone reduces the fixed-density gap to 0.110 μEh. Replacing the entire screened source increases it. A difference in the discrete source is plausible. This does not establish an ORCA error. |
 | [RPA](M3_RPA.md#comparison-with-orca-700) | The relaxed Kohn–Sham dipole differs by up to 3e-6 a.u. from the field derivative of ORCA's energy. `FrozenCore` has no effect. | Field derivatives of ORCA energies agree with ours. |
 | [ZORA](M6_DKH_ZORA.md) | The default grid shifts HBr by 3.3 mEh. The field-gradient operator was not identified. | `IntAcc 8` and `12` agree with each other and with ours within 2e-9 Eh. |
 | [MC-RPA](M4_MCRPA.md#comparison-with-orca-700) | With `NRoots 6` the lowest bright C₂H₄ root is missing from the converged list. | `NRoots 8` or another preconditioner returns it at our energy. |

@@ -6,7 +6,8 @@ Tesserae Simulate HYdrostatic Pressure), which compresses the electron
 density. Energies, Fock matrices and nuclear gradients are analytic.
 [Analytic Hessians](M3_PRESSURE_HESSIAN.md) are available for static
 pV and GOSTSHYP on iSwiG and SwiG spheres, and on regular branches of
-the SvdW-DROP surface. The [GPU response checks](M3_PRESSURE_GPU_RESPONSE.md)
+the SvdW-DROP surface. [Isodensity Hessians](M3_ISODENSITY_HESSIAN.md)
+include motion of the density contour. The [GPU response checks](M3_PRESSURE_GPU_RESPONSE.md)
 isolate the effects of a level shift and a separate CPKS grid.
 
 ```python
@@ -99,8 +100,8 @@ pressure term runs on the CPU.
 - RHF, UHF, ROHF, RKS, UKS and ROKS, with or without density fitting (tested
   for RHF). ROHF and ROKS were tested on the CPU only. The solvent model may be PCM or
   one of the models of `moist.py`; SMD is refused.
-- Gradient scanners. Second-order SCF (`.newton()`) and the potential
-  response require a density-independent cavity.
+- Gradient scanners. Second-order SCF (`.newton()`) and the generic
+  response driver require a density-independent cavity.
 - `density_fit()`, `PCM()` and `sfx2c1e()` must be called before `attach`.
   For TDA and TDDFT use [pressure_td](M3_PRESSURE_TD.md) on the attached
   reference. Direct SCF-object TD calls, correlated methods, ghost atoms,
@@ -240,8 +241,10 @@ derivatives of the potential and CPU/A100 results for both choices.
 
 ## Limits
 
-Second-order isodensity response, excited-state Hessians and
-GPU-native three-center pressure integrals remain open.
+See [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for moving
+contours and [excited-state Hessians](M3_PRESSURE_TD_HESSIAN.md)
+for supported static cavities. GPU-native three-center pressure
+integrals remain open.
 
 ## Sources
 

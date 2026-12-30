@@ -303,6 +303,7 @@ class MP2(lib.StreamObject):
     ``rohf_singles=False`` gives the doubles-only ROHF energy and response."""
 
     _optimize = False
+    _uses_ks = False
 
     def __init__(self, mf, auxbasis=None, frozen=0, kappa=None, sigma=None, sigma2=None,
                  c_os=1., c_ss=1., *, rohf_singles=None):
@@ -328,7 +329,7 @@ class MP2(lib.StreamObject):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecules only')
         self.rohf = mf.istype('ROHF')
-        if hasattr(mf, 'xc') or mf.istype('GHF') \
+        if hasattr(mf, 'xc') != self._uses_ks or mf.istype('GHF') \
                 or not (mf.istype('RHF') or self.rohf or mf.istype('UHF')):
             raise NotImplementedError('requires an RHF, ROHF or UHF reference')
         if not isinstance(self.rohf_singles, bool):
@@ -396,14 +397,21 @@ class MP2(lib.StreamObject):
         vj, vk = xp.asarray(vj).reshape(dm.shape), xp.asarray(vk).reshape(dm.shape)
         return self.weight*vj.sum(axis=0) - vk
 
+    def _mean_field(self, occ):
+        """AO potential and correction to half the potential energy."""
+        return self._g(occ, occ), 0.
+
+    def _potential_response(self, c, p):
+        return self._g([x @ y for x, y in zip(c, p)], c)
+
     def _evaluate(self, c, density=True):
         """Energy at orthonormal orbitals ``c`` (list over spins), with the
         generalized Fock matrices Y_pq = C_p^T dE/dC_q per spin on request."""
         xp, w, nf = self.xp, self.weight, int(self.frozen)
         occ = [x[:, :n] for x, n in zip(c, self.nocc)]
-        v = self._g(occ, occ)
+        v, correction = self._mean_field(occ)
         r = dict(c=[], e=[], b=[], p=[], gam=[], y=[], u=[])
-        eref = 0.
+        eref = correction
         fock = []
         for s, x in enumerate(c):
             eref += w*float(xp.sum((occ[s].T @ (self.h1+.5*v[s]))*occ[s].T))
@@ -456,7 +464,7 @@ class MP2(lib.StreamObject):
             add_singles(self, r, density)
         if not density:
             return r
-        gp = self._g([x @ p for x, p in zip(r['c'], r['p'])], r['c'])
+        gp = self._potential_response(r['c'], r['p'])
         r['grad'] = []
         for s in range(ns):
             x, no = r['c'][s], self.nocc[s]
@@ -579,12 +587,15 @@ class MP2(lib.StreamObject):
                 from .dfromp2 import _uhf_like
                 mf = _uhf_like(mf, r['c'], r['e'], self.nocc)
         g = mf.nuc_grad_method()
-        ref = (_reference_gradient_cpu if xp is np else _reference_gradient_gpu)
-        de = ref(self, g, d, p, lag) + host(g.grad_nuc())
+        de = self._reference_gradient(g, d, p, lag)+host(g.grad_nuc())
         nf = int(self.frozen)
         for c, n, b, gam in zip(r['c'], self.nocc, r['b'], r['gam']):
             de = de + w*host(self.ints.grad(c[:, nf:n], c[:, n:], b, gam))
         return de
+
+    def _reference_gradient(self, g, d, p, lag):
+        ref = _reference_gradient_cpu if self.xp is np else _reference_gradient_gpu
+        return ref(self, g, d, p, lag)
 
 
 class OOMP2(MP2):
@@ -605,6 +616,7 @@ class OOMP2(MP2):
     max_step = .3
 
     _optimize = True
+    _label = 'OO-MP2'
     mo_spatial = None
 
     def _orbital_model(self, c):
@@ -671,12 +683,13 @@ class OOMP2(MP2):
             return x if u is None else [v.T @ a @ v for a, v in zip(x, u)]
 
         r, grads, c, _ = self._orbital_model(c)
+        self.e_initial = r['e_tot']
         hist = []
         for self.cycles in range(self.max_cycle+1):
             # rotations are lower-triangular blocks; E is counted per spin set
             g = [xp.where(m, x, 0.) for m, x in zip(masks, grads)]
             self.grad_norm = max([float(abs(x).max()) for x in g if x.size] or [0.])
-            log.info('OO-MP2 cycle %d  E = %.12f  |g| = %.3e', self.cycles, r['e_tot'],
+            log.info('%s cycle %d  E = %.12f  |g| = %.3e', self._label, self.cycles, r['e_tot'],
                      self.grad_norm)
             if self.grad_norm < self.conv_tol_grad:
                 self.converged = True
@@ -716,7 +729,7 @@ class OOMP2(MP2):
                 scale *= .3
             else:
                 if not hist:
-                    log.warn('OO-MP2: no energy decrease along the search direction')
+                    log.warn('%s: no energy decrease along the search direction', self._label)
                     break
                 hist = []
                 continue
@@ -732,8 +745,9 @@ class OOMP2(MP2):
         self.mo_spatial = r.get('spatial')
         self._store(r)
         if not self.converged:
-            log.warn('OO-MP2 not converged: |g| = %.2e', self.grad_norm)
-        log.note('E(OO-DF-MP2) = %.12f  E_ref = %.12f  E_corr = %.12f', self.e_tot,
+            log.warn('%s not converged: |g| = %.2e', self._label, self.grad_norm)
+        log.note('E(%s) = %.12f  E_ref = %.12f  E_corr = %.12f',
+                 'OO-DF-MP2' if not self._uses_ks else self._label, self.e_tot,
                  self.e_ref, self.e_corr)
         return self.e_corr
 
@@ -741,11 +755,11 @@ class OOMP2(MP2):
         if not self.converged:
             raise ValueError('converge the orbital optimization first')
         if self._reference != self._state():
-            raise ValueError('reference or OO-MP2 parameters changed, rerun the optimization')
+            raise ValueError(f'reference or {self._label} parameters changed, rerun the optimization')
         return self._r
 
 
-def _reference_gradient_cpu(oo, g, d, p, lag):
+def _reference_gradient_cpu(oo, g, d, p, lag, *, potential=None):
     """h, S and J/K derivative terms: E_JK[D + P] - E_JK[P] is linear in P and
     quadratic in D."""
     mol = oo.mol
@@ -767,7 +781,7 @@ def _reference_gradient_cpu(oo, g, d, p, lag):
         terms = [(1., d+p), (-1., p)]
     for sign, x in terms:
         dm = x if oo.uhf else 2*x[0]
-        v = g.get_veff(mol, dm)
+        v = g.get_veff(mol, dm) if potential is None else potential(g, dm)
         aux = getattr(v, 'aux', None)
         v, dm = np.asarray(v).reshape(-1, 3, mol.nao, mol.nao), dm.reshape(-1, mol.nao, mol.nao)
         for ia, (_, _, p0, p1) in enumerate(slices):
@@ -780,7 +794,7 @@ def _reference_gradient_cpu(oo, g, d, p, lag):
     return de
 
 
-def _reference_gradient_gpu(oo, g, d, p, lag):
+def _reference_gradient_gpu(oo, g, d, p, lag, *, exchange=1.):
     """The same terms from GPU4PySCF's contractions and ``dfmp2_grad``."""
     from gpu4pyscf.lib import logger
     from . import dfmp2_grad as dg
@@ -796,8 +810,14 @@ def _reference_gradient_gpu(oo, g, d, p, lag):
     de = host(g._hcore_energy(total, lag))
     if oo.uhf:
         dm = oo.xp.stack(list(d))
-        cross = dg._jk_cross_u(mf, g, d, p, 1., r['p'])
+        cross = dg._jk_cross_u(mf, g, d, p, exchange, r['p'])
     else:
         dm = 2*d[0]
-        cross = dg._jk_cross(mf, g, dm, 2*p[0], 1., logger.new_logger(oo), 2*r['p'][0])
-    return de + host(g.jk_energy_per_atom(dm, j_factor=1, k_factor=1, hermi=1)) + cross
+        cross = dg._jk_cross(mf, g, dm, 2*p[0], exchange, logger.new_logger(oo), 2*r['p'][0])
+    terms = dg._kterms(exchange)
+    global_k = sum(scale for scale, omega in terms if not omega)
+    de += host(g.jk_energy_per_atom(dm, j_factor=1, k_factor=global_k, hermi=1))
+    for scale, omega in terms:
+        if omega:
+            de += host(g.jk_energy_per_atom(dm, j_factor=0, k_factor=scale, omega=omega, hermi=1))
+    return de + cross
