@@ -1,6 +1,6 @@
 """Orbital adjoints for the small-system FIC-NEVPT response."""
 import numpy as np
-from pyscf import ao2mo, scf
+from pyscf import ao2mo, fci, scf
 
 from electrolites._population import host
 from electrolites.fic_nevpt_relax import _check_close, _divide, _jk, _sym
@@ -148,7 +148,10 @@ def _rhf(r, mc, h, g, s, gradient, gap_tol):
     change = np.zeros_like(gradient)
     change[:, p, q] = w
     change[:, a, i], gap = _adjoint(hess, source, gap_tol, 'RHF')
-    return u @ _sym(change) @ u.T, gap
+    change = u @ _sym(change) @ u.T
+    # The same adjoint multiplies an explicit perturbation of the Fock
+    # matrix, whether it comes from dh or the potential G_dg(d_RHF).
+    return change, gap, 2 * _sym8(_mean_field(np, change, d))
 
 
 def _adjoint(hess, source, gap_tol, label):
@@ -213,13 +216,23 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     change = k @ density[0] - density[0] @ k
     source = -2 * adj @ mx.T @ resolvent
     ec = string._right(('E',)).reshape(na*na, ci.size)
-    change[:, act, act] += _sym((source @ ec.T).reshape(r.order+1, na, na))
-    return change, gap
+    ci_change = np.zeros_like(change)
+    ci_change[:, act, act] = _sym((source @ ec.T).reshape(r.order+1, na, na))
+
+    # Rotate all four reference pair indices, then contract the effective
+    # CI source with the active pair operator and the core potential.
+    pair = 4 * np.einsum('ipt,tqrs->ipqrs', k, gamma[0])
+    pair += 2 * _mean_field(np, ci_change, core)
+    for i in range(2, r.order+1):
+        d1, d2 = fci.direct_spin1.trans_rdm12(
+            source[i].reshape(ci.shape), ci, na, mc.nelecas)
+        _check_close(_sym(d1), ci_change[i, act, act], 'CASSCF CI transition density')
+        pair[(i,) + (act,)*4] += d2
+    return change + ci_change, gap, _sym8(pair)
 
 
-def orbital_response(r, mc, reference, resolvent, gap_tol, density, *args):
+def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma):
     h, g, s = _integrals(r, mc)
-    gamma = _two_body(r, *args, density)
     gradient = _orbital_gradient(h, g, density, gamma)
     for part in (slice(0, r.nfrozen), slice(r.nfrozen, mc.ncore),
                  slice(mc.ncore, mc.ncore + mc.ncas), slice(mc.ncore + mc.ncas, None)):

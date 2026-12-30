@@ -224,7 +224,7 @@ densities in this equation exclude frozen orbitals. Embed the CI adjoint
 in the determinant space to include its core-active pair density. A frozen
 closed shell adds its own reference pairs and the cross potential
 $\gamma_\mathrm{corr}:G_{dg}(d_\mathrm{frozen})$ at every order.
-These intermediate pair coefficients serve only the orbital chain rule.
+These coefficients supply the orbital chain rule and the explicit ERI derivative below.
 
 For $dC=C\kappa$ with $\kappa^T=-\kappa$, the energy gradient with
 respect to independent rotations is $P-P^T$ with
@@ -382,3 +382,129 @@ Adjacent field points retained a large wavefunction overlap with
 this quartet. The intended doublet has $\langle S^2\rangle=0.75$.
 Explicit spin checks and the independently resolved eigenvectors
 are both needed for this control. No ORCA data enter this diagnosis.
+
+
+## Static derivative with respect to the ERIs
+
+For the same three choices of reference, `eri_density` returns the
+coefficient $\Gamma$ defined by
+
+```math
+dE = \sum_{pq}\gamma_{pq}\,dh_{pq}
+   + \tfrac12\sum_{pqrs}\Gamma_{pqrs}\,dg_{pqrs}.
+```
+
+This convention uses an Einstein sum over **all ordered** chemists'
+indices. The operator and the coefficient are symmetric under exchange
+of the two members of either pair, and under exchange of the two pairs.
+The method returns a real, eightfold-symmetrized derivative. It has
+insufficient information to reconstruct a general unsymmetrized 2-RDM.
+No packed-integral multiplicities are needed in `two_body`.
+
+```python
+p = r.properties().relaxed('rhf', mc=mc)
+gamma = p.eri_density(ao_repr=True, by_order=True)
+# dg has shape (..., nao, nao, nao, nao)
+slopes = p.two_body(dg, ao_repr=True, by_order=True)
+```
+
+The reference contribution is at order zero, again including frozen
+electrons. `by_order=False` sums through the requested PT order.
+The orbital adjoints use this coefficient internally even for one-body
+properties. At fixed orbital subspaces a one-body request skips the
+pair contractions, so requesting the ERI density first avoids repeating
+the determinant work if both coefficients are needed. Arrays in the
+MO and AO bases contain four full indices. The memory estimate includes
+the additional full-MO arrays. AO transformation uses the host.
+
+The direct and CASCI terms are the pair coefficients used to form the
+orbital gradient. Two further orbital terms are important.
+
+- In RHF the adjoint multiplies the perturbation of the Fock matrix.
+  Substituting $dh+G_{dg}(d_\mathrm{RHF})$ for the original one-body
+  source gives the additional pair coefficient
+  $2\,\operatorname{sym}_8(\Delta\gamma_\mathrm{orb}
+  \otimes_G d_\mathrm{RHF})$, where
+  $(a\otimes_G b)_{pqrs}=a_{pq}b_{rs}-a_{pr}b_{qs}/2$.
+- For CASSCF apply the adjoint rotation $K$ to the four indices of
+  $\Gamma_0$. Then add the symmetrized transition pair density from
+  $-2uM^T R$ in the active space and its cross potential with the
+  inactive core. The active transition and final orbital terms are
+  evaluated on the host. The larger determinant pair contractions
+  still follow the selected backend.
+
+### A constant pair operator tests the partition derivative
+
+A useful diagnostic is $dg_{pqrs}=\delta_{pq}\delta_{rs}$ in an
+orthonormal basis, or $S_{\mu\nu}S_{\lambda\sigma}$ in the AO basis.
+The full Hamiltonian shifts by $N(N-1)/2$ on every $N$-electron state.
+The spin-averaged Fock contribution shifts by $NI-\gamma_0/2$.
+For a determinant block with $k$ inactive holes and $l$ external
+particles, the active electron count changes by $k-l$. Combining the
+inactive and virtual Fock shifts with the active Hamiltonian gives
+
+```math
+d(H_D-E_D)_{k,l}=\tfrac12\left[k+l+(k-l)^2\right].
+```
+
+This expression also holds when a closed frozen shell is folded into
+$h$. The perturbation therefore changes the partition at finite order,
+even though it shifts the exact Hamiltonian by a scalar. In particular
+$dE_2=\langle y_1|d(H_D-E_D)|y_1\rangle$ can be positive. A trace
+constraint appropriate to a normalized wavefunction 2-RDM would remove
+this genuine derivative of the selected finite series.
+
+### Independent two-electron field benchmark
+
+```bash
+python -m pytest -sv tests/test_fic_nevpt_eri.py
+python -m benchmarks.fic_nevpt_eri --backend gpu
+```
+
+The control perturbs the full AO integral array, including all
+frozen indices. It uses PySCF in-core integrals throughout the
+displaced SCF and active-space solves. The explicit integral array
+is preserved when copying the SCF object. For each field point the
+benchmark independently transforms all four indices, rebuilds the
+frozen potential and constant, and verifies the CAS energy from a
+full determinant action to $10^{-10}$ hartree. This catches lost
+perturbations, including one found in an early CASSCF test where
+copying a PySCF SCF object discarded its in-core integrals.
+The field energies then use explicit determinant contractions,
+a fresh SVD and the complex-coupling contour of the BeH₂ check above.
+No displaced point uses the production FIC-NEVPT recurrence.
+
+
+On the A100, the largest unperturbed energy error relative to the
+independent determinant control was $4.27\times10^{-14}$ hartree.
+The smallest wavefunction overlap was 0.99999927. The nonlocal
+operators use NumPy seed 429, as defined by `operator` in the script.
+All rows below use one frozen orbital. The two RHF rows repeat the
+same derivative with different step pairs. The device column compares
+the order-resolved AO $\Gamma$ elements. The field slopes use the
+one-half factor in `two_body`.
+
+| System, CAS | $m$ | $h$ | Error at $h$ | At $h/2$ | Richardson | Device |
+|---|---:|---:|---:|---:|---:|---:|
+| BeH₂ (2,2), constant pair | 7 | 2e-4 | 1.84e-9 | 4.60e-10 | 2.42e-11 | 5.63e-16 |
+| BeH₂ (2,2) | 7 | 2e-4 | 9.74e-8 | 2.44e-8 | 5.69e-12 | 5.63e-16 |
+| H₂O excited singlet (4,3) | 4 | 2e-4 | 9.42e-7 | 2.36e-7 | 5.35e-11 | 1.03e-15 |
+| NH₂ doublet (3,3) | 3 | 2e-4 | 2.69e-7 | 6.73e-8 | 6.74e-11 | 5.28e-15 |
+| BeH₂ RHF (2,2), $\eta=1$ | 7 | 2e-4 | 1.30e-5 | 3.22e-6 | 4.42e-8 | 2.98e-16 |
+| BeH₂ RHF (2,2), $\eta=1$ | 7 | 5e-5 | 8.02e-7 | 2.00e-7 | 2.92e-10 | 2.98e-16 |
+| LiH CASSCF (2,2) | 4 | 2e-4 | 3.07e-8 | 7.67e-9 | 9.05e-12 | 2.22e-16 |
+
+The RHF example is sensitive to the finite field. Halving the
+coarse step to $10^{-4}$ reduced the extrapolated error to
+$2.83\times10^{-9}$. At $5\times10^{-5}$ the smaller direct errors
+and the further reduction of the extrapolated error are consistent
+with truncation of the field expansion. The production derivative
+has no field step.
+
+For BeH₂ the constant-pair derivative at order zero is 15. The
+second-order derivative is 0.023213661921, also recovered by
+summing the analytical gap shifts above with squared first amplitudes
+grouped by excitation class. Another independent control scales $h$
+and $g$ together. Both Hamiltonians then scale uniformly and the
+contracted derivatives must reproduce the entire series of electronic
+energies, order by order, for all three reference choices.

@@ -5,14 +5,14 @@ differentiated here with sparse, spin-free excitation maps on determinants.
 This is intended for small correlated spaces. No property finite differences
 or full-space Hamiltonian diagonalizations are needed.
 """
-from functools import cached_property
+from dataclasses import dataclass
 from math import comb
 
 import numpy as np
 from pyscf.fci import direct_spin1, spin_op
 from scipy import linalg, sparse
 
-from electrolites._population import host
+from electrolites._population import host, real_array
 from electrolites.fic_nevpt_properties import Properties, _amplitudes
 from electrolites.mrpt2_ref import FullSpace, embed_ci
 from electrolites.mrpt2_sym import class_pattern
@@ -61,7 +61,7 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory, orbitals):
+def _check_size(r, max_memory, pairs):
     """Conservative working array estimate before building string links."""
     data = r._space.data
     n, m, nc = len(r._dm0), r.order, data.dims['c']
@@ -73,7 +73,7 @@ def _check_size(r, max_memory, orbitals):
     # active-space Hamiltonian, spin basis and (m+1) order densities.
     words = ((6*m + 20) * n**2 * ndet + 12 * ci.size**2
              + (24 * ci.size + 6*m) * nraw + 14 * (m+1) * n**4)
-    if orbitals:
+    if pairs:
         words += (12 * (m+1) + 8) * (n+r.nfrozen)**4
     mb = words * 8e-6
     if mb > max_memory:
@@ -283,8 +283,18 @@ def _residual(r, links, psi, q, active, inactive):
     return hp, rho
 
 
-def _response(r, gap_tol, metric_tol, max_memory, reference, mc):
-    _check_size(r, max_memory, reference != 'casci')
+@dataclass
+class _Response:
+    density: np.ndarray
+    gap: float
+    margin: float
+    orbital_gap: float | None
+    pair: np.ndarray | None
+
+
+def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
+    pairs = pairs or reference != 'casci'
+    _check_size(r, max_memory, pairs)
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
     xp, dims = data.xp, data.dims
@@ -343,16 +353,21 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc):
     density = np.zeros((m+1, n+f, n+f))
     density[0, :f, :f] = 2 * np.eye(f)
     density[:, f:, f:] = host(dm)
-    orbital_gap = None
+    orbital_gap, gamma = None, None
+    if pairs:
+        from electrolites._fic_nevpt_orbitals import _two_body
+        gamma = _two_body(r, q, one, norms, delta, cv, z, embed, links, density)
     if reference != 'casci':
         from electrolites._fic_nevpt_orbitals import orbital_response
-        orbital, orbital_gap = orbital_response(
-            r, mc, reference, resolvent, gap_tol, density,
-            q, one, norms, delta, cv, z, embed, links)
+        orbital, orbital_gap, change = orbital_response(
+            r, mc, reference, resolvent, gap_tol, density, gamma)
         density += orbital
+        gamma += change
+    if pairs and not np.all(np.isfinite(gamma)):
+        raise ArithmeticError('nonfinite two-electron derivative')
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
-    return density, gap, margin, orbital_gap
+    return _Response(density, gap, margin, orbital_gap, gamma)
 
 
 class RelaxedProperties(Properties):
@@ -375,32 +390,66 @@ class RelaxedProperties(Properties):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
         self._options = gap_tol, metric_tol, max_memory, reference, mc
+        self._cache = None
 
-    @cached_property
-    def _response(self):
-        return _response(self._result, *self._options)
+    def _response(self, pairs=False):
+        if self._cache is None or (pairs and self._cache.pair is None):
+            self._cache = _response(self._result, *self._options, pairs=pairs)
+        return self._cache
 
     @property
     def casci_gap(self):
         """Distance to the nearest other CASCI root with the same spin."""
-        return self._response[1]
+        return self._response().gap
 
     @property
     def metric_margin(self):
         """Smallest distance of a raw overlap eigenvalue to the rank cutoff."""
-        return self._response[2]
+        return self._response().margin
 
     @property
     def orbital_gap(self):
         """Smallest absolute orbital Hessian eigenvalue, or None at fixed orbitals."""
-        return self._response[3]
+        return self._response().orbital_gap
 
     def make_rdm1(self, ao_repr=False, *, kind='dyall', by_order=False):
         """Relaxed one-body derivative by energy order or summed through m."""
         if kind != 'dyall':
             raise ValueError("only kind='dyall' is defined for relaxed energy derivatives")
-        dm = self._response[0].copy()
+        dm = self._response().density.copy()
         if not by_order:
             dm = dm.sum(axis=0)
         c = self._result.mo_coeff
         return c @ dm @ c.T if ao_repr else dm
+
+    def eri_density(self, ao_repr=False, *, by_order=False):
+        """Return Gamma for dE = Gamma : dg / 2 in chemists' ERI notation.
+
+        The derivative is symmetrized over the eight real ERI permutations.
+        It includes reference relaxation and the partition derivative. It
+        is not the unsymmetrized wavefunction two-particle density matrix.
+        """
+        c = self._result.mo_coeff
+        if ao_repr:
+            copies = (self._result.order + 1) if by_order else 1
+            if 3 * copies * max(c.shape)**4 * 8e-6 > self._options[2]:
+                raise MemoryError('AO pair density transformation exceeds max_memory')
+        gamma = self._response(pairs=True).pair
+        if not by_order:
+            gamma = gamma.sum(0)
+        if ao_repr:
+            return np.einsum('...pqrs,ip,jq,kr,ls->...ijkl', gamma, c, c, c, c,
+                             optimize=True)
+        return gamma.copy() if by_order else gamma
+
+    def two_body(self, integrals, *, ao_repr=False, by_order=False):
+        """Contract one real eightfold-symmetric ERI perturbation or a batch."""
+        op = real_array(np, host(integrals), 'two-electron operator')
+        n = self._result.mo_coeff.shape[0 if ao_repr else 1]
+        if op.shape[-4:] != (n,)*4 or not all(
+                np.allclose(op, other, atol=1e-11, rtol=1e-12) for other in (
+                    op.swapaxes(-4, -3), op.swapaxes(-2, -1),
+                    op.swapaxes(-4, -2).swapaxes(-3, -1))):
+            raise ValueError(f'expected eightfold-symmetric operator(s) of shape (..., {n}, {n}, {n}, {n})')
+        gamma = self.eri_density(ao_repr=ao_repr, by_order=by_order)
+        return .5 * np.tensordot(gamma, op, axes=((-4, -3, -2, -1),)*2)
