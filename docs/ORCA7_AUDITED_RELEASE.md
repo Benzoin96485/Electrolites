@@ -35,6 +35,7 @@ and a reproduction of an experiment are separate claims.
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ uses a rank-restricted determinant space for small molecules. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
 | Spin-resolved cluster-in-molecule | [UMP2, UCCSD and UCCSD(T)](M5_UCIM.md), spin-resolved contributions, explicit domains and distant pairs | Real molecular UHF and dense cluster calculations. A small MP2 energy error gives no bound on CCSD fitting error. |
+| CIM with local UHF pair spaces | [DLPNO-UMP2, PNO-UCCSD and semicanonical (T)](M5_UCIM_DLPNO.md) | Independent spin domains. Full cluster CC residual projections, dense triples and no triples natural orbital truncation. |
 | CIM forces | [Analytic MP2 derivatives, relaxed density and dipole](M5_CIM_GRAD.md) | Real RHF or UHF. Freeze discrete domain decisions and differentiate the continuously varying orbitals, integrals and projected equations. |
 | Cluster-in-molecule | [RHF MP2 and coupled cluster](M5_CIM.md) with optional DLPNO and multi-GPU workers | Explicit 5.5 Å or DOI selection. Default full virtual space, environmental pair averaging in distance mode. See 57 ORCA controls including unsuccessful CIM-DLPNO-MP2 runs. |
 | Local correlation | [Local EOM](M3_LOCAL_EOM.md), [multi-level IP/EA](M5_MULTILEVEL_EOM.md), [local STEOM](M3_LOCAL_STEOM.md), [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) | Check pair domains, frozen orbitals, root character and convergence. Full-space and truncated models have different validation tests. |
@@ -58,8 +59,10 @@ and a reproduction of an experiment are separate claims.
 | Approximate triples derivatives | [CC3 and CCSDT-1a through -4](M6_APPROX_GRAD.md) analytic nuclear gradients, dipoles and integral derivatives | Sparse adjoint on CPU and CUDA. Two-electron integral derivatives can violate the particle-number contraction. |
 | Higher-order gradients | [CISDT, CCSDT and CCSDTQ](M6_PROJECTED_GRAD.md) gradients, relaxed densities and dipoles, unrelaxed spin 1- and 2-RDMs | Molecular HF references including high-spin ROHF. Core counts for relaxed derivatives. Check memory and state identity. |
 | Higher-order electric response | [CISDT, CCSDT and CCSDTQ](M3_PROJECTED_RESPONSE.md) on CPU or CUDA | Fixed orbitals. [Iterative solves](M3_PROJECTED_KRYLOV.md) also supply stationary CC adjoints for gradients. Dense spectra reject unstable or poorly conditioned eigenbases for pole extraction. |
+| Rotational intensities | [Einstein A and LTE absorption](M3_ROTOR_LTE.md) for pure rotation and isolated bands | Check nuclear spin weights, partition convention and population of the highest retained level. No imposed line profile. |
 | Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines and isolated P/Q/R bands with shared axes. Strengths exclude population and nuclear spin factors. |
 | Vibrational sampling and rotations | [VPT2 restart](M3_VPT2_RESTART.md), [quartic centrifugal distortion](M3_ROTOR_DISTORTION.md) and [Watson A and S reductions](M3_WATSON.md) | Reuse samples for identical stencil settings only. Rotational block algebra runs on the host. |
+| CC2 magnetic circular dichroism | [Damped orbital MCD and frequency slopes](M6_CC2_MCD.md) on CPU and GPU | One undamped static magnetic field and two electric dipoles. Fixed orbitals and magnetic origin. UHF requires explicit opt-in. No thermal or spin terms. |
 | CC2 quadratic response | [Electric first hyperpolarizability, frequency derivatives of α and β](M6_CC2_QUADRATIC.md) | Fixed real RHF/UHF orbitals, conventional or RI. Includes analytic and independent field controls. Reuse identical orbitals for near-pole comparisons. |
 | CCSD quadratic response | [Electric first hyperpolarizability](M6_CCSD_QUADRATIC.md) from static to damped frequencies | Fixed real HF orbitals, separable complex frequencies with the sum rule. Includes two-electron FCI and water checks. |
 | CCSD electric response | [CCSD and EOM-CCSD](M3_CC_POLARIZABILITY.md) at static, real, imaginary or damped frequencies. C₆ and a static relaxed route. | Real HF determinants, fixed orbitals for dynamic response, one uniform width per frequency. Compare the full tensor near a pole. |
@@ -333,6 +336,10 @@ python -m benchmarks.cc_magnetic_origins --verify
 python -m benchmarks.cc_magnetic water-j-all n2-j-all
 python -m pytest -q -rs tests/test_cim.py tests/test_cim_exact.py tests/test_cim_orbitals.py
 python -m pytest -q -rs tests/test_ucim{,_cc}.py
+python -m pytest -q -rs tests/test_ucim_{dlpno,pno_cc,pno_triples}.py
+python -m pytest -q -rs tests/test_rotor_lte.py tests/test_cc2_mcd*.py
+python -m benchmarks.rotor_lte --water --scf
+python -m benchmarks.cc2_mcd --finite --poles
 python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py tests/test_ucim_grad.py
 python -m pytest -q -rs tests/test_cc2_quadratic*.py
 python -m benchmarks.cc2_quadratic --dense h4 water nh2 ch2 --fields --slopes

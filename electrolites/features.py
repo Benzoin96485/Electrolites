@@ -452,12 +452,18 @@ register('rotor_distortion', 'rotor_distortion',
 register('cc_polarizability', 'cc_polarizability',
          doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
              'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
+register('cc2_mcd', 'cc2_mcd',
+         doc='[E05, I10] Damped CC2 orbital magnetic circular dichroism and '
+             'analytic frequency slopes at fixed HF orbitals on CPU and GPU.')
 register('cc2_quadratic', 'cc2_quadratic',
          doc='[E05] CC2 electric quadratic response and analytic frequency '
              'derivatives of polarizability and first hyperpolarizability on CPU and GPU.')
 register('ccsd_quadratic', 'ccsd_quadratic',
          doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
              'and complex input frequencies, CPU and GPU.')
+register('rotor_lte', 'rotor_lte',
+         doc='[I13] Einstein A and integrated absorption for thermal or fixed '
+             'spin mixtures of rotational and isolated rovibrational lines.')
 register('rotor_lines', 'rotor_lines',
          doc='[I13] Low-J electric dipole lines and polarization-summed strengths '
              'for linear and nonlinear molecules. Isolated rovibrational bands.')
@@ -554,7 +560,7 @@ register('ccsd_f12', 'ccsd_f12',
              'and optional conventional triples.')
 register('ucim', 'ucim',
          doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
-             'for molecular UHF on CPU or multiple GPUs. Fixed-domain UMP2 derivatives.')
+             'for molecular UHF, including local pair spaces and fixed-domain UMP2 derivatives.')
 register('cim', 'cim',
          doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF. '
              'Analytic fixed-domain MP2 derivatives.')
