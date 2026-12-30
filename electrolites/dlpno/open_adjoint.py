@@ -81,7 +81,9 @@ def _half_solve(l, rhs, *, lower):
 
 def _singles(inputs, ncore):
     """Open-shell MP2 singles, invariant under occupied/virtual rotations."""
-    energy = 0.
+    # The standalone singles field can itself be the objective. Keep
+    # the zero scalar differentiable if neither spin admits a transition.
+    energy = ad.Variable(np.asarray(0.), tracked=False)
     for spin, no in enumerate(inputs.n):
         co, cv = inputs.c[:, ncore:no], inputs.c[:, no:]
         if co.shape[1] == 0 or cv.shape[1] == 0:
@@ -182,7 +184,7 @@ class OpenAdjoint(RefUDLPNO2):
         co = inputs.c[:, :inputs.n[0]]
         l = inputs.lmo
         p = np.eye(len(s)) - co @ (co.T @ s)
-        p = p / np.sqrt(np.diag(p.T @ s @ p))[None, :]
+        p = su.normalize_paos(p, s)
         fa, fb = inputs.f[0], inputs.f[1]
         fav = .5*(fa+fb)
         self.orb = SimpleNamespace(C_lmo=l, C_pao=p, S_pao=p.T @ s @ p,

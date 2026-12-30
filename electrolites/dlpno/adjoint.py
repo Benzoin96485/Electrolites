@@ -62,7 +62,7 @@ def _compact_triples_primal_state(source):
 
 
 def orthonormalize(s, cut):
-    nrm = 1 / np.sqrt(np.diag(s))
+    nrm = su.domain_scale(s)
     sn = s*nrm[:, None]*nrm[None, :]
     piv = sorted(su.pivoted_cholesky(host(sn), cut))
     xp = ad._xp([s])
@@ -430,7 +430,7 @@ class AdjointDLPNO(RefDLPNO):
         self.leaves = {name: ad.Variable(self.xp.asarray(value)) for name, value in self.inputs.data.items()}
         s, f, co, cl, b, m, r = [self.leaves[k] for k in ('s', 'f', 'co', 'cl', 'b', 'm', 'r')]
         p = np.eye(len(s))-co@co.T@s
-        p = p/np.sqrt(np.diag(p.T@s@p))[None, :]
+        p = su.normalize_paos(p, s)
         self.orb = SimpleNamespace(S=s, F=f, C_lmo=cl, C_pao=p, S_pao=p.T@s@p,
                                    F_pao=p.T@f@p, F_lmo=cl.T@f@cl,
                                    nbf=len(s), ncore=self._base.orb.ncore, naocc=self.n, mol=self.mol)

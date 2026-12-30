@@ -12,7 +12,6 @@ import time
 
 import numpy as np
 import cupy as cp
-import cupyx
 
 import os
 from electrolites.dlpno.ragged import Layout, Ragged, ChainPlan as _ChainPlan, DotPlan as _DotPlan, op
@@ -1130,7 +1129,7 @@ class CCSDGPU:
             sc *= self.fock_edges
         pij = cp.asarray(self.pi * n + self.pj)
         Fij_bar = self.F.copy()
-        cupyx.scatter_add(Fij_bar.ravel(), pij, sc)
+        cp.add.at(Fij_bar.ravel(), pij, sc)
         Fkc_bar = Ragged(LN)
         Fab = Ragged(LP)
         beta = Ragged(LL)
@@ -1141,7 +1140,7 @@ class CCSDGPU:
         prof('fock')
         v = self.p_fkj.run(Ragged(L11), [Fkc_bar, T1])
         Fkj = Fij_bar.copy()
-        cupyx.scatter_add(Fkj.ravel(), pij, self._scal(v))
+        cp.add.at(Fkj.ravel(), pij, self._scal(v))
         Fkc = self.p_fkc.run(Ragged(LV), [S, self.Lij, S, T1])
         for d, ds, fai, fab, fkc, Tnd in diag_items:
             di = d['di']
@@ -1183,7 +1182,7 @@ class CCSDGPU:
         self.p_d3.run(Dl, [S, T1, T1, S, self.Lij, S], alpha=-1.)
         self.p_d4.run(Dl, [S, Tt, S, self.Lij, S], alpha=.5)
         Fdd = Fkj.copy()
-        cupyx.scatter_add(Fdd.ravel(), self.fdd_flat, self.p_fdd.run([self.K], [S, Tt, S]))
+        cp.add.at(Fdd.ravel(), self.fdd_flat, self.p_fdd.run([self.K], [S, Tt, S]))
         # ---- R1 ---------------------------------------------------------------
         prof('r1')
         R1 = Fai

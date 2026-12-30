@@ -127,6 +127,14 @@ class DLPNO_CCSD_T:
         mf = self.mf
         if not self.uhf_stability or len(getattr(mf.mo_occ, 'shape', ())) != 2:
             return
+        if mf.mol.nelec == (mf.mo_occ.shape[1], 0):
+            # Every alpha orbital filled and the beta space empty.
+            # There is no spin-preserving occupied-virtual rotation
+            # and hence no lowest internal Hessian eigenvector.
+            from electrolites.dlpno.setup import asnumpy
+            occ = asnumpy(mf.mo_occ)
+            if np.all(occ[0] == 1) and np.all(occ[1] == 0):
+                return
         from electrolites.dlpno import uhf_ref
         if self.uhf_stability == 'follow':
             self.mf = uhf_ref.follow_instabilities(mf)

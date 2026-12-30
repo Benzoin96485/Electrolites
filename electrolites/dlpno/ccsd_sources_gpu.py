@@ -12,7 +12,6 @@ import weakref
 from types import MethodType, SimpleNamespace
 import numpy as np
 import cupy as cp
-import cupyx
 from . import reverse as ad
 from .adjoint import _checkpointed_ccsd_overlaps_gpu, host
 from .ccsd_adjoint_gpu import _PlannedCCSD, _fixed_state, _ARRAY, _df_checkpoints, _batched_residuals, _amplitude_maps
@@ -354,7 +353,7 @@ class SourceTranspose:
         doubles = cp.concatenate([x.ravel() for x in bars[self.singles_count:]])
         result = cp.zeros(self.size)
         result[:len(self.single)] = singles[self.single]
-        cupyx.scatter_add(result,self.indices,doubles[self.double])
+        cp.add.at(result,self.indices,doubles[self.double])
         return [result]
 
     def __call__(self,seeds):

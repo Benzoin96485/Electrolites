@@ -448,6 +448,14 @@ def test_identity_ri_sources_preserve_independent_pullback(
     from electrolites.dlpno.adjoint import host
     from electrolites.dlpno.local_blocks import ReferenceBlocks
     xp = np if backend == 'numpy' else pytest.importorskip('cupy')
+    if backend == 'cupy':
+        try:
+            if xp.cuda.runtime.getDeviceCount() == 0:
+                pytest.skip('needs CUDA')
+        except xp.cuda.runtime.CUDARuntimeError as err:
+            if err.status not in (35, 100):  # insufficient driver or no device
+                raise
+            pytest.skip('needs a working CUDA device')
     base = water_pair
     parent = LocalRIBlocks(base, lmo_cut=0., pao_cut=0.)
     monkeypatch.setattr(base, 'local_integrals', parent, raising=False)

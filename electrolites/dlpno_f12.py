@@ -182,16 +182,17 @@ class DLPNOF12(MP2F12):
         self._inverse = {}
         self.domains = {}
 
-    def _pair_orbitals(self, p):
+    def _pair_orbitals(self, p, *, external=None, core=None):
         """(U, nocc, npno): coefficients of the pair's orbitals over the global
         RI orbitals.  The CABS of the pair is orthogonal to all occupied
         orbitals and to its PNOs, so it contains the discarded virtuals."""
         sp, s, xp = self.space, self._dlpno, self.xp
         i, j = s.pl.pairs[p]
         nc, no, n, nri = sp.ncore, sp.nocc[0], sp.nobs, sp.coeff[0].shape[1]
-        occ = np.r_[:nc, nc + np.flatnonzero(self._occ_domain[i] | self._occ_domain[j])]
+        core = np.arange(nc) if core is None else core
+        occ = np.r_[core, nc + np.flatnonzero(self._occ_domain[i] | self._occ_domain[j])]
         pno = sp.coeff[0][:self.mol.nao, no:n].T @ (
-            s.orb.S @ (s.orb.C_pao[:, s.pao[p]] @ host(s.X[p])))
+            s.orb.S @ (s.orb.C_pao[:, s.pao[p]] @ host(s.X[p] if external is None else external)))
         nv = pno.shape[1]
         atoms = np.union1d(self._cabs_atoms[i], self._cabs_atoms[j])
         if len(atoms) == self.mol.natm:
@@ -334,9 +335,17 @@ class DLPNOF12(MP2F12):
         """-2 sum <ab|rs> w_rs tt_ab of the pairs in work, with one pass over
         the integrals (X|a r)."""
         xp, sp = self.xp, self.space
-        n, no = sp.nobs, sp.nocc[0]
+        # A SOMO in a shared spatial frame is virtual for beta.
+        n, no = sp.nobs, min(sp.nocc)
         c = xp.asarray(sp.coeff[0][:self.mol.nao, :n])
-        blocks = [xp.zeros((len(aux), u.shape[1] - m, u.shape[1])) for _, _, _, u, m, aux in work]
+        # A common spatial block can serve aa, bb and both orientations
+        # of ab. Reuse only identical frames and fitting domains.
+        groups = {}
+        for pair, tt, w, u, m, aux in work:
+            key = id(u), m, id(aux)
+            groups.setdefault(key, (u, m, aux, []))[-1].append((pair, tt, w))
+        blocks = [(xp.zeros((len(aux), u.shape[1] - m, u.shape[1])), u, m, aux, terms)
+                  for u, m, aux, terms in groups.values()]
         loc = sp.aux.ao_loc
         size = max(int(np.diff(loc).max()), int(self.max_memory * 1e6 / 16 / self.mol.nao**2))
         for k0, k1 in _f12._batches(loc, size):
@@ -344,15 +353,16 @@ class DLPNOF12(MP2F12):
                                  shls_slice=(0, self.mol.nbas, 0, self.mol.nbas, k0, k1))
             v = xp.asarray(v).transpose(2, 0, 1)
             v = xp.matmul(c[:, no:].T, xp.matmul(v, c))         # [X, a, r]
-            for b, (_, _, _, u, m, aux) in zip(blocks, work):
+            for b, u, m, aux, _ in blocks:
                 a0, a1 = np.searchsorted(aux, (loc[k0], loc[k1]))
                 if a1 > a0:
                     x = v[xp.asarray(aux[a0:a1] - loc[k0])]
                     b[a0:a1] = xp.matmul(u[no:n, m:].T, xp.matmul(x, u[:n]))
-        for b, (pair, tt, w, u, m, aux) in zip(blocks, work):
+        for b, _, _, aux, terms in blocks:
             fit = (self._metric('g', aux) @ b.reshape(len(b), -1)).reshape(b.shape)
-            left = xp.tensordot(tt, b, axes=(0, 1)).transpose(1, 0, 2)          # [X, b, r]
-            pair['doubles'] -= 2 * float((left * xp.matmul(fit, w.T)).sum())
+            for pair, tt, w in terms:
+                left = xp.tensordot(tt, b, axes=(0, 1)).transpose(1, 0, 2)      # [X, b, r]
+                pair['doubles'] -= 2 * float((left * xp.matmul(fit, w.T)).sum())
 
     def _finish_ladder(self, work, force=False):
         size = sum(len(w[5]) * w[3].shape[1] * (w[3].shape[1] - w[4]) * 8e-6 for w in work)

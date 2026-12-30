@@ -7,6 +7,35 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## All-alpha DLPNO systems
+
+[HeH²⁺, H₂⁺, triplet H₂ and quartet H₃](DLPNO_ALL_ALPHA.md#orca-700-zero-beta-boundary)
+converged at the ROHF stage. In each case the native DLPNO run then
+requested columns 0 through −1 in `TMatrix::CopyBlock` during core
+localization, and MDCI failed before the F12 correction. The shell
+status was zero in all four cases. A one-electron reference has no
+physical electron pair, while the two- and three-electron examples
+have nonzero same-spin correlation. The all-alpha tests independently
+check the one-body eigenproblem and the many-electron Hamiltonian.
+
+## High-spin DLPNO-CCSD(2)F12
+
+In the [41 native controls](M5_UDLPNO_CCSD_F12.md#native-one-beta-failure)
+the open-shell driver stopped with `INCOMPATIBLE MATRICES OR VECTORS FOUND`
+on all 12 inputs with one total beta electron. Process exit status was
+zero. The benchmark requires the normal termination marker and never
+reports an F12 energy from those files. At fixed geometry the UHF singlet
+H₄ and doublet H₅ controls with two beta electrons completed. So did
+frozen-core quartet CH with one active and two total beta electrons.
+The failing internal dimension is unknown.
+
+A separate [frozen-core comparison](M5_UDLPNO_CCSD_F12.md#frozen-core-diagnostic)
+on quartet CH changes the D correction error from +1.571444 to −0.000834
+microhartree by including frozen rows only in the Fock dressing. This
+choice can be tested with `xf_occupied="all"`. The default sums over
+active occupied rows. Even the alternative leaves finite-domain errors
+of several microhartree on NH₂.
+
 ## Mixed-level near-IR intensities
 
 [Displaced GFN2-xTB controls](M3_NEARIR_XTB.md#evidence-from-orca-700)

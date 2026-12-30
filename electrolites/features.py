@@ -509,6 +509,9 @@ register('cim', 'cim',
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')
+register('udlpno_f12', 'udlpno_f12',
+         doc='[D06, F02] High-spin ROHF and QRO DLPNO-CCSD(2)F12 energies '
+             'with C or D on dense CPU and GPU solvers.')
 register('vibrational_resonance', 'vibrational_resonance',
          doc='[I13] Static properties in resonantly mixed GVPT2 states and thermal ensembles.')
 register('cc_soc_zfs', 'cc_soc_zfs',

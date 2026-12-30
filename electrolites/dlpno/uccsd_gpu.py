@@ -22,7 +22,6 @@ import time
 
 import numpy as np
 import cupy as cp
-import cupyx
 
 from electrolites.dlpno.ragged import Layout, Ragged, op
 from electrolites.dlpno.vbatch import VChainPlan, VDotPlan
@@ -1127,7 +1126,7 @@ class UCCSDGPU:
             Fpp[n] = v
         if self.p_fp.n:
             dots = self.p_fp.dots(st, self.p_fp.n)
-            cupyx.scatter_add(Fpp, self.fp_f, dots * cp.asarray(self.fp.f('w')))
+            cp.add.at(Fpp, self.fp_f, dots * cp.asarray(self.fp.f('w')))
         # ---- R2 projection terms -----------------------------------------
         for s in (0, 1):
             pass
