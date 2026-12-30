@@ -60,6 +60,7 @@ from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites._population import array_module, host
+from electrolites.frozen_core import check_frozen
 
 try:
     import cupy as cp
@@ -1102,6 +1103,14 @@ class CASPT2(lib.StreamObject):
                 else np.atleast_1d(e_ref)[self.root]
         return np.asarray(mo), np.asarray(ci), e_ref
 
+    def transition_strings(self, ci_ket):
+        """<ci| E..E |ket> (function ``transition_strings``) after ``kernel``;
+        ``ci_ket`` in the active orbitals of the reference."""
+        n, nelec = self.mc.ncas, self.mc.nelecas
+        ket = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec, self._uact)
+        fn = host_transition_strings if self.xp is np else transition_strings
+        return fn(self.ci, ket, n, nelec)
+
     def _fock_dm1(self, mo, ci):
         """The active 1-RDM (basis: mo's active orbitals) of the Fock
         operator."""
@@ -1237,6 +1246,8 @@ class CASPT2(lib.StreamObject):
             log.info('%s: spin contamination removed from the CAS '
                      'vector: %.2e', self.__class__.__name__, removed)
         mo, ci, f, h = self.canonicalize(mo, ci)
+        if nf:
+            check_frozen(f, nf, ncore, ncas, self._fock_dm1(mo, ci))
         nmo = mo.shape[1]
         nc, n, nv = ncore - nf, ncas, nmo - nocc
         corr = slice(nf, nmo)
