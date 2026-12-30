@@ -157,7 +157,7 @@ drivers = {
     'moist': 'attach', 'pressure': 'attach',
     'pressure_td': 'solve', 'xc_threshold': 'density_threshold',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
-    'magnetic_pc': 'magnetic_operators',
+    'magnetic_pc': 'magnetic_operators', 'x2c_coulomb': 'solve',
     'dkh_hfc': 'analyze',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',

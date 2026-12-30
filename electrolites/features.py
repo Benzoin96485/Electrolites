@@ -206,6 +206,9 @@ register('symmetry', 'symmetry',
 register('scalar_rel', 'scalar_rel',
          doc='[B01, B02] Molecular DKH, sfX2C and ZORA Hamiltonians, gradients '
              'and post-SCF scaled ZORA orbital energies')
+register('x2c_coulomb', 'x2c_coulomb',
+         doc='[B02] Projected scalar X2C Coulomb RHF and UHF, electric and spin '
+             'observables and analytic nuclear forces on CPU and CUDA.')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],
