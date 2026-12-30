@@ -16,10 +16,16 @@ from .tda_response import ORIGIN, _energy_matrix, _max, reference
 from .triplet_cpcm import solve
 
 
-def differences(td, state, options, result, fd, records=None):
+def differences(td, state, options, result, fd, records=None, *, unrestricted=False):
     """Compare d(alpha)/dR and minus d²(gradient)/dF² to one Cartesian tensor."""
     mol = td.mol
-    if options['tda']:
+    build, gradient = solve, _gradient
+    if unrestricted:
+        from electrolites import utd_response
+        from . import utd_hessian
+        response, overlap = utd_response, utd_hessian.overlap
+        build, gradient = utd_hessian._prepare, utd_hessian._gradient
+    elif options['tda']:
         response, overlap = tda_response, tda_cpcm.overlap
     else:
         response, overlap = td_response, td_hessian.overlap
@@ -43,12 +49,12 @@ def differences(td, state, options, result, fd, records=None):
                 for sign in (1, -1):
                     delta = sign*h*d
                     if kind == 'polar':
-                        other = solve(_move(mol, delta), **options)
+                        other = build(_move(mol, delta), perturbation=None, **options)
                         value = response.polarizability(other, state, origin=ORIGIN)
                     else:
                         op = np.einsum('x,xij->ij', delta, ops)
-                        other = solve(mol, perturbation=op, **options)
-                        value, dm = _gradient(other, state, explicit, delta, return_density=True)
+                        other = build(mol, perturbation=op, **options)
+                        value, dm = gradient(other, state, explicit, delta, return_density=True)
                         moments.append(nuclei-np.einsum('xij,ij->x', ops, dm))
                     match = overlap(td, other, state)
                     minimum, count = min(minimum, match), count+1

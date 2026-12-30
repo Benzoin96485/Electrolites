@@ -34,17 +34,20 @@ def _step(x, lo, hi):
             60.*t*(1.-t)*(1.-2.*t)/h**2)
 
 
-def _reciprocal(f, suppress):
-    """R(f) = S(|f|)/f and two derivatives; optionally zero for f < 0."""
+def _reciprocal(f, suppress, *, third=False):
+    """R(f) = S(|f|)/f and its derivatives, optionally zero for f < 0."""
     f = np.asarray(f, dtype=float)
-    s, s1, s2 = drop.smoothstep(abs(f), *TRACE_WINDOW, second=True)
+    s, s1, s2, *extra = drop.smoothstep(abs(f), *TRACE_WINDOW, second=True, third=third)
     active = (f if suppress else abs(f)) > TRACE_WINDOW[0]
     # Differentiate f R(f) = S(|f|). Even f**2 can underflow in far tails.
     safe = np.where(active, f, 1.)
     r = s/safe
     r1 = (np.sign(f)*s1-r)/safe
     r2 = (s2-2.*r1)/safe
-    return np.where(active, np.array([r, r1, r2]), 0.)
+    derivatives = [r, r1, r2]
+    if third:
+        derivatives.append((np.sign(f)*extra[0]-3.*r2)/safe)
+    return np.where(active, np.array(derivatives), 0.)
 
 
 def _pressure(p, name):
@@ -117,7 +120,7 @@ class Pressure(lib.StreamObject):
         if mol is not None:
             self.mol = mol
         self.surface = None
-        self._active = self._stored = None
+        self._active = self._stored = self._built_for = None
         self.info = {}
         self.e_gostshyp = self.e_pv = 0.
         return self
@@ -338,26 +341,31 @@ class Pressure(lib.StreamObject):
         g, f = self._moments(dm[None])[:, 0]
         r, r1, _ = _reciprocal(f, self.suppress_negative)
         eg, ef = self._weight*r, self._weight*g*r1
+        return self._moment_derivatives(dm[None], eg[None], ef[None], self._weight1*g*r)
+
+    def _moment_derivatives(self, dm, eg, ef, area_source):
+        """Pull back a scalar depending on g, f of several symmetric AO densities."""
         nao = self.mol.nao
         ao = np.zeros((3, nao))
-        point, normal = np.zeros((2, len(g), 3))
-        width = np.zeros(len(g))
+        point, normal = np.zeros((2, len(area_source), 3))
+        width = np.zeros_like(area_source)
         for block in self._blocks(12*nao*nao):
             # The density weights both bra and ket derivatives equally.
             ig, i_f = self._overlaps(block, 'int3c1e_ip1', 's1')
             # Sum over the bra of <grad mu|G|nu> gives the integral with grad G.
-            normal[block] = -2.*np.einsum('xijg,ij->gx', ig, dm)*ef[block, None]
-            t = 2.*(np.einsum('xijg,ij,g->xig', ig, dm, eg[block], optimize=True)
-                    +np.einsum('xijg,ij,g->xig', i_f, dm, ef[block], optimize=True))
+            dg, df = eg[:, block], ef[:, block]
+            normal[block] = -2.*np.einsum('xijg,kij,kg->gx', ig, dm, df, optimize=True)
+            t = 2.*(np.einsum('xijg,kij,kg->xig', ig, dm, dg, optimize=True)
+                    +np.einsum('xijg,kij,kg->xig', i_f, dm, df, optimize=True))
             ao -= t.sum(axis=2)
             point[block] = t.sum(axis=1).T
             # dG/domega = -lap(G)/(4 omega^2); the integral holds -lap(G).
             ig, i_f = self._overlaps(block, 'int3c1e_p2', 's1')
-            width[block] = (np.einsum('ijg,ij->g', ig, dm)*eg[block]
-                            +np.einsum('ijg,ij->g', i_f, dm)*ef[block])
+            width[block] = (np.einsum('ijg,kij,kg->g', ig, dm, dg, optimize=True)
+                            +np.einsum('ijg,kij,kg->g', i_f, dm, df, optimize=True))
         omega = self._omega
         area = self.surface['area'][self._active]
-        slope = self._weight1*g*r-width/(4.*omega*area)
+        slope = area_source-width/(4.*omega*area)
         full = [np.zeros((len(self.surface['area']),)+x.shape[1:]) for x in (point, normal, slope)]
         for a, x in zip(full, (point, normal, slope)):
             a[self._active] = x

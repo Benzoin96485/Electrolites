@@ -103,7 +103,7 @@ def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_
 
 
 def validate(td, result, build, evaluator, *, case, step, all_axes,
-             expand=_for_matching, match=_match):
+             expand=_for_matching, match=_match, directions=None):
     """Rebuild all orbitals and response vectors for each displaced energy."""
     state, mol = result['state'], td.mol
     parts = tuple(result.get('parts', {}))
@@ -111,6 +111,8 @@ def validate(td, result, build, evaluator, *, case, step, all_axes,
     ref = expand(td)
     rows = []
     for name, h, d, op, nuclear, predicted in _directions(mol, result, all_axes, step):
+        if directions is not None and name not in directions:
+            continue
         values, indices, scores = [], [], []
         for shift in (-h, -.5*h, .5*h, h):
             if op is None:
@@ -132,6 +134,8 @@ def validate(td, result, build, evaluator, *, case, step, all_axes,
                          values=np.array(values).tolist(), slopes=np.array(slopes).tolist(),
                          analytic=predicted.tolist(), numerical=numerical.tolist(),
                          errors=(predicted-numerical).tolist()))
+    if directions is not None and (not rows or len(rows) != len(set(directions))):
+        raise ValueError('check requested probe names')
     expected = [result[k] for k in ('energy', 'ground_energy', 'excitation')]
     if parts:
         expected.extend(result['parts'][k]['energy'] for k in parts)

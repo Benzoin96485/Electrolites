@@ -15,12 +15,16 @@ from ._population import array_module, host
 from .soc_td import _diagonalize, _read
 
 
-def validate(td, no, nmo, pole_tol, block_size):
+def _controls(pole_tol, block_size):
     if (not isinstance(pole_tol, Real) or isinstance(pole_tol, bool)
             or not np.isfinite(pole_tol) or pole_tol < 1e-8):
         raise ValueError('pole_tol must be finite and at least 1e-8 hartree')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
+
+
+def validate(td, no, nmo, pole_tol, block_size):
+    _controls(pole_tol, block_size)
     xp = array_module(td._scf.mo_coeff)
     if xp is np:
         from pyscf.tdscf import rhf
@@ -108,6 +112,11 @@ def _spectrum(mf, no, gap, delta, i, j, pole_tol, xp):
     """The full singlet resolvent includes poles beyond the supplied TD roots."""
     c = mf.mo_coeff
     a, b = _td_resolvent.matrices(mf, True, c[:, :no], c[:, no:], gap, None)
+    return _resolvent(a, b, delta, i, j, pole_tol, xp, 'singlet')
+
+
+def _resolvent(a, b, delta, i, j, pole_tol, xp, channel):
+    """Check all positive poles of the complete driven response space."""
     w, u, v = _diagonalize(a, b, False, len(a), xp, 1e-8)
     # w is positive and ordered. Locate nearest poles without a pair-by-pole array.
     pos = xp.searchsorted(w, delta)
@@ -118,11 +127,11 @@ def _spectrum(mf, no, gap, delta, i, j, pole_tol, xp):
     n = np.argmin(distance)
     if distance[n] <= pole_tol:
         raise ValueError(f'quadratic response pole near {i[n]+1}->{j[n]+1}. '
-                         f'Singlet {nearest[n]:.10g} Eh, distance {distance[n]:.3g} Eh '
+                         f'{channel.capitalize()} {nearest[n]:.10g} Eh, distance {distance[n]:.3g} Eh '
                          f'within pole_tol {pole_tol:.3g} Eh')
     if distance[n] < 1e-3:
         warnings.warn(f'quadratic response gap {i[n]+1}->{j[n]+1} lies only '
-                      f'{distance[n]:.3g} Eh from a singlet pole. Intensities may diverge. '
+                      f'{distance[n]:.3g} Eh from a {channel} pole. Intensities may diverge. '
                       'Inspect pole_distance or increase pole_tol.', RuntimeWarning, stacklevel=4)
     return (a, b, w, u, v), dict(nearest_pole=nearest, pole_distance=distance, pole_tol=pole_tol)
 

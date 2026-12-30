@@ -8,6 +8,8 @@ preserve its ground-state correlation space. All quantities are in
 atomic units. A single call returns the state, its MP2 reference, and
 their differences.
 For unrestricted spin densities and derivatives see [UADC gradients](M3_UADC_GRAD.md).
+For [directional splittings](M3_ADC_DEGENERATE.md), compute the full
+derivative matrices of an isolated degenerate group.
 
 ## Water example
 

@@ -3,19 +3,23 @@
 Use analyze(adc) for ground-state absorption and transient(adc, initial)
 for excited-state absorption after an RHF or UHF valence or CVS-EE solve.
 Results are host arrays compatible with ops.spectrum and ecd.spectrum.
-See docs/M3_ADC_OPS.md and docs/M3_ADC_ESA.md for conventions.
+Use core_states and core_valence for mixed neutral XAS and emission.
+See docs/M3_ADC_OPS.md, M3_ADC_ESA.md and M3_ADC_CORE_VALENCE.md.
 """
 from itertools import product
 from numbers import Integral
+from typing import NamedTuple
 
 import numpy as np
 from pyscf.adc import radc
+from pyscf.data import nist
 
 from . import _adc_esa, adc_population, ops, uadc_population
 from ._population import host
 from .ops import spectrum
 
-__all__ = ['analyze', 'transient', 'transition_density', 'polarized', 'spectrum']
+__all__ = ['analyze', 'transient', 'transition_density', 'polarized', 'spectrum',
+           'core_states', 'core_valence', 'xes_spectrum']
 
 
 def _restricted_metric(es, groups, slices, data, xp):
@@ -97,6 +101,22 @@ def _collapse(result, slices):
             result[key] = np.add.reduceat(a, starts, axis=0)
 
 
+class _Selection(NamedTuple):
+    xp: object
+    es: object
+    restricted: bool
+    method: str
+    groups: tuple
+    slices: list
+    selected: list
+
+
+def _selection(xp, es, restricted, method, groups):
+    offsets = np.cumsum([0] + list(map(len, groups)))
+    slices = [slice(i, j) for i, j in zip(offsets[:-1], offsets[1:])]
+    return _Selection(xp, es, restricted, method, groups, slices, [i for g in groups for i in g])
+
+
 def _states(adc, indices, group_degenerate, degeneracy_tol):
     restricted = isinstance(adc, radc.RADC)
     if restricted:
@@ -129,7 +149,8 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
     if indices is None:
         indices = range(len(e))
     groups = uadc_population._groups(e, indices, group_degenerate, degeneracy_tol)
-    selected = [i for g in groups for i in g]
+    selection = _selection(xp, es, restricted, method, groups)
+    selected = selection.selected
     if np.any(e[selected] <= 0.):
         raise ValueError('optical absorption requires positive transition energies')
     if getattr(es, 'truncated_multiplet', False) and len(e)-1 in selected:
@@ -138,9 +159,7 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
         adc_population._check_roots(es, selected)
     else:
         uadc_population._check_roots(adc, xp, es, selected)
-    offsets = np.cumsum([0] + list(map(len, groups)))
-    slices = [slice(i, j) for i, j in zip(offsets[:-1], offsets[1:])]
-    return xp, es, restricted, method, groups, slices, selected
+    return selection
 
 
 def _optical(mol, energy, point, xp, rho, multipoles, semiclassical, angular_points, slices):
@@ -258,6 +277,24 @@ def _lines(groups, e, initial):
     return sorted(lines), tuple(skipped)
 
 
+def _expand_lines(lines):
+    pairs, slices, energy = [], [], []
+    for gap, left, right in lines:
+        start = len(pairs)
+        pairs.extend(product(left, right))
+        slices.append(slice(start, len(pairs)))
+        energy.extend([gap]*(len(pairs)-start))
+    return pairs, slices, np.asarray(energy)
+
+
+def _average_lines(result, slices, lines):
+    _collapse(result, slices)
+    size = np.array([len(g) for _, g, _ in lines])
+    for key, value in result.items():
+        if key.startswith(('f_', 'R_', 'df_')):
+            value /= size.reshape((-1,)+(1,)*(value.ndim-1))
+
+
 def transient(adc, initial=0, *, indices=None, origin='mass', multipoles=True,
               semiclassical=False, angular_points=110, group_degenerate=False,
               degeneracy_tol=1.e-8, return_density=False):
@@ -283,22 +320,13 @@ def transient(adc, initial=0, *, indices=None, origin='mass', multipoles=True,
     point = ops._origin(es.mol, origin, multipoles, semiclassical, angular_points)
     e = host(es.E)
     lines, skipped = _lines(groups, e, initial)
-    pairs, slices, energy = [], [], []
-    for gap, left, right in lines:
-        start = len(pairs)
-        pairs.extend(product(left, right))
-        slices.append(slice(start, len(pairs)))
-        energy.extend([gap]*(len(pairs)-start))
+    pairs, slices, energy = _expand_lines(lines)
 
     rho = _pair_density(adc, data, pairs)
-    result = _optical(es.mol, np.asarray(energy), point, xp, rho, multipoles,
+    result = _optical(es.mol, energy, point, xp, rho, multipoles,
                       semiclassical, angular_points, slices)
     if group_degenerate:
-        _collapse(result, slices)
-        size = np.array([len(g) for _, g, _ in lines])
-        for key, value in result.items():
-            if key.startswith(('f_', 'R_', 'df_')):
-                value /= size.reshape((-1,)+(1,)*(value.ndim-1))
+        _average_lines(result, slices, lines)
     if return_density:
         result['transition_density'] = host(rho.swapaxes(1, 2))
     result.update(initial=np.array([i[0] for _, i, _ in lines]),
@@ -308,3 +336,125 @@ def transient(adc, initial=0, *, indices=None, origin='mass', multipoles=True,
                   skipped_groups=skipped, root_energy=e.copy(), e_ev=result['energy_ev'],
                   method=method, reference='RHF' if restricted else 'UHF')
     return result
+
+
+def core_states(valence, core_orbitals, nroots=3, *, include_double_core=False):
+    """Solve neutral CVS-EE roots matching a frozen-core valence EE-ADC(2) solve.
+
+    Choose original occupied HF indices (a sequence for RHF or two sequences
+    for UHF). Each selected core must be frozen in valence. All other frozen
+    orbitals are spectators in both solves. The ground amplitudes exclude
+    selected cores in both cases. Include two-core-hole doubles only with
+    include_double_core=True. The CPU result provides E and U for mixed
+    lines only. On GPU the corresponding native CVSEE solver is returned.
+    """
+    from . import _adc_core_valence
+    return _adc_core_valence.solve(valence, core_orbitals, nroots, include_double_core)
+
+
+def core_valence(valence, core, initial=0, *, direction='absorption', valence_indices=None,
+                 core_indices=None, origin='mass', multipoles=False, semiclassical=False,
+                 angular_points=110, group_degenerate=False, degeneracy_tol=1.e-8,
+                 return_density=False):
+    """Neutral valence-to-CVS absorption or CVS-to-valence dipole emission.
+
+    Initial and final indices are zero-based within their respective
+    solves. Select an initial root (valence for absorption, core for
+    emission) or 'all'. Grouping averages over a complete initial group
+    and sums over a complete final group. E and f are positive photon
+    energies and strength magnitudes for either direction. Emission also
+    returns spontaneous rates in atomic units and per second. For isolated
+    roots return_density adds Tr(O D) matrices with the initial state on
+    the bra. See docs/M3_ADC_CORE_VALENCE.md for approximations and units.
+    """
+    from . import _adc_core_valence as cv
+    if direction not in ('absorption', 'emission'):
+        raise ValueError('direction must be absorption or emission')
+    emission = direction == 'emission'
+    if emission and (multipoles or semiclassical):
+        raise NotImplementedError('neutral XES supports electric-dipole rates only')
+    if not isinstance(return_density, (bool, np.bool_)):
+        raise ValueError('return_density must be boolean')
+    if group_degenerate and return_density:
+        raise ValueError('individual densities are undefined for grouped spectra')
+    matched = cv.data(valence, core, valence_indices, core_indices,
+                      group_degenerate, degeneracy_tol)
+    v, c = matched[:2]
+    xp, es, restricted, *_ = v
+    point = ops._origin(es.mol, origin, multipoles, semiclassical, angular_points)
+    ve, ce = host(es.E), host(c.es.E)
+    all_pairs = isinstance(initial, str) and initial == 'all'
+    if not all_pairs and (not isinstance(initial, Integral) or isinstance(initial, bool)
+                          or initial not in (c if emission else v).selected):
+        raise ValueError("initial must be a selected zero-based ADC index or 'all'")
+    lines = []
+    for vg, cg in product(v.groups, c.groups):
+        left, right = (cg, vg) if emission else (vg, cg)
+        if not all_pairs and initial not in left:
+            continue
+        gap = ce[list(cg)].mean()-ve[list(vg)].mean()
+        if gap <= 1.e-8:
+            raise ValueError('require the core state above the valence state by more than 1e-8 Eh')
+        lines.append((gap, left, right))
+    lines.sort()
+    vi = {i: j for j, i in enumerate(v.selected)}
+    ci = {i: j for j, i in enumerate(c.selected, len(vi))}
+    first, last = (ci, vi) if emission else (vi, ci)
+    pairs, slices, energy = _expand_lines(lines)
+    pairs = [(first[i], last[j]) for i, j in pairs]
+
+    rho = cv.densities(valence, core, matched, pairs, return_density)
+    if return_density:
+        spin = host(rho.swapaxes(-2, -1))
+        rho = rho.sum(axis=0)
+    result = _optical(es.mol, energy, point, xp, rho, multipoles,
+                      semiclassical, angular_points, slices)
+    if group_degenerate:
+        _average_lines(result, slices, lines)
+    if return_density:
+        result.update(spin_transition_density=spin, transition_density=spin.sum(axis=0))
+    if emission:
+        for gauge in ('length', 'velocity'):
+            rate = 2*nist.ALPHA**3 * result['energy']**2 * result['f_'+gauge]
+            result['rate_'+gauge+'_au'] = rate
+            result['rate_'+gauge+'_s'] = rate*(nist.HARTREE2J/nist.HBAR)
+    result.update(initial=np.array([i[0] for _, i, _ in lines]),
+                  final=np.array([j[0] for _, _, j in lines]),
+                  initial_groups=tuple(i for _, i, _ in lines),
+                  final_groups=tuple(j for _, _, j in lines),
+                  core_energy=ce.copy(), valence_energy=ve.copy(), e_ev=result['energy_ev'],
+                  direction=direction, method='CVS-EE/EE-ADC(2)', core_orbitals=core.core_orbitals,
+                  include_double_core=core.include_double_core, reference='RHF' if restricted else 'UHF')
+    return result
+
+
+def xes_spectrum(result, grid_ev, *, gauge='length', fwhm_ev=1., shift_ev=0., populations=None):
+    """Gaussian neutral emission rate in s^-1 eV^-1. The shift is for plotting.
+
+    For several initial groups, supply normalized populations indexed by
+    original core roots. Populate only represented initial groups, with
+    equal probabilities for the members of each degenerate group.
+    """
+    if result.get('direction') != 'emission' or gauge not in ('length', 'velocity'):
+        raise ValueError('use core_valence emission and gauge length or velocity')
+    groups = result['initial_groups']
+    rates = result['rate_'+gauge+'_s']
+    if populations is None:
+        if len(set(groups)) != 1:
+            raise ValueError('provide core populations for multiple initial groups')
+    else:
+        p = np.asarray(populations)
+        if (p.dtype.kind not in 'fiu' or p.shape != result['core_energy'].shape
+                or not np.isfinite(p).all() or np.any(p < 0.)
+                or not np.isclose(p.sum(), 1., rtol=0., atol=1.e-10)):
+            raise ValueError('provide one normalized, nonnegative population per core root')
+        included = set()
+        for group in set(groups):
+            included.update(group)
+            if np.ptp(p[list(group)]) > 1.e-10:
+                raise ValueError('use equal populations within each degenerate group')
+        if any(x and i not in included for i, x in enumerate(p)):
+            raise ValueError('populate only the selected initial groups')
+        rates = rates*np.array([p[list(group)].sum() for group in groups])
+    return spectrum({'energy_ev': result['energy_ev'], 'f_'+gauge: rates}, grid_ev,
+                    gauge=gauge, fwhm_ev=fwhm_ev, shift_ev=shift_ev)

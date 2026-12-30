@@ -74,6 +74,10 @@ def _biased(td, state, h, s, full=False):
     residual = _raman._polish(mf, xp, h, s, 2.e-12)
     dm = mf.make_rdm1()
     mf.e_tot = mf.energy_tot(dm=dm, h1e=h, vhf=mf.get_veff(mf.mol, dm))
+    if dm.ndim == 3:  # Spin-resolved molecular density.
+        from . import _utd_field
+        index, overlap = _utd_field.select(td, state, other, s, not full)
+        return other, index, overlap, residual
     c = mf.mo_coeff
     st = c.T @ s @ td._scf.mo_coeff
     project = _singles(st, no, td.singlet)
@@ -113,7 +117,7 @@ def _core_derivative(mol, bias, origin):
     return core+core.swapaxes(1, 2)
 
 
-def response(td, state, origin, nuclear, step, *, full=False, **opts):
+def response(td, state, origin, nuclear, step, *, full=False, unrestricted=False, **opts):
     """Electric derivative of analytic alpha and (optionally) atomic polar tensors."""
     from .tda_response import _electronic_derivative
     mf = td._scf
@@ -127,10 +131,21 @@ def response(td, state, origin, nuclear, step, *, full=False, **opts):
     def derivative(mol, dm):
         return _electronic_derivative(mol, dm, origin)
 
-    args = dict(fields=fields, field_derivative=derivative if nuclear else None, full=full, **opts)
-    result = tda_hessian._second(td, state, **args)
+    args = dict(fields=fields, field_derivative=derivative if nuclear else None, **opts)
+    if unrestricted:
+        from .utd_hessian import _second
+        result = _second(td, state, **args)
+        full = not result['tda']
+        ordered = all(xp.all(occ[:n] == 1) and xp.all(occ[n:] == 0)
+                      for occ, n in zip(mf.mo_occ, mol.nelec))
+        if not ordered:
+            raise ValueError('use ordered spin orbitals before applying fields')
+    else:
+        _second = tda_hessian._second
+        args['full'] = full
+        result = _second(td, state, **args)
     no = mol.nelectron//2
-    if not (xp.all(mf.mo_occ[:no] == 2) and xp.all(mf.mo_occ[no:] == 0)):
+    if not unrestricted and not (xp.all(mf.mo_occ[:no] == 2) and xp.all(mf.mo_occ[no:] == 0)):
         raise ValueError('use ordered, doubly occupied orbitals before applying fields')
     nuclei = mol.atom_charges()
     if nuclear:
@@ -145,7 +160,7 @@ def response(td, state, origin, nuclear, step, *, full=False, **opts):
                   dipole_dipole=alpha, method='finite_field', step=step)
 
     h0, s = mf.get_hcore(), mf.get_ovlp()
-    residual_key = 'cptd_residual' if full else 'cptda_residual'
+    residual_key = 'cptd_residual' if full or unrestricted else 'cptda_residual'
     for key in ('separation', 'cpscf_residual', residual_key):
         result['field_'+key] = result[key]
     data = []
@@ -156,7 +171,7 @@ def response(td, state, origin, nuclear, step, *, full=False, **opts):
         if index+1 != result['root_number']:
             raise ValueError('TD level crossing inside the field stencil, reduce step')
         core = (lambda m: _core_derivative(m, bias, origin)) if nuclear else None
-        r = tda_hessian._second(other, 1, bias_derivative=core, **args)
+        r = _second(other, 1, bias_derivative=core, **args)
         data.append((overlap, residual))
         result['field_separation'] = min(result['field_separation'], r['separation'])
         for key in ('cpscf_residual', residual_key, 'workspace_mb'):
