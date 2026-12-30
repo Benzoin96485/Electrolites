@@ -157,7 +157,7 @@ drivers = {
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
     'uadc_population': 'solve', 'uadc_cvs': 'CVSIP', 'uadc_xas': 'CVSEE',
-    'uadc_tracking': 'UADCTracker',
+    'radc_cvs': 'CVSIP', 'uadc_tracking': 'UADCTracker',
     'ueom_sf_spin': 'kernel',
     'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel', 'ueom_sf_relaxed': 'solve',
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
