@@ -130,6 +130,7 @@ class OpenAdjoint(RefUDLPNO2):
                                 triples=base.triples, plan=self.fragment_plan, fixed=self._fixed_frame)
             self.level = level
             self._base = base
+            self.numeric = ad.Numpy()
         # Rebuild the differentiable orbital and integral state. A local
         # replay can test a transported numerical root of the parent.
         for key in ('mf', 'mol', 'reference', 'n', 'nda', 'ncore', 'ns',
@@ -380,6 +381,7 @@ class OpenAdjoint(RefUDLPNO2):
         # for such calls, including those that invoke a CCSD transpose.
         if (cc and x.size and self.ri is not None and
                 getattr(self, '_fragment_objective', None) is None and
+                getattr(self, '_triple_objective', None) is None and
                 os.environ.get('DLPNO_OPEN_CCSD_SOURCE_CHECK', '0') == '1'):
             from .open_orbitals import CCSDSourceCheck
             check_source = self._cc_source_check = CCSDSourceCheck(x)
@@ -670,6 +672,14 @@ class OpenAdjoint(RefUDLPNO2):
         assign(implicit('triples', x, residual, diag, self.diagnostics, transpose=transpose))
         if forward is not None and 'triples' in self.diagnostics:
             self.diagnostics['triples']['forward'] = forward
+        if self.fragment_plan is not None:
+            # First sum the spin contractions in each spatial triplet.
+            # The fragment keys and scaled T0 subtraction use spatial indices.
+            by_triplet = [0.] * len(self.trip)
+            for k in keys:
+                by_triplet[self._sot_trip[k]] += (self.T3[k]*(self.W3[k]+self.V3[k])).sum()/6.
+            self.e_ijk = self.numeric.array(by_triplet)
+            return self.e_ijk.sum()
         return sum((self.T3[k]*(self.W3[k]+self.V3[k])).sum()/6. for k in keys)
 
     def _triples_fock(self, x, residual, masks):

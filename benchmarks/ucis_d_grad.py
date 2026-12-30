@@ -98,19 +98,27 @@ def _transitions(td):
     """Unnormalized AO matrices, retaining the phase between alpha and beta."""
     orbitals = [(host(c)[:, i], host(c)[:, a])
                 for c, i, a in zip(td._scf.mo_coeff, td.occupied, td.virtual)]
-    return td, np.array([[o @ host(x) @ v.T for (o, v), x in zip(orbitals, xy[0])]
-                         for xy in td.xy])
+
+    def channels(pair):
+        return np.stack([o @ host(x) @ v.T for (o, v), x in zip(orbitals, pair)])
+
+    x = np.stack([channels(a) for a, _ in td.xy])
+    y = None if np.isscalar(td.xy[0][1][0]) else np.stack([channels(b) for _, b in td.xy])
+    return td, x, y
 
 
 def _match(center, state, moved):
-    td, x = center
-    other, y = moved
+    td, x, y = center
+    other, xx, yy = moved
     s = gto.intor_cross('int1e_ovlp', td.mol, other.mol)
-    p = s.T @ x[state-1] @ s
-    scores = abs(np.einsum('sij,rsij->r', p, y))
+
+    def overlap(a, b):
+        return np.einsum('sij,rsij->r', s.T @ a[state-1] @ s, b)
+
+    scores = abs(overlap(x, xx) - (0. if y is None else overlap(y, yy)))
     k = int(scores.argmax())
     if scores[k] < .99 or np.any(np.delete(scores, k) > .5) or not host(other.converged)[k]:
-        raise ValueError(f'unresolved spin-conserving CIS root, overlaps {scores}')
+        raise ValueError(f'unresolved spin-conserving root, overlaps {scores}')
     return k, float(scores[k])
 
 

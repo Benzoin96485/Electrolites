@@ -495,17 +495,29 @@ def nearir(ff, *, all_modes=False):
     with at most two different modes: every phi_iik for the overtone of i,
     and phi_iij, phi_ijj for a combination. This follows the semidiagonal
     approximation with a separate small-denominator guard.
-    all_modes=True adds phi_ijk with three different modes.
+    all_modes=True adds phi_ijk with three different modes. Compact fields
+    from nearir_xtb.force_field store only cubic_ijj[k,i] = phi_kii.
     """
     if not ff.get('has_dipole', True):
         raise ValueError('NEARIR requires displaced polar tensors')
-    w, f = ff['omega'], ff['cubic']
+    w, f = ff['omega'], ff.get('cubic')
+    if f is None:
+        if all_modes and len(w) > 2:
+            raise ValueError('all_modes requires a full cubic force field')
+        semi = real_array(np, host(ff['cubic_ijj']), 'cubic_ijj')
+        if semi.shape != (len(w), len(w)):
+            raise ValueError('expected a square cubic_ijj indexed by the normal modes')
     rows = []
     for i in range(len(w)):
         for j in range(i, len(w)):
             third = np.arange(len(w)) if all_modes or i == j else np.array([i, j])
             gap = w[i]+w[j]-w[third]
-            force = f[i, j, third]
+            if f is not None:
+                force = f[i, j, third]
+            elif i == j:
+                force = semi[:, i]
+            else:
+                force = np.array([semi[j, i], semi[i, j]])
             if np.any((abs(gap) < 10/CM) & (abs(force) > 1e-9)):
                 raise ValueError(f'resonant denominator for modes {i} and {j}: use vpt2')
             safe = np.where(abs(gap) < 10/CM, np.inf, gap)

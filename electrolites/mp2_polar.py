@@ -255,7 +255,7 @@ def _setup(mf, options, order, tol, max_cycle):
         auxbasis=options['auxbasis'], tol=tol, max_cycle=max_cycle)
 
 
-def _relax(st, fitted):
+def _relax(st, fitted, *, z_solver=None):
     """Amplitudes, three-index density, orbital derivative and relaxed density."""
     xp, mo, act, fro, nocc, nmo = st.xp, st.mo, st.act, st.fro, st.nocc, st.nmo
     e, ea, ev, cv, spins, fac = st.e, st.ea, st.ev, st.cv, st.spins, st.fac
@@ -302,7 +302,11 @@ def _relax(st, fitted):
     # Z-vector and relaxed correlation density
     rhs = [(.5*(m[n:, :n]-m[:n, n:].T)+fac*g[n:, :n])[None]
            for m, g, n in zip(grad, st.potential(dm), nocc)]
-    z, _, z_residual = _coupled(st.mf, st.orbitals, rhs, xp, st.tol, st.max_cycle)
+    if z_solver is None:
+        z, _, z_residual = _coupled(st.mf, st.orbitals, rhs, xp, st.tol, st.max_cycle)
+    else:
+        # Dynamic MP2 can reuse the even TDHF block for this static equation.
+        z, z_residual = z_solver(st, rhs)
     for d, x, n in zip(dm, z, nocc):
         d[n:, :n], d[:n, n:] = x[0], x[0].T
     return SimpleNamespace(half=half, b=b, pairs=pairs, gamma=gamma, grad=grad, dm=dm,
@@ -310,7 +314,7 @@ def _relax(st, fitted):
 
 
 def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=1e-10,
-                   max_cycle=80):
+                   max_cycle=80, freq=None):
     """Static polarizability and dipole of E(SCF) + c_os E_os + c_ss E_ss.
 
     mf is a converged SCF object. A GPU4PySCF DF-MP2 or DoubleHybrid can be
@@ -318,7 +322,13 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
     frozen occupied orbitals (a pair of lists for two spins). The default
     scale factors are 1 and the default auxiliary basis is that of PySCF.
     Returns a dictionary of host arrays. The correlation parts are separate.
+    Supplying freq selects the dynamic MP2 implementation, including the
+    zero-frequency limit. See mp2_dynamic.polarizability for its scope.
     """
+    if freq is not None:
+        from . import mp2_dynamic
+        return mp2_dynamic.polarizability(mf, freq, c_os=c_os, c_ss=c_ss, frozen=frozen,
+                                           auxbasis=auxbasis, tol=tol, max_cycle=max_cycle)
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
     st = _setup(mf, options, 3, tol, max_cycle)
     mf, mol, xp, kind, orbitals = st.mf, st.mol, st.xp, st.kind, st.orbitals

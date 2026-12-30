@@ -235,3 +235,165 @@ class Projection:
         self.product(x, c, y, 2)
         z = self.transformed(c, y)
         return self.product(x, f, z, 1)
+
+
+class TriplesProjection(Projection):
+    """Rank-three projections. The full CCSDT code is the parent class."""
+
+    def __init__(self, layout, fock, eri, xp, method):
+        super().__init__(layout, fock, eri, xp)
+        self.method = method
+        self.triples = slice(sum(layout.by_rank[:3]), layout.rows)
+        self.doubles = slice(sum(layout.by_rank[:2]), self.triples.start)
+        if method not in ('ccsdt-4', 'ccsdt', 'cisdt'):
+            self.blocks = {(b.alpha, b.beta): b for b in layout.blocks}
+            self.one = [self._normal_fock(s, f) for s, f in enumerate(fock)]
+
+    def _normal_fock(self, spin, fock):
+        """Pack F within triples and optionally from even to odd ranks."""
+        from scipy.sparse import csr_matrix
+        from ._population import host
+
+        ptr, links = (host(z) for z in self.tables[spin][3:5])
+        if ptr.ndim > 1:  # grouped beta tables on CPU
+            ptr = np.append(ptr[:, 0], np.int32(len(links)))
+        slot, col = links.T
+        data = np.sign(slot)*fock.ravel()[abs(slot)-1]
+        # Sparse canonicalization changes both index arrays in place. The
+        # same pointer tables are still needed by the two-electron action.
+        m = csr_matrix((data, col.copy(), ptr.copy()),
+                       shape=(len(ptr)-1, len(self.strings[spin])))
+        m.sum_duplicates()
+        m.eliminate_zeros()
+        result = {}
+        cuts = self.layout.ptr[spin]
+        steps = (-1, 0, 1) if self.method in ('ccsdt-1a', 'ccsdt-1b', 'ccsdt-2') else (0,)
+        for r in range(4):
+            for k in steps:
+                s = r+k
+                if s < 0:
+                    continue
+                block = m[cuts[r]:cuts[r+1], cuts[s]:cuts[s+1]]
+                if block.nnz:
+                    if self.xp is not np:
+                        from cupyx.scipy.sparse import csr_matrix as gpu_csr
+                        block = gpu_csr(block)
+                    result[r, s] = block
+        return result
+
+    def _fock(self, out, x, *, subtract=False):
+        """Add P3 F P3, or subtract P(1,3) F P(2,4) for a bare V action."""
+        factor = -1. if subtract else 1.
+        for b in self.layout.blocks:
+            if b.rank > 3:
+                break
+            if b.rank != 3 and not (subtract and b.rank == 1):
+                continue
+            a, d = b.alpha, b.beta
+            target = out[b.start:b.stop].reshape(-1, b.width)
+            for k in ((-1, 1) if subtract else (0,)):
+                left = self.one[0].get((a, a+k))
+                if left is not None:
+                    q = self.blocks[a+k, d]
+                    target += factor*(left @ x[q.start:q.stop].reshape(-1, q.width))
+                right = self.one[1].get((d, d+k))
+                if right is not None:
+                    q = self.blocks[a, d+k]
+                    target += factor*(right @ x[q.start:q.stop].reshape(-1, q.width).T).T
+        return out
+
+    def _linear(self, x, ref):
+        c = self.xp.zeros(self.layout.size)
+        c[0] = ref
+        c[1:len(x)] = x[1:]
+        return c
+
+    def _h3(self, x):
+        ket = self.xp.zeros(self.layout.size)
+        ket[self.triples] = x[self.triples]
+        return self.hamiltonian(ket)
+
+    def _source(self, t, cache=None):
+        """Triples source, or its derivative with t a direction and cache set."""
+        m, r = self.method, self.triples
+        u = t.copy()
+        u[r] = 0.
+        if m in ('ccsdt-1a', 'ccsdt-1b', 'ccsdt-2'):
+            u[:self.doubles.start] = 0.
+            if m != 'ccsdt-2':
+                # P3 [V,T2] = P3 V T2. V creates doubles on the reference.
+                ket = self._linear(u, 0.)
+                return (), self._fock(self.hamiltonian(ket), ket, subtract=True)[r]
+            # P3 exp(-T2) V exp(T2). Three T2 factors have rank >= 4
+            # even after the largest possible de-excitation by V.
+            if cache is None:
+                c = self.coefficients(u)
+                ket = c
+            else:
+                c, f = cache
+                ket = self.product(u, c, self.xp.zeros_like(c), 2)
+            y = self._fock(self.hamiltonian(ket), ket, subtract=True)
+            self.product(c, y, y, 1)
+            if cache is not None:
+                self.product(u, f, y, 1)
+            return (c, y), y[r]
+
+        # CC3 keeps just the term linear in T2 for the T1-dressed
+        # Hamiltonian. Extract the odd part of a polynomial of degree two.
+        z = self.xp.zeros(r.stop-r.start)
+        terms = []
+        signs = (1., -1.) if m == 'cc3' else (1.,)
+        for i, sign in enumerate(signs):
+            if sign < 0:
+                u[self.doubles] *= -1
+            if cache is None:
+                c, f = super().evaluate(u)
+                terms.append((c, f))
+            else:
+                f = super().derivative(*cache[i], u)
+            z += (sign/len(signs))*f[r]
+        if m == 'ccsdt-4':
+            z += self._h3(t)[r]
+        return terms, z
+
+    def evaluate(self, t):
+        if self.method == 'cisdt':
+            c = self._linear(t, 1.)
+            f = self.hamiltonian(c)
+            f[1:] -= f[0]*t[1:]
+            return c, f
+        if self.method == 'ccsdt':
+            return super().evaluate(t)
+
+        u = t
+        if self.method == 'ccsdt-1a':
+            u = t.copy()
+            u[self.triples] = 0.
+        c, base = super().evaluate(u)
+        f = base.copy()
+        if self.method == 'ccsdt-1a':
+            f += self._h3(t)
+        cache, f[self.triples] = self._source(t)
+        if self.method != 'ccsdt-4':
+            self._fock(f, t)
+        return (c, base, cache), f
+
+    def derivative(self, c, f, x):
+        if self.method == 'cisdt':
+            g = self.hamiltonian(self._linear(x, 0.))
+            g[1:] -= g[0]*c[1:len(x)]+f[0]*x[1:]
+            return g
+        if self.method == 'ccsdt':
+            return super().derivative(c, f, x)
+        full, base, cache = c
+        u = x
+        if self.method == 'ccsdt-1a':
+            u = x.copy()
+            u[self.triples] = 0.
+        out = super().derivative(full, base, u)
+        if self.method == 'ccsdt-1a':
+            out += self._h3(x)
+        _, out[self.triples] = self._source(x, cache)
+        if self.method != 'ccsdt-4':
+            self._fock(out, x)
+        return out

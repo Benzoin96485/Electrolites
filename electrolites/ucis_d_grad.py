@@ -42,19 +42,19 @@ class _Space:
         return out
 
 
-def _prepare(td, state, max_cycle, xp):
+def _prepare(td, state, max_cycle, xp, dh):
     mf, mol = td._scf, td.mol
     plain = copy(getattr(td, '_td', td))
     plain.frozen = None
     nelec, nmo, tda = _utd.reference(plain)
     _td_response._check_environment(plain)
-    if (not tda or hasattr(mf, 'xc') or getattr(td, 'with_solvent', None) is not None):
+    if dh is None and (not tda or hasattr(mf, 'xc') or getattr(td, 'with_solvent', None) is not None):
         raise NotImplementedError('use spin-conserving UHF CIS (TDA) in vacuum')
     if nmo != mol.nao:
         raise NotImplementedError('requires complete unrestricted orbital bases')
     if (not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1
             or mf.e_tot is None or not np.isfinite(float(mf.e_tot))):
-        raise ValueError('require a positive cycle count and a finite UHF energy')
+        raise ValueError('require a positive cycle count and a finite SCF energy')
     if xp is not np:
         if any(c.device.id != xp.cuda.runtime.getDevice() for c in mf.mo_coeff):
             raise ValueError('activate the GPU holding the reference orbitals')
@@ -78,15 +78,16 @@ def _prepare(td, state, max_cycle, xp):
         nc = core_count(getattr(td, 'frozen', None), occ.sum(axis=0), min(nelec))
         windows = tuple(_Selection(tuple(range(nc, n)), tuple(range(n, nmo))) for n in nelec)
         mask = None
-    _, x, _ = _utd._existing(td, windows, tda, xp)
-    if not bool(xp.allclose(x @ x.T, xp.eye(len(x)), atol=1.e-7, rtol=0.)):
-        raise ValueError('alpha and beta amplitudes violate joint CIS normalization')
+    _, x, y = _utd._existing(td, windows, tda, xp)
+    metric = x @ x.T if tda else x @ x.T-y @ y.T
+    if not bool(xp.allclose(metric, xp.eye(len(x)), atol=1.e-7, rtol=0.)):
+        raise ValueError('alpha and beta amplitudes violate joint X,Y normalization')
     if isinstance(td, _SelectedResponse):
-        td.pack(x)
+        td.pack(x if tda else xp.hstack((x, y)))
     masks = (True, True) if mask is None else mask
     spaces = [_Space(c, e, n, w, m, xp) for c, e, n, w, m in
               zip(mf.mo_coeff, eps, nelec, windows, masks)]
-    return plain, spaces, windows, mask, omega, x[state-1], overlap
+    return plain, spaces, windows, mask, omega, x[state-1], None if tda else y[state-1], overlap
 
 
 def _canonical(mf, spaces, canonical_tol, xp):
@@ -98,19 +99,26 @@ def _canonical(mf, spaces, canonical_tol, xp):
     return canonical
 
 
-def _workspace(mf, aux, spaces, block_size, max_cycle, max_memory, xp):
+def _workspace(mf, aux, spaces, block_size, max_cycle, max_memory, xp, dh, tda):
     limit = mf.max_memory if max_memory is None else max_memory
     if not isinstance(limit, Real) or isinstance(limit, bool) or not np.isfinite(limit) or limit <= 0:
         raise ValueError('use a positive finite memory limit')
     pairs = sum(p.active.size for p in spaces)
-    work = _td_reference._workspace(mf, pairs, None, 512, False, True, max_cycle)
+    kind, grid_block = (None, 512) if dh is None else (dh.kind, dh.grid_block)
+    if not isinstance(grid_block, Integral) or isinstance(grid_block, bool) or grid_block < 1:
+        raise ValueError('use a positive integer grid_block')
+    work = _td_reference._workspace(mf, pairs, kind, grid_block, False, True, max_cycle)
     n, a = mf.mol.nao, aux.nao
     count = sum(int(p.active.sum()) for p in spaces)
     strip = max(min(len(p.io), block_size)*len(p.iv)*q.selected_gap.size
                 for p in spaces for q in spaces)
     work += 8.e-6*(6*count**2+28*a*n*n+10*a*a+22*strip+100*n*n)
+    if not tda:
+        work += 8.e-6*12*count**2
+    if dh is not None and dh.rs is not None:
+        work += 8.e-6*2*a*(a+4*n*n)
     if work > limit:
-        raise MemoryError(f'estimated UHF CIS(D) derivative workspace {work:.1f} MB exceeds max_memory')
+        raise MemoryError(f'estimated unrestricted derivative workspace {work:.1f} MB exceeds max_memory')
     if xp is not np:
         from ._tda_gpu import check_memory
         check_memory(work)
@@ -134,7 +142,7 @@ def _cis_terms(mf, spaces, b, u, xp):
 
 
 def _relax(mf, spaces, ground, do, dv, y, overlap, gap_tol, tol, max_cycle, xp, gradient):
-    """Eliminate the two sets of OO/VV rotations, then solve coupled UHF."""
+    """Eliminate the two sets of OO/VV rotations, then solve coupled UHF or UKS."""
     diff, rhs, info = [], [], {}
     errors = []
     for label, p, a, b, z in zip(('alpha', 'beta'), spaces, do, dv, y):
@@ -203,39 +211,68 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     skips nuclear derivatives. decompose=True returns four additive
     contributions, including a separate uncorrected CIS derivative.
     """
+    return _driver(td, state, auxbasis=auxbasis, scaling=scaling, block_size=block_size,
+                   denom_tol=denom_tol, root_tol=root_tol, min_gap=min_gap, gap_tol=gap_tol,
+                   canonical_tol=canonical_tol, tol=tol, max_cycle=max_cycle, max_memory=max_memory,
+                   gradient=gradient, origin=origin, decompose=decompose)
+
+
+def _driver(td, state, *, auxbasis, scaling, block_size, denom_tol, root_tol, min_gap,
+            gap_tol, canonical_tol, tol, max_cycle, max_memory, gradient, origin, decompose,
+            dh=None):
+    """Shared spin-resolved doubles and orbital derivatives for UHF and UKS."""
     scale, origin = cis_d_grad._controls(scaling, block_size, denom_tol, root_tol, min_gap,
                                          gap_tol, canonical_tol, tol, origin, gradient, decompose)
     mf, mol = td._scf, td.mol
     if not mf.converged or mf.mo_coeff is None:
-        raise ValueError('the UHF reference must be converged')
+        raise ValueError('the unrestricted reference must be converged')
     xp = array_module(mf.mo_coeff[0])
-    plain, spaces, windows, mask, omega, x, overlap = _prepare(td, state, max_cycle, xp)
+    plain, spaces, windows, mask, omega, x, y, overlap = _prepare(td, state, max_cycle, xp, dh)
+    tda = y is None
     auxbasis = cis_d._doubles_basis(mol, auxbasis)
     aux = df.make_auxmol(mol, auxbasis)
-    work, count = _workspace(mf, aux, spaces, block_size, max_cycle, max_memory, xp)
+    work, count = _workspace(mf, aux, spaces, block_size, max_cycle, max_memory, xp, dh, tda)
     canonical = _canonical(mf, spaces, canonical_tol, xp)
-    fits = [_cisd_ri.Fit(mol, aux, p.c, np.r_[p.io, p.n+p.iv]) for p in spaces]
-    factors = [f.active for f in fits]
     gaps = [p.selected_gap for p in spaces]
+
+    def fit_spins(rs=None):
+        return [_cisd_ri.Fit(mol, aux, p.c, np.r_[p.io, p.n+p.iv], rs=rs) for p in spaces]
 
     def split(t):
         return [a.reshape(w.shape) for a, w in zip(xp.split(t, [windows[0].size]), windows)]
 
-    b = split(x)
-    mp = differentiate(factors, gaps, omega, None, scale, scale[:2], block_size, denom_tol)
-    pair = differentiate(factors, gaps, omega, b, scale, (0., 0.), block_size, denom_tol)
+    fits = fit_spins()
+    mp = differentiate([f.active for f in fits], gaps, omega, None, scale, scale[:2],
+                       block_size, denom_tol)
+    y0 = [fit.orbitals(t) for fit, t in zip(fits, mp.factors)]
+    if gradient:
+        ri0 = _cisd_ri.gradient(fits, mp.factors)
+    # A mixed interaction affects only the excitation's three-center integrals.
+    if dh is not None and dh.rs is not None:
+        fits = fit_spins(dh.rs)
+    b = split(x if tda or dh.projection == 'x' else x+y)
+    pair = differentiate([f.active for f in fits], gaps, omega, b, scale, (0., 0.),
+                         block_size, denom_tol)
+    if gradient:
+        ri = ri0+_cisd_ri.gradient(fits, pair.factors)
     db = xp.concatenate([a.ravel() for a in pair.singles])
     keep = None if mask is None else np.concatenate([m.ravel() for m in mask])
-    adj, extra = cis_d_grad._cis_adjoint(td, omega, x, keep, db, xp, root_tol, min_gap)
-    u = split((1+pair.shift)*x + adj)
+
+    def embed(t):
+        return [p.embed(a) for p, a in zip(spaces, split(t))]
+
+    if dh is None:
+        adj, extra = cis_d_grad._cis_adjoint(td, omega, x, keep, db, xp, root_tol, min_gap)
+        z = embed(x)
+        u = embed((1+pair.shift)*x + adj)
+    else:
+        z, u, extra = dh.adjoint(td, omega, x, y, keep, db, pair.shift, embed, xp, root_tol, min_gap)
     channels = []
     for p, a in zip(spaces, b):
         amp = a[None]
         channels.append(_utd.Channel(p.o[:, p.i], p.v[:, p.a], amp, amp, amp))
-    states = _utd.States(tuple(channels), np.array([omega]), True, np.array([extra['root_residual']]))
+    states = _utd.States(tuple(channels), np.array([omega]), tda, np.array([extra['root_residual']]))
     spin = _utd.spin_square(mf, states)
-    b = [p.embed(t) for p, t in zip(spaces, b)]
-    u = [p.embed(t) for p, t in zip(spaces, u)]
     d0 = xp.stack([p.o @ p.o.T for p in spaces])
     with mol.with_common_orig(origin):
         pos = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
@@ -244,41 +281,43 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     def moment(dm):
         return -host(xp.einsum('xij,ij->x', pos, dm.sum(axis=0)))
 
-    y0 = [fit.orbitals(t) for fit, t in zip(fits, mp.factors)]
-    if gradient:
-        ri0 = _cisd_ri.gradient(fits, mp.factors)
-        ri = ri0+_cisd_ri.gradient(fits, pair.factors)
-
     def evaluate(mode):
         if mode == 'ground':
             do = [xp.zeros((p.n, p.n)) for p in spaces]
             dv = [xp.zeros((len(p.eps)-p.n,)*2) for p in spaces]
-            y, trans = y0, None
+            orbital, trans = y0, None
         else:
-            do, dv, y, trans = _cis_terms(mf, spaces, b, u if mode == 'total' else b, xp)
+            left = u if mode == 'total' else z
+            if dh is None:
+                do, dv, orbital, trans = _cis_terms(mf, spaces, z, left, xp)
+            else:
+                do, dv, orbital, trans = dh.terms(mf, spaces, d0, z, left, xp)
             if mode == 'total':
                 for s, fit in enumerate(fits):
-                    y[s] += y0[s]+fit.orbitals(pair.factors[s])
+                    orbital[s] += y0[s]+fit.orbitals(pair.factors[s])
         for component in {'ground': (mp,), 'total': (mp, pair), 'cis': ()}[mode]:
-            for p, a, h, da, dh in zip(spaces, do, dv, component.occupied, component.virtual):
+            for p, a, h, da, dv_part in zip(spaces, do, dv, component.occupied, component.virtual):
                 a[p.i[:, None], p.i] += da
-                h[p.a[:, None], p.a] += dh
-        diff, w, info = _relax(mf, spaces, d0, do, dv, y, overlap, gap_tol, tol,
+                h[p.a[:, None], p.a] += dv_part
+        diff, w, info = _relax(mf, spaces, d0, do, dv, orbital, overlap, gap_tol, tol,
                                max_cycle, xp, gradient)
         if not info['rotation_residual'] <= max(1.e-7, 10*root_tol):
             raise RuntimeError('nonstationary equivalent orbital rotations')
         dm = d0+diff
         dip = nuclear+moment(dm)
         if not np.isfinite(dip).all():
-            raise RuntimeError('nonfinite UHF CIS(D) dipole')
+            raise RuntimeError('nonfinite unrestricted dipole')
         record = dict(density=dm, dipole=dip, **info)
         if gradient:
-            g = _nuclear(plain, d0, diff, w, trans, xp)
+            if dh is None:
+                g = _nuclear(plain, d0, diff, w, trans, xp)
+            else:
+                g, record['grid'] = dh.nuclear(plain, d0, diff, w, trans, xp)
             if mode != 'cis':
                 record['ri_gradient'] = ri if mode == 'total' else ri0
                 g = g+record['ri_gradient']
             if not np.isfinite(g).all():
-                raise RuntimeError('nonfinite UHF CIS(D) gradient')
+                raise RuntimeError('nonfinite unrestricted gradient')
             record['gradient'] = g
         return record
 
@@ -287,11 +326,13 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     mp2 = float(host(mp.mp2) @ scale[:2])
     correction = float(host(pair.components) @ scale)
     e0 = float(mf.e_tot)+mp2
-    out.update(state=int(state), reference='UHF', singlet=None, backend='cpu' if xp is np else 'gpu',
+    out.update(state=int(state), reference='UHF' if dh is None else 'UKS',
+               singlet=None, backend='cpu' if xp is np else 'gpu',
                cis=omega, correction=correction, excitation=omega+correction, mp2=mp2,
                mp2_components=host(mp.mp2), components=host(pair.components), ground_energy=e0,
                energy=e0+omega+correction, min_abs_denominator=pair.closest, shift_derivative=pair.shift,
-               s2=float(spin['s2'][0]), reference_s2=spin['reference_s2'], origin=origin.copy(),
+               s2=float(spin['s2'][0]) if tda else None, reference_s2=spin['reference_s2'],
+               origin=origin.copy(),
                scaling=scale, channels=cis_d._CHANNELS, auxbasis=auxbasis, naux=aux.nao,
                occupied=tuple(w.occupied for w in windows), virtual=tuple(w.virtual for w in windows),
                pair_mask=mask, pair_count=count, canonical_residual=canonical, workspace_mb=work,
@@ -304,18 +345,23 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
         diff = bare['density']-d0
         densities = (d0, ground['density']-d0, diff, out['difference']-diff)
         parts = {}
-        for k, e, d in zip(('uhf', 'mp2', 'cis', 'correction'),
+        scf_key, root_key = ('uhf', 'cis') if dh is None else ('uks', 'uncorrected')
+        for k, e, d in zip((scf_key, 'mp2', root_key, 'correction'),
                            (float(mf.e_tot), mp2, omega, correction), densities):
             mu = moment(d)
-            if k == 'uhf':
+            if k == scf_key:
                 mu += nuclear
             parts[k] = dict(energy=e, density=d, dipole=mu)
         if gradient:
-            g0 = host(mf.nuc_grad_method().kernel())
+            if dh is None:
+                g0 = host(mf.nuc_grad_method().kernel())
+            else:
+                w0 = sum((p.o*p.eps[:p.n]) @ p.o.T for p in spaces)
+                g0 = dh.nuclear(plain, d0, xp.zeros_like(d0), w0, None, xp)[0]
             gw = bare['gradient']-g0
-            parts['uhf']['gradient'] = g0
+            parts[scf_key]['gradient'] = g0
             parts['mp2']['gradient'] = ground['gradient']-g0
-            parts['cis']['gradient'] = gw
+            parts[root_key]['gradient'] = gw
             parts['correction']['gradient'] = out['excitation_gradient']-gw
         out['parts'] = parts
     return out

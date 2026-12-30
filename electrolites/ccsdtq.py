@@ -133,6 +133,7 @@ class CCSDTQ:
     Set it to zero for Newton throughout, or to None to disable the switch.
     """
 
+    _order = 4
     conv_tol = 1e-11
     conv_tol_residual = 1e-9
     max_cycle = 80
@@ -155,6 +156,10 @@ class CCSDTQ:
         self._op = None
         self.active_indices = None
         self._clear()
+
+    @property
+    def _label(self):
+        return 'CCSDTQ'
 
     def _clear(self):
         self.converged = False
@@ -208,7 +213,7 @@ class CCSDTQ:
         try:
             import numba  # noqa: F401
         except ImportError as exc:
-            raise ImportError('CCSDTQ needs numba. Install electrolites[selected-ci].') from exc
+            raise ImportError(f'{self._label} needs numba. Install electrolites[selected-ci].') from exc
         from ._ccsdtq_space import Layout
         self._settings()
         mf = self.mf
@@ -226,7 +231,7 @@ class CCSDTQ:
         no = [np.count_nonzero(o[i]) for o, i in zip(occ, idx)]
         nmo = list(map(len, idx))
         copies = 2 if self.restricted else 1
-        return Layout(no * copies, nmo * copies), idx
+        return Layout(no * copies, nmo * copies, self._order), idx
 
     def estimate(self):
         """Predict dimensions and additional array storage before transformation."""
@@ -247,7 +252,7 @@ class CCSDTQ:
         need = max(0.0, plan.host_mb - (plan.links_mb if resident else 0))
         if need > free:
             raise MemoryError(
-                f'CCSDTQ requires about {need:.1f} MB of additional host '
+                f'{self._label} requires about {need:.1f} MB of additional host '
                 f'arrays, {free:.1f} MB available under max_memory'
             )
         if self.device == 'cpu':
@@ -261,7 +266,7 @@ class CCSDTQ:
         need = plan.device_mb - (plan.links_mb if resident else 0)
         if need > 0.9e-6 * free:
             raise MemoryError(
-                f'CCSDTQ requires about {need:.1f} MB of CUDA arrays, '
+                f'{self._label} requires about {need:.1f} MB of CUDA arrays, '
                 f'{free*1e-6:.1f} MB available'
             )
         return cp
@@ -281,6 +286,10 @@ class CCSDTQ:
     def _reference(self):
         mf = self.mf
         return (host(mf.mo_coeff), host(mf.mo_occ), host(mf.mo_energy), mf.mol.atom_coords())
+
+    def _projection(self, layout, fock, eri, xp):
+        from ._ccsdtq_ops import Projection
+        return Projection(layout, fock, eri, xp)
 
     def build(self):
         """Build the active integrals on the host and prepare the selected backend."""
@@ -324,7 +333,7 @@ class CCSDTQ:
             if 0 < o < len(i):
                 gap = np.linalg.eigvalsh(block[o:, o:])[0] - np.linalg.eigvalsh(block[:o, :o])[-1]
                 if gap < 1e-6:
-                    raise ValueError('CCSDTQ requires a positive occupied-virtual gap')
+                    raise ValueError(f'{self._label} requires a positive occupied-virtual gap')
             coeff.append(mo)
             fock.append(0.5 * (block + block.T))
         eri = _integrals(mf, coeff, self.auxbasis, self.max_memory, self.coupling)
@@ -335,8 +344,7 @@ class CCSDTQ:
         self.e_hf = float(mf.e_tot)
         if not np.isfinite(self.e_hf):
             raise ValueError('nonfinite HF energy')
-        from ._ccsdtq_ops import Projection
-        self._op = Projection(layout, fock, eri, xp)
+        self._op = self._projection(layout, fock, eri, xp)
         self._built = self._configuration()
         self._resources = self._budget()
         self._orbitals = tuple(np.array(x, copy=True) for x in self._reference())
@@ -381,7 +389,7 @@ class CCSDTQ:
         self.e_corr = self.history[-1].e_corr
         self.residual_norm = self.history[-1].residual_norm
         if not self.converged:
-            logger.warn(self, 'CCSDTQ did not converge, |R| = %.4e', self.residual_norm)
+            logger.warn(self, '%s did not converge, |R| = %.4e', self._label, self.residual_norm)
         return self.e_corr, self.amplitudes
 
     def run(self, initial=None):
@@ -414,16 +422,16 @@ class CCSDTQ:
         if not _integer(alpha) or not _integer(beta):
             raise ValueError('the excitation ranks must be integers')
         if self.amplitudes is None:
-            raise RuntimeError('run CCSDTQ first')
+            raise RuntimeError(f'run {self._label} first')
         for b in self._op.layout.blocks[1:]:
-            if b.rank <= 4 and (alpha, beta) == (b.alpha, b.beta):
+            if b.rank <= self._order and (alpha, beta) == (b.alpha, b.beta):
                 return self.amplitudes[b.start - 1 : b.stop - 1].reshape(-1, b.width)
         raise ValueError('no such excitation block')
 
     def strings(self, spin, rank):
         """Return occupied-orbital masks indexing a spin dimension of block()."""
-        if not _integer(spin) or spin not in (0, 1) or not _integer(rank) or not 0 <= rank <= 4:
-            raise ValueError('select alpha (0) or beta (1) and a rank from 0 to 4')
+        if not _integer(spin) or spin not in (0, 1) or not _integer(rank) or not 0 <= rank <= self._order:
+            raise ValueError(f'select alpha (0) or beta (1) and a rank from 0 to {self._order}')
         op = self._prepare()
         i, j = op.layout.ptr[spin][rank : rank + 2]
         return op.strings[spin][i:j].copy()

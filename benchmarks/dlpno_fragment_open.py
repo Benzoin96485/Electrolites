@@ -66,19 +66,23 @@ def orbitals(mf, kind, opts, previous):
     return np.hstack(blocks)
 
 
-def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False):
+def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False,
+          triples=None):
     mf = (scf.ROHF if kind == 'rohf' else scf.UHF)(mol)
     if driver == 'gpu-scf':
         mf = mf.to_gpu()
     mf.run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=150)
     return from_scf(mf, opts, kind=kind, driver=driver, previous=previous,
-                    singles=singles, ccsd=ccsd)
+                    singles=singles, ccsd=ccsd, triples=triples)
 
 
-def from_scf(mf, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False):
+def from_scf(mf, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False,
+             triples=None):
     """Relocalize an independently converged ROHF/UHF parent, including in a field."""
     if singles and ccsd:
         raise ValueError('The separate singles correction belongs to standalone MP2')
+    if triples and not ccsd:
+        raise ValueError('Triples require the high-spin CCSD parent')
     if not mf.converged:
         raise RuntimeError(f'{kind} reference failed to converge')
     cl = orbitals(mf, kind, opts, previous)
@@ -89,13 +93,13 @@ def from_scf(mf, opts, *, kind='rohf', driver='cpu', previous=None, singles=Fals
         if driver == 'gpu-scf':
             from electrolites.dlpno.uhf import UDLPNO
             engine = UDLPNO
-        obj = engine(mf, reference=kind, triples=None, c_lmo=cl, **opts)
+        obj = engine(mf, reference=kind, triples=triples, c_lmo=cl, **opts)
         if not ccsd:
             obj.stop_after = 'mp2'
     elif driver == 'gpu':
         if ccsd:
             from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
-            obj = DLPNO_CCSD_T(mf, triples=None, uhf_stability=None, c_lmo=cl, **opts)
+            obj = DLPNO_CCSD_T(mf, triples=triples, uhf_stability=None, c_lmo=cl, **opts)
         else:
             from electrolites.dlpno_mp2 import DLPNO_MP2
             obj = DLPNO_MP2(mf, singles=singles, uhf_stability=None, c_lmo=cl, **opts)

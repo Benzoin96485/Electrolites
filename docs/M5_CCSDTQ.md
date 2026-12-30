@@ -2,7 +2,8 @@
 
 [E03](Electrolites_Next_Development_Plan.md) adds
 [CCSDTQ](../electrolites/ccsdtq.py) alongside
-[the iterative triples models](M5_CC_TRIPLES.md). It solves for every
+[the iterative triples models](M5_CC_TRIPLES.md). [The determinant triples solver](M5_PROJECTED_TRIPLES.md)
+uses the same projection and iteration infrastructure. It solves for every
 independent single, double, triple and quadruple amplitude in the chosen
 spin and orbital space. The same projected equations run on CPU and one
 CUDA GPU. PySCF supplies molecular integrals and reference orbitals. The

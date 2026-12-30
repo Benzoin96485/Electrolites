@@ -180,7 +180,12 @@ expression above restricted to cubic constants with at most two different
 modes. `all_modes=True` removes the restriction. A gap below 10 cm⁻¹ raises an
 error for a coupled resonance. This follows the two-mode and harmonic-band
 conventions of [ORCA 7, §5.19.2](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html).
-Electrolites uses the supplied force field for all derivatives.
+Electrolites uses the supplied force field for all derivatives. For
+[mixed-level NEARIR](M3_NEARIR_XTB.md), `nearir_xtb.force_field` keeps
+the harmonic modes and atomic polar tensor at the reference level and
+uses GFN2-xTB for the higher derivatives. This compact field supports
+the semidiagonal calculation. Three-distinct-mode cubic derivatives
+require a full field.
 
 ## Rotational constants
 
@@ -391,16 +396,20 @@ electronic differences has been established.
    deperturbed def2-SVP fundamental at 3017.98 cm⁻¹ for mode 5. The coupled
    Electrolites value at the same threshold is 3074.43 cm⁻¹. The output
    provides no evidence for an additional variational step in that run.
-4. **NEARIR.** The ORCA checks explicitly request `XTBVPT2 False` to keep
+4. **NEARIR.** The original ORCA checks request `XTBVPT2 False` to keep
    RHF for the displaced derivatives. At `Delq 0.1` combination moments
    agree to $4.1\times10^{-6}$ e bohr. Maximum overtone differences are
    0.00302 (water) and 0.00604 (formaldehyde). Omitting partners with
    $\omega_k>1.8\,\omega_i$ as a diagnostic reduces them to
-   $2.4\times10^{-6}$ and $1.9\times10^{-6}$ e bohr. This empirical split
-   fits two molecules. The actual ORCA selection rule is unknown. At
+   $2.4\times10^{-6}$ and $1.9\times10^{-6}$ e bohr. This historical ratio
+   fit selects the same partners on these two molecules as a signed gap
+   $2\omega_i-\omega_k\ge0.002$ Eh. The latter alone also describes
+   [49 controlled read-Hessian runs](M3_NEARIR_XTB.md#overtone-screen).
+   The comparison script reports both. Neither filter enters the
+   physical two-mode model. At
    `Delq 0.5` the largest combination residual is $7.1\times10^{-5}$ e bohr.
-   Derivatives from the default GFN2-xTB model would require a custom
-   evaluator.
+   The separate [default GFN2-xTB audit](M3_NEARIR_XTB.md#dipole-precision)
+   quantifies the effect of the printed dipole precision at six steps.
 5. **Linear HCN.** The [ORCA 7 manual, §5.20](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vpt2.html)
    explicitly lists linear molecules as unsupported. At the
    [pinned PyVPT2 cc-pVDZ geometry](https://github.com/philipmnel/pyvpt2/blob/ab6b5b8d8257a64a64308af0a759b8b7f7262110/pyvpt2/tests/test_hcn.py#L7-L35)

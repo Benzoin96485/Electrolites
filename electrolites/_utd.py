@@ -26,7 +26,7 @@ class States(NamedTuple):
     residual: np.ndarray
 
 
-def reference(td):
+def reference(td, *, allow_casida=False):
     mf, mol = td._scf, td.mol
     if not mf.converged:
         raise ValueError('the reference must be converged')
@@ -45,12 +45,20 @@ def reference(td):
         from pyscf.tdscf import uhf, uks
     else:
         from gpu4pyscf.tdscf import uhf, uks
-    if isinstance(td, uks.CasidaTDDFT) or not isinstance(td, (uhf.TDA, uhf.TDHF)):
+    # A squared-frequency solver returns X and Y, but gen_vind acts on
+    # one reduced vector. Only the full-density ESA route rebuilds A,B.
+    casida = isinstance(td, uks.CasidaTDDFT)
+    if (casida and not allow_casida) or not isinstance(td, (uhf.TDA, uhf.TDHF)):
         raise NotImplementedError('use spin-conserving UHF/UKS TDA or the full X,Y response')
     frozen = getattr(td, 'frozen', None)
     if frozen is not None and not (isinstance(frozen, Integral) and frozen == 0):
         raise NotImplementedError('pass an unfrozen response and use explicit spin windows')
-    return mol.nelec, occ.shape[1], isinstance(td, uhf.TDA)
+    return mol.nelec, occ.shape[1], not casida and isinstance(td, uhf.TDA)
+
+
+def _all_windows(mf):
+    return [_Window(no, len(occ)-no, slice(0, no), slice(0, len(occ)-no))
+            for no, occ in zip(mf.mol.nelec, mf.mo_occ)]
 
 
 def _existing(td, windows, tda, xp):
@@ -65,7 +73,8 @@ def _existing(td, windows, tda, xp):
         raise ValueError('expected positive real excitation energies')
 
     def pack(pair):
-        if len(pair) != 2 or any(a.shape != w.shape for a, w in zip(pair, windows)):
+        if (pair is None or np.isscalar(pair) or len(pair) != 2
+                or any(getattr(a, 'shape', None) != w.shape for a, w in zip(pair, windows))):
             raise ValueError('expected alpha and beta occupied-by-virtual amplitudes')
         return xp.concatenate([xp.asarray(a).ravel() for a in pair])
 
@@ -86,8 +95,7 @@ def read(td, tda, root_tol, windows=None):
     mf = td._scf
     xp = array_module(mf.mo_coeff[0])
     if windows is None:
-        windows = [_Window(no, len(occ)-no, slice(0, no), slice(0, len(occ)-no))
-                   for no, occ in zip(td.mol.nelec, mf.mo_occ)]
+        windows = _all_windows(mf)
         e, x, y = _existing(td, windows, tda, xp)
         action, _ = td.gen_vind()
     else:

@@ -427,6 +427,9 @@ class UTriplesGPU:
         self._upair_tables()
         ntrip = len(self.trip)
         self.e_ijk = np.zeros(ntrip)
+        plan = getattr(self, 'fragment_plan', None)
+        if plan is not None and plan.subsystem is None and plan.cc_convention != 'nev_doublet':
+            self._fragment_tno_ranks = np.zeros((ntrip, 2), dtype=np.int32)
         self._trip_arr = np.array(self.trip, dtype=np.int64).reshape(-1, 3)
         self._npao_t = np.array([len(p) for p in self.t_paos], np.int64)
         self._nl_t = np.array([len(l) for l in self.t_lmos], np.int64)
@@ -458,8 +461,10 @@ class UTriplesGPU:
             busy = {}
 
             def collect(res):
-                ch_, e_, dv, dt = res
+                ch_, e_, dv, dt = res[:4]
                 self.e_ijk[ch_] = e_
+                if hasattr(self, '_fragment_tno_ranks'):
+                    self._fragment_tno_ranks[ch_] = res[4]
                 b = busy.setdefault(dv, [0, 0., 0])
                 b[0] += 1
                 b[1] += dt
@@ -520,6 +525,9 @@ class UTriplesGPU:
         from electrolites.dlpno.devmem import Prof
         self.__dict__.setdefault('_prof', Prof('U(T0)'))('tno')
         tn = self._tno_chunk(ch, Pv, self._t_cut_tno)
+        if hasattr(self, '_fragment_tno_ranks'):
+            self._fragment_tno_ranks[ch, 0] = tn['nfa']
+            self._fragment_tno_ranks[ch, 1] = tn['nfb']
         Va, Vb = tn['Xa'].shape[2], tn['Xbp'].shape[2]
         A = int(-(-self._naux_t[ch].max() // 32) * 32)
         L = int(padded(max(1, self._nl_t[ch].max())))
@@ -1227,7 +1235,7 @@ class _T0Ctx(UTriplesGPU):
                 return sum(size(x) for x in v)
             return 0
         for a, v in d.__dict__.items():
-            if a in skip:
+            if a in skip or a == '_fragment_tno_ranks':
                 continue
             # the tables (T0) needs, plus everything small (scalars, maps)
             if a not in cls.ATTRS and size(v) > (16 << 20):
@@ -1262,6 +1270,8 @@ class _T0Ctx(UTriplesGPU):
         f.cache_stats = dict(hit=0, miss=0, bytes=0.)
         c.dfi = f
         c.e_ijk = np.zeros(len(d.trip))
+        if hasattr(d, '_fragment_tno_ranks'):
+            c._fragment_tno_ranks = np.zeros_like(d._fragment_tno_ranks)
         return c
 
     def nva(self, p):
@@ -1307,4 +1317,7 @@ class _T0Ctx(UTriplesGPU):
         self._ut0_item(Pv, ch, save=False)
         e = self.e_ijk[ch].copy()
         self.e_ijk[ch] = 0.
-        return ch, e, cp.cuda.Device().id, time.perf_counter() - t0
+        result = ch, e, cp.cuda.Device().id, time.perf_counter() - t0
+        if hasattr(self, '_fragment_tno_ranks'):
+            return (*result, self._fragment_tno_ranks[ch])
+        return result

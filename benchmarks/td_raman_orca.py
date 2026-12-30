@@ -12,14 +12,14 @@ DATA = Path(__file__).with_name('data')/'td_raman_orca7.json'
 STEPS = (8, 4, 2, 1)
 
 
-def inputs():
+def inputs(*, reference=ir, steps=STEPS):
     """Include both signs on three axes and three sums in every state."""
-    zero = dict(ir.inputs())
-    for name in ir.CASES:
+    zero = dict(reference.inputs())
+    for name in reference.CASES:
         base = zero[name+'-g0']
         yield name+'-g0', base
         for axis in AXES:
-            for size in STEPS:
+            for size in steps:
                 for k in (size, -size):
                     f = ','.join(f'{k*.0001:.7f}' if c in axis else '0' for c in 'xyz')
                     field = f' EField {f}\n EFieldOrigin 0,0,0\n'
@@ -35,13 +35,13 @@ def archive():
     return json.loads(DATA.read_text())
 
 
-def estimates(rows, name, observable='gradient'):
-    """Four symmetric differences and three fourth-order estimates."""
+def estimates(rows, name, observable='gradient', *, steps=STEPS):
+    """All symmetric differences followed by adjacent fourth-order estimates."""
     if observable not in ('gradient', 'dipole'):
         raise ValueError('choose gradient or dipole')
     g0 = np.array(rows[name+'-g0'][observable])
     out = []
-    for size in STEPS:
+    for size in steps:
         p, m = (np.array([rows[f'{name}-{axis}{k}'][observable] for axis in AXES])
                 for k in (size, -size))
         values = ((g0-p)+(g0-m))/(size*.0001)**2

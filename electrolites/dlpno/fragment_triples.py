@@ -1,4 +1,4 @@
-"""RHF fragment triples on the energy's selected spatial triplets and TNO ranks."""
+"""Fragment triples on the energy's selected spatial triplets and TNO ranks."""
 import numpy as np
 
 from .dual import Dual, einsum
@@ -58,6 +58,9 @@ class TripleObjective:
 
 def _record(state, name, triplets, values):
     """Match FragmentPlan.record_triples, retaining differentiable source terms."""
+    if not hasattr(values, 'v'):
+        # The corresponding spin sector can be empty for a repeated SOMO.
+        values = state._dual(values)
     labels = state.fragment_plan.lmo_fragments
     keys = [tuple(sorted(int(labels[i]) for i in t)) for t in triplets]
 
@@ -96,6 +99,15 @@ def check_stationarity(parent):
     # them from its stopping norm. Re-evaluate the final coupled state.
     # Batched device iterations update every triplet at every step.
     from .ref_rhf import _rms
+    if hasattr(parent, 'e_ref'):
+        keys = set(parent.T3)
+        for key in keys:
+            residual = parent._triples_residual(key, keys)*(parent.D3[key] != 1.)
+            norm = _rms(residual)
+            if not np.isfinite(norm) or norm > parent.opt['R_CONVERGENCE']:
+                raise RuntimeError(f'Fragment spin triplet {key} has residual {norm:.3e}. '
+                                   'Reconverge the parent with T_CUT_ITER=0')
+        return
     links = parent._triples_couplings()
     for t, row in enumerate(links):
         norm = _rms(parent._triplet_residual(t, row))
@@ -104,7 +116,7 @@ def check_stationarity(parent):
                                'Reconverge the parent with T_CUT_ITER=0')
 
 
-def _t0(state, name, cut):
+def _t0(state, name, cut, *, open_shell=False):
     """One TNO stage, including the T0 subtraction in the iterative spaces."""
     parent = state._base
     source = parent.fragment_plan
@@ -112,28 +124,43 @@ def _t0(state, name, cut):
     expected = source.screen_triplets if screen else parent.trip
     if tuple(state.trip) != tuple(expected):
         raise RuntimeError(f'Fragment {name} triplets changed during response')
-    if name == 'iteration' and (not np.array_equal(state.strong_trip, parent.strong_trip)
-                                or not np.array_equal(state.tno_scale, parent.tno_scale)):
+    if name == 'iteration' and (not np.array_equal(state.tno_scale, parent.tno_scale)
+                                or (not open_shell and not np.array_equal(
+                                    state.strong_trip, parent.strong_trip))):
         raise RuntimeError('Fragment iterative TNO classification changed during response')
-    state.tno_transform(cut)
-    ranks = [x.shape[1] for x in state.X_tno]
+    reuse = open_shell and name == 'iteration' and state._shared_t0
+    if not reuse:
+        state.tno_transform(cut)
+    if open_shell:
+        if not screen and state.sot != parent.sot:
+            raise RuntimeError('Fragment spin triplets changed during response')
+        ranks = np.array([(state.nva(q), state.nvb(q)) for q in state.tp], dtype=int).reshape(-1, 2)
+    else:
+        ranks = np.array([x.shape[1] for x in state.X_tno], dtype=int)
     if not np.array_equal(ranks, source.tno_ranks[name]):
         raise RuntimeError(f'Fragment {name} TNO ranks changed during response')
-    state.diagnostics['fragments']['tno_ranks'][name] = ranks
-    if not ranks:
+    state.diagnostics['fragments']['tno_ranks'][name] = ranks.tolist()
+    if reuse:
+        return state.e_ijk.sum()
+    if not len(ranks) and not open_shell:
         state.e_ijk = state._dual(np.empty(0))
         return state._dual(0.)
-    return state.lccsd_t0(save=name == 'iteration')
+    share = open_shell and name == 'fine' and state._same_tno_ranks
+    if open_shell and name == 'fine':
+        state._shared_t0 = share
+    return state.lccsd_t0(save=name == 'iteration' or share)
 
 
-def replay(state):
+def replay(state, *, open_shell=False):
     """Differentiate prescreen, fine T0 and the scaled iterative increment."""
     opt = state.opt
     state.diagnostics['fragments']['tno_ranks'] = {}
     state.fragment_triples = {}
     state.triple_derivatives = {}
+    if open_shell:
+        state.triplet_ri_builds = state.triplet_ri_hits = 0
     state.triples_sparsity(True)
-    _t0(state, 'screen', opt['T_CUT_TNO_PRE'])
+    _t0(state, 'screen', opt['T_CUT_TNO_PRE'], open_shell=open_shell)
     # The split adjoint keeps individual scalar edges only until this
     # selection. Avoid joining the kept graphs to the screened source.
     values = state.e_ijk
@@ -147,14 +174,14 @@ def replay(state):
     del subset, values
     state.triples_sparsity(False)
     screened = state.de_t_screened+state._dual(0.)
-    fine = _t0(state, 'fine', opt['T_CUT_TNO'])
+    fine = _t0(state, 'fine', opt['T_CUT_TNO'], open_shell=open_shell)
     _record(state, 't0_kept', state.trip, state.e_ijk)
     total = fine+screened
     state.e.update(t0=total, t_screened=screened)
 
     if state.triples in ('t', 't1'):
         state.sort_triplets(fine)
-        crude = _t0(state, 'iteration', opt['T_CUT_TNO'])
+        crude = _t0(state, 'iteration', opt['T_CUT_TNO'], open_shell=open_shell)
         start = state.e_ijk
         iterative = state.lccsd_t_iterations()
         _record(state, 'iterative_correction', state.trip, state.e_ijk-start)

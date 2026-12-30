@@ -7,6 +7,8 @@ full X,Y roots of **one multiplicity** on a common reference. A pair of
 triplets gives the spin-free transition for one spin projection. There
 is no multiplicity factor. The default method `'cis'` continues to use
 [CIS/TDA singles](M3_TRANSIENT.md), including spin-conserving UHF/UKS.
+For all-orbital full X,Y roots on an unrestricted reference, use
+[spin-conserving quadratic response](M3_UTD_ESA.md) through the same API.
 
 ```python
 import numpy as np
@@ -134,8 +136,8 @@ The code supplies no frequency-dependent kernel to correct this pole.
 - Supported adiabatic kernels include LDA, GGA and kinetic energy
   density meta-GGA with third derivatives, including global and
   positive-range-separated hybrids. Nonlocal correlation and
-  Laplacian dependence are excluded. Unrestricted full X,Y roots,
-  core windows, spin flips, SOC, density fitting and solvent require
+  Laplacian dependence are excluded. Core windows, spin flips,
+  SOC, density fitting and solvent require
   separate response equations.
 - With $n=n_o n_v$, the dense intermediate eigensystem requires
   $O(n^2)$ memory and $O(n^3)$ diagonalization. The AO/MO matrices

@@ -43,8 +43,9 @@ singlets and spin-conserving UHF roots on CPU and CUDA. Both support
 frozen orbitals and density fitting. On CUDA, the same code also
 accepts [restricted](M1_RADC_CVS.md) and
 [unrestricted](M1_UADC_XAS.md) CVS-EE roots from a **single**
-projection. Core-to-valence transitions between different solves
-require a separate treatment. There is no spin projection of UHF
+projection. For [neutral core–valence absorption and emission](M3_ADC_CORE_VALENCE.md)
+between separate, matched projections use `adc_ops.core_valence`.
+There is no spin projection of UHF
 solutions. The operator conserves the chosen spin projection.
 
 ## Selecting and interpreting lines

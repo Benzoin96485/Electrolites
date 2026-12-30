@@ -251,3 +251,6 @@ def test_spin_block_monomer_convention_is_carried_and_checked():
     mismatch = replace(radical, method=(*radical.method[:-1], cuts))
     with pytest.raises(ValueError, match='matching reference'):
         led.interaction(d, [closed, mismatch])
+    d.solver.qro_fock = 'average'
+    with pytest.raises(RuntimeError, match='QRO Fock convention'):
+        led.interaction(d, [closed, mismatch])

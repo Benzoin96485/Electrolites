@@ -184,7 +184,8 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     return host(f)
 
 
-def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, excited=False):
+def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *,
+           excited=False, allow_casida=False):
     mf = td._scf
     mol = mf.mol
     if (mol.cart or np.any(mol.atom_charges() == 0) or getattr(mf, 'mm_mol', None) is not None
@@ -192,7 +193,7 @@ def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, e
             or getattr(td, 'with_solvent', None) is not None or hasattr(mol, 'lattice_vectors')):
         raise NotImplementedError('requires conventional spherical molecular response in vacuum')
     if host(mf.mo_occ).ndim == 2:
-        no, nmo, tda = _utd.reference(td)
+        no, nmo, tda = _utd.reference(td, allow_casida=allow_casida)
     else:
         mol, occ, no = _reference(mf)
         if (not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
@@ -309,7 +310,7 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
     """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
     channels, e, tda, err = states
     if not tda:
-        raise NotImplementedError("CIS/TDA roots required by default. For full restricted "
+        raise NotImplementedError("CIS/TDA roots required by default. For full "
                                   "X,Y roots use ops.transient with method='quadratic'.")
     i, j, skipped = _pairs(e, initial)
     all_pairs = isinstance(initial, str)
@@ -430,34 +431,51 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
 
     The default method='cis' takes converged all-orbital CIS/TDA roots,
     either restricted roots of one multiplicity or spin-conserving UHF/UKS roots.
-    For all-orbital RHF/RKS full X,Y roots of one multiplicity use
+    For all-orbital full X,Y roots from RHF/RKS (one multiplicity)
+    or UHF/UKS (spin-conserving) use
     method='quadratic' for the double residue or method='unrelaxed'
     for just its OO and VV blocks. Quadratic response requires a stable
-    singlet spectrum and rejects gaps within pole_tol hartree of any
-    singlet pole. Accepted gaps closer than 1e-3 hartree trigger a warning.
+    driven spectrum. It rejects gaps within pole_tol hartree of a
+    singlet (restricted) or spin-conserving (unrestricted) pole.
+    Accepted gaps closer than 1e-3 hartree trigger a warning.
     block_size controls third-order XC quadrature.
-    See docs/M3_TD_ESA.md for the adiabatic approximation and pole risks.
+    See docs/M3_TD_ESA.md and docs/M3_UTD_ESA.md for pole risks.
     return_density includes the spin-summed AO matrix D with <I|O|J> = Tr(O D).
     For unrestricted roots, spin_overlap gives the alpha and beta
-    contributions to the overlap of each pair of excited states.
+    contributions to the overlap of each pair of excited states. Full
+    unrestricted response with return_density also includes the two
+    spin_transition_density arrays in (spin, line, AO, AO) order.
+    For unrestricted quadratic response, response_builder records
+    'directional' or 'in-core'. The latter also returns matrix_residual,
+    the error of both matrix actions against the spin potential.
     The returned initial and final indices are one-based, ordered by the
     energy gap. Gaps at most 1e-8 Eh are omitted and listed in skipped_pairs.
     Optional multipoles include length and velocity ECD strengths. For a
     core window pass transient=initial to xas.analyze instead.
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                                  excited=True)
+                                  excited=True, allow_casida=method in ('quadratic', 'unrelaxed'))
     if not isinstance(return_density, (bool, np.bool_)):
         raise ValueError('return_density must be a boolean')
     if method not in ('cis', 'quadratic', 'unrelaxed'):
         raise ValueError("method must be 'cis', 'quadratic' or 'unrelaxed'")
     if method != 'cis':
-        if utda is not None:
-            raise NotImplementedError('full X,Y excited-state transitions require RHF/RKS')
-        from . import _td_esa
-        e = _td_esa.validate(td, no, nmo, pole_tol, block_size)
-        i, j, skipped = _pairs(e, initial)
-        dm, diagnostics = _td_esa.density(td, no, e, i, j, method, root_tol, pole_tol, block_size)
+        if utda is None:
+            from . import _td_esa
+            e = _td_esa.validate(td, no, nmo, pole_tol, block_size)
+            i, j, skipped = _pairs(e, initial)
+            dm, diagnostics = _td_esa.density(td, no, e, i, j, method, root_tol, pole_tol, block_size)
+        else:
+            if utda:
+                raise NotImplementedError('requires full X,Y TDHF/TDDFT roots')
+            from . import _utd_esa
+            e, r = _utd_esa.validate(td, no, nmo, pole_tol, block_size)
+            i, j, skipped = _pairs(e, initial)
+            spin, diagnostics = _utd_esa.density(td, no, e, r, i, j, method, root_tol, pole_tol,
+                                                 block_size)
+            dm = spin.sum(axis=0)
+            if return_density:
+                diagnostics['spin_transition_density'] = host(spin)
         xp = array_module(dm)
 
         def contract(integrals, odd):
@@ -466,7 +484,8 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
         result = _properties(td.mol, e[j]-e[i], point, xp, contract, lambda n: dm[n].T,
                              multipoles, semiclassical, angular_points)
         result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
-                      singlet=bool(td.singlet), tda=False, method=method, **diagnostics)
+                      singlet=bool(td.singlet) if utda is None else None, tda=False,
+                      method=method, **diagnostics)
         if return_density:
             result['transition_density'] = host(dm)
         return result

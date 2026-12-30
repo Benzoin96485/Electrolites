@@ -7,8 +7,8 @@ multiplier for the MP1 amplitude equation. See docs/M3_RADC_GRAD.md.
 import numpy as np
 
 
-def normalize(kind, vectors, o, v, xp):
-    """Symmetric normalization in the physical metric, including energy-only runs."""
+def metric(kind, vectors, o, v, xp):
+    """Apply the spin-adapted Gram matrix to columns in full active coordinates."""
     n, shape = {'ee': (o*v, (o, o, v, v)), 'ip': (o, (v, o, o)),
                 'ea': (v, (o, v, v))}[kind]
     if vectors.shape[0] != n + np.prod(shape):
@@ -21,7 +21,12 @@ def normalize(kind, vectors, o, v, xp):
         dual = d - .5*d.swapaxes(2, 3)
     else:
         dual = 2*d - d.swapaxes(1, 2)
-    gram = y.T @ y + vectors[n:].T @ dual.reshape(vectors[n:].shape)
+    return xp.vstack((y, dual.reshape(vectors[n:].shape)))
+
+
+def normalize(kind, vectors, o, v, xp):
+    """Symmetric normalization in the physical metric, including energy-only runs."""
+    gram = vectors.T @ metric(kind, vectors, o, v, xp)
     w, q = xp.linalg.eigh(.5*(gram+gram.T))
     if not float(w[0]) > max(1.e-16, 1.e-8*float(w[-1])):
         raise ValueError('linearly dependent ADC roots')
