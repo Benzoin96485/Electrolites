@@ -93,11 +93,11 @@ def native(folder, name, orca):
                 pp=float(singles[-1])/100 if singles else None)
 
 
-def solve(mf, groups, opts, *, gpu, mode='spin_blocks'):
+def solve(mf, groups, opts, *, gpu, mode='spin_blocks', somo='paper'):
     if gpu:
         from electrolites.hfld import HFLD
         d = HFLD(mf, groups, strong_model='pair_domain', pair_density='nev_doublet',
-                 qro_fock=mode, uhf_stability=None, **opts)
+                 qro_fock=mode, nev_somo=somo, uhf_stability=None, **opts)
         d.kernel()
         s, x, ld = d.solver, d.excitations, d.e_corr
     else:
@@ -105,7 +105,7 @@ def solve(mf, groups, opts, *, gpu, mode='spin_blocks'):
         validate_reference(mf, opts.get('frozen_core', True))
         reference = 'qro' if mf.mo_occ.ndim == 2 else 'rohf'
         s = CPUUDLPNO(mf, fragments=groups, reference=reference, qro_fock=mode,
-                      hfld_nev=True, triples=None, **opts)
+                      hfld_nev=True, nev_somo=somo, triples=None, **opts)
         s.fragment_plan.restrict_doubles(strong_model='pair_domain')
         s.kernel()
         if s.fragment_plan.weak_only:
@@ -138,7 +138,9 @@ def summary(s, energy):
             zero += pair.pao
     return dict(energy=energy, pao=pao.tolist(), pno=pno.tolist(), zero=zero.tolist(),
                 ii=sorted(v for i, (_, v) in s.nev_singles.items() if i != s.nda),
-                pp=s.nev_singles[s.nda][1],
+                pp=s.nev_singles[s.nda][1], pp_rank=s.nev_singles[s.nda][0],
+                nev_somo=s.nev_somo, pp_min_gap=s.nev_somo_gap,
+                pp_positive=s.nev_somo_positive,
                 zero_pairs=[dict(occupied=p.occupied, energy=sum(p.pao))
                             for p in pairs if not p.rank],
                 **{k: sorted(v) for k, v in traces.items()})
@@ -150,6 +152,7 @@ def main():
     parser.add_argument('--native', type=Path, help='root of ORCA scratch runs to read or generate')
     parser.add_argument('--orca', type=Path, help='run this ORCA executable under --native')
     parser.add_argument('--backend', choices=['cpu', 'gpu', 'none'], default='cpu')
+    parser.add_argument('--somo', choices=('paper', 'removal'), default='paper')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if args.orca and not args.native:
@@ -165,10 +168,13 @@ def main():
         if args.backend == 'none':
             out[name] = ref
             continue
-        s, energy = solve(*inputs(name), gpu=args.backend == 'gpu')
+        s, energy = solve(*inputs(name), gpu=args.backend == 'gpu', somo=args.somo)
         record = out[name] = summary(s, energy)
         differences = {k: round((energy[k]-v)*1.e6, 6) for k, v in ref['energy'].items()}
-        print(name, 'zero-rank UMP2', round(sum(record['zero'])*1.e6, 6),
+        trace_error = record['pp'] - ref['pp'] if ref['pp'] is not None else None
+        print(name, record['nev_somo'], 'pp rank', record['pp_rank'],
+              'pp trace difference', trace_error,
+              'zero-rank UMP2', round(sum(record['zero'])*1.e6, 6),
               'errors in microhartree', differences, flush=True)
     if args.output:
         args.output.write_text(json.dumps(out, indent=2)+'\n')

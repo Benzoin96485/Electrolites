@@ -29,11 +29,6 @@ def singles_scale(value):
     return float(value)
 
 
-def check_somo(mode):
-    if not isinstance(mode, str) or mode not in ('paper', 'removal'):
-        raise ValueError("nev_somo must be 'paper' or 'removal'")
-
-
 @dataclass
 class Spaces:
     """Diagonal DOMO doubles projectors in the larger T1 spin frames.
@@ -113,11 +108,7 @@ def _pair(s, p, gpu):
     if somo and i == j:
         # Only for the artificial pp pair of Eq. (104). The choice
         # does not change UMP2 or the physical ip denominators.
-        if s.nev_somo == 'removal':
-            fi = -fi
-        denominator = 2*fi - eps[:, None] - eps
-        s.nev_somo_gap = float(np.min(abs(denominator)))
-        s.nev_somo_positive = int(np.count_nonzero(denominator > 0.))
+        fi = nev.somo_fock(s, fi, eps)
     d, energy = nev._density(k, eps, fi, fj, fa[o, o], fb[o, o], diagonal=i == j,
                              somo=somo, fia=s.Fa_lp[i, s.pao[p]] @ x)
     cut = opt['T_CUT_PNO']
@@ -218,7 +209,7 @@ def run(s):
     s.nev_pairs, s.nev_singles, s.nev_spaces, s.nev_pp = {}, {}, None, None
     s.nev_somo_gap = s.nev_somo_positive = None
     validate(s.mf, s.frozen_core)
-    check_somo(s.nev_somo)
+    nev.check_somo(s.nev_somo)
     if s.triples not in (None, 't0'):
         raise NotImplementedError('nev_doublet supports CCSD and semicanonical T0')
     if any(os.environ.get(k) for k in ('DLPNO_CC_AMP', 'DLPNO_LMP2_AMP', 'DLPNO_CKPT_PNO')):

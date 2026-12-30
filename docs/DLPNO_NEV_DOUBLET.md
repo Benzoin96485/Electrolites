@@ -47,7 +47,7 @@ Neither the default high-spin model nor the RHF presets are changed.
 ## Construction and limits
 
 [Saitow et al., JCP 146, 164105 (2017)](https://doi.org/10.1063/1.4981521),
-``II B, II E, III B and Appendices A and B give the spin-free pair
+Sections II B, II E, III B and Appendices A and B give the spin-free pair
 spaces and an alternative UMP energy correction. The [one-SOMO
 reduction](HFLD_NEV.md#reduction-to-one-somo) defines the PAO density
 matrices and semilocal energy numerators used here.

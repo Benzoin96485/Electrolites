@@ -60,6 +60,24 @@ def test_device_pair_model(name, empty):
     assert abs(model.excitations.pairs[0, 1]-ref['energy']['strong']) < 2e-7
 
 
+def test_device_somo_sign_and_ld():
+    mf, groups, opts = inputs('water_oh_fixed')
+    model = HFLD(mf.to_gpu(), groups, strong_model='pair_domain', led=True,
+                 qro_fock='spin_blocks', pair_density='nev_doublet', nev_somo='removal',
+                 uhf_stability=None, **opts)
+    model.kernel()
+    summary_gpu = summary(model.solver, {})
+    assert model.nev_somo == summary_gpu['nev_somo'] == 'removal'
+    assert summary_gpu['pp_rank'] == 19 and summary_gpu['pp_positive'] == 6
+    ref = json.loads(ARCHIVE.read_text())['water_oh_fixed']
+    assert abs(summary_gpu['pp'] - ref['pp']) < 1e-10
+    assert abs(model.weak.sum() - ref['energy']['weak']) < 1e-10
+    assert 1.e-8 < model.excitations.singles.sum() - ref['energy']['singles'] < 2.e-8
+    assert abs(model.e_tot - mf.e_tot - model.e_corr) < 1e-11
+    from electrolites import adld
+    assert abs(adld.local(model).energy - model.e_corr) < 1e-12
+
+
 def test_device_nev_options():
     mf, groups, _ = inputs('heoh_normal')
     default = HFLD(mf, groups, strong_model='pair_domain', uhf_stability=None)
@@ -71,6 +89,14 @@ def test_device_nev_options():
         HFLD(mf, groups, pair_density='nev')
     with pytest.raises(ValueError, match='pair_density'):
         HFLD(mf, groups, hfld_nev=True)
+    with pytest.raises(ValueError, match='pair_density'):
+        HFLD(mf, groups, strong_model='pair_domain', nev_somo='removal')
+    nev = dict(pair_density='nev_doublet', strong_model='pair_domain')
+    with pytest.raises(ValueError, match='nev_somo'):
+        HFLD(mf, groups, nev_somo=None, **nev)
+    for conflicting in (dict(cc_singles_scale=.1), dict(cc_convention='nev_doublet')):
+        with pytest.raises(ValueError, match='pair_density'):
+            HFLD(mf, groups, nev_somo='removal', **nev, **conflicting)
     triplet, groups, _ = qro_inputs('hech2')
     with pytest.raises(ValueError, match='doublet'):
         HFLD(triplet, groups, pair_density='nev_doublet', strong_model='pair_domain')

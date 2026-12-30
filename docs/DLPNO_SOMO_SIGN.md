@@ -10,7 +10,7 @@ denominator, spin sum or weak pair classification.
 
 The diagonal pair \(pp\) of the single alpha SOMO cannot carry a
 double excitation. [Saitow et al., JCP 146, 164105 (2017)](https://doi.org/10.1063/1.4981521),
-`II E, Eqs. (103)–(105), introduce an approximate density to obtain
+Section II E, Eqs. (103)–(105), introduce an approximate density to obtain
 its singles. In an orthonormal PAO frame diagonalizing the spin-average
 Fock operator, let \(f_p=(F^\alpha_{pp}+F^\beta_{pp})/2\) and call the
 virtual eigenvalues \(\epsilon_a\). Write the two controls as
@@ -96,6 +96,11 @@ For He···OH in the `tied` control the CCSD discrepancy changes from
 −2.406 to −2.972 µEh. The printed occupation traces select the second
 sign much more clearly than the CC energies. The existing calculation
 and the new model's default therefore retain the published convention.
+
+The [HFLD control](HFLD_NEV.md#auxiliary-somo-sign-control) varies
+the same sign in a different model that excludes intra-subsystem
+doubles. It independently tests the sign at other cutoffs, including
+the all-weak case where there is no CC energy to compare.
 
 ## Reproduction
 

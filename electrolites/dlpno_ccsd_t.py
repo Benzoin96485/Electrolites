@@ -66,16 +66,23 @@ class DLPNO_CCSD_T:
         if integral_backend not in ('dense', 'local'):
             raise ValueError("integral_backend must be 'dense' or 'local'")
         self.integral_backend = integral_backend
-        if cc_convention == 'nev_doublet':
+        if opts.get('hfld_nev') is True:
+            if cc_convention != 'default' or cc_singles_scale is not None:
+                raise ValueError("hfld_nev is incompatible with CC pair-space overrides")
+            from electrolites.hfld_nev import check_somo
+            check_somo(nev_somo)
+            opts['nev_somo'] = nev_somo
+        elif cc_convention == 'nev_doublet':
             if self._standalone_mp2 or integral_backend != 'dense':
                 raise NotImplementedError('nev_doublet requires doublet CC with standard RI')
-            from electrolites.dlpno.nev_spaces import check_somo, singles_scale, validate
+            from electrolites.dlpno.nev_spaces import singles_scale, validate
+            from electrolites.hfld_nev import check_somo
             validate(mf, frozen_core)
             check_somo(nev_somo)
             opts.update(cc_convention=cc_convention, cc_singles_scale=singles_scale(cc_singles_scale),
                         nev_somo=nev_somo)
         elif nev_somo != 'paper':
-            raise ValueError("nev_somo requires cc_convention='nev_doublet'")
+            raise ValueError('nev_somo requires the doublet NEV-PNO model')
         elif cc_singles_scale is not None:
             if cc_convention != 'gross_unordered':
                 raise ValueError("cc_singles_scale requires cc_convention='gross_unordered'")
