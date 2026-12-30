@@ -1761,6 +1761,34 @@ accounts for the residual of the Q–Q Cartesian block to 8.27 × 10⁻¹²
 Eh/bohr². The ground-state controls agree. The relation does not
 explain all nuclear derivatives or establish the internal cause.
 
+### Sensitivity to additional inline charges
+
+The [multiorbital controls](M3_CIS_CHARGE_CONTROL.md) compare 756
+curvature entries from nine geometries on S₁ and S₂. A generalization
+of the two-orbital relation to full occupied and virtual blocks fails
+on all 18 states. A revised expression including amplitude response
+still fails on the 6-31G tests. Neither expression is used for energies
+or derivatives.
+
+In [LiH with two probes](M3_CIS_CHARGE_CONTROL.md#a-spectator-ring-with-zero-electronic-potential-in-this-basis),
+six additional inline charges of alternating sign form a regular
+hexagon about the molecular axis. In this s,p basis their contributions
+cancel for every AO pair. At charge magnitude 10⁻⁷ the largest residual
+AO potential element is 2.09e−18 Eh. After subtracting the known
+classical curvature, the original Q2-z diagonal changes by +1.6732e−4
+on S₁ and the Q1-x diagonal by +1.9765e−4 Eh/bohr² on S₂ in `Freq`.
+Assigning zero to the six added charges restores the initial values
+to 1e−14. The last printed CP-TDA iteration index changes from 2 to 1
+for the nonzero charges.
+
+The same subtraction applied to central differences of ORCA gradients
+leaves the **entire** original 6×6 blocks invariant to 1.15e−9 Eh/bohr².
+The minimum state overlap exceeds 0.99999979. The comparison uses
+96 additional displaced `EnGrad` runs for the small ring charges and
+a second geometry with two rings. These observations show sensitivity
+to extra perturbations with no electronic effect in this basis.
+The iteration index is a correlation. It does not establish the cause.
+
 ### Reproduce the Hessian comparisons
 
 Run the [ORCA-only replay](../benchmarks/tda_hessian_orca.py) from the

@@ -12,6 +12,8 @@ order) or gradients from 215 jobs. All numbers below refer to total
 energies in Hartree and distances in bohr. Curvatures are in Eh/bohr².
 The comparison uses Cartesian derivatives before any mode projection.
 None of the reported residual formulas enter Electrolites.
+See the [multiorbital tests](M3_CIS_CHARGE_CONTROL.md) for failed
+extensions and an independent test of sensitivity to added charges.
 
 ## Two-center experiment
 

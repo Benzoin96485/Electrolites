@@ -11,7 +11,11 @@ and the integral and grid derivatives are analytic. The
 include a discrepancy between that release's analytic singlet Hessians
 and its own displaced energies and gradients. A [two-orbital
 experiment](M3_CIS_SINGLE_CHANNEL.md) removes possible root mixing
-and supplies an independent reference for both spins.
+and supplies an independent reference for both spins. In a separate
+[multiorbital test](M3_CIS_CHARGE_CONTROL.md), adding charges whose
+combined electronic potential vanishes in the chosen AO space alters
+some ORCA excited-state curvatures even after the classical contribution
+is removed.
 
 ## Example at a CIS minimum
 
