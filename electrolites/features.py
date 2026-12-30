@@ -496,7 +496,8 @@ register('phosphorescence', 'phosphorescence',
              'spectra and thermal radiative rates with CPU or GPU quadrature.')
 register('nonradiative', 'nonradiative',
          doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
-             'conversion rates with spin-orbit or nonadiabatic couplings.')
+             'conversion rates with spin-orbit or nonadiabatic couplings and optional '
+             'CUDA vibrational integration.')
 register('chiroptical', 'chiroptical',
          doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
              'and phosphorescence with CPU or GPU spectral integration.')
@@ -590,6 +591,9 @@ register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
 
+register('td_window_grad', 'td_window_grad',
+         doc='[G02, G05, G06, M3] Total gradients and relaxed densities of canonical '
+             'restricted TD and TDA windows with frozen orbitals or selected pairs')
 register('triplet_grad', 'triplet_grad',
          doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
              'from conventional molecular RHF/RKS on CPU or GPU, including '
@@ -684,6 +688,12 @@ register('magrelax', 'magrelax',
          doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
              'secular density dynamics with one- and two-phonon rates')
 
+register('td_hessian', 'td_hessian',
+         doc='[G01, G02, M3] Analytic Hessians for isolated restricted full TDHF and '
+             'TDDFT singlets and triplets in vacuum and LR-C-PCM')
+register('td_response', 'td_response',
+         doc='[G01, I11, I13, M3] Static electric response and harmonic IR of isolated '
+             'full TDHF and TDDFT states, including LR-C-PCM')
 register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '

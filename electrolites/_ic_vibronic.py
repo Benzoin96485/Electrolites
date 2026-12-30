@@ -51,22 +51,26 @@ def _basis(levels, n, size, limit):
     return levels, np.indices(levels).reshape(n, -1)
 
 
-def _operator(linear, levels, quanta, momentum=False):
+def _operator(linear, levels, quanta, momentum=False, *, xp=np):
     """Kronecker sum with x=(a+a†)/sqrt(2) or d/dx=(a-a†)/sqrt(2)."""
     n = quanta.shape[1]
-    out = np.zeros((linear.shape[0]*n, linear.shape[1]*n), dtype=linear.dtype)
+    linear = xp.asarray(linear)
+    out = xp.zeros((linear.shape[0]*n, linear.shape[1]*n), dtype=linear.dtype)
     for j, q in enumerate(quanta):
         high = np.flatnonzero(q)
         low = high-prod(levels[j+1:])
-        a = np.zeros((n, n))
-        a[low, high] = np.sqrt(q[high]/2)
-        a[high, low] = -a[low, high] if momentum else a[low, high]
-        out += np.kron(linear[:, :, j], a)
+        a = xp.zeros((n, n))
+        element = xp.asarray(np.sqrt(q[high]/2))
+        low, high = xp.asarray(low), xp.asarray(high)
+        a[low, high] = element
+        a[high, low] = -element if momentum else element
+        out += xp.kron(linear[:, :, j], a)
     return out
 
 
 def ic_vibronic(frequency, nac, *, initial_hamiltonian, final_hamiltonian, initial_slopes,
-                final_slopes, levels, temperature=298.15, gamma=50., sigma=0., max_dimension=2048):
+                final_slopes, levels, temperature=298.15, gamma=50., sigma=0., max_dimension=2048,
+                backend='cpu'):
     """Thermal IC with linear mixing inside each group on a shared harmonic basis.
 
     Give Hermitian electronic Hamiltonians in cm^-1 at one geometry with
@@ -75,7 +79,10 @@ def ic_vibronic(frequency, nac, *, initial_hamiltonian, final_hamiltonian, initi
     order and atomic units as in ic_subspace. The intergroup momentum
     coupling is perturbative. Increase levels to check both oscillator
     cutoffs. See docs/M3_IC_SUBSPACE.md for the small-system limits.
+    backend='gpu' builds and diagonalizes both dense blocks on CUDA
+    and performs the broadened transition sum there.
     """
+    vibronic._check_backend(backend)
     freq = vib._frequencies(frequency, 'mode frequencies')
     d = couplings(nac, len(freq))
     nf, ni, m = d.shape
@@ -83,29 +90,41 @@ def ic_vibronic(frequency, nac, *, initial_hamiltonian, final_hamiltonian, initi
     temp = vib._nonnegative(temperature, 'temperature')
     levels, q = _basis(levels, m, max(nf, ni), max_dimension)
     n = q.shape[1]
-    ladder = freq @ q  # the common zero-point contribution cancels
+    xp, broaden = np, voigt_profile
+    if backend == 'gpu':
+        import cupyx
+        from . import _golden_rule_gpu as gpu
+        xp, broaden = gpu.cp, gpu.voigt_profile
+    ladder = xp.asarray(freq @ q)  # the common zero-point contribution cancels
 
     def diagonalize(name, size, hamiltonian, slopes):
         h = hermitian(hamiltonian, (size, size), name+'_hamiltonian')
         g = hermitian(slopes, (size, size, m), name+'_slopes')
-        block = np.kron(h, np.eye(n)).astype(np.result_type(h, g), copy=False)
-        block[np.diag_indices(len(block))] += np.tile(ladder, size)
-        block += _operator(g, levels, q)
-        return np.linalg.eigh(block)
+        block = xp.kron(xp.asarray(h), xp.eye(n)).astype(np.result_type(h, g), copy=False)
+        block[xp.diag_indices(len(block))] += xp.tile(ladder, size)
+        block += _operator(g, levels, q, xp=xp)
+        if xp is np:
+            return np.linalg.eigh(block)
+        with cupyx.errstate(linalg='raise'):
+            return xp.linalg.eigh(block)
 
     ei, ui = diagonalize('initial', ni, initial_hamiltonian, initial_slopes)
     ef, uf = diagonalize('final', nf, final_hamiltonian, final_slopes)
-    weights = populations(ei, temp)
-    active = weights > 0.
-    operator = _operator(d*np.sqrt(freq*vib._WN), levels, q, momentum=True)
-    amplitude = uf.conj().T @ (operator @ ui[:, active])
-    delta = voigt_profile(ei[None, active]-ef[:, None], sigma, gamma)
+    initial = host(ei)
+    weights = populations(initial, temp)
+    active = xp.asarray(np.flatnonzero(weights > 0.))
+    p = xp.asarray(weights[weights > 0.])
+    operator = _operator(d*np.sqrt(freq*vib._WN), levels, q, momentum=True, xp=xp)
+    selected = ui[:, active]
+    amplitude = uf.conj().T @ (operator @ selected)
+    delta = broaden(ei[active][None, :]-ef[:, None], sigma, gamma)
     factor = 2*np.pi*nist.HARTREE2J/(nist.HBAR*vib._WN)
-    rate = factor*((abs(amplitude)**2*delta).sum(axis=0) @ weights[active])
+    rate = factor*((abs(amplitude)**2*delta).sum(axis=0) @ p)
     # Small population on the initial boundary alone cannot guarantee
     # convergence. Highly excited final levels may also carry intensity.
-    occupation = (abs(ui[:, active])**2 @ weights[active]).reshape(ni, n).sum(axis=0)
-    edge = (q == np.asarray(levels)[:, None]-1) @ occupation
-    return dict(process='ic_vibronic', rate=float(rate), frequency=freq, levels=levels,
-                initial_levels=ei, final_levels=ef, weights=weights, boundary_population=edge,
+    occupation = (abs(selected)**2 @ p).reshape(ni, n).sum(axis=0)
+    edge = xp.asarray(q == np.asarray(levels)[:, None]-1) @ occupation
+    return dict(process='ic_vibronic', rate=float(rate), spectral_backend=backend,
+                frequency=freq, levels=levels, initial_levels=initial, final_levels=host(ef),
+                weights=weights, boundary_population=host(edge),
                 temperature=temp, gamma=gamma, sigma=sigma)

@@ -1710,6 +1710,28 @@ as diagnostics and provide `lower_space='complete'` to check that
 dependence. Neither changing this space nor rescaling the energies
 is justified as a general correction to the ORCA results.
 
+## Selected canonical orbitals in TDA and full TD gradients
+
+[The orbital-window checks](M3_TD_WINDOW_GRAD.md#orca-700-cross-check)
+cover 313 ORCA 7.0.0 jobs. Five core-triplet calculations terminated
+normally and printed a gradient after Davidson reached its iteration
+limit. They are excluded. The replacement six-root series converged.
+
+For bent HCN with `OrbWin[0] = 2,5,8,12`, the printed TDHF triplet
+gradient differs from reoptimized ORCA energies by up to
+0.0159116 Eh/bohr. The printed dipole differs from independent field
+slopes by up to 0.0489561 e bohr. The canonical rotation response gives
+agreement with these energy derivatives to 4.32e−8 and 7.05e−8,
+respectively. The water RHF control including every orbital pair agrees
+within 2.68e−9 Eh/bohr on the tested axis.
+
+The exported HF densities locate the largest change in their
+occupied–virtual block. A [source-term hypothesis](M3_TD_WINDOW_GRAD.md#a-test-of-the-rhf-orbital-equation)
+from water predicts four independent HCN gradient discrepancies to
+1.40e−8 Eh/bohr without adjusting parameters. This is evidence about
+the outputs. It does not establish how the program implements that
+term, and the same simple expression is insufficient for hybrid DFT.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested
@@ -1918,6 +1940,24 @@ closer to the **same** ground-state block for all three roots. The
 selected-state field derivatives differ from it by up to 6.88 atomic
 units. Use explicitly selected relaxed dipoles or gradients under fields
 to check IR intensities independently of a Hessian comparison.
+
+### Full TDHF with numerical frequencies
+
+The [102-job full TDHF check](M3_TD_HESSIAN.md#orca-700-controls)
+uses two stationary LiH geometries and three states of water, all
+with def2-SVP and no orbital truncation. In ORCA 7.0.0, extrapolating
+the two `NumFreq` steps reproduces the analytic Hessians to
+8.39 × 10⁻⁸ Eh/bohr². Yet the numerical dipole derivatives at
+0.001 bohr differ from the ground-state `Freq` derivatives by at most
+1.27 × 10⁻⁷ a.u. The largest discrepancy against the selected excited
+state is 7.02 a.u.
+
+For LiH S₁ and S₄, the printed IR intensities are 254.40 and
+255.37 km/mol. Independently requested relaxed dipoles at displaced
+geometries, selected-state forces under electric fields and mixed
+energy differences all support 414.90 and 5.52 km/mol using the same
+masses. This identifies a specific output inconsistency. The internal
+source of the numerical frequency dipole block is unknown.
 
 ## Singlet CIS and TDA Hessians
 

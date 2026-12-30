@@ -38,8 +38,10 @@ the branching fraction of a molecule.
   conventional all-electron RHF or RKS reference in vacuum at the final
   minimum or the common reference geometry for a two-gradient IC model.
   A GPU reference uses GPU4PySCF for electronic response.
-  Small SOMF calculations, vibrational projection and quadrature can run
-  on the CPU. Results are host arrays.
+  Small SOMF calculations and vibrational projection can use the CPU.
+  Use `spectral_backend='gpu'` for [CUDA integration](M3_NONRADIATIVE_GPU.md).
+  Supplied modes take `backend='gpu'`. Integration defaults to CPU
+  and results are host arrays.
 - `isc_from_td(singlets, triplets, singlet=0, triplet=1, initial='triplet')`
   accepts converged roots on a common reference. Indices start at 1
   except that singlet 0 denotes S₀. For Tₙ → S₀ the default model
@@ -242,10 +244,11 @@ vibrational NAC vanish by symmetry. Both programs give rates below
   gap and a 250 cm⁻¹ Gaussian width. The fine-grid ORCA rate is
   3.88 × 10⁻⁴ s⁻¹, with an 11% change between time grids. Nearby gaps
   of 68000 and 72000 cm⁻¹ even give negative printed rates. For the
-  same fixed gap and independent modes the shifted integral and a sum
-  over thermal oscillator occupations both give 8.1322 × 10⁻⁸ s⁻¹.
-  The test uses the sum to check this tail. This numerical check does
-  not validate the physical choice of broadening.
+  same fixed gap and recomputed modes and SOC, the shifted integral and
+  a thermal occupation sum both give 8.1322 × 10⁻⁸ s⁻¹. With all inputs
+  taken from printed values, both give 8.1330 × 10⁻⁸ s⁻¹. See the
+  [input comparisons](M3_NONRADIATIVE_GPU.md#archived-orca-700-comparisons).
+  The physical choice of broadening needs separate justification.
 
 ### Reproduction
 

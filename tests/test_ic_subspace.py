@@ -6,6 +6,7 @@ import pytest
 from pyscf.data import nist
 from scipy.special import voigt_profile
 
+from _esd_backend import spectral_backend_fixture  # noqa: F401
 from benchmarks.ic_subspace import OPTIONS, difference, direct, groups, rotate, solve, transform
 from benchmarks.excited_ic import KT, WN, water
 from electrolites import nonradiative as nr
@@ -23,7 +24,7 @@ def h3():
 
 @pytest.mark.parametrize('temp', [None, 0., 300.])
 @pytest.mark.parametrize('mixed', [False, True])
-def test_unitary_changes_of_nearly_degenerate_bases(temp, mixed):
+def test_unitary_changes_of_nearly_degenerate_bases(temp, mixed, spectral_backend):
     rng = np.random.default_rng(943)
     a = rng.normal(size=(3, 2, 2))+1j*rng.normal(size=(3, 2, 2))
     ui, uf = [np.linalg.qr(rng.normal(size=(n, n))+1j*rng.normal(size=(n, n)))[0] for n in (2, 3)]
@@ -32,7 +33,7 @@ def test_unitary_changes_of_nearly_degenerate_bases(temp, mixed):
     if mixed:
         kw.update(duschinsky=[[.8, .6], [-.6, .8]], initial_frequency=[690., 1220.])
     b = transform(a, uf.conj(), ui)
-    r = nr.ic_subspace(**kw, nac=b, electronic_temperature=temp,
+    r = nr.ic_subspace(**kw, nac=b, electronic_temperature=temp, backend=spectral_backend,
                        initial_offsets=ui.conj().T @ np.diag(ei) @ ui,
                        final_offsets=uf.conj().T @ np.diag(ef) @ uf)
     expected = np.empty((3, 2))
@@ -45,11 +46,11 @@ def test_unitary_changes_of_nearly_degenerate_bases(temp, mixed):
     np.testing.assert_allclose(r['rate'], expected.sum(axis=0) @ p/p.sum(), rtol=1e-10)
 
 
-def test_zero_temperature_ground_multiplet_and_analytic_limit():
+def test_zero_temperature_ground_multiplet_and_analytic_limit(spectral_backend):
     d = np.arange(1., 7.).reshape(2, 3, 1)*.001
     r = nr.ic_subspace([800.], [0.], 820., d, initial_offsets=np.diag([0., 0., 70.]),
                        final_offsets=np.diag([-20., 20.]), temperature=0., electronic_temperature=0.,
-                       gamma=50., sigma=65.)
+                       gamma=50., sigma=65., backend=spectral_backend)
     np.testing.assert_array_equal(r['weights'], [.5, .5, 0.])
     factor = 4*np.pi**2*nist.LIGHT_SPEED_SI*100
     y = factor*(800.*WN/2)*d[:, :, 0]**2*voigt_profile(r['pair_gaps']-800., 65., 50.)
@@ -57,19 +58,19 @@ def test_zero_temperature_ground_multiplet_and_analytic_limit():
     assert r['rate'] == pytest.approx(y[:, :2].sum()/2, rel=1e-10)
 
 
-def test_exact_degeneracy_transfers_strength_between_channels():
+def test_exact_degeneracy_transfers_strength_between_channels(spectral_backend):
     # Rotate a single bright path into four equal contributions.
     d = np.zeros((2, 2, 2))
     d[0, 0] = [.003, -.005]
     u = np.array([[1., 1.], [1., -1.]])/np.sqrt(2)
-    before = nr.ic_subspace(**MODEL, nac=d)
-    after = nr.ic_subspace(**MODEL, nac=transform(d, u, u))
+    before = nr.ic_subspace(**MODEL, nac=d, backend=spectral_backend)
+    after = nr.ic_subspace(**MODEL, nac=transform(d, u, u), backend=spectral_backend)
     assert np.count_nonzero(before['pair_rates']) == 1
     np.testing.assert_allclose(after['pair_rates'], before['pair_rates'][0, 0]/4, rtol=1e-11)
     assert before['rate'] == pytest.approx(after['rate'], rel=1e-11)
 
 
-def test_distinct_diagonal_slopes_against_independent_surfaces():
+def test_distinct_diagonal_slopes_against_independent_surfaces(spectral_backend):
     freq = 810.
     gi, gf = np.array([470., -390.]), np.array([-210., 600.])
     ei, ef = np.array([2450., 2390.]), np.array([25., -25.])
@@ -77,7 +78,7 @@ def test_distinct_diagonal_slopes_against_independent_surfaces():
     opt = dict(temperature=380., gamma=42., sigma=80.)
     r = nr.ic_vibronic([freq], d[..., None], levels=28, initial_hamiltonian=np.diag(ei),
                         final_hamiltonian=np.diag(ef), initial_slopes=np.diag(gi)[..., None],
-                        final_slopes=np.diag(gf)[..., None], **opt)
+                        final_slopes=np.diag(gf)[..., None], backend=spectral_backend, **opt)
     # Four separate displaced harmonic pairs. Use the two *relaxed*
     # initial energies for electronic populations in this separable case.
     mi, mf = ei-.5*gi**2/freq, ef-.5*gf**2/freq
@@ -89,7 +90,7 @@ def test_distinct_diagonal_slopes_against_independent_surfaces():
     assert r['rate'] == pytest.approx(expected, rel=1e-10)
 
 
-def test_noncommuting_vibronic_slopes_and_basis_changes():
+def test_noncommuting_vibronic_slopes_and_basis_changes(spectral_backend):
     rng = np.random.default_rng(53)
     a = rng.normal(size=(2, 2, 2))+1j*rng.normal(size=(2, 2, 2))
     g = 120.*(a+a.swapaxes(0, 1).conj())
@@ -98,19 +99,20 @@ def test_noncommuting_vibronic_slopes_and_basis_changes():
     ui = np.array([[.8, .6j], [.6j, .8]])
     uf = np.array([[.6, .8], [.8, -.6]])
     r = nr.ic_vibronic([750., 1030.], d, levels=[7, 8], initial_hamiltonian=ei,
-                        final_hamiltonian=ef, initial_slopes=g, final_slopes=-g)
+                        final_hamiltonian=ef, initial_slopes=g, final_slopes=-g, backend=spectral_backend)
     # Exchange the two modes and reverse the first original axis.
     def change(t, left, right):
         return transform(t, left.conj(), right)[:, :, ::-1]*[1, -1]
 
     b = nr.ic_vibronic([1030., 750.], change(d, uf, ui), levels=[8, 7],
                         initial_hamiltonian=ui.conj().T @ ei @ ui, final_hamiltonian=uf.T @ ef @ uf,
-                        initial_slopes=change(g, ui, ui), final_slopes=change(-g, uf, uf))
+                        initial_slopes=change(g, ui, ui), final_slopes=change(-g, uf, uf),
+                        backend=spectral_backend)
     assert b['rate'] == pytest.approx(r['rate'], rel=1e-11)
     np.testing.assert_allclose(b['boundary_population'][::-1], r['boundary_population'], rtol=1e-10)
 
 
-def test_final_ladder_convergence():
+def test_final_ladder_convergence(spectral_backend):
     f, a, b = np.array([830., 1050.]), np.array([100., -200.]), np.array([-70., 600.])
     d = np.array([-.002, .003])
     kw = dict(temperature=400., gamma=100., sigma=60.)
@@ -119,7 +121,7 @@ def test_final_ladder_convergence():
     def evaluate(levels):
         return nr.ic_vibronic(f, d[None, None], levels=levels, initial_hamiltonian=[[3100.]],
                                final_hamiltonian=[[0.]], initial_slopes=a[None, None],
-                               final_slopes=b[None, None], **kw)
+                               final_slopes=b[None, None], backend=spectral_backend, **kw)
 
     coarse = evaluate(6)
     assert coarse['boundary_population'].max() < 1e-6
@@ -220,9 +222,10 @@ def test_singleton_reduces_to_isolated_ic():
     assert block['predicted_e00'] == pytest.approx(isolated['predicted_e00'])
 
 
-def test_run_and_permuted_roots(h3):
+def test_run_and_permuted_roots(h3, spectral_backend):
     r = nr.run(h3._scf, 'ic_subspace', nroots=6, initial=[5, 4], final=[2, 1],
-               etf=True, solver='dense', **OPTIONS)
+               etf=True, solver='dense', spectral_backend=spectral_backend, **OPTIONS)
+    assert r['backend'] == 'cpu' and r['spectral_backend'] == spectral_backend
     assert r['spin'] == 'singlet' and r['response']['solver'] == 'dense'
     assert r['process'] == 'ic_subspace' and r['surface_model'] == 'centroid_gradients'
     assert r['rate'] == pytest.approx(2.5528544e7, rel=2e-6)
