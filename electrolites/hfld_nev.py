@@ -22,12 +22,21 @@ def validate_reference(mf, frozen_core):
     if nb <= (su.count_frozen_core(mol) if frozen_core else 0):
         raise ValueError('NEV-PNO HFLD requires an active doubly occupied orbital')
     occ = su.asnumpy(mf.mo_occ)
+    coeff = getattr(mf, 'mo_coeff', None)
+    matrices = coeff if isinstance(coeff, (list, tuple)) else (coeff,)
+    if not np.isrealobj(occ) or any(getattr(getattr(c, 'dtype', None), 'kind', '') == 'c'
+                                   for c in matrices):
+        raise ValueError('NEV-PNO HFLD requires real orbitals and occupations')
     if occ.ndim == 2 and occ.shape[0] == 2:
         valid = (np.isin(occ, (0., 1.)).all() and
                  np.array_equal(occ.sum(axis=1), [na, nb]))
     else:
         valid = (occ.ndim == 1 and np.isin(occ, (0., 1., 2.)).all() and
                  (occ == 2.).sum() == nb and (occ == 1.).sum() == 1)
+        # The ROHF solver slices the supplied spatial coefficients.
+        # Only the UHF/QRO path rebuilds the frame from the density.
+        if valid and np.any(occ[1:] > occ[:-1]):
+            raise ValueError('NEV-PNO HFLD requires DOMO, SOMO, virtual order for ROHF')
     if not valid or occ.shape[-1] <= na:
         raise ValueError('NEV-PNO HFLD requires integral doublet occupations and virtual orbitals')
 
