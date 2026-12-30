@@ -206,6 +206,9 @@ register('symmetry', 'symmetry',
 register('scalar_rel', 'scalar_rel',
          doc='[B01, B02] Molecular DKH, sfX2C and ZORA Hamiltonians, gradients '
              'and post-SCF scaled ZORA orbital energies')
+register('x2c_coulomb', 'x2c_coulomb',
+         doc='[B02] Projected scalar X2C Coulomb RHF and UHF, electric and spin '
+             'observables and analytic nuclear forces on CPU and CUDA.')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],
@@ -417,6 +420,8 @@ register('nonelectrostatic', 'nonelectrostatic',
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and numerical CEH response with optional external data.')
+register('draco_hessian', 'draco_hessian',
+         doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
          doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
@@ -615,7 +620,7 @@ register('phosphorescence', 'phosphorescence',
 register('nonradiative', 'nonradiative',
          doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
              'conversion rates with spin-orbit or nonadiabatic couplings and optional '
-             'CUDA vibrational integration.')
+             'CUDA vibrational integration, plus finite-mode vibronic dynamics.')
 register('chiroptical', 'chiroptical',
          doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
              'and phosphorescence with CPU or GPU spectral integration.')
