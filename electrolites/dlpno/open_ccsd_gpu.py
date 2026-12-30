@@ -149,20 +149,67 @@ extern "C" __global__ void weighted_scatter(const double *input, double *output,
 """, 'weighted_scatter')
 
 
+_TABLE_TILE_BYTES = 32 << 20
+
+
+def _upload_table(blocks, size, tile, stream):
+    """Transfer a CCSD table in its original C-order offset layout.
+
+    A large single-device plan has no packed host array for constants.
+    Put consecutive blocks into one pinned tile, including noncontiguous
+    slices. Wait for the stream before reusing the tile for other entries
+    or scatter indices. Large blocks need no full contiguous copy.
+    """
+    target = cp.empty(size, dtype=tile.dtype)
+    count = tile.size
+
+    def upload(start, size):
+        target[start:start+size].set(tile[:size], stream=stream)
+        stream.synchronize()
+        return start+size
+
+    offset = used = 0
+    for block in blocks:
+        if used and block.size > count-used:
+            offset = upload(offset, used)
+            used = 0
+        if block.size <= count:
+            tile[used:used+block.size].reshape(block.shape)[...] = block
+            used += block.size
+        else:
+            flat = block.reshape(-1) if block.flags.c_contiguous else block.flat
+            for lo in range(0, block.size, count):
+                n = min(count, block.size-lo)
+                tile[:n] = flat[lo:lo+n]
+                offset = upload(offset, n)
+    if used:
+        offset = upload(offset, used)
+    if offset != size:
+        raise RuntimeError('Inconsistent CCSD table')
+    return target
+
+
 class BatchedTranspose:
     """One device allocation per table, one schedule reused by every GMRES step."""
 
     def __init__(self, linear, *, plan=None):
         from .open_ccsd_batch import BatchPlan
 
-        if plan is None:
-            plan = BatchPlan(linear)
+        build = plan is None
+        if build:
+            plan = BatchPlan(linear, defer_pack=True)
         self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose',
                                device=cp.cuda.Device().id, calls=0,
                                **linear.statistics, **plan.statistics)
         if plan.statistics['device_bytes'] > cp.cuda.runtime.memGetInfo()[1]:
             raise MemoryError('CCSD transpose tables exceed device capacity. '
                               'Split the residual with DLPNO_OPEN_CCSD_DEVICES.')
+        if build:
+            if max(plan.statistics['fixed_bytes'], plan.statistics['scatter_bytes']) > _TABLE_TILE_BYTES:
+                plan._pack_scatters()
+                self.statistics['table_tile_bytes'] = _TABLE_TILE_BYTES
+            else:
+                plan._pack()
         self.stream = cp.cuda.Stream(non_blocking=True)
         self.graph = None
         self.steps = []
@@ -174,15 +221,23 @@ class BatchedTranspose:
 
     def _install(self, plan):
         from . import cuda_graph_replay, vbatch
+        tile = (_pinned(_TABLE_TILE_BYTES//8) if 'table_tile_bytes' in self.statistics else None)
+
+        def upload(a):
+            if tile is None or a.nbytes <= tile.nbytes:
+                return cp.asarray(a)
+            return _upload_table([a], a.size, tile.view(a.dtype), self.stream)
+
         with self.stream:
             self.work = cp.empty(plan.size)
-            self.fixed = cp.asarray(plan.constants)
+            self.fixed = (cp.asarray(plan.constants) if tile is None else
+                          _upload_table(plan.constants, plan.fixed_size, tile, self.stream))
             self.seed = self.work[int(plan.seed[0]):int(plan.seed[-1])+1]
             self.result = self.work[int(plan.result[0]):int(plan.result[-1])+1]
             gemm = vbatch._kern('vgemm')
             for level in range(plan.depth):
                 for s, d, src, dst, w, pos, neg in plan.scatter_groups(level):
-                    args = (self.work[s:], self.work[d:], cp.asarray(src), cp.asarray(dst), cp.asarray(w),
+                    args = (self.work[s:], self.work[d:], upload(src), upload(dst), upload(w),
                             np.int64(src.size), np.int64(pos), np.int64(pos+neg))
                     self.steps.append((_SCATTER, ((src.size+255)//256,), (256,), args))
                 for tm, tn, group in plan.product_groups(level):

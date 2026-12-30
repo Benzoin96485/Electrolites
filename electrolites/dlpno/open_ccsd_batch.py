@@ -315,7 +315,18 @@ class BatchPlan:
             ('workspace_bytes', 'fixed_bytes', 'scatter_bytes', 'table_bytes'))
 
     def _pack(self):
-        self.constants = np.concatenate(self.constants, dtype=np.float64) if self.constants else np.empty(0)
+        # A reshaped destination accepts a strided source directly.
+        # Avoid a separate ravel copy of every transposed DF block.
+        flat = np.empty(self.fixed_size, dtype=np.float64)
+        offset = 0
+        for block in self.constants:
+            end = offset+block.size
+            flat[offset:end].reshape(block.shape)[...] = block
+            offset = end
+        self.constants = flat
+        self._pack_scatters()
+
+    def _pack_scatters(self):
         # Pack one level at a time so packed and unpacked tables do not
         # coexist for the entire schedule. All negative sentinels are gone.
         for key, items in self.scatters.items():
@@ -413,7 +424,7 @@ class BatchPlan:
         if key not in self._fixed:
             self._fixed[key] = (self.fixed_size, fixed)
             if not self.estimate:
-                self.constants.append(fixed.ravel())
+                self.constants.append(fixed)
             self.fixed_size += fixed.size
         count = prod(shape[:-2])
         self.gemms += count
