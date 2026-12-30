@@ -2,7 +2,8 @@
 
 [CCSDF12](../electrolites/ccsd_f12.py) adds a fixed-amplitude,
 second-order geminal correction to a converged molecular RHF-CCSD
-calculation. All energies are in hartree.
+calculation. For UHF use [UCCSDF12](M5_UCCSD_F12.md). All energies
+are in hartree.
 
 ```python
 from pyscf import cc, gto, scf
