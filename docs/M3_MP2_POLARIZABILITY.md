@@ -4,8 +4,10 @@ The [roadmap](Electrolites_Next_Development_Plan.md) entry D04, static electric
 part. `electrolites.mp2_polar` computes the analytic second derivative of the
 density-fitted MP2 energy with respect to a uniform electric field. Supplying
 `freq=` on an RHF or UHF reference opts into the separate
-[frequency-dependent MP2 response](M3_MP2_DYNAMIC.md). Omitting it retains the
-static implementation below, including the double-hybrid path.
+[frequency-dependent MP2 response](M3_MP2_DYNAMIC.md). Supplying `freq=`
+on RKS or UKS with both `c_os` and `c_ss`, or on a completed `DoubleHybrid`,
+selects the [adiabatic double-hybrid response](M3_DH_DYNAMIC.md).
+Omitting it retains the static implementation below.
 
 ## Usage
 
