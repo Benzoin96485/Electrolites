@@ -7,6 +7,13 @@ option uses an external xTB calculation for charges and their numerical
 response. GPU mean fields use device electronic integrals and surface
 solves with host geometry and charge response.
 
+[Equilibrium Hessians and solute IR modes](M6_DRACO_HESSIAN.md)
+include the EEQ charge and radius curvature. Use `mf.Hessian().kernel()`
+for analytic EEQ iSwiG C-PCM or COSMO. The separate
+`draco_hessian.analyze` interface also covers SMD with a numerical CDS
+contribution and full SCF gradient differences for DROP or external
+charge and radius providers.
+
 ## Getting the data
 
 The fitted parameters are external. Supply the release source archive
@@ -108,8 +115,8 @@ A single adjoint charge solve gives the EEQ part of
 $\sum_I (\partial E/\partial R_I)\,dR_I/d\mathbf x$.
 The surface derivatives include switching factors and Gaussian widths
 and, for DROP, projection, normals and curvature. There is no additional
-density derivative at fixed geometry. Ghost atoms, Hessians and pressure
-models on moving radii are unsupported. External CEH is restricted to
+density derivative at fixed geometry. Ghost atoms and pressure models
+on moving radii are unsupported. External CEH is restricted to
 closed shells. Native EEQ supplies charges for $1\le Z\le 103$, further
 limited by each radius table and the chosen electronic structure model.
 
