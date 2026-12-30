@@ -28,7 +28,10 @@ METHODS = ('FIC', 'SC')
 
 
 def deck(name, solver=None, method=None):
-    k = SYSTEMS[name]
+    return chain_deck(SYSTEMS[name], solver, method)
+
+
+def chain_deck(k, solver=None, method=None):
     mult = k % 2 + 1
     head = f"! {'ROHF' if k % 2 else 'RHF'} 6-31G NoSym VeryTightSCF NoRI NoFrozenCore Bohrs"
     geom = f'* xyz 0 {mult}\n{geometry(k, BOHR)}\n*\n'
@@ -117,8 +120,7 @@ def collect(root, name, orca=None):
     return dict(input=text, scf=ehf, rows=rows)
 
 
-def run(name, backend='cpu', full_ci=False):
-    k = SYSTEMS[name]
+def reference(k, *, full_ci=False, nroots=1):
     mol = gto.M(atom=geometry(k, BOHR), unit='bohr', spin=k % 2, basis='6-31g', verbose=0)
     mf = scf.RHF(mol).run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
     if not mf.converged:
@@ -131,9 +133,15 @@ def run(name, backend='cpu', full_ci=False):
         mc.fcisolver.conv_tol = 1.e-14
     else:
         mc.fcisolver = DMRGCI(mol, bond_dim=64, davidson_tol=1.e-18)
+    mc.fcisolver.nroots = nroots
     mc.kernel()
     if not mc.converged:
         raise RuntimeError('CASCI did not converge')
+    return mc
+
+
+def run(name, backend='cpu', full_ci=False):
+    mc = reference(SYSTEMS[name], full_ci=full_ci)
     pt = (FICNEVPT2 if full_ci else DMRGNEVPT2)(mc, backend=backend)
     pt.canonical_active = False
     pt.kernel()

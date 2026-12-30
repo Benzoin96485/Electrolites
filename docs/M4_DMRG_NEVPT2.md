@@ -4,7 +4,8 @@ The [DMRGCI solver](M4_DMRG.md) supplies a real SU(2) matrix product state
 (MPS). `DMRGNEVPT2` computes both strongly contracted (SC) and fully
 internally contracted (FIC) energies and the contributions of the eight
 external classes. `DMRGQDNEVPT2` forms the Van Vleck effective Hamiltonian
-on several roots of the same solve.
+on several roots of the same solve. [One-body densities and transition
+dipoles](M4_DMRG_DENSITY.md) are available for both contractions.
 
 ## Example
 

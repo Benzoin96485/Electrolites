@@ -106,18 +106,23 @@ class DMRGNEVPT2(FICNEVPT2):
     backend='gpu', external integrals, metric and energy contractions use
     the GPU. Set action_bond_dim to enlarge the Hamiltonian fit without
     changing the reference MPS. Inspect action_check after kernel().
+    keep_rdm4 retains the ordered fourth density on the host for unrelaxed
+    properties. It is otherwise discarded after the energy calculation.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, *, backend='cpu', action_bond_dim=None,
-                 action_tol=1.e-7):
+                 action_tol=1.e-7, keep_rdm4=False):
         super().__init__(mc, nfrozen=nfrozen, root=root, backend=backend)
         self.spin_project = self.canonical_active = False
         self.action_bond_dim = action_bond_dim
         self.action_tol = action_tol
+        self.keep_rdm4 = keep_rdm4
+        self._rdm4 = None
         self.action_check = None
 
     def _reference(self, mo_coeff=None, ci=None):
         mc = self.mc
+        self._rdm4 = None
         self.action_check = None
         if not isinstance(mc.fcisolver, dmrg.DMRGCI):
             raise TypeError('DMRGNEVPT2 requires a DMRGCI solver')
@@ -185,6 +190,8 @@ class DMRGNEVPT2(FICNEVPT2):
             dim = min(65535, max(64, 2*int(np.max(solver.bond_dim))))
         action, check = _fit(solver, ci, h, g, d, left, int(dim), self.action_tol)
         self.action_check = check
+        if self.keep_rdm4:
+            self._rdm4 = d4
         strings = _strings(g, d, left, action)
         return {k: self.xp.asarray(v) if k != ('H',) else v for k, v in strings.items()}
 

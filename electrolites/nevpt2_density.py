@@ -279,28 +279,8 @@ def unrelaxed_rdm1s(ci, norb, nelec, amplitudes, nc, nv, order='full',
 
 # -- driver -----------------------------------------------------------------
 
-@dataclasses.dataclass
-class Density:
-    """``dm1s``: spin-resolved, in the orbitals ``mo_coeff``; ``norm``:
-    <1|1>."""
-    mol: object
-    mo_coeff: np.ndarray
-    dm1s: np.ndarray
-    norm: float
-    e_tot: float
-
-    @property
-    def dm1(self):
-        return self.dm1s.sum(axis=0)
-
-    @property
-    def dm1s_ao(self):
-        c = self.mo_coeff
-        return c @ self.dm1s @ c.T
-
-    @property
-    def dm1_ao(self):
-        return self.dm1s_ao.sum(axis=0)
+class _Observables:
+    """Properties common to determinant and spin-traced MPS densities."""
 
     @functools.cached_property
     def _natural(self):
@@ -330,28 +310,61 @@ class Density:
         return q @ x - np.einsum('xpq,qp->x', r, self.dm1_ao)
 
 
-def amplitudes(pt, kind='fic'):
-    """The raw amplitudes {pattern: tensor} of a solved ``FICNEVPT2``."""
+@dataclasses.dataclass
+class Density(_Observables):
+    """``dm1s``: spin-resolved, in the orbitals ``mo_coeff``; ``norm``:
+    <1|1>."""
+    mol: object
+    mo_coeff: np.ndarray
+    dm1s: np.ndarray
+    norm: float
+    e_tot: float
+
+    @property
+    def dm1(self):
+        return self.dm1s.sum(axis=0)
+
+    @property
+    def dm1s_ao(self):
+        c = self.mo_coeff
+        return c @ self.dm1s @ c.T
+
+    @property
+    def dm1_ao(self):
+        return self.dm1s_ao.sum(axis=0)
+
+
+def _raw_amplitudes(pt, kind='fic'):
+    """First-order amplitudes and squared norm on the solver backend."""
     if kind not in ('fic', 'sc'):
         raise ValueError("kind: 'fic' or 'sc'")
     if pt._h_ranges is not None:
         raise ValueError("the i, j, a, b amplitudes were not stored: set "
                          "pt.h_class = 'store' and run the kernel again")
-    import cupy as cp
+    xp = pt.xp
     from electrolites import caspt2_gpu
     raw = pt._raw_zero(skip_h=False)
     if kind == 'fic':
+        norm = pt.norm
         for s, x in zip(pt._subs, pt.amplitudes):
             pt._scatter(raw, s, s.W @ x)
     else:
+        norm = 0.
         for s, v in zip(pt._subs_sc, pt._vt_sc):
             # one function per set of external orbitals, along V
-            nrm, den = cp.sum(v * v, axis=0), cp.sum(s.D * v * v, axis=0)
+            nrm, den = xp.sum(v * v, axis=0), xp.sum(s.D * v * v, axis=0)
             ok = nrm > 1e-30
-            pt._scatter(raw, s, s.W @ (v * cp.where(
-                ok, -nrm / cp.where(ok, den, 1.), 0.)))
-    return {k: host(x).reshape(caspt2_gpu._shape(k, pt._data.dims))
-            for k, x in raw.items()}
+            factor = xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.)
+            norm += xp.sum(nrm * factor**2)
+            pt._scatter(raw, s, s.W @ (v * factor))
+    return {k: x.reshape(caspt2_gpu._shape(k, pt._data.dims))
+            for k, x in raw.items()}, float(norm)
+
+
+def amplitudes(pt, kind='fic'):
+    """The raw amplitudes {pattern: host tensor} of a solved FICNEVPT2."""
+    raw, _ = _raw_amplitudes(pt, kind)
+    return {k: host(x) for k, x in raw.items()}
 
 
 def density(pt, kind='fic', order='full', normalization='exact'):
