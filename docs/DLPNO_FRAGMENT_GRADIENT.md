@@ -1,6 +1,7 @@
 # Analytic nuclear gradients for multi-level DLPNO
 
-RHF DLPNO-MP2 can use the [same fragment rules as the energy](M2_MULTILEVEL_DLPNO.md).
+RHF DLPNO-MP2 and DLPNO-CCSD can use the
+[same fragment rules as the energy](M2_MULTILEVEL_DLPNO.md).
 The result is the derivative of **one coupled system** in Hartree/bohr.
 A pair rule changes the local approximation for two occupied orbitals.
 In particular, an HF-only fragment can still feel a correlation force
@@ -87,6 +88,58 @@ by these checks. Inspect the population matrix when a bond spans two
 fragments, and compare independently rebuilt displaced calculations
 before attributing a large residual to the analytic response.
 
+## Response of the CCSD energy
+
+Use `triples=None`. CCSD requires all diagonal orbital spaces. Its
+fragment rules cannot use the MP2-only `'hf'` exclusion.
+
+```python
+from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
+
+cc = DLPNO_CCSD_T(mf, triples=None, fragments=[[0, 1], [2, 3], [4, 5]],
+                 pair_levels={(0, 0): 'loose', (0, 1): 'tight',
+                              (1, 2): dict(T_CUT_PAIRS=1e-3)})
+cc.kernel()
+method = cc.nuc_grad_method(method='direct')
+g = method.kernel()
+print(method.fragment_gradients.pair_terms['weak'])
+```
+
+For CPU-only CCSD use `CPUDLPNO(..., triples=None)` without
+`stop_after`. Both response paths use the converged coupled MP2
+amplitudes for two purposes. First, the pair-dependent energy threshold
+selects strong pairs and is held fixed during differentiation. Second,
+the MP2 amplitudes define the density for the CC PNOs. Differentiation
+includes this **second** space rotation, its semicanonical projection
+loss and the projected weak doubles. The energy driver saves the MP2
+dimensions before the second selection overwrites its PNOs. The
+response checks both ranks and the entire strong-pair mask.
+
+The CC variables are all singles and the strong doubles. A weak
+double remains the projected MP2 amplitude. Its variation enters
+both the CC residual and the energy. On the reverse path the
+strong-variable adjoint supplies an additional source for the weak
+amplitudes and the projected spaces upstream of the LMP2 solve.
+The ordered-pair energy is the contraction of the spin-adapted
+integral with `T2[ij] + outer(S[ij,ii] T1[i], S[ij,jj] T1[j])`.
+The single products remain in both `lccsd` and `weak`. These two
+matrices replace `lmp2_iter` in the final ledger. The `pno_trunc`
+matrix includes both projection losses. The auxiliary `lmp2`
+component is the preparatory total and must not be added again.
+
+This is the derivative of the existing
+[Electrolites local CC equations](DLPNO_ANALYTIC_GRADIENT.md).
+[Rauhut and Werner (2001), §4](https://doi.org/10.1039/B105126C)
+explain why a subset of LMP2 pair energies needs an amplitude response
+even if the full energy is stationary. Their decoupled weak-pair
+approximation differs from the projected coupling used here.
+[Toth, Jiang and Schaefer (2026), §V.B](https://doi.org/10.1021/acs.jctc.6c00758)
+promote weak pairs to CCSD in their triples-Λ scheme. This gradient
+retains the energy's original classification. The
+[ORCA multi-level MDCI manual](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mdci.html)
+motivates the pair rules. The numerical CC reference here is a
+complete reoptimization and energy difference within Electrolites.
+
 ## Scope and sources
 
 Use a real, converged nonrelativistic all-electron RHF reference and
@@ -124,6 +177,9 @@ python -m benchmarks.dlpno_fragment_gradient trimer
 python -m benchmarks.dlpno_fragment_gradient trimer --driver gpu
 python -m benchmarks.dlpno_fragment_gradient water_h2
 python -m benchmarks.dlpno_fragment_gradient dimer
+python -m benchmarks.dlpno_fragment_gradient ccsd
+python -m benchmarks.dlpno_fragment_gradient ccsd --driver gpu
+python -m benchmarks.dlpno_fragment_gradient ccsd_water
 python -m pytest -q tests/test_dlpno_fragment_gradient.py
 python -m benchmarks.dlpno_fragment_orca /scratch/new-folder --orca /path/to/orca --response
 ```
@@ -156,6 +212,7 @@ independent displacements in the total and in *any one* pair term.
 | H₂O···H₂ CPU | 24 | 14–25 | 108 | 9.63e-13 | 8.33e-9 | 4.16e-11 |
 | H₂O···H₂ GPU | 24 | 14–25 | 108 | 8.74e-12 | 8.37e-9 | 2.26e-9 |
 | (H₂O)₂ CPU | 64 | 20–36 | 504 | 1.04e-10 | 6.55e-9 | 5.06e-9 |
+| (H₂O)₂ GPU | 64 | 20–36 | 504 | 5.70e-11 | 2.85e-8 | 1.31e-8 |
 
 The trimer uses three nonuniform retained fragment pairs, one HF
 diagonal, one distant interaction and one crude-screen elimination.
@@ -176,8 +233,27 @@ crude and refined spaces. A separate +0.0002 check changed columns
 5, 14, 24 and 26. The atom and auxiliary lists were unchanged.
 Equal ranks alone would miss this change. The table uses 0.0001,
 0.00005 and 0.000025 bohr along the same direction, which kept all
-selections fixed. Translation and torque residuals were below
-3.5e-11 Hartree/bohr and 3.0e-10 Hartree.
+selections fixed. The CPU/GPU maximum difference was 1.25e-10.
+Translation and torque residuals were below 1.1e-10 Hartree/bohr
+and 4.2e-10 Hartree.
+
+## CCSD numerical checks
+
+The `ccsd` trimer has 5 strong and 2 weak ordered pairs, 14 LMP2
+couplings and a distant correction. The first PNO selection retains
+(10, 7, 19, 7, 9, 19, 10) and the second (4, 1, 10, 1, 2, 10, 9).
+The CPU total energy is −3.486617063991 Eh. CPU and A100 direct
+gradients differ by at most 1.55e-13 Hartree/bohr. The displacement
+check here also compares both PNO ranks, the strong mask, coupled
+occupied domains, extended PAO supports and virtual integral screen.
+
+| (H₂)₃ CCSD | Direct vs adjoint | Total FD, 0.0008 / 0.0004 / 0.0002 | Largest pair FD |
+|---|---:|---:|---:|
+| CPU | 7.20e-13 | +5.21e-11 / −9.81e-12 / +2.40e-12 | 4.52e-11 |
+| GPU | 5.33e-13 | +5.65e-11 / −2.59e-11 / −8.54e-11 | 1.74e-10 |
+
+An additional test replaces the distant pair by a crude-domain
+elimination and verifies the resulting derivative and rank guards.
 
 ## Native ORCA 7.0.0 checks
 

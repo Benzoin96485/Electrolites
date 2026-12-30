@@ -108,6 +108,24 @@ class PairVariables:
         return self.pack(doubles, singles)
 
 
+def _ccsd_energy(state):
+    """Same strong and weak energy functional for both response directions."""
+    ordered = [] if getattr(state, 'fragment_plan', None) is not None else None
+    energy, weak = 0., 0.
+    for p, (i, j) in enumerate(state.pl.pairs):
+        ti = state.S(p, state.pl.ij[i, i]) @ state.T1[i]
+        tj = state.S(p, state.pl.ij[j, j]) @ state.T1[j]
+        eij = np.sum((state.T[p] + np.outer(ti, tj)) * state.L_iajb[p])
+        energy += eij
+        if not state.strong[p]:
+            weak += eij
+        if ordered is not None:
+            ordered.append(eij)
+    state.e_lccsd, state.de_weak = energy - weak, weak
+    if ordered is not None:
+        return state.numeric.array(ordered)
+
+
 class ResponseDLPNO(RefDLPNO):
     """One nuclear direction of a fixed-topology, fully relaxed energy."""
 
@@ -268,15 +286,7 @@ class ResponseDLPNO(RefDLPNO):
                   for p, x in enumerate(state.T)]
         self.T1 = [self._dual(x) for x in state.T1]
         self._respond(cc=True)
-        energy, weak = 0., 0.
-        for p, (i, j) in enumerate(self.pl.pairs):
-            ti = self.S(p, self.pl.ij[i, i]) @ self.T1[i]
-            tj = self.S(p, self.pl.ij[j, j]) @ self.T1[j]
-            eij = np.sum((self.T[p] + np.outer(ti, tj)) * self.L_iajb[p])
-            energy += eij
-            if not self.strong[p]:
-                weak += eij
-        self.e_lccsd, self.de_weak = energy - weak, weak
+        return _ccsd_energy(self)
 
     def _triples_residual(self):
         connections = self._triples_couplings()

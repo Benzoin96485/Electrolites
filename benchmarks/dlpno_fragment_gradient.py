@@ -31,27 +31,39 @@ TAIL = dict(T_CUT_PRE=.1, T_CUT_DO_IJ=.5)
 MIX = {(0, 0): dict(T_CUT_PNO_MP2=1e-7), (1, 1): dict(T_CUT_PNO_MP2=1e-5),
        (0, 1): dict(T_CUT_PNO_MP2=1e-9, T_CUT_MKN=0., T_CUT_DO=0.),
        (1, 2): dict(T_CUT_PAIRS_MP2=.2), (0, 2): TAIL, (2, 2): 'hf'}
+CC_MIX = {(0, 0): dict(T_CUT_PNO=1e-5), (1, 1): dict(T_CUT_PNO=2e-4),
+          (1, 2): dict(T_CUT_PAIRS=1., T_CUT_PNO=1e-5),
+          (0, 1): dict(T_CUT_PNO=2e-6, T_CUT_PNO_MP2=1e-8,
+                       T_CUT_DO=0., T_CUT_MKN=0.), (0, 2): TAIL}
 
 
 def problem(case):
-    if case == 'trimer':
-        geom, groups, levels = TRIMER, [[0, 1], [2, 3], [4, 5]], MIX
+    if case in ('trimer', 'ccsd'):
+        geom, groups = TRIMER, [[0, 1], [2, 3], [4, 5]]
+        levels = CC_MIX if case == 'ccsd' else MIX
     elif case == 'water_h2':
         geom, groups = WATER_H2, [[0, 1, 2], [3, 4]]
         levels = {(0, 0): dict(T_CUT_PNO_MP2=1e-6), (1, 1): 'hf',
                   (0, 1): dict(T_CUT_PNO_MP2=1e-8, T_CUT_DO=.04)}
+    elif case == 'ccsd_water':
+        geom, groups = WATER_H2, [[0, 1, 2], [3, 4]]
+        levels = {(0, 0): 'loose', (0, 1): 'normal', (1, 1): 'tight'}
     elif case == 'dimer':
         geom, groups = DIMER, [[0, 1, 2], [3, 4, 5]]
         levels = {(0, 0): 'loose', (0, 1): 'tight', (1, 1): 'very_tight'}
     else:
         raise ValueError(case)
     mol = gto.M(atom=geom, basis='def2-svp', verbose=0)
-    opts = {} if case == 'dimer' else STRESS
+    opts = {} if case in ('dimer', 'ccsd_water') else STRESS
+    if case == 'ccsd':
+        opts = dict(STRESS, T_CUT_PAIRS=0., T_CUT_PNO=1e-3, T_CUT_TRACE=0.,
+                    T_CUT_ENERGY=0., T_CUT_DO_UV=1e-7, T_CUT_PNO_MP2=1e-7,
+                    T_CUT_PNO_DIAG_SCALE=1.)
     return mol, dict(auxbasis='def2-svp-ri', fragments=groups, pair_levels=levels,
                      **CONVERGENCE, **opts)
 
 
-def solve(mol, opts, *, driver='cpu', reference=None):
+def solve(mol, opts, *, driver='cpu', reference=None, ccsd=False):
     mf = scf.RHF(mol).run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=100)
     if not mf.converged:
         raise RuntimeError('RHF failed to converge')
@@ -70,10 +82,13 @@ def solve(mol, opts, *, driver='cpu', reference=None):
         cl = cl[:, j]*np.sign(overlap[i, j])
     if driver == 'cpu':
         obj = CPUDLPNO(mf, triples=None, c_lmo=cl, **opts)
-        obj.stop_after = 'mp2'
+        if not ccsd:
+            obj.stop_after = 'mp2'
     elif driver == 'gpu':
+        from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
         from electrolites.dlpno_mp2 import DLPNO_MP2
-        obj = DLPNO_MP2(mf, c_lmo=cl, **opts)
+        cls = DLPNO_CCSD_T if ccsd else DLPNO_MP2
+        obj = cls(mf, triples=None, c_lmo=cl, **opts)
     else:
         raise ValueError(driver)
     obj.kernel()
@@ -117,10 +132,16 @@ def topology(s):
                 links.append((i, j, k, j))
             if s.pl.ij[i, k] >= 0 and j != k and abs(s.orb.F_lmo[k, j]) > s.opt['F_CUT']:
                 links.append((i, j, i, k))
-    return dict(labels=tuple(f), initial=tuple(crude.pl.pairs), retained=tuple(s.pl.pairs),
-                distant=tuple(zip(*np.where(tail))), dipole_domains=tuple(dipole),
-                crude=domains(crude), refined=domains(s), links=tuple(links),
-                ranks=tuple(s.X[p].shape[1] for p in range(len(s.pl))))
+    sig = dict(labels=tuple(f), initial=tuple(crude.pl.pairs), retained=tuple(s.pl.pairs),
+               distant=tuple(zip(*np.where(tail))), dipole_domains=tuple(dipole),
+               crude=domains(crude), refined=domains(s), links=tuple(links),
+               ranks=tuple(s.X[p].shape[1] for p in range(len(s.pl))))
+    if 'ccsd' in s.e:
+        sig.update(mp2_ranks=tuple(p.mp2_ranks), strong=tuple(s.strong),
+                   lmos=tuple(tuple(x) for x in s.lmos),
+                   envelope=tuple(tuple(x) for x in s.dom.lmo_paos),
+                   vv_mask=np.packbits(s.doi_uv > s.opt['T_CUT_DO_UV']).tobytes())
+    return sig
 
 
 def differences(s, opts, direction, steps, *, driver='cpu'):
@@ -130,7 +151,7 @@ def differences(s, opts, direction, steps, *, driver='cpu'):
         for sign in (1, -1):
             x = s.mol.atom_coords()+sign*h*direction
             mol = s.mol.copy().set_geom_(x, unit='Bohr')
-            result = solve(mol, opts, reference=s, driver=driver)
+            result = solve(mol, opts, reference=s, driver=driver, ccsd='ccsd' in s.e)
             a = getattr(result, 'solver', result)
             branch = topology(a)
             changed = [k for k in branch if branch[k] != signature[k]]
@@ -145,7 +166,7 @@ def differences(s, opts, direction, steps, *, driver='cpu'):
 
 def check(case, driver, steps=None):
     mol, opts = problem(case)
-    calc = solve(mol, opts, driver=driver)
+    calc = solve(mol, opts, driver=driver, ccsd=case in ('ccsd', 'ccsd_water'))
     s = getattr(calc, 'solver', calc)
     signature = topology(s)
     gpu = driver == 'gpu'
@@ -168,6 +189,8 @@ def check(case, driver, steps=None):
                                             for k, x in parts.items()}))
     return dict(case=case, driver=driver, energy=float(s.e['tot']),
                 labels=[int(i) for i in signature['labels']], ranks=signature['ranks'],
+                mp2_ranks=signature.get('mp2_ranks', signature['ranks']),
+                strong=list(map(bool, signature.get('strong', ()))),
                 links=len(signature['links']), gradient=g.tolist(),
                 max_adjoint_error=float(np.max(abs(ga-g))),
                 translation=float(np.max(abs(g.sum(axis=0)))),
@@ -178,7 +201,7 @@ def check(case, driver, steps=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('case', choices=('trimer', 'water_h2', 'dimer'))
+    p.add_argument('case', choices=('trimer', 'water_h2', 'dimer', 'ccsd', 'ccsd_water'))
     p.add_argument('--driver', choices=('cpu', 'gpu'), default='cpu')
     p.add_argument('--output', type=Path)
     p.add_argument('--steps', nargs='+', type=float, help='positive displacements in bohr')

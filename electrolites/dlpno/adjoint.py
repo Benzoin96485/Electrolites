@@ -19,7 +19,7 @@ from .fock_frame import (frame, natural_spectrum, quotient, retained_space, root
                          triples_quotient)
 from .ref_rhf import RefDLPNO
 from .reference_cpu import rebind
-from .response import ResponseDLPNO, _SHARED
+from .response import ResponseDLPNO, _SHARED, _ccsd_energy
 
 
 def host(x):
@@ -651,15 +651,7 @@ class AdjointDLPNO(RefDLPNO):
             raise
         converged = self._implicit('ccsd', independent, variables.pack(r2, r1), variables)
         variables.install(converged)
-        energy, weak = 0., 0.
-        for p, (i, j) in enumerate(self.pl.pairs):
-            ti = self.S(p, self.pl.ij[i, i])@self.T1[i]
-            tj = self.S(p, self.pl.ij[j, j])@self.T1[j]
-            eij = np.sum((self.T[p]+np.outer(ti, tj))*self.L_iajb[p])
-            energy += eij
-            if not self.strong[p]:
-                weak += eij
-        self.e_lccsd, self.de_weak = energy-weak, weak
+        return _ccsd_energy(self)
 
     def lccsd_t_iterations(self):
         if not self.trip:

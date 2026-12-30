@@ -187,3 +187,62 @@ def test_uncut_fragment_limit_against_canonical_dfmp2():
         errors.append((es[0]-es[1])/(2*h)-g[0, 2])
     assert abs(errors[-1]) < 5e-8
     assert abs((4*errors[1]-errors[0])/3) < 3e-9
+
+
+@pytest.mark.parametrize('driver', ['cpu', 'gpu'])
+def test_ccsd_two_truncations_coupled_strong_and_weak_pairs(driver):
+    if driver == 'gpu':
+        _device()
+    m, opts = problem('ccsd')
+    calc = solve(m, opts, driver=driver, ccsd=True)
+    s = getattr(calc, 'solver', calc)
+    sig = topology(s)
+    assert len(sig['distant']) == 1 and len(sig['retained']) == 7
+    assert sum(sig['strong']) == 5
+    assert np.all(np.array(sig['mp2_ranks']) > sig['ranks'])
+    assert abs(s.e['pno_trunc']) > 1e-6
+    original = {k: v.copy() for k, v in s.fragment_plan.pair_terms.items()}
+    atoms = [3, 4]
+    g, terms = _gradients(calc, driver == 'gpu', atoms)
+    assert topology(s) == sig
+    for key, matrix in original.items():
+        np.testing.assert_array_equal(s.fragment_plan.pair_terms[key], matrix)
+    assert np.max(abs(terms.pair_terms['lccsd'][0, 1])) > 1e-8
+    assert np.max(abs(terms.pair_terms['weak'][1, 2])) > 1e-8
+    assert not terms.pair_terms['lccsd'][1, 2].any()
+    assert not terms.pair_terms['weak'][0, 1].any()
+    assert not terms.pair_terms['sc_lmp2'].any()
+    direction = np.zeros((m.natm, 3))
+    direction[3, 1], direction[4, 2] = .6, -.8
+    exact = np.sum(g*direction[atoms])
+    errors = []
+    for _, fd, values in differences(s, opts, direction, [4e-4, 2e-4]):
+        errors.append(fd-exact)
+        for k, block in terms.pair_terms.items():
+            want = np.einsum('ijax,ax->ij', block, direction[atoms])
+            np.testing.assert_allclose(values[k], want, atol=3e-8, rtol=0.)
+    assert abs(errors[-1]) < 4e-8
+    assert abs((4*errors[1]-errors[0])/3) < 4e-9
+
+
+def test_ccsd_eliminated_pair_and_each_rank_guard():
+    m, opts = problem('ccsd')
+    levels = dict(opts['pair_levels'])
+    levels[0, 2] = dict(T_CUT_PAIRS_MP2=1.)
+    opts['pair_levels'] = levels
+    s = solve(m, opts, ccsd=True)
+    _, terms = _gradients(s, False, [0])
+    assert not terms.pair_terms['dipole'].any()
+    assert np.max(abs(terms.pair_terms['sc_lmp2'][0, 2])) > 1e-8
+    with pytest.raises(NotImplementedError, match='standalone'):
+        s.nuc_grad_method(level='mp2')
+    s.strong[:] = ~s.strong
+    with pytest.raises(RuntimeError, match='strong pair'):
+        s.nuc_grad_method().kernel([0])
+    s.strong[:] = ~s.strong
+    s.X[0] = s.X[0][:, 1:]
+    with pytest.raises(RuntimeError, match='CCSD PNO ranks'):
+        s.nuc_grad_method().kernel([0])
+    s.fragment_plan.mp2_ranks = ()
+    with pytest.raises(RuntimeError, match='MP2 PNO ranks'):
+        s.nuc_grad_method(method='adjoint').kernel([0])

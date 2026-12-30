@@ -67,8 +67,9 @@ def _validate(state):
     if (plan.subsystem is not None or plan.strong_model != 'projected'
             or parent.opt['LMP2_MODE'] != 'iterative'):
         raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
-    if state.level != 'mp2' or getattr(parent, 'stop_after', None) != 'mp2':
-        raise NotImplementedError('Fragment gradients require a standalone RHF DLPNO-MP2 energy')
+    mp2 = getattr(parent, 'stop_after', None) == 'mp2'
+    if (state.level != ('mp2' if mp2 else 'ccsd') or (not mp2 and parent.triples)):
+        raise NotImplementedError('Fragment gradients require standalone RHF DLPNO-MP2 or CCSD')
     if 'tot' not in parent.e:
         raise RuntimeError('A completed fragment energy is required')
     if not hasattr(state, '_direction'):
@@ -152,7 +153,9 @@ def replay(state):
     if len(state.pl):
         state.lmp2_pnos()
         ranks = [x.shape[1] for x in state.X]
-        if ranks != [x.shape[1] for x in parent.X]:
+        expected = (tuple(x.shape[1] for x in parent.X) if state.level == 'mp2'
+                    else plan.mp2_ranks)
+        if tuple(ranks) != expected:
             raise RuntimeError('Fragment MP2 PNO ranks changed during response')
         state.diagnostics['fragments']['mp2_ranks'] = ranks
         eij = state.lmp2_iterations()
@@ -162,10 +165,32 @@ def replay(state):
         state.de_pno = eij = state._dual(np.zeros(0))
         state.e_lmp2 = state.de_pno_total = state._dual(0.)
         state.diagnostics['fragments']['mp2_ranks'] = []
-    _record(state, 'lmp2_iter', plan.i, plan.j, eij)
-    _record(state, 'pno_trunc', plan.i, plan.j, state.de_pno)
-    state.e.update(lmp2_iter=state.e_lmp2, pno_trunc=state.de_pno_total,
-                   sc_lmp2=state.de_lmp2_eliminated, dipole=state.de_dipole)
+    state.e.update(sc_lmp2=state.de_lmp2_eliminated, dipole=state.de_dipole)
     state.e['lmp2'] = (state.e_lmp2 + state.de_lmp2_eliminated
                        + state.de_dipole + state.de_pno_total)
-    return state.e['lmp2']
+    if state.level == 'mp2':
+        _record(state, 'lmp2_iter', plan.i, plan.j, eij)
+        _record(state, 'pno_trunc', plan.i, plan.j, state.de_pno)
+        state.e.update(lmp2_iter=state.e_lmp2, pno_trunc=state.de_pno_total)
+        return state.e['lmp2']
+
+    # Classification is discrete. The weak amplitudes still depend on
+    # the coupled LMP2 solution and both stages of PNO selection.
+    strong = state.strong = plan.select(_host(eij.v), 'T_CUT_PAIRS')
+    if not np.array_equal(strong, parent.strong):
+        raise RuntimeError('Fragment strong pair selection changed during response')
+    state.recompute_pnos()
+    ranks = [x.shape[1] for x in state.X]
+    if ranks != [x.shape[1] for x in parent.X]:
+        raise RuntimeError('Fragment CCSD PNO ranks changed during response')
+    state.diagnostics['fragments'].update(ccsd_ranks=ranks, strong=int(strong.sum()))
+    state.pno_integrals()
+    energies = state.lccsd_iterations()
+    for key, mask in (('lccsd', strong), ('weak', ~strong)):
+        _record(state, key, plan.i[mask], plan.j[mask], energies[mask])
+    _record(state, 'pno_trunc', plan.i, plan.j, state.de_pno)
+    corr = (state.e_lccsd + state.de_weak + state.de_lmp2_eliminated
+            + state.de_dipole + state.de_pno_total)
+    state.e.update(ccsd=corr, lccsd=state.e_lccsd, weak=state.de_weak,
+                   pno_trunc=state.de_pno_total, corr=corr)
+    return corr
