@@ -99,20 +99,105 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 | Reference | Status |
 |---|---|
 | RHF, UHF; LDA, GGA, global and long-range or screened hybrids | CPU and GPU |
-| Meta-GGA and meta-GGA hybrids (Dobson) | CPU. A GPU reference is rejected |
-| Density fitting, PCM and other solvents, ECPs, X2C, QM/MM, external fields | Rejected |
+| Meta-GGA and meta-GGA hybrids (Dobson) | CPU and GPU |
+| Self-consistent C-PCM, including the point solute potential | Magnetizability only, CPU and GPU |
+| Density fitting, other solvents, ECPs, X2C, QM/MM, external fields | Rejected |
 | Nonlocal correlation (VV10), density-Laplacian functionals, ROHF, fractional occupations | Rejected |
 
 On a GPU the response runs on the device. The second-order integrals and
 the long-range first-order exchange use libcint on the host. The magnetic
 response function of GPU4PySCF 1.8.1 (`gen_response(hermi=2)`) omits the
 long-range exchange of range-separated hybrids. This module therefore builds
-the exchange response itself. ECPs need second-order GIAO ECP
-integrals, which PySCF does not provide. PCM was not implemented.
+the exchange response itself. For meta-GGAs the GPU uses the London
+current and response kernel of [NMR](M3_NMR.md) and evaluates the explicit
+XC curvature on the device. Cavity integrals are blocked on the host.
+Spin-rotation and rotational g tensors still require a vacuum reference.
 
 Vibrational averaging, relativistic (Thomas) terms and the electron
 spin-rotation tensor are absent. For an open shell, `spin_rotation` gives the
 nuclear orbital tensor only.
+
+## C-PCM at fixed geometry
+
+```python
+from pyscf import scf
+from electrolites import td_point_potential
+
+mf = scf.RHF(mol).PCM()
+mf.with_solvent.set(eps=80.151, lebedev_order=17)
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-7)
+print(magnetizability(mf)["total"])
+
+# Explicit alternative for the ORCA 7 comparison
+point = td_point_potential.attach(scf.RHF(mol), eps=80.151, lebedev_order=17,
+                                  width_table="jpcb2005", switch_cutoff=1e-7)
+print(magnetizability(point.run(conv_tol=1e-12))["total"])
+```
+
+Use a converged, unfrozen C-PCM calculation on the current cavity. Changing
+the surface, density or dielectric requires a new SCF calculation. Both
+SWIG and ISWIG are supported. The default PCM uses finite Gaussian charges
+for the solute potential. The explicit point option keeps the smooth
+interaction between surface charges and evaluates the solute potential
+at their centers. The two models give different energies.
+
+Let $v_s$ be the total electrostatic potential sampled by surface charge
+$s$, $K$ the fixed symmetric interaction matrix and $f=1-1/\epsilon$.
+At stationarity $q=-fK^{-1}v$ and $E_\mathrm{pol}=v^Tq/2$. For a real
+zero-field determinant, the imaginary, antisymmetric first density
+derivative has zero contraction with the symmetric potential. The first
+London derivative of each potential also has zero contraction with the
+real ground-state density. Hence $v^a=q^a=0$, but the first derivative
+of the **matrix** is generally nonzero. The magnetic response requires
+
+$ F^a_\mathrm{pol} = \sum_s q_s V_s^a,\qquad
+   E^{ab}_\mathrm{pol}[D] = \sum_s q_s\,\mathrm{Tr}(D V_s^{ab}), $
+
+where $V_s$ is the electron potential of a positive unit surface charge.
+The derivatives of both occurrences of $v$ cancel the half in the
+energy. The coupled equations use the converged solution orbitals and
+orbital energies, with the vacuum kernel in the time-odd channel. See
+[Lipparini, Cappelli and Barone](https://ricerca.sns.it/bitstream/11384/40127/1/1.4811113.pdf#page=5),
+Sec. III A, Eqs. (24)–(27). Equation (27) gives the energy derivative,
+so the convention here includes an overall minus sign.
+
+The bra and ket of electron one carry the London derivatives in
+`int2e_ig1` and `int2e_gg1`. Electron two pairs a normalized spherical
+charge with an exact constant. Tests compare the point limit with
+`int1e_ignuc` and `int1e_ggnuc`, including Cartesian d functions.
+
+### Independent finite fields and native results
+
+The complex SCF in `tests/test_magnetizability.py` builds potentials
+from complex Boys functions, including the finite charge widths. It
+solves for the charges at every iteration and includes $v^Tq/2$ in each
+field energy. It uses the same zero-field cavity as the response test.
+Errors below are absolute directional curvatures in atomic units after
+extrapolating fields of 0.01 and 0.005. The last column deliberately
+drops both potential derivatives but retains the solution orbitals.
+
+| Molecule and method | Potential | Complete | Orbitals only |
+|---|---|---:|---:|
+| H₄ RHF | Gaussian | 7.41e-7 | 0.2364 |
+| H₃ UHF | Point | 7.50e-8 | 0.0350 |
+| H₃ TPSS | Gaussian | 8.30e-8 | 0.0394 |
+| H₄ CAM-B3LYP | Point | 8.14e-7 | 0.2193 |
+
+`python -m benchmarks.magnetizability_pcm` replays 24 ORCA 7.0.0
+C-PCM water controls on two Lebedev grids (110 and 590 per atom).
+`--write-inputs DIR` and `--collect DIR` regenerate the archive, including
+the grid count read from each `calc.cpcm`. The comparison uses the point
+option above. Across both grids the largest tensor element deviations
+were 3.60e-6 a.u. for HF and UHF, 3.50e-5 for the GGA and global
+hybrids and 1.84e-5 for TPSS and TPSSh. The largest CPU/GPU differences
+in isotropic magnetizability were 1.76e-6 over all 24 cases and 1.56e-8
+over the six meta-GGA cases. The corresponding SCF energies on the two
+backends agree to 9.3e-12 hartree. For DFT the SCF and native grids differ.
+
+The four CAM-B3LYP runs retain the [translation discrepancy](ORCA7_DISCREPANCIES.md#cam-b3lyp-magnetizability-in-c-pcm).
+Use `--diagnose` to change only the explicit exchange contribution.
+An unscaled full-range term reproduces these native tensors to 3.12e-5
+a.u. The same change spoils PBE0, with deviations up to 3.07 a.u.
 
 ## Validation
 
@@ -189,8 +274,8 @@ With both changes it agrees with this module to 8e-4 kHz (H₂O₂, RHF).
 
 ### Not tested
 
-Heavy elements, molecules above 95 basis functions, functionals other than
-those named above, and the GPU path beyond O₂H and O₂H⁻.
+Heavy elements, molecules above 95 basis functions and functionals other
+than those named above have not been validated here.
 
 ## Sources
 
@@ -205,5 +290,8 @@ those named above, and the GPU path beyond O₂H and O₂H⁻.
 - J. S. Muenter, W. Klemperer, *J. Chem. Phys.* **52**, 6033 (1970),
   [10.1063/1.1672903](https://doi.org/10.1063/1.1672903): HF hyperfine constants.
 
-The formulas above were derived directly and checked numerically. The full
-text of these articles was not consulted.
+The London response was checked against Ruud and co-workers. The DFT
+definitions were checked against Lehtola and co-workers including their
+[correction](https://pmc.ncbi.nlm.nih.gov/articles/PMC8504800/) to the
+HF result for SO₂. The finite-field tests are independent of those data.
+The remaining vacuum references give background for the direct derivations.
