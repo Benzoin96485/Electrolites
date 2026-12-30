@@ -140,7 +140,11 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
         m = scalar.field_gradient(dm, atoms)
     else:
         m = field_gradient_integrals(mol, _total_dm(dm), atoms)
-    log = logger.new_logger(mf, verbose)
+    return _efg_records(mol, atoms, m, quad_moments, logger.new_logger(mf, verbose))
+
+
+def _efg_records(mol, atoms, m, quad_moments, log):
+    """Apply the same charge signs, isotope data and principal-axis ordering."""
     out = []
     for k, mk in zip(atoms, m):
         v_el = -(mk - np.eye(3) * np.trace(mk) / 3)

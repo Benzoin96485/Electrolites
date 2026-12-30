@@ -4,6 +4,8 @@
 calculation by a scalar-relativistic one. It works with PySCF and GPU4PySCF
 RHF, UHF, ROHF, GHF and the matching KS classes. Two-electron integrals stay
 nonrelativistic, as in the usual one-electron DKH and X2C methods.
+For spin-free RHF/UHF with the [Coulomb integral and its response
+transformed as well](M6_X2C_COULOMB.md), use `x2c_coulomb.solve`.
 
 ```python
 from pyscf import gto, scf
