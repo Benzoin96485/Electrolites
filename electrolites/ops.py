@@ -101,10 +101,52 @@ def _expansion(result, q, a, octupole, b, *, adjusted_groups=None):
                   f_second_length=fl+f_do+f_dm, f_second_velocity=fv+f_po+f_pm)
 
 
+def _wave_step(mol):
+    """Keep the interpolation interval short on the scale of the AO products."""
+    extent = np.linalg.norm(mol.atom_coords(), axis=1).max()
+    tail = max(np.sqrt((mol.bas_angular(i)+3)/mol.bas_exp(i).min()) for i in range(mol.nbas))
+    return min(5.e-4, .02/(extent+tail))
+
+
+def _wave_limit(mol, density, xp):
+    """Velocity and its first spatial moment in the AO Fourier kernel's frame."""
+    def evaluate(tag):
+        return xp.asarray(mol.intor(tag).reshape(-1, density.size)) @ density
+
+    with mol.with_common_orig((0., 0., 0.)):
+        return -evaluate('int1e_ipovlp'), evaluate('int1e_irp').reshape(3, 3)
+
+
+def _wave_amplitude(mol, directions, k, density, xp, step, limit):
+    """Contract the transverse AO pair integral, resolving its small-k limit."""
+    from pyscf.gto.ft_ao import ft_aopair
+
+    def contract(q):
+        pair = ft_aopair(mol, q*directions, intor='GTO_ft_pxp', comp=3)
+        if limit is not None:
+            pair.real *= (k/q)**2
+            pair.imag *= k/q
+        return xp.asarray(pair.reshape(3, len(directions), -1)) @ density
+
+    if limit is None:
+        return contract(k)
+    # Re(GTO_ft_pxp) vanishes as k² by cancellation. Interpolate Re/k²
+    # and Im/k (both even) in k², anchored by exact AO moments at zero.
+    # Separate the quadratures *before* contracting a possibly complex D.
+    v, a = limit
+    n = xp.asarray(directions)
+    first = xp.cross(n, 1j*k*v+k*k*(n @ a)).T
+    x = (k/step)**2
+    amplitude = first*((1-x)*(1-x/4)*(1-x/9))
+    weights = (x*(4-x)*(9-x)/24, -x*(1-x)*(9-x)/60, x*(1-x)*(4-x)/360)
+    for j, weight in enumerate(weights, 1):
+        amplitude += weight*contract(j*step)
+    return amplitude
+
+
 def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     """Isotropic finite-wavelength strengths from transverse plane waves."""
     from pyscf.dft.LebedevGrid import MakeAngularGrid
-    from pyscf.gto.ft_ao import ft_aopair
 
     # Integration by parts gives FT(grad i x grad j) = i k x FT(i grad j).
     # Squaring the transverse vector sums both orthogonal polarizations.
@@ -113,6 +155,7 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     weights = xp.asarray(grid[:, 3])
     # Limit a batch of complex three-component AO pairs to about 64 MiB.
     block = max(1, (64 << 20)//(3*mol.nao**2*16))
+    step = _wave_step(mol) if np.any(ALPHA*e < 5.e-4) else 0.
     f = xp.empty(len(e))
     if circular:
         df = xp.empty_like(f)
@@ -120,21 +163,19 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     for n, omega in enumerate(e):
         k = ALPHA*omega
         density = transition_density(n).ravel()
+        limit = _wave_limit(mol, density, xp) if k < step else None
         total = xp.zeros(())
         if circular:
             difference = xp.zeros(())
         for start in range(0, len(grid), block):
             sl = slice(start, start+block)
-            pair = ft_aopair(mol, k*directions[sl], intor='GTO_ft_pxp', comp=3)
-            op = xp.asarray(pair.reshape(3, len(pair[0]), -1))
-            amplitude = op @ density
+            amplitude = _wave_amplitude(mol, directions[sl], k, density, xp, step, limit)
             total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
             if circular:
                 # n . Im(A* x A) is unchanged by the common phase and
                 # 90-degree transverse rotation of the Fourier kernel.
                 cross = xp.cross(amplitude.real.T, amplitude.imag.T)
                 difference += 2*(normals[sl]*cross).sum(axis=1) @ weights[sl]
-            del op, pair
         f[n] = total/(omega*k*k)
         if circular:
             df[n] = difference/(omega*k*k)

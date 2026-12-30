@@ -22,14 +22,9 @@ __all__ = ['Result', 'kernel']
 
 
 @dataclass(frozen=True)
-class Result:
-    """Host results in atomic units. Densities are spin-summed AO matrices.
+class _Result:
+    """Host energies, derivatives and response diagnostics in atomic units."""
 
-    The energy is E(RHF)+E(MP2 correlation)+omega. For EA, omega is
-    E(N+1)-E(N), the negative of the affinity. By default the reference
-    uses the same correlated orbitals as the ADC solve. For a group,
-    the derivative is that of its centroid.
-    """
     sector: str
     indices: tuple
     gap: float
@@ -74,6 +69,16 @@ class Result:
         if self.gradient is not None:
             return self.gradient - self.reference_gradient
 
+
+@dataclass(frozen=True)
+class Result(_Result):
+    """Host results in atomic units. Densities are spin-summed AO matrices.
+
+    The energy is E(RHF)+E(MP2 correlation)+omega. For EA, omega is
+    E(N+1)-E(N), the negative of the affinity. By default the reference
+    uses the same correlated orbitals as the ADC solve. For a group,
+    the derivative is that of its centroid.
+    """
     def _ndo(self, root, inverse):
         d = root @ self.difference_dm1 @ root
         w, v = np.linalg.eigh(.5*(d+d.T))
@@ -157,15 +162,22 @@ def _reference(adc):
     return mf, es, xp
 
 
-def _group(adc, es, index, group_degenerate, tol):
+def _cluster(energies, index, group_degenerate, tol):
     if (not isinstance(index, Integral) or isinstance(index, bool)
-            or not 0 <= index < len(es.E)):
+            or not 0 <= index < len(energies)):
         raise ValueError('select a computed zero-based ADC root')
-    order = np.argsort(es.E)
-    groups = np.split(order, np.flatnonzero(np.diff(es.E[order]) > tol)+1)
+    order = np.argsort(energies)
+    groups = np.split(order, np.flatnonzero(np.diff(energies[order]) > tol)+1)
     indices = next(group for group in groups if index in group)
     if len(indices) > 1 and not group_degenerate:
         raise ValueError('select an isolated root or request the group centroid')
+    other = np.delete(energies, indices)
+    gap = float(abs(other[:, None]-energies[indices]).min(initial=np.inf))
+    return order, indices, gap
+
+
+def _group(adc, es, index, group_degenerate, tol):
+    order, indices, gap = _cluster(es.E, index, group_degenerate, tol)
     if hasattr(es, 'conv') and not np.asarray(es.conv)[indices].all():
         raise RuntimeError('requested ADC roots did not converge')
     if order[-1] in indices:
@@ -179,8 +191,6 @@ def _group(adc, es, index, group_degenerate, tol):
                    'ea': v*(1+o*v)}[es.method_type]
         if len(es.E) < dim or getattr(es, 'truncated_multiplet', False):
             raise ValueError('request a buffer root above the selected state or group')
-    other = np.delete(es.E, indices)
-    gap = float(abs(other[:, None]-es.E[indices]).min(initial=np.inf))
     return tuple(sorted(map(int, indices))), gap
 
 
@@ -230,6 +240,16 @@ def _validate(adc, es, xp, indices, tol):
     return vectors, g, denom, excluded, core, residual
 
 
+def _settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol):
+    if not isinstance(reference, str) or reference not in ('solver', 'all-active'):
+        raise ValueError("reference must be 'solver' or 'all-active'")
+    if not all(isinstance(x, (bool, np.bool_)) for x in (gradient, group_degenerate)):
+        raise ValueError('gradient and group_degenerate must be booleans')
+    if not all(isinstance(x, Real) and not isinstance(x, bool) and np.isfinite(x) and x > 0
+               for x in (degeneracy_tol, root_tol, z_tol)):
+        raise ValueError('use positive finite tolerances')
+
+
 def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate=False,
            degeneracy_tol=1.e-7, root_tol=1.e-6, z_tol=1.e-9, reference='solver'):
     """Total and relative first derivatives after a restricted ADC(2) solve.
@@ -243,13 +263,7 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     its derivatives for CVS with correlate_core=False, keeping the same
     excitation matrix. Frozen orbitals remain frozen in either mode.
     """
-    if not isinstance(reference, str) or reference not in ('solver', 'all-active'):
-        raise ValueError("reference must be 'solver' or 'all-active'")
-    if not all(isinstance(x, (bool, np.bool_)) for x in (gradient, group_degenerate)):
-        raise ValueError('gradient and group_degenerate must be booleans')
-    if not all(isinstance(x, Real) and not isinstance(x, bool) and np.isfinite(x) and x > 0
-               for x in (degeneracy_tol, root_tol, z_tol)):
-        raise ValueError('use positive finite tolerances')
+    _settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     mf, es, xp = _reference(adc)
     mol = adc.mol
     if gradient and not np.allclose(adc._scf.get_hcore(), scf.hf.get_hcore(mol),

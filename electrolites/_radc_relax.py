@@ -9,7 +9,7 @@ from ._population import host
 from ._radc_response import densities
 
 
-def _gpu_fit(adc, mf, active, gradient):
+def _gpu_fit(adc, mf, active, gradient, restricted):
     """Derivative of (pq|P) J^-1_PQ (Q|rs), including the metric term."""
     import cupy as cp
     from . import dfmp2_grad
@@ -18,47 +18,67 @@ def _gpu_fit(adc, mf, active, gradient):
     ri = dfmp2_grad._RI(mf.mol, aux)
     if ri.low.shape[1] != aux.nao:
         raise NotImplementedError('ADC derivatives require a full-rank Coulomb fit')
-    c = cp.asarray(mf.mo_coeff)
-    ca = c[:, active]
-    raw = ri.raw(c, ca)
-    fit = ri.fit(raw[active])[1]
-    bar = cc_family_grad._FittedBar([fit], True)
+    c = [cp.asarray(mf.mo_coeff)] if restricted else [cp.asarray(x) for x in mf.mo_coeff]
+    ca = [x[:, mask] for x, mask in zip(c, active)]
+    raw = [ri.raw(x, y) for x, y in zip(c, ca)]
+    fit = [ri.fit(x[mask])[1] for x, mask in zip(raw, active)]
+    bar = cc_family_grad._FittedBar(fit, restricted)
 
     def contract():
-        g = bar.finish()[0]
-        x = cp.zeros((c.shape[1],)*2)
-        x[:, active] = 2*cp.einsum('rqP,pqP->rp', raw, g)
-        energy = .25*float(cp.trace(x))
-        de = None
-        if gradient:
-            n = aux.nao
-            metric = fit.reshape(-1, n).T @ g.reshape(-1, n)
-            de = dfmp2_grad.nonsep_grad(mf.mol, aux, ca, ca, .5*g.transpose(2, 0, 1),
-                                        .5*metric)
-        return x, de, energy
+        xs, de, energy = [], None, 0.
+        for k, g in enumerate(bar.finish()):
+            x = cp.zeros((c[k].shape[1],)*2)
+            x[:, active[k]] = 2*cp.einsum('rqP,pqP->rp', raw[k], g)
+            xs.append(x)
+            energy += .25*float(cp.trace(x))
+            if gradient:
+                n = aux.nao
+                metric = fit[k].reshape(-1, n).T @ g.reshape(-1, n)
+                part = dfmp2_grad.nonsep_grad(mf.mol, aux, ca[k], ca[k],
+                                              .5*g.transpose(2, 0, 1), .5*metric)
+                de = part if de is None else de+part
+        return xs, de, energy
     return bar, contract
 
 
-def _two_body(adc, mf, active, gradient, xp):
-    """Reuse the packed exact AO or fitted three-index gradient contractor."""
+def _contractor(adc, mf, active, gradient, xp, *, restricted):
+    """Shared packed exact or fitted contractor for one or two spin blocks."""
     if xp is not np and adc.with_df is not None:
-        bar, contract = _gpu_fit(adc, mf, active, gradient)
-        convert = xp.asarray
-    else:
-        # The shared host contractor expects the frozen columns first.
-        # This permutation includes frozen virtuals and arbitrary core lists.
-        frozen = np.flatnonzero(~adc.get_frozen_mask())
-        order = np.concatenate((frozen, active))
-        ref = SimpleNamespace(mol=adc.mol, frozen=len(frozen),
-                              c=[adc._scf.mo_coeff[:, order]])
-        bar, finish = _charged_host._derivative(adc, False, ref, (len(active),), gradient)
-        convert = host
+        bar, contract = _gpu_fit(adc, mf, active, gradient, restricted)
+        return bar, contract, xp.asarray
+    # The host contractor skips a common frozen prefix. Extra frozen
+    # orbitals of either spin follow its active columns with zero adjoints.
+    masks = adc.get_frozen_mask()
+    coeff = adc._scf.mo_coeff
+    if restricted:
+        masks, coeff = [masks], [coeff]
+    frozen = [np.flatnonzero(~m) for m in masks]
+    nf = min(map(len, frozen))
+    order = [np.concatenate((f[:nf], a, f[nf:])) for f, a in zip(frozen, active)]
+    ref = SimpleNamespace(mol=adc.mol, frozen=nf,
+                          c=[c[:, indices] for c, indices in zip(coeff, order)])
+    nmo = tuple(len(row)-nf for row in order)
+    bar, finish = _charged_host._derivative(adc, not restricted, ref, nmo, gradient)
 
-        def contract():
-            xs, de, energy = finish()
-            inv = np.argsort(order)
-            # The host contractor returns a single spin of the orbital derivative.
-            return xp.asarray(2*xs[0][np.ix_(inv, inv)]), de, energy
+    def contract():
+        xs, de, energy = finish()
+        # The restricted host contractor returns a single spin.
+        if restricted:
+            xs[0] *= 2
+        restored = []
+        for x, row in zip(xs, order):
+            inv = np.argsort(row)
+            restored.append(xp.asarray(x[np.ix_(inv, inv)]))
+        return restored, de, energy
+    return bar, contract, host
+
+
+def _two_body(adc, mf, active, gradient, xp):
+    bar, finish, convert = _contractor(adc, mf, [active], gradient, xp, restricted=True)
+
+    def contract():
+        xs, de, energy = finish()
+        return xs[0], de, energy
 
     ranges = {'o': slice(0, adc._nocc), 'v': slice(adc._nocc, len(active))}
 
@@ -86,10 +106,10 @@ def _rhf_response(mf, c, n, xp):
     return gop, vop
 
 
-def _solve(gap, vop, rhs, tol, xp):
-    """Symmetric RHF Z equation, checked against the unpreconditioned residual."""
+def _solve(gap, vop, rhs, tol, xp, *, restricted=True):
+    """Symmetric HF Z equation, checked against the unpreconditioned residual."""
     def apply(x):
-        return gap*x + 2*vop(x)
+        return gap*x + (2 if restricted else 1)*vop(x)
 
     norm = float(xp.linalg.norm(rhs))
     if norm <= tol:
@@ -101,24 +121,18 @@ def _solve(gap, vop, rhs, tol, xp):
         pre = LinearOperator(shape, matvec=lambda x: x/gap.ravel(), dtype=float)
         z, info = cg(op, rhs.ravel(), M=pre, rtol=tol/max(1., norm), atol=0., maxiter=120)
         if info:
-            raise RuntimeError('RHF Z-vector did not converge')
+            raise RuntimeError('HF Z-vector did not converge')
         z = z.reshape(gap.shape)
     else:
         from .dfmp2_grad import _pcg
         z, _ = _pcg(apply, rhs, 1/gap, tol=tol/max(1., norm), max_cycle=120)
     residual = float(xp.linalg.norm(apply(z)-rhs))
     if not residual <= tol:
-        raise RuntimeError(f'RHF Z-vector residual {residual:.3g} exceeds {tol:.3g}')
+        raise RuntimeError(f'HF Z-vector residual {residual:.3g} exceeds {tol:.3g}')
     return z, residual
 
 
-def _orbital(mf, active, core, oo, vv, x, tol, xp):
-    """Spin-summed relaxed density and energy-weighted density beyond RHF."""
-    c, e = xp.asarray(mf.mo_coeff), xp.asarray(mf.mo_energy)
-    n, o = mf.mol.nelectron//2, len(oo)
-    d = xp.zeros_like(x)
-    occ, vir = active[:o], active[o:]
-    d[np.ix_(occ, occ)], d[np.ix_(vir, vir)] = oo, vv
+def _projectors(d, x, e, n, occ, vir, core):
     # Stationarity for rotations that change a selected orbital space.
     # Within each invariant block use d from the amplitude Lagrangian
     # directly, including in a degenerate occupied or virtual manifold.
@@ -130,6 +144,15 @@ def _orbital(mf, active, core, oo, vv, x, tol, xp):
                 raise ValueError('frozen or CVS projector splits nearly degenerate orbitals')
             _cvs_orbitals.relax(d, x, e, (fixed, space))
 
+
+def _orbital(mf, active, core, oo, vv, x, tol, xp):
+    """Spin-summed relaxed density and energy-weighted density beyond RHF."""
+    c, e = xp.asarray(mf.mo_coeff), xp.asarray(mf.mo_energy)
+    n, o = mf.mol.nelectron//2, len(oo)
+    d = xp.zeros_like(x)
+    occ, vir = active[:o], active[o:]
+    d[np.ix_(occ, occ)], d[np.ix_(vir, vir)] = oo, vv
+    _projectors(d, x, e, n, occ, vir, core)
     gop, vop = _rhf_response(mf, c, n, xp)
     rhs = -.5*(x[n:, :n]-x[:n, n:].T)-2*gop(d)[n:, :n]
     z, residual = _solve(e[n:, None]-e[:n], vop, rhs, tol, xp)

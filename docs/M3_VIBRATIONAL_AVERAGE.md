@@ -66,7 +66,10 @@ $$
 - `moments(ff, temperature, rotation=False)` returns `square`, `vibrational`,
   `centrifugal` and their displacement sum `mean`. `rotation=True` adds
   the leading classical term, only for nonlinear rotors. It is appropriate
-  when thermal energy exceeds rotational spacings.
+  when thermal energy exceeds rotational spacings. Set
+  `rotation='quantum'` for the [quantum rigid-rotor centrifugal term](M3_VIBRATIONAL_ROTOR.md)
+  on linear or nonlinear molecules. This setting also works with
+  `average` and `dipole`.
 - `average(ff, equilibrium, first, second, temperature=0., rotation=False)`
   accepts scalars or arrays. Both derivative shapes are `(m, *equilibrium.shape)`
   for $m$ modes. Supply diagonal second derivatives without a factor of
@@ -74,12 +77,23 @@ $$
   equilibrium. `by_mode` contains each mode's total contribution. A vector
   of temperatures prepends a temperature axis to these results. A finite
   temperature correction already includes the zero-point term.
+- `average_surfaces(ff, properties, temperature=0., rotation=False)`
+  shares one calculation of the vibrational and rotational moments across
+  the full mapping of diagonal surfaces from `surfaces` or `scf_surfaces`.
+  It accepts the same rotation options as `average`. Each entry has the
+  same format as the corresponding `average` result.
 - This order uses harmonic Boltzmann weights and a perturbative mean
   displacement. It excludes state-resolved resonant mixing, anharmonic
-  populations, quantum rotational corrections and orientational averaging.
+  vibrational populations, coupled rovibrational dynamics and orientational
+  averaging.
   No resonant denominators enter this expectation. Individual contributions
   inside a degenerate manifold depend on its chosen axes. Their sum is
   invariant in the derivative limit.
+- For [resonant states and finite GVPT2 populations](M3_VIBRATIONAL_RESONANCE.md),
+  build a full force field and use `mixed=True` in `surfaces` or
+  `scf_surfaces`. This returns a full property Hessian for
+  `vibrational_resonance.Model.average`. The default diagonal interface
+  above retains its original cost.
 - All samples must use the same atom order, origin convention, axes and
   electronic state. Average tensor components before diagonalizing a tensor
   or taking a vector length. Nonlinear operations and averaging generally do

@@ -7,6 +7,46 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Spin-orbit levels with a spectator shell
+
+The 17-electron s+p+d one-hole model has time-reversal symmetry. Yet
+`orca_lft` splits a Kramers pair by 0.500000 eV in a spherical field
+and 0.297990 eV in an anisotropic one. Removing the uncoupled filled s
+shell restores all 16 predicted p+d levels. A separate one-shell p⁵
+test gives a 40.817076 eV interval at three distinct input constants,
+while the d⁹ interval scales as expected. [All 25 controls and analytic
+levels](M4_AILFT_THREE_SOC.md) distinguish the two observations from
+fitting, phase and energy-zero conventions. Neither observation determines
+the cause inside the utility.
+
+## One-electron κ orbital optimization
+
+For UHF H₂⁺ and H₃²⁺ at κ = 0.55, `OO-RI-MP2` reports zero doubles
+correlation but raises the reference energy by 1.09 and 0.54 µEh.
+The native density traces are 0.9999557 and 0.9999804. Four control
+settings on each system retain one electron. [The single-electron test
+and independent replay](M3_OOMP2_REGULARIZATION.md) retain all 60
+inputs including explicit gradient refusals. An order-dependent
+same-spin contraction reproduces both traces and the larger systems.
+This diagnostic violates particle conservation and stays in the benchmark.
+
+## ROHF regularization and the zero open-shell limit
+
+[Four orientations](M3_REGMP2_ROHF.md#rigid-rotations-at-zero-field)
+of triplet O₂ with two frozen core orbitals give native total energy
+ranges of 262.295 and 228.415 µEh at κ = 0.81 and 1.1. The κ = 100
+control spans 0.000097 µEh. Only the same-spin components show changes
+of this scale. The exchange diagnostic tested on UHF also explains
+the discrepancy with a transverse field on O₂ to 1.5e−10 Eh. The
+zero-field degeneracies leave the semicanonical spin axes undetermined
+in the spatial orbital export.
+
+For [singlet water](M3_REGMP2_ROHF.md#singlet-water-control), 12 ROHF
+MP2 inputs stop at `TMatrix::CopyBlock` with an empty 5–4 column range
+in `GUESS`. Removing MP2 gives the same stop. Four RHF controls finish.
+The [archive](../benchmarks/data/regmp2_rohf.json) distinguishes these
+failures from numerical discrepancies.
+
 ## Two model differences with independent controls
 
 * For high-spin H₂···H and tilted H₃, a rectangular opposite-spin
@@ -4498,7 +4538,6 @@ The rotation test in vacuum is the stronger evidence of a problem with
 the printed magnetic components. The production tensor stays unchanged.
 
 ## Unrestricted RPA vectors in orca_2json
-
 
 In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),
 the default `orca_2json s.gbw` in ORCA 7.0.0 failed with exit status 92

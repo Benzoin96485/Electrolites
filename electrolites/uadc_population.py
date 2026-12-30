@@ -1,10 +1,11 @@
-"""Spin-resolved fixed-orbital UADC(2) populations for EE, IP, EA, CVS-IP and CVS-EE.
+"""Spin-resolved UADC(2) populations for EE, IP, EA, CVS-IP and CVS-EE.
 
 Use solve(adc, indices=(0, 1)) after an Electrolites or PySCF UADC kernel
-with compute_properties=True and approx_trans_moments=False. Indices are
-zero based. See docs/M3_UADC_POPULATION.md for manifold conventions.
+with compute_properties=True and approx_trans_moments=False. Pass
+relaxed=True to include orbital response in the state densities. Indices
+are zero based. See docs/M3_UADC_POPULATION.md for manifold conventions.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from numbers import Integral, Real
 
 import numpy as np
@@ -16,13 +17,6 @@ from ._population import array_module, host
 from ._state_population import NDO, NTO, _metric, _spin, _transpose
 
 __all__ = ['solve', 'State', 'NDO', 'NTO']
-
-
-def _fixed(relaxed):
-    if relaxed is not None and not isinstance(relaxed, (bool, np.bool_)):
-        raise ValueError('relaxed must be boolean')
-    if relaxed:
-        raise NotImplementedError('orbital relaxation is unavailable for ADC')
 
 
 @dataclass(frozen=True)
@@ -47,6 +41,7 @@ class State:
     dm_0k: object = None
     dyson: object = None
     dyson_density: object = None
+    _fixed_pair: tuple | None = field(default=None, repr=False, kw_only=True)
 
     @property
     def index(self):
@@ -55,11 +50,24 @@ class State:
 
     @property
     def fixed_ground(self):
-        return self.ground
+        return self.ground if self._fixed_pair is None else self._fixed_pair[0]
 
     @property
     def fixed_excited(self):
-        return self.excited
+        return self.excited if self._fixed_pair is None else self._fixed_pair[1]
+
+    def _select_density(self, relaxed):
+        if relaxed is None:
+            relaxed = self._fixed_pair is not None
+        if not isinstance(relaxed, (bool, np.bool_)):
+            raise ValueError('relaxed must be boolean')
+        if relaxed:
+            if self._fixed_pair is None:
+                raise NotImplementedError('no orbital relaxation stored. For UHF call '
+                                          'uadc_population.solve(adc, relaxed=True). '
+                                          'For RHF use radc_grad.kernel(adc)')
+            return self.ground, self.excited, 'relaxed'
+        return self.fixed_ground, self.fixed_excited, 'fixed'
 
     @property
     def difference(self):
@@ -74,20 +82,15 @@ class State:
     def to_cpu(self):
         """Return a state with NumPy arrays."""
         fields = ('ground', 'excited', 'dm_0k', 'dyson', 'dyson_density')
-        return replace(self, **{k: host(getattr(self, k)) for k in fields
-                                if getattr(self, k) is not None})
-
-    def _ndo(self, spin_resolved, root, inverse):
-        xp = array_module(self.ground)
-        d = root @ _spin(self.difference, spin_resolved) @ root
-        w, v = xp.linalg.eigh(.5 * (d + _transpose(d)))
-        return NDO(w, inverse @ v)
+        pair = None if self._fixed_pair is None else tuple(map(host, self._fixed_pair))
+        return replace(self, _fixed_pair=pair,
+                       **{k: host(getattr(self, k)) for k in fields if getattr(self, k) is not None})
 
     def ndo(self, *, relaxed=None, spin_resolved=False):
         """Signed natural difference occupations and S-orthonormal AO columns."""
-        _fixed(relaxed)
-        _, root, inverse = _metric(self.mol, array_module(self.ground))
-        return self._ndo(spin_resolved, root, inverse)
+        ground, excited, _ = self._select_density(relaxed)
+        _, root, inverse = _metric(self.mol, array_module(ground))
+        return _natural_difference(excited-ground, spin_resolved, root, inverse)
 
     def nto(self, direction='0k', *, spin_resolved=False):
         """NTOs reconstruct dm_0k or dm_k0.T as particle @ diag(s) @ hole.T."""
@@ -111,53 +114,72 @@ class State:
         charged states. The optional Dyson populations integrate to the
         total pole strength. Atomic arrays are returned on the host.
         """
-        _fixed(relaxed)
-        methods = excited_population._methods(methods, block_size)
-        xp = array_module(self.ground)
-        overlap, root, inverse = _metric(self.mol, xp)
-        ndo = self._ndo(spin_resolved, root, inverse)
-        a, d = ndo.split()
-        if not spin_resolved:
-            a, d = a[None], d[None]
-        blocks = [self.ground, self.excited, a, d]
-        out = dict(method=self.method, index=self.index, indices=self.indices,
-                   energy=self.energy, excitation=self.excitation, density='fixed',
-                   backend='cpu' if xp is np else 'gpu', spin_resolved=spin_resolved,
-                   delta_occupations=self.delta_occupations,
-                   attachment_weight=float(ndo.occupations.clip(min=0).sum()),
-                   detachment_weight=float((-ndo.occupations).clip(min=0).sum()))
+        ground, excited, density = self._select_density(relaxed)
+        extra, names = None, ()
+        if self.pole_strength is not None:
+            extra, names = self.dyson_density, ('dyson',)
+        elif self.dm_0k is not None:
+            extra = .5*(self.dm_0k+self.dm_k0)
+            names = ('transition_0k', 'transition_k0')
+        out = _tables(self.mol, ground, excited, methods, spin_resolved, grids,
+                      level, proatoms, block_size, extra=extra, names=names)
+        out.update(method=self.method, index=self.index, indices=self.indices,
+                   energy=self.energy, excitation=self.excitation, density=density,
+                   backend='cpu' if array_module(self.ground) is np else 'gpu',
+                   delta_occupations=self.delta_occupations)
         if self.pole_strength is not None:
             out['pole_strength'] = self.pole_strength
-            blocks.append(self.dyson_density)
         else:
             out.update(f=self.f, weight=out['attachment_weight'])
-            if self.dm_0k is not None:
-                blocks.append(.5 * (self.dm_0k + self.dm_k0))
-        stack = xp.concatenate(blocks)
-        z = self.mol.atom_charges()
-        for method, p, model in excited_population._partitions(
-                self.mol, stack, xp, methods, lambda: overlap, grids, level, block_size,
-                proatoms, root=root):
-            g, e = p[:4].reshape(2, 2, -1)
-            end = 4 + 2*len(a)
-            pos, neg = p[4:end].reshape(2, len(a), -1)
-            sg, se = g[0]-g[1], e[0]-e[1]
-            table = dict(ground_charges=z-g.sum(0), charges=z-e.sum(0),
-                         delta_charges=(g-e).sum(0), ground_spin=sg, spin=se,
-                         delta_spin=se-sg, attachment=pos.sum(0), detachment=neg.sum(0))
-            if spin_resolved:
-                table.update(attachment_spin=pos[0]-pos[1], detachment_spin=neg[0]-neg[1])
-            if len(p) > end:
-                alpha, beta = p[end:]
-                names = ('dyson',) if self.pole_strength is not None else (
-                    'transition_0k', 'transition_k0')
-                for name in names:
-                    table[name] = alpha + beta
-                    table[name+'_spin'] = alpha - beta
-            if method == 'hirshfeld':
-                table['proatoms'] = model
-            out[method] = table
         return out
+
+
+def _natural_difference(difference, spin_resolved, root, inverse):
+    xp = array_module(difference)
+    d = root @ _spin(difference, spin_resolved) @ root
+    w, v = xp.linalg.eigh(.5 * (d + _transpose(d)))
+    return NDO(w, inverse @ v)
+
+
+def _tables(mol, ground, excited, methods, spin_resolved, grids, level, proatoms, block_size,
+            *, extra=None, names=()):
+    """Partition fixed or relaxed spin pairs with the same atomic conventions."""
+    methods = excited_population._methods(methods, block_size)
+    xp = array_module(ground)
+    overlap, root, inverse = _metric(mol, xp)
+    ndo = _natural_difference(excited-ground, spin_resolved, root, inverse)
+    a, d = ndo.split()
+    if not spin_resolved:
+        a, d = a[None], d[None]
+    blocks = [ground, excited, a, d]
+    if extra is not None:
+        blocks.append(extra)
+    out = dict(spin_resolved=spin_resolved,
+               attachment_weight=float(ndo.occupations.clip(min=0).sum()),
+               detachment_weight=float((-ndo.occupations).clip(min=0).sum()))
+    stack = xp.concatenate(blocks)
+    z = mol.atom_charges()
+    for method, p, model in excited_population._partitions(
+            mol, stack, xp, methods, lambda: overlap, grids, level, block_size,
+            proatoms, root=root):
+        g, e = p[:4].reshape(2, 2, -1)
+        end = 4 + 2*len(a)
+        pos, neg = p[4:end].reshape(2, len(a), -1)
+        sg, se = g[0]-g[1], e[0]-e[1]
+        table = dict(ground_charges=z-g.sum(0), charges=z-e.sum(0),
+                     delta_charges=(g-e).sum(0), ground_spin=sg, spin=se,
+                     delta_spin=se-sg, attachment=pos.sum(0), detachment=neg.sum(0))
+        if spin_resolved:
+            table.update(attachment_spin=pos[0]-pos[1], detachment_spin=neg[0]-neg[1])
+        if len(p) > end:
+            alpha, beta = p[end:]
+            for name in names:
+                table[name] = alpha + beta
+                table[name+'_spin'] = alpha - beta
+        if method == 'hirshfeld':
+            table['proatoms'] = model
+        out[method] = table
+    return out
 
 
 def _groups(energies, indices, group_degenerate, tol):
@@ -188,7 +210,7 @@ def _groups(energies, indices, group_degenerate, tol):
     return tuple(dict.fromkeys(groups[i] for i in indices))
 
 
-def _backend(adc, *, allow_ee_df=False):
+def _backend(adc, *, allow_ee_df=False, energy_only=False):
     if isinstance(adc, uadc.UADC):
         xp = np
         es = getattr(adc, '_adc_es', None)
@@ -216,7 +238,7 @@ def _backend(adc, *, allow_ee_df=False):
         raise NotImplementedError('use a molecular UHF reference')
     # The device solver retains residuals in the solved Hamiltonian. A
     # CPU residual check below must not rebuild a different fit.
-    if (xp is np and not (allow_ee_df and es.method_type == 'ee')
+    if (xp is np and not energy_only and not (allow_ee_df and es.method_type == 'ee')
             and (getattr(adc, 'with_df', None) is not None
                  or getattr(adc._scf, 'with_df', None) is not None)):
         raise NotImplementedError('CPU UADC populations require conventional integrals')
@@ -224,8 +246,8 @@ def _backend(adc, *, allow_ee_df=False):
     if (es.method != 'adc(2)' or kind not in modules or str(adc.method).lower() != es.method
             or str(adc.method_type).lower() != kind):
         raise NotImplementedError('use a completed UADC(2) IP, EA or EE solve')
-    if (es.P is None or es.X is None or es.approx_trans_moments
-            or es.t1[0][0] is None or es.t1[0][1] is None):
+    if not energy_only and (es.P is None or es.X is None or es.approx_trans_moments
+                            or es.t1[0][0] is None or es.t1[0][1] is None):
         raise ValueError('run with compute_properties=True and approx_trans_moments=False')
     label = ('CVS-' if cvs else '') + kind.upper() + '-UADC(2)'
     return xp, es, modules[kind], label
@@ -251,14 +273,19 @@ def _check_roots(adc, xp, es, selected):
         raise RuntimeError('selected UADC roots exceed the residual tolerance')
 
 
-def solve(adc, indices=(0,), *, group_degenerate=False, degeneracy_tol=1.e-8):
+def solve(adc, indices=(0,), *, group_degenerate=False, degeneracy_tol=1.e-8, relaxed=False):
     """Analyze converged roots in requested order without modifying the solve.
 
     By default require isolated roots. To average complete clusters, select
     every member and set group_degenerate=True. Consecutive energies within
     degeneracy_tol hartree belong to one cluster. Only the computed window
     can be checked. Request a buffer root above the group of interest.
+    Set relaxed=True for matched MP2 and state energy-derivative densities
+    in addition to the fixed pair. Transition and Dyson amplitudes keep
+    their original ISR definitions.
     """
+    if not isinstance(relaxed, (bool, np.bool_)):
+        raise ValueError('relaxed must be boolean')
     xp, es, module, method = _backend(adc)
     e = host(es.E)
     if e.ndim != 1 or not np.isrealobj(e) or not np.isfinite(e).all():
@@ -322,6 +349,15 @@ def solve(adc, indices=(0,), *, group_degenerate=False, degeneracy_tol=1.e-8):
                 raise ValueError('inconsistent Dyson norm and pole strength')
             properties = dict(pole_strength=strength, dyson_density=density,
                               dyson=dyson[:, :, 0] if len(group) == 1 else None)
-        states.append(State(mol, group, method, shift+omega, omega, ground, excited,
-                            tuple(map(float, counts)), **properties))
+        state = State(mol, group, method, shift+omega, omega, ground, excited,
+                      tuple(map(float, counts)), **properties)
+        if relaxed:
+            from . import uadc_grad
+            r = uadc_grad.kernel(adc, group[0], gradient=False,
+                                 group_degenerate=group_degenerate, degeneracy_tol=degeneracy_tol)
+            if r.indices != group or not np.allclose(r.delta_occupations, counts, atol=1.e-7, rtol=0.):
+                raise ValueError('inconsistent relaxed UADC root or spin sector')
+            state = replace(state, ground=xp.asarray(r.reference_dm1), excited=xp.asarray(r.dm1),
+                            _fixed_pair=(ground, excited))
+        states.append(state)
     return tuple(states)

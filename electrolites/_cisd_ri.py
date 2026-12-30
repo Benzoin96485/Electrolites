@@ -91,14 +91,16 @@ class Fit:
 
     def gradient(self, bar):
         """Differentiate both the raw three-center tensor and the fit metric."""
-        xp = self.xp
-        gamma = _solve(self.lower, bar, xp, trans=True)
+        return gradient([self], [bar])
+
+    def _pullback(self, bar):
+        gamma = _solve(self.lower, bar, self.xp, trans=True)
         n = len(gamma)
         lam = gamma.reshape(n, -1) @ self.coeff.reshape(n, -1).T
-        # Auxiliary rotations cancel from the pair products.
-        if float(abs(lam-lam.T).max()) > 1.e-7*max(1., float(abs(lam).max())):
-            raise RuntimeError('inconsistent RI metric adjoint')
-        lam = .5*(lam+lam.T)
+        return gamma, lam
+
+    def _contract(self, gamma, lam):
+        xp = self.xp
 
         def contract(mol, aux, g, metric):
             if xp is np:
@@ -114,3 +116,17 @@ class Fit:
         mol.omega = aux.omega = omega
         grad += contract(mol, aux, (1-hf)*gamma, xp.zeros_like(lam))
         return grad
+
+
+def gradient(fits, bars):
+    """Contract one shared metric for the spin-summed RI energy."""
+    gamma, metric = zip(*(f._pullback(bar) for f, bar in zip(fits, bars)))
+    # Opposite-spin pair products are invariant only under a simultaneous
+    # rotation of the two auxiliary axes. Check their sum before symmetrizing.
+    lam = sum(metric)
+    if float(abs(lam-lam.T).max()) > 1.e-7*max(1., float(abs(lam).max())):
+        raise RuntimeError('inconsistent RI metric adjoint')
+    grad = fits[0]._contract(gamma[0], .5*(lam+lam.T))
+    for f, g in zip(fits[1:], gamma[1:]):
+        grad += f._contract(g, f.xp.zeros_like(lam))
+    return grad

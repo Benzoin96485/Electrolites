@@ -110,7 +110,7 @@ def _device_transform(adc):
 
 
 def _eris(adc):
-    """Four unrestricted (om|nn) transforms, plus three ladders for full EE."""
+    """Four (om|nn) transforms and a shared AO exchange operator for full EE."""
     if adc.with_df is not None:
         return _adc_df.build(adc)
     transform = _device_transform(adc)
@@ -134,17 +134,9 @@ def _eris(adc):
         del block
 
     if adc.method_type == 'ee' and not adc.approx_trans_moments:
-        va, vb = [c[:, i:] for c, i in zip(coeff, adc._nocc)]
-        for name, v in (('vvvv_p', va), ('VVVV_p', vb)):
-            # (ac|bd) - (ad|bc) on unique external pairs only.
-            a, b = cp.tril_indices(v.shape[1], k=-1)
-            raw = transform(v, v, v, v).transpose(0, 2, 1, 3)
-            packed = raw[a, b]
-            setattr(eris, name, packed[:, a, b] - packed[:, b, a])
-            del raw, packed
-        n = va.shape[1] * vb.shape[1]
-        eris.vVvV_p = cp.ascontiguousarray(
-            transform(va, va, vb, vb).transpose(0, 2, 1, 3)).reshape(n, n)
+        from ._adc_exchange import Exchange
+        op = Exchange(adc.mol, *(c[:, i:] for c, i in zip(coeff, adc._nocc)))
+        eris.Lvv, eris.LVV = op.spin(0), op.spin(1)
     return eris
 
 

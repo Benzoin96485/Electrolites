@@ -270,6 +270,8 @@ class TriplesGPU:
         dfi = self.dfi
         ntrip = len(self.trip)
         self.e_ijk = np.zeros(ntrip)
+        if getattr(self, 'fragment_plan', None) is not None and not hasattr(self, 'e_ref'):
+            self._fragment_tno_ranks = np.zeros(ntrip, dtype=np.int32)
         if save:
             self.W3, self.V3, self.T3 = [None] * ntrip, [None] * ntrip, [None] * ntrip
             self.X_tno, self.e_tno = [None] * ntrip, [None] * ntrip
@@ -345,6 +347,8 @@ class TriplesGPU:
     def _t0_item(self, Pv, ch, save):
         nbf = self.orb.nbf
         Xt, et, nfin, pidx, pm = self._tno_chunk(ch, Pv, self._t_cut_tno)
+        if hasattr(self, '_fragment_tno_ranks'):
+            self._fragment_tno_ranks[ch] = nfin
         if save:
             for s, t in enumerate(ch):
                 self.X_tno[t] = Xt[s, :self._npao_t[t], :nfin[s]]

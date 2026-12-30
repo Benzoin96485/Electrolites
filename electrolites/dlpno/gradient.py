@@ -77,6 +77,9 @@ class Gradients:
                 check_terms(response, self.energy_tolerance)
                 for key, matrix in response.fragment_derivatives.items():
                     fragments.pair_terms[key][:, :, row[atom], xyz] = matrix
+                for name, terms in getattr(response, 'triple_derivatives', {}).items():
+                    for key, value in terms.items():
+                        fragments.triple_terms[name][key][row[atom], xyz] = value
             for key, value in response.e.items():
                 if key not in self.components:
                     self.components[key] = np.zeros_like(result)

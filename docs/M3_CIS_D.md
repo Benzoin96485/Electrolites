@@ -183,8 +183,10 @@ The code rejects KS, ROHF, full response, ECP and solvent inputs.
 For fitted parents choose either `cis_d.reference(mol, jfit=...)`
 for exact exchange or `cis_d.reference(mol, jkfit=...)` to fit J and K.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
-the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports TDA and full TDDFT. Corrections to
-transition moments and analytic CIS(D) gradients remain open.
+the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports
+TDA and full TDDFT. Analytic state gradients and permanent dipoles use
+`cis_d_grad` on conventional [RHF](M3_CIS_D_GRAD.md) and spin-conserving
+[UHF](M3_UCIS_D_GRAD.md) references. Corrected transition moments remain open.
 
 The code checks the CIS metric, convergence and residual against
 `td.gen_vind()` (default `root_tol=1e-6`). A nonpositive orbital gap

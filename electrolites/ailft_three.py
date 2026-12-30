@@ -3,16 +3,21 @@
 The real s, p and d shells have 45 one-electron and 17 radial parameters.
 Spin-adapted matrix fits include the two distinct three-shell transfers
 R1sppd and R2sdpp. Restricted spaces can hide individual parameters or
-linear combinations. See docs/M4_AILFT_THREE.md.
+linear combinations. Optional spin-orbit fits are in ailft_three_soc.
+See docs/M4_AILFT_THREE.md and docs/M4_AILFT_THREE_SOC.md.
 """
 from dataclasses import dataclass, field
 from itertools import product
+from typing import TYPE_CHECKING
 
 import numpy as np
 from pyscf import ao2mo
 
 from electrolites import ailft, ailft_shells as sh, cas_xray, qdpt
 from electrolites._population import host, real_array
+
+if TYPE_CHECKING:
+    from .ailft_three_soc import SOCFit
 
 LABELS = ('1s', '2p', '3d')
 _NORB = 9
@@ -331,20 +336,36 @@ class ThreeShell:
     h1: np.ndarray
     h2: np.ndarray
     ecore: float
+    somf: np.ndarray = field(default=None, repr=False)
+    occupations: dict = None
+    zeta: dict = None
+    zeta_rms: dict = None
+    soc: 'SOCFit' = None
 
 
 def three_shell(mf, mo_coeff, columns, nelec, *, atom=0, spins=None, limits=None,
                 core_holes=None, fixed=None, energies=True, backend='cpu',
-                min_overlap=.5, dense_limit=2000):
+                min_overlap=.5, dense_limit=2000, soc=None, occupations=None,
+                soc_fixed=None, soc_max_memory=2000):
     """Fit a real s+p+d active space in supplied orbitals of one atom.
 
     columns gives the MO indices of each shell, e.g. {'1s': [0],
     '2p': [2,3,4], '3d': [9,10,11,12,13]}. Each shell is oriented against
     the AOs of atom. The remaining columns in order start with the closed
-    inactive core. No orbital optimization or SOC is performed.
+    inactive core. The orbitals are not optimized here.
+
+    soc=None preserves the spin-free fit. With 'exact', 'ri1x' or '1e',
+    zeta and zeta_rms report orbital fits and soc holds the separate
+    many-electron SOC fit and, when energies=True, spin-mixed levels.
+    occupations gives the SOMF shell populations, default an equal average
+    of the included spins after averaging the multiplets within each.
+    soc_fixed maps known SOC parameters to hartree, soc_max_memory limits
+    the estimated dense SOC arrays in MB.
     """
     mol = mf.mol
-    sh._check(mf, atom, backend, None, None, None)
+    sh._check(mf, atom, backend, None, None, soc)
+    if soc is None and (occupations is not None or soc_fixed is not None):
+        raise ValueError('occupations and soc_fixed require soc')
     if (hasattr(mol, 'lattice_vectors') or mol.has_ecp()
             or getattr(mf, 'with_x2c', None) is not None):
         raise NotImplementedError('use an all-electron nonrelativistic molecular reference')
@@ -386,4 +407,9 @@ def three_shell(mf, mo_coeff, columns, nelec, *, atom=0, spins=None, limits=None
     h, g = _one(h), _two(g)
     result = fit(h, g, nelec, labels, spins=spins, limits=limits, core_holes=core_holes,
                  fixed=fixed, energies=energies, backend=backend, dense_limit=dense_limit)
-    return ThreeShell(result, act, core, overlap, h, g, float(ecore))
+    out = ThreeShell(result, act, core, overlap, h, g, float(ecore))
+    if soc:
+        from . import ailft_three_soc
+        ailft_three_soc._attach(out, mol, soc, occupations, soc_fixed, backend, energies,
+                                dense_limit, soc_max_memory)
+    return out

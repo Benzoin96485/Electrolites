@@ -202,8 +202,10 @@ cancel in $B_0$. `mean_q` holds $\langle q_i\rangle_0$.
 - For a single SCF level, the maximum internal force must be below `gradient_tol` ($10^{-5}$ Eh/bohr).
 - Second-order theory fails for large amplitudes. RHF/6-31G ammonia, with a
   low inversion barrier, gives a negative overtone energy.
-- Property averages (shieldings, g- and A-tensors), centrifugal distortion and
-  a restart of partial force fields are not included.
+- [Zero-point and thermal property averages](M3_VIBRATIONAL_AVERAGE.md)
+  use the same modes. [Mixed-state averages](M3_VIBRATIONAL_RESONANCE.md)
+  also reuse the GVPT2 Hamiltonian and require all four-mode quartics.
+  Centrifugal distortion and a restart of partial force fields remain open.
 - The basis has all states up to `quanta` + 3 quanta. The oscillator matrices and
   level diagonalization use host NumPy/SciPy, including for GPU electronic
   references. The largest tested molecule has 9 modes.

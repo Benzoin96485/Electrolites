@@ -262,7 +262,8 @@ def solve(mf, method='ccsd', *, frozen=0, orbitals='relaxed', device='cpu', tol=
     _, c, eps, nocc, restricted = cf._reference(mf, 0)
     cf._reference(mf, frozen)
     c, eps = [np.asarray(host(x)) for x in c], [np.asarray(host(e)) for e in eps]
-    grad = float(abs(mf.get_grad(mf.mo_coeff, mf.mo_occ)).max())
+    # A filled alpha space and empty beta space have no collinear rotations.
+    grad = float(abs(mf.get_grad(mf.mo_coeff, mf.mo_occ)).max(initial=0.))
     if not grad < 1e-5:
         raise ValueError(f'the SCF orbital gradient {grad:.1e} is too large for response')
     n = sum(x.shape[1] for x in c)

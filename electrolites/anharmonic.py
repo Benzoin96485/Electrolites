@@ -430,6 +430,22 @@ def _label(occ):
     return ' + '.join(f'{c if c > 1 else ""}v{i}' for i, c in enumerate(occ) if c) or 'ground'
 
 
+def _eigenstates(t):
+    """Energies above the vacuum in hartree and labelled GVPT2 columns."""
+    e, c = np.linalg.eigh(t.h[1:, 1:])
+    # Order the levels by their dominant harmonic state.
+    rank = np.argsort(-(c**2).max(axis=0))
+    owner = -np.ones(len(e), int)
+    free = np.ones(len(e), bool)
+    for s in rank:
+        owner[s] = np.argmax(np.where(free, c[:, s]**2, -1))
+        free[owner[s]] = False
+    order = np.argsort(owner)
+    e, c = e[order]-t.h[0, 0], c[:, order]
+    c *= np.sign(np.diag(c)+1e-300)
+    return e, c
+
+
 def vpt2(ff, *, window=200., martin=1., shift=1., quanta=2):
     """Second-order vibrational levels, intensities and rotational constants.
 
@@ -449,17 +465,7 @@ def vpt2(ff, *, window=200., martin=1., shift=1., quanta=2):
     w, occ = ff['omega'], t.basis.occ[:t.basis.nf]
     level = t.h.diagonal()-t.h[0, 0]
     moment = t.moments() if ff.get('has_dipole', True) else np.full((len(occ), 3), np.nan)
-    e, c = np.linalg.eigh(t.h[1:, 1:])
-    # Order the levels by their dominant harmonic state.
-    rank = np.argsort(-(c**2).max(axis=0))
-    owner = -np.ones(len(e), int)
-    free = np.ones(len(e), bool)
-    for s in rank:
-        owner[s] = np.argmax(np.where(free, c[:, s]**2, -1))
-        free[owner[s]] = False
-    order = np.argsort(owner)
-    e, c = e[order]-t.h[0, 0], c[:, order]
-    c *= np.sign(np.diag(c)+1e-300)
+    e, c = _eigenstates(t)
     mu = c.T @ np.nan_to_num(moment[1:])
     mixed = np.isnan(moment[1:, 0]).astype(float) @ c**2
     mu[mixed > .5] = np.nan

@@ -7,6 +7,9 @@ For EE-ADC(2) singlets with full transition moments, see also
 [state densities and natural orbitals](M3_EOM_POPULATION.md).
 For both spin references, [ADC optical spectra](M3_ADC_OPS.md) cover
 velocity-gauge absorption, ECD and full plane waves in EE and CVS-EE.
+The [spin-adapted low-root solver](M1_RADC_LOWEST.md) supersedes the
+earlier valence Davidson used for historical timings here. It also
+provides an independent count of levels below a chosen energy.
 For closed-shell core ionization or absorption, use the
 [spin-adapted CVS-IP and CVS-EE solvers](M1_RADC_CVS.md).
 
@@ -47,12 +50,12 @@ representation (ISR) moments:
   amplitudes.
 - **Moment order.** `approx_trans_moments=False` gives the full
   second-order ISR moments. For EE these include the second-order doubles
-  `t2_2`, which need the (vv|vv) ladder over the MP1 amplitudes: one
-  `8 v⁴`-byte device block for conventional integrals, built with `fastmp2`.
-  `True` drops second-order amplitudes (PySCF's approximation). With
-  conventional EE integrals the default `None` uses full moments when
-  the block fits in 40 % of free device memory, and warns when it falls
-  back. Fitted EE builds the ladder in slabs. IP/EA moments need only
+  `t2_2`, which need the (vv|vv) ladder over the MP1 amplitudes.
+  Conventional EE uses [AO exchange](M1_ADC_EXCHANGE.md) on bounded
+  batches of hole pairs. Fitted EE builds the ladder in slabs.
+  The default `None` retains full moments in both cases.
+  `True` explicitly drops second-order amplitudes (PySCF's
+  approximation). IP/EA moments need only
   `t1_2`. Both use full moments by default. Energies are independent of
   this choice.
 
@@ -200,5 +203,6 @@ relation between them.
   ECP molecules (the velocity and magnetic operators need the `[r, V_ECP]`
   commutator).
 - ADC properties are ADC(2) only (ADC(2)-x and ADC(3) are not enabled on
-  the GPU). The vvvv block bounds the full EE moments; at 40 % of an 80 GB
-  card that is about 250 virtual orbitals.
+  the GPU). Memory limits remain for three-virtual integrals, doubles,
+  Ritz vectors and their images. There is no automatic reduction in
+  moment order under memory pressure.

@@ -79,7 +79,7 @@ def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False
     return bare, solvent, work
 
 
-def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle, solve):
+def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle, solve=None):
     """Solve one coupled system, including occupied and virtual spectators."""
     gap = xp.concatenate([g.ravel() for g in gaps])
     source = xp.concatenate([a.ravel() for a in rhs])

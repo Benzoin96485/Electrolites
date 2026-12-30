@@ -5,6 +5,8 @@ ground-to-excited transition density of a solved EE-ADC(2) problem.
 It returns length and velocity strengths, multipolar absorption and
 signed electronic circular dichroism (ECD). The optional full
 plane-wave model gives both absorption and natural ECD.
+For transitions **between** computed excited states use
+[`adc_ops.transient`](M3_ADC_ESA.md). Both APIs number ADC roots from zero.
 
 | Parent solver | CPU | One GPU |
 |---|---|---|
@@ -322,9 +324,11 @@ python -m benchmarks.adc_ops --published --host-eris
 The first uses aug-cc-pVTZ-RI. The second explicitly transforms
 conventional integrals on the host, transfers packed pairs, and
 expands four-virtual slabs on the device. This benchmark option
-fits the conventional calculation on a 40 GiB A100. The standard
+fits the conventional calculation on a 40 GiB A100. The original
 direct conventional GPU transform exhausted device memory at this
-size. There is no automatic change of integral path.
+size. The [current conventional path](M1_ADC_EXCHANGE.md) now
+reproduces all nine lines on the same size device. There is no
+automatic change of integral path.
 
 With all electrons, conventional integrals give 6.10337 eV,
 $R_r=-10.874$ and $R_v=-13.442$ on the first line, compared with

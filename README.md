@@ -150,7 +150,9 @@ pair. High-spin CCSD separates the reference, unordered fragment pairs
 and five correlation components. The total includes global singles.
 [Field response](docs/DLPNO_FRAGMENT_FIELD.md) gives relaxed densities
 and dipoles for total energies and individual terms of closed-shell
-and high-spin DLPNO-MP2 and CCSD. All these derivatives hold the
+and high-spin DLPNO-MP2 and CCSD. For RHF,
+[fragment triples](docs/DLPNO_FRAGMENT_TRIPLES.md) include gradients and
+one-electron response through T0 and iterative triples. These derivatives hold the
 choice of discrete pair and orbital domains fixed.
 
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
@@ -283,7 +285,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients with [equilibrium PCM and SMD](docs/M3_RPA_PCM.md) and [GPU grid derivatives](docs/M3_RPA_GRID.md). Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
 | [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, [analytic and numerical Hessians, dipole derivatives](docs/M6_ADFT_HESSIAN.md), [analytic polarizability derivatives and static Raman](docs/M6_ADFT_RAMAN.md) and RI-RPA. Optional GPU exchange fit. |
 | Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
-| [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients for [fixed](docs/M3_REGMP2_RESPONSE.md) and optimized orbitals |
+| [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients for [fixed](docs/M3_REGMP2_RESPONSE.md) and [optimized](docs/M3_OOMP2_REGULARIZATION.md) orbitals, plus [fixed high-spin ROHF](docs/M3_REGMP2_ROHF.md) |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
 | [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
 | [Iterative CCSDTQ](docs/M5_CCSDTQ.md) | `ccsdtq.CCSDTQ` [E] | RHF, UHF and high-spin ROHF energies on CPU or one GPU, exact or fitted integrals and frozen orbitals. Requires the `selected-ci` extra. |
@@ -377,11 +379,14 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EOM-EE-CCSD and EE-ADC(2) state populations](docs/M3_EOM_POPULATION.md) | `eom_population.solve(mc)` or `adc_population.solve(adc)` [E] | Mulliken, Löwdin and Hirshfeld charges and spin, attachment and detachment, natural difference orbitals and both directions of the transition. EOM supports relaxed and fixed orbitals. ADC uses fixed orbitals. |
 | [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies with right vectors or [biorthogonal pairs](docs/M3_EOM_CCSD2_LEFT.md) (`left=True`). One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
-| [Restricted ADC(2) energies and transition properties](docs/M1_ADC_PROPERTIES_ECD.md) | `enable('adc')`, `adc_gpu.RADC` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
+| [Restricted ADC(2) energies and transition properties](docs/M1_ADC_PROPERTIES_ECD.md) | `enable('adc')`, `adc_gpu.RADC` [E] | Physical singlet and doublet solvers with extra roots to check convergence. [Independent root counts](docs/M1_RADC_LOWEST.md) |
+| [Full conventional EE-ADC(2) moments](docs/M1_ADC_EXCHANGE.md) | `adc_gpu.RADC` and `adc_gpu.UADC` with `compute_properties=True` [E] | Batched AO exchange, including frozen and CVS states. No four-virtual integral tensor |
 | [Unrestricted ADC(2) energies and transition properties](docs/M1_UADC_GPU.md) | `adc_gpu.UADC` [E] | Spin-conserving EE and spin-resolved IP/EA with Dyson orbitals and unrelaxed state densities. Conventional or fitted correlation integrals. |
 | [Density-fitted ADC(2)](docs/M1_ADC_DF.md) | `solver.density_fit(auxbasis)` [E] | RHF and UHF EE, IP and EA, including RHF and UHF CVS. Choose the correlation fit independently of any SCF fit. See the [independent RI-ADC controls](docs/M1_ADC_RI_CONTROL.md). |
 | [Spin-adapted core ionization and excitation](docs/M1_RADC_CVS.md) | `radc_cvs.CVSIP`, `radc_cvs.CVSEE` [E] | Doublet XPS and singlet XAS on one GPU for real molecular RHF. Select core holes, core correlation and double-core configurations. |
 | [EE-ADC(2) absorption and circular dichroism](docs/M3_ADC_OPS.md) | `adc_ops.analyze`, `adc_ops.polarized` [E] | RHF and UHF valence and CVS in both gauges. Second-order multipoles, plane waves, degenerate manifolds and optional fitted integrals. |
+| [Excited-state absorption and ECD from EE-ADC(2)](docs/M3_ADC_ESA.md) | `adc_ops.transient`, `adc_ops.transition_density` [E] | Ordered state pairs, cluster averaging, spin decomposition, polarization and plane waves |
+| [Relaxed UHF ADC(2) densities and gradients](docs/M3_UADC_GRAD.md) | `uadc_grad.kernel`, `uadc_population.solve(adc, relaxed=True)` [E] | Spin-resolved EE, IP, EA, CVS-EE and CVS-IP with conventional or fitted correlation integrals |
 | [Relaxed RHF ADC(2) densities and gradients](docs/M3_RADC_GRAD.md) | `radc_grad.kernel` [E] | EE, IP, EA, CVS-EE and CVS-IP, optional fitted integrals and complete degenerate group centroids |
 | [RHF ADC(2) doublet populations and tracking](docs/M3_RADC_CHARGED.md) | `adc_population.solve`, `adc_tracking.RADCTracker` [E] | IP, EA and CVS-IP spin components, fixed-orbital changes and Dyson populations. Track either charged roots or EE and CVS-EE singlets. |
 | [Unrestricted ADC(2) tracking](docs/M3_UADC_TRACKING.md) | `uadc_tracking.UADCTracker` [E] | Match EE, IP, EA, CVS-EE and CVS-IP states across geometries, including complete degenerate subspaces. |
@@ -389,7 +394,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Neutral core excitation and XAS](docs/M1_UADC_XAS.md) | `uadc_xas.CVSEE(mf, ncvs=1)` [E] | UHF CVS-EE-ADC(2) on GPU with selected holes, spin-resolved transition densities, isotropic and polarized absorption. Core correlation and double-core configurations are independent options. |
 | [Core ionization and XPS](docs/M1_UADC_CVS.md) | `uadc_cvs.CVSIP(mf, ncvs=1)` [E] | Select occupied core orbitals in each spin, compute Dyson orbitals and broaden the sudden-approximation spectrum. |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) and [UHF references](docs/M3_CIS_D.md#unrestricted-references) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 RHF and 90 UHF excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 and 4.88e-7 Eh |
-| [RI-CIS(D) gradients and permanent dipoles](docs/M3_CIS_D_GRAD.md) | `cis_d_grad.kernel`, `cis_d_grad.dipole` [E] | Conventional RHF singlets and triplets in vacuum. Includes the corresponding ground-state MP2 term, independent spin scaling, frozen spaces and pair masks. |
+| [UHF RI-CIS(D) gradients and permanent dipoles](docs/M3_UCIS_D_GRAD.md) | `ucis_d_grad.analyze` or `cis_d_grad.kernel` [E] | Spin-conserving CIS with four scale factors, independent spin windows and pair masks |
+| [RHF RI-CIS(D) gradients and permanent dipoles](docs/M3_CIS_D_GRAD.md) | `cis_d_grad.kernel`, `cis_d_grad.dipole` [E] | Conventional RHF singlets and triplets in vacuum. Includes the corresponding ground-state MP2 term, independent spin scaling, frozen spaces and pair masks. |
 | [Double-hybrid TD gradients and dipoles](docs/M3_DH_TD_GRAD.md) | `dh_td_grad.analyze`, `dh_td_grad.kernel` [E] | 24 global and range-separated models, conventional RKS, TDA or full TD, singlets and triplets |
 | [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
 | [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |
@@ -443,6 +449,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
+| [Three-shell spin-orbit coupling](docs/M4_AILFT_THREE_SOC.md) | `ailft_three_soc.spectrum`, `fit`, `fit_matrices` [E] | Mixed s, p and d levels, orbital and many-electron fits |
 | [Three-shell ligand field](docs/M4_AILFT_THREE.md) | `ailft_three` [E] | Spin-free s, p and d shells in supplied orbitals, restricted occupations and identifiable parameter combinations |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC. [Testing the phase of both dipole factors](docs/M4_CAS_XRAY_RIXS.md) |
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
@@ -501,10 +508,13 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
+| [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
 | [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |
 | [CAS nuclear spin couplings](docs/M6_CAS_RAMSEY.md) | `cas_ramsey.spin_spin` [E] | FC, SD, cross terms, PSO and DSO for a fixed-orbital isolated multiplet. CPU or GPU. |
+| [Second-order spin–orbit splitting](docs/M6_CC_SOC_ZFS.md) | `cc_soc_zfs.zfs` [E] | UHF CCSD on CPU or GPU. Complete two-electron or two-hole triplets, or an explicitly constrained orientation response for truncated CCSD. |
 | [Transverse CCSD nuclear spin response](docs/M6_CC_TRANSVERSE.md) | `cc_transverse.spin_spin(st, mode=...)` [E] | Spin-flip FC, SD and both cross terms. Specify a spin bias, a fixed magnetization or a zero-field projection. In truncated UCCSD this projection is a constrained model. |
 | [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. Open-shell [longitudinal FC and SD](docs/M6_CC_LONGITUDINAL.md) use a specified spin axis. |
 | [High-spin DLPNO-CCSD densities and properties](docs/M5_DLPNO_HFC.md) | `dlpno_hfc.kernel` [E] | QRO and ROHF. Contact and spin-dipolar hyperfine tensors, EFG and spin populations. Ordinary PNO levels, optional GPU. |
