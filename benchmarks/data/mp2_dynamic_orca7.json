@@ -1,0 +1,181 @@
+{
+  "program": "ORCA 7.0.0",
+  "runs": {
+    "0hf0": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          3.111878329,
+          0.536354455,
+          0.065683602
+        ],
+        [
+          0.536354455,
+          5.570460889,
+          0.468598341
+        ],
+        [
+          0.065683602,
+          0.468598341,
+          4.527893888
+        ]
+      ]
+    },
+    "0hfr": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_r 0.08 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          3.155123666,
+          0.541085917,
+          0.068255987
+        ],
+        [
+          0.541085917,
+          5.636459688,
+          0.482501148
+        ],
+        [
+          0.068255987,
+          0.482501148,
+          4.587475797
+        ]
+      ]
+    },
+    "0hfi": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_i 0.08 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          3.072060649,
+          0.531375231,
+          0.063283735
+        ],
+        [
+          0.531375231,
+          5.506859315,
+          0.455443464
+        ],
+        [
+          0.063283735,
+          0.455443464,
+          4.471190002
+        ]
+      ]
+    },
+    "0mp0": {
+      "input": "! RHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          3.205216679,
+          0.542065942,
+          0.060525269
+        ],
+        [
+          0.542065942,
+          5.687430208,
+          0.450430988
+        ],
+        [
+          0.060525269,
+          0.450430988,
+          4.678186137
+        ]
+      ]
+    },
+    "0mpr": {
+      "input": "! RHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_r 0.08 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "0mpi": {
+      "input": "! RHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_i 0.08 end\n* xyz 0 1\nO 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1hf0": {
+      "input": "! UHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          5.725072678,
+          0.174201092,
+          0.115433257
+        ],
+        [
+          0.174201092,
+          6.565201515,
+          0.530440757
+        ],
+        [
+          0.115433257,
+          0.530440757,
+          5.572052288
+        ]
+      ]
+    },
+    "1hfr": {
+      "input": "! UHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_r 0.08 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          28.464303509,
+          -4.643320313,
+          0.622456375
+        ],
+        [
+          -4.643320313,
+          7.676395748,
+          0.441748763
+        ],
+        [
+          0.622456375,
+          0.441748763,
+          5.679202062
+        ]
+      ]
+    },
+    "1hfi": {
+      "input": "! UHF def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_i 0.08 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          4.745061841,
+          0.365277059,
+          0.092015471
+        ],
+        [
+          0.365277059,
+          6.441232326,
+          0.517578886
+        ],
+        [
+          0.092015471,
+          0.517578886,
+          5.481728601
+        ]
+      ]
+    },
+    "1mp0": {
+      "input": "! UHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "alpha_au": [
+        [
+          5.730139657,
+          0.200876086,
+          0.109445583
+        ],
+        [
+          0.200876086,
+          6.688516403,
+          0.517173457
+        ],
+        [
+          0.109445583,
+          0.517173457,
+          5.713818145
+        ]
+      ]
+    },
+    "1mpr": {
+      "input": "! UHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_r 0.08 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1mpi": {
+      "input": "! UHF RI-MP2 FrozenCore def2-SVP/C def2-SVP VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Origin 0,0,0 Tol 1e-9 Freq_i 0.08 end\n* xyz 0 2\nN 0 0 0\nH .14 .72 .59\nH -.15 -.65 .53\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    }
+  }
+}
