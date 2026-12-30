@@ -1,8 +1,10 @@
-"""Harmonic golden-rule intersystem crossing (ISC) and internal conversion (IC).
+"""Harmonic golden-rule rates and finite-mode internal conversion (IC) dynamics.
 
-The initial surface is thermally populated. The final surface defines the
-normal coordinates. Energies in the mode API are signed initial minus final
-0-0 gaps in cm^-1. See docs/M3_NONRADIATIVE.md for units and examples.
+For rates, the initial surface is thermally populated. The final surface
+defines the normal coordinates. Energies in the mode API are signed initial
+minus final 0-0 gaps in cm^-1. See docs/M3_NONRADIATIVE.md for examples.
+For ic_dynamics use electronic matrices on a common oscillator basis.
+See docs/M3_IC_DYNAMICS.md for units, preparation and convergence.
 """
 from numbers import Integral
 
@@ -10,13 +12,15 @@ import numpy as np
 from pyscf.data import nist
 
 from . import _golden_rule, _ic_vibronic, _vibronic as vib, vibronic
+from ._ic_dynamics import ic_dynamics, ic_dynamics_from_td, ic_lvc_from_td
 from ._ic_subspace import ic_blocks, ic_transport
 from ._ic_vibronic import ic_vibronic
 from ._population import array_module, host
 from .vibrations import _real
 
 __all__ = ['isc', 'ic', 'isc_from_td', 'ic_from_td', 'nacme', 'run', 'ic_blocks', 'ic_transport',
-           'ic_subspace', 'ic_subspace_from_td', 'ic_vibronic']
+           'ic_subspace', 'ic_subspace_from_td', 'ic_vibronic', 'ic_dynamics',
+           'ic_lvc_from_td', 'ic_dynamics_from_td']
 
 # Couplings in cm^-1, broadened delta in (cm^-1)^-1 and rates in s^-1.
 _FACTOR = 2*np.pi*nist.HARTREE2J/(nist.HBAR*vib._WN)
@@ -409,15 +413,18 @@ def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cy
 
     For process='ic_subspace', give initial and final root lists and
     request at least one higher root in a truncated TD calculation.
+    For 'ic_dynamics', give one roots list, time_fs, levels and an initial
+    preparation. Crossing states belong together in the selected list.
     spectral_backend selects the integrator independently of the
     electronic backend. Both choices are recorded in the result.
     """
     from . import soc_td
 
     vibronic._check_backend(spectral_backend)
-    drivers = {'isc': isc_from_td, 'ic': ic_from_td, 'ic_subspace': ic_subspace_from_td}
+    drivers = {'isc': isc_from_td, 'ic': ic_from_td, 'ic_subspace': ic_subspace_from_td,
+               'ic_dynamics': ic_dynamics_from_td}
     if process not in drivers:
-        raise ValueError("process must be 'isc', 'ic' or 'ic_subspace'")
+        raise ValueError("process must be 'isc', 'ic', 'ic_subspace' or 'ic_dynamics'")
     if process != 'isc':
         spin = 'singlet' if spin is None else spin
         if spin not in ('singlet', 'triplet'):
