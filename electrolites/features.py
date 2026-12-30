@@ -237,6 +237,15 @@ register('ueom_sf_density', 'ueom_sf_density',
 register('ueom_sf_tracking', 'ueom_sf_tracking',
          doc='[G10, M3] Follow isolated EOM spin-flip states across geometries '
              'using both ordered spin-changing transition densities')
+register('ueom_sf_grad', 'ueom_sf_grad',
+         doc='[G10, M3] Analytic total energy gradients and relaxed densities of '
+             'isolated DF-EOM-SF-CCSD states on UHF and high-spin ROHF')
+register('ueom_sf_relaxed', 'ueom_sf_relaxed',
+         doc='[G15, M3] Relaxed atomic populations and natural difference orbitals '
+             'for isolated spin-flip targets relative to a DF-UCCSD parent')
+register('ueom_sf_scanner', 'ueom_sf_scanner',
+         doc='[G10, M3] Track and optimize a DF-EOM-SF-CCSD state with a '
+             'PySCF gradient scanner in one spin-flip sector')
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
@@ -508,6 +517,12 @@ register('utd_cpcm', 'utd_cpcm',
          doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
              'charge and spin densities for TDA and full TDHF/TDDFT')
 
+register('td_point_potential', 'td_point_potential',
+         doc='[G01, G02, G15] Opt-in point solute potentials for C-PCM SCF '
+             'and restricted or unrestricted TD response on CPU and GPU')
+register('scalar_point_potential', 'scalar_point_potential',
+         doc='[I02, I08] Equilibrium C-PCM point solute potentials for '
+             'scalar Hamiltonians, ground-state gradients and spectroscopy')
 register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
@@ -629,8 +644,8 @@ register('magnetic_pc', 'magnetic_pc',
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
              'spin hyperfine tensors with analytic HF and KS nuclear derivatives '
-             'in vacuum and equilibrium PCM. Scalar DKH and X2C derivatives in '
-             'vacuum, plus ZORA spin response')
+             'in vacuum and equilibrium PCM, including scalar DKH and X2C '
+             'derivatives and ZORA spin response')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '

@@ -142,8 +142,9 @@ drivers = {
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
     'uadc_population': 'solve', 'uadc_cvs': 'CVSIP', 'uadc_xas': 'CVSEE',
-    'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel',
-    'ueom_sf_tracking': 'SFTracker',
+    'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel', 'ueom_sf_relaxed': 'solve',
+    'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
+    'td_point_potential': 'attach', 'scalar_point_potential': 'attach',
     'td_cpcm': 'analyze', 'utd_cpcm': 'analyze',
 }
 electrolites.enable(*drivers)

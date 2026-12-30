@@ -22,9 +22,27 @@ from electrolites import soc_td, triplet_grad
 from electrolites._population import array_module, host
 
 
+def _point_gpu_tdhf(td, xp):
+    """Benchmark only. Restart failed Davidson solves with a fresh subspace."""
+    for lindep in (1.e-16, 1.e-14, 1.e-20):
+        # GPU4PySCF can reuse td.xy for the next starting vectors.
+        td.xy = None
+        td.run(conv_tol=1.e-8, lindep=lindep, max_cycle=200)
+        if (len(td.e) != td.nstates or len(td.xy) != td.nstates
+                or not np.all(host(td.converged))):
+            continue
+        xy = xp.stack([xp.concatenate((x.ravel(), y.ravel())) for x, y in td.xy])
+        applied = td.gen_vind()[0](xy)
+        errors = xp.linalg.norm(applied-xp.asarray(td.e)[:, None]*xy, axis=1)
+        if bool(xp.all(errors < 1.e-8)):
+            return td
+    raise RuntimeError('point TDHF roots did not converge to the required residual')
+
+
 def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=False,
           eps=80.151, optical=1.3328**2, surface='ISWIG', order=11, level=1,
-          perturbation=None, iterative=False, nstates=4):
+          perturbation=None, iterative=False, nstates=4, point=False, width_table='jcp2005',
+          switch_cutoff=None):
     """Rebuild the entire PCM-SCF and response problem, without any gradient code."""
     mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS[method])
     xp = np
@@ -38,7 +56,16 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
     if perturbation is not None:
         h = xp.asarray(mf.get_hcore()) + xp.asarray(perturbation)
         mf.get_hcore = lambda *args: h
-    if eps is not None:
+    if not point and (width_table != 'jcp2005' or switch_cutoff is not None):
+        raise ValueError('custom width or cutoff requires the point solute model')
+    if point:
+        from electrolites import td_point_potential
+        if eps is None:
+            raise ValueError('point solute potentials require a C-PCM reference')
+        mf = td_point_potential.attach(mf, eps=eps, lebedev_order=order,
+                                       surface_discretization_method=surface,
+                                       width_table=width_table, switch_cutoff=switch_cutoff)
+    elif eps is not None:
         mf = mf.PCM()
         mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)
     mf.run(conv_tol=1e-12, conv_tol_grad=1e-9, max_cycle=150)
@@ -57,6 +84,8 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
         td = TDDFT(mf)
         if eps is not None:
             td = wrap(td, equilibrium_solvation=equilibrium)
+            if point:
+                td = td_point_potential._protect_td(td)
     else:
         driver = mf.TDA if tda else mf.TDHF if method == 'hf' else mf.TDDFT
         td = driver() if eps is None else driver(equilibrium_solvation=equilibrium)
@@ -67,6 +96,8 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
     n = mol.nelectron//2
     td.nstates = min(nstates, n*(mol.nao-n))
     if iterative:
+        if gpu and point and method == 'hf' and not tda:
+            return _point_gpu_tdhf(td, xp)
         td.run(conv_tol=1e-8, lindep=1e-22 if gpu else 1e-16, max_cycle=200)
         if len(td.e) != td.nstates or not np.all(host(td.converged)):
             raise RuntimeError('TD roots did not converge')
@@ -91,11 +122,26 @@ def _directions(td, result, fd, field, step):
         yield 'field_z', z, float((host(result['density'])*z).sum()), step/10
 
 
+def ground_check(gradient, direction, h, energies):
+    """Use the same four fresh SCF energies, before adding excitations."""
+    a, b, c, d = energies
+    slopes = [(a-b)/(2*h), (c-d)/h]
+    estimate = (4*slopes[1]-slopes[0])/3
+    target = float((gradient*direction).sum())
+    return dict(target=target, energies=energies, slopes=slopes, estimate=estimate,
+                error=target-estimate)
+
+
 def differences(td, result, solver, *, fd='axis', field=False, step=.001):
     """Match the displaced state by its transition density across AO metrics."""
     rows = []
+    ground = None
+    if fd != 'none' and result.get('cpcm', {}).get('solute_potential') == 'point':
+        from electrolites.td_point_potential import scf_gradient
+        ground = scf_gradient(td._scf)
     for label, d, target, h in _directions(td, result, fd, field, step):
         slopes, energies, overlap, indices = [], [], [], []
+        scf_energies = []
         for dx in (h, h/2):
             for sign in (1, -1):
                 if label == 'field_z':
@@ -111,11 +157,14 @@ def differences(td, result, solver, *, fd='axis', field=False, step=.001):
                 indices.append(k+1)
                 overlap.append(score)
                 energies.append(float(other._scf.e_tot)+float(other.e[k]))
+                scf_energies.append(float(other._scf.e_tot))
             slopes.append((energies[-2]-energies[-1])/(2*dx))
         extrapolated = (4*slopes[1]-slopes[0])/3
         rows.append(dict(direction=label, target=target, step=h, slopes=slopes,
                          extrapolated=extrapolated, error=target-extrapolated, energies=energies,
                          min_overlap=min(overlap), roots=indices))
+        if ground is not None and label != 'field_z':
+            rows[-1]['ground'] = ground_check(ground, d, h, scf_energies)
     return rows
 
 
@@ -191,6 +240,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cases', nargs='+')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--point', action='store_true')
     parser.add_argument('--fast', action='store_true', help='enable optional GPU J/K kernels')
     parser.add_argument('--tda', action='store_true')
     parser.add_argument('--iterative', action='store_true')
@@ -209,6 +259,7 @@ if __name__ == '__main__':
         if not opts['gpu']:
             parser.error('--fast requires --gpu')
         import electrolites
-        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk')
+        extras = ('fastpcmbatch',) if opts['point'] else ()
+        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk', *extras)
     for case in opts.pop('cases'):
         print(json.dumps(dict(benchmark(case, **opts), patches=patches), allow_nan=False), flush=True)

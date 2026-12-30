@@ -86,7 +86,8 @@ def _perturb(mf, probe):
 
 def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optical=1.3328**2,
           order=11, surface='ISWIG', frozen=None, level=0, roots=4, gpu=False, action=False,
-          iterative=False, probe=None):
+          iterative=False, probe=None, point=False, width_table='jcp2005',
+          switch_cutoff=None):
     """Build a fresh solvent, SCF reference and spin-conserving TD problem."""
     hf = method in ('uhf', 'fc')
     if method == 'fc':
@@ -100,8 +101,16 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
     if not hf:
         mf.grids.level = level
         mf.small_rho_cutoff = 0
-    mf = mf.PCM()
-    mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)
+    if not point and (width_table != 'jcp2005' or switch_cutoff is not None):
+        raise ValueError('custom width or cutoff requires the point solute model')
+    if point:
+        from electrolites import td_point_potential
+        mf = td_point_potential.attach(mf, eps=eps, lebedev_order=order,
+                                       surface_discretization_method=surface,
+                                       width_table=width_table, switch_cutoff=switch_cutoff)
+    else:
+        mf = mf.PCM()
+        mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)
     if probe is not None:
         _perturb(mf, probe)
     mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9, max_cycle=180)
@@ -117,6 +126,8 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
             from pyscf.solvent._attach_solvent import _for_tdscf as wrap
             from pyscf.tdscf.uks import TDDFT
         td = wrap(TDDFT(mf), equilibrium_solvation=equilibrium)
+        if point:
+            td = td_point_potential._protect_td(td)
     else:
         driver = mf.TDA if tda else mf.TDHF if hf else mf.TDDFT
         td = driver(equilibrium_solvation=equilibrium)
@@ -203,8 +214,14 @@ def _probes(td, populations, dm, atom, fields, gradient, fd, step):
 def differences(td, state, solver, pop, density, *, atom=0, fields='basic', gradient=None,
                 fd='none', step=.001):
     rows = []
+    ground = None
+    if fd != 'none' and pop['cpcm'].get('solute_potential') == 'point':
+        from electrolites.td_point_potential import scf_gradient
+        from .triplet_cpcm import ground_check
+        ground = scf_gradient(td._scf)
     for key, target, op, h in _probes(td, pop, density, atom, fields, gradient, fd, step):
         energies, roots, overlaps, slopes = [], [], [], []
+        scf_energies = []
         for delta in (h, h/2):
             for dx in (delta, -delta):
                 if key == 'optical':
@@ -216,12 +233,15 @@ def differences(td, state, solver, pop, density, *, atom=0, fields='basic', grad
                     other = solver(td.mol.set_geom_(xyz, unit='Bohr', inplace=False))
                 k, score = match(td, state, other)
                 energies.append(float(other._scf.e_tot)+float(other.e[k-1]))
+                scf_energies.append(float(other._scf.e_tot))
                 roots.append(k)
                 overlaps.append(score)
             slopes.append((energies[-2]-energies[-1])/(2*delta))
         value = (4*slopes[1]-slopes[0])/3
         rows.append(dict(observable=key, target=target, step=h, slopes=slopes, estimate=value,
                          energies=energies, roots=roots, min_overlap=min(overlaps), error=target-value))
+        if ground is not None and key != 'optical' and not key.endswith(('_charge', '_spin')):
+            rows[-1]['ground'] = ground_check(ground, op, h, scf_energies)
     return rows
 
 
@@ -291,9 +311,7 @@ def benchmark(case, *, basis='sto-3g', gpu=False, fields='basic', atom=0, fd='no
 
 if __name__ == '__main__':
     import argparse
-    from contextlib import nullcontext
     import json
-    from .utd_cpcm_orca import point_potential
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cases', nargs='+')
     for name in ('gpu', 'action', 'fast', 'iterative', 'point'):
@@ -308,16 +326,13 @@ if __name__ == '__main__':
     parser.add_argument('--fields', choices=('none', 'basic', 'optical', 'all'), default='basic')
     parser.add_argument('--fd', choices=('none', 'axis', 'direction', 'all'), default='none')
     args = vars(parser.parse_args())
-    point = args.pop('point')
-    if point and args['gpu']:
-        parser.error('point-potential diagnostic requires CPU')
     patches = ()
     if args.pop('fast'):
         if not args['gpu']:
             parser.error('--fast requires --gpu')
         import electrolites
-        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk')
-    with point_potential() if point else nullcontext():
-        for case in args.pop('cases'):
-            row = benchmark(case, **args)
-            print(json.dumps(dict(row, patches=patches, point=point), allow_nan=False), flush=True)
+        extras = ('fastpcmbatch',) if args.get('point') else ()
+        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk', *extras)
+    for case in args.pop('cases'):
+        row = benchmark(case, **args)
+        print(json.dumps(dict(row, patches=patches), allow_nan=False), flush=True)

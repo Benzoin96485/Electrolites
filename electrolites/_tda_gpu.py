@@ -142,7 +142,7 @@ def surface_first(field):
         if i < j:
             for k, q in enumerate(field.q):
                 dbq[k, a] = -int1e_grids_ip1(mol, field.grid[i:j],
-                                             charge_exponents=field.exponents[i:j],
+                                             charge_exponents=None if field.exponents is None else field.exponents[i:j],
                                              charges=q[i:j], intopt=field.opt)
     total = -dbq.sum(axis=1)
     for a, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):

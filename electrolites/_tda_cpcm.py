@@ -10,7 +10,12 @@ from ._population import array_module, host
 
 
 def _check(obj, mol, pcm_type):
-    if (type(obj) is not pcm_type or obj.method.upper() not in ('C-PCM', 'CPCM')
+    if type(obj) is not pcm_type:
+        from .td_point_potential import _is_point
+        if not isinstance(obj, pcm_type) or not _is_point(obj):
+            raise NotImplementedError('requires unfrozen C-PCM on a SWIG or ISWIG surface')
+        obj._check_point()
+    if (obj.method.upper() not in ('C-PCM', 'CPCM')
             or obj.surface_discretization_method.upper() not in ('SWIG', 'ISWIG')
             or obj.frozen
             or getattr(obj, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
@@ -44,6 +49,12 @@ def prepare(td, *, unrestricted=False):
         raise NotImplementedError('C-PCM derivatives require a restricted singlet or triplet')
     ground = td._scf.with_solvent
     target = td.with_solvent
+    if hasattr(td, '_check_point_reference'):
+        td._check_point_reference()
+    elif type(ground) is not pcm_type or type(target) is not pcm_type:
+        from .td_point_potential import _is_point
+        if _is_point(ground) or _is_point(target):
+            raise ValueError('use a matched point-potential SCF and TD solver')
     static = _check(ground, td.mol, pcm_type)
     optical = _check(target, td.mol, pcm_type)
     if (ground.surface_discretization_method.upper() != target.surface_discretization_method.upper()
@@ -64,7 +75,9 @@ def prepare(td, *, unrestricted=False):
     return bare, field
 
 
-def _charges(surface, subset=slice(None)):
+def _charges(surface, subset=slice(None), *, point=False):
+    if point:
+        return gto.fakemol_for_charges(host(surface['grid_coords'][subset]))
     return gto.fakemol_for_charges(host(surface['grid_coords'][subset]),
                                    expnt=host(surface['charge_exp'][subset])**2)
 
@@ -79,6 +92,7 @@ class Field:
 
     def __init__(self, ground, static, transition, singlet):
         self.pcm = ground
+        self.point = hasattr(ground, '_check_point')
         self.surface = ground.surface
         self.mol = ground.mol
         self.static = static
@@ -98,13 +112,13 @@ class Field:
         return 8.e-6*(42*g*g+12*g*n*n+10*g*m*m+20*m*n*n)
 
     def build(self):
-        self.aux = _charges(self.surface)
+        self.aux = _charges(self.surface, point=self.point)
         if self.xp is not np:
             from gpu4pyscf.gto.int3c1e import VHFOpt, int1e_grids
             from gpu4pyscf.solvent.hessian import pcm as gpu_hess
             self.hess = gpu_hess
             self.grid = self.surface['grid_coords']
-            self.exponents = self.surface['charge_exp']**2
+            self.exponents = None if self.point else self.surface['charge_exp']**2
             self.opt = VHFOpt(self.mol)
             self.opt.build(cutoff=1.e-14, aosym=False)
             ints = int1e_grids(self.mol, self.grid, charge_exponents=self.exponents)
@@ -187,9 +201,13 @@ class Field:
             # The population path never builds nuclear derivative integrals.
             t = .5*(transition+transition.T)
             coupling = float((t*self.response(t, transition=True)).sum())
-        return dict(equilibrium=equilibrium, eps=eps, surface=self.method,
-                    transition_eps=eps if equilibrium else td.with_solvent.eps,
-                    points=self.size, ground_energy=self.ground_energy, coupling=coupling)
+        details = dict(equilibrium=equilibrium, eps=eps, surface=self.method,
+                       solute_potential='point' if self.point else 'gaussian',
+                       transition_eps=eps if equilibrium else td.with_solvent.eps,
+                       points=self.size, ground_energy=self.ground_energy, coupling=coupling)
+        if self.point:
+            details.update(width_table=self.pcm.width_table, switch_cutoff=self.pcm.switch_cutoff)
+        return details
 
     def first(self, d, r, p, *, components=False, split=False):
         """Evaluate the explicit solvent gradient and charge response sources."""

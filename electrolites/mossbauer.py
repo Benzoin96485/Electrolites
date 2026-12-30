@@ -133,6 +133,8 @@ def romelt_water(mf):
 
 def _solvent_label(solvent):
     name = type(solvent).__name__
+    if hasattr(solvent, '_check_point'):
+        name = 'PCM-point'
     method = getattr(solvent, 'method', None)
     if method:
         name += f'/{method}'
@@ -140,6 +142,19 @@ def _solvent_label(solvent):
     if (getattr(solvent, 'frozen', False)
             or getattr(solvent, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
         label += '+frozen'
+    if name.startswith('PCM-point/'):
+        label += f'+{solvent.surface_discretization_method.upper()}({solvent.lebedev_order})'
+        probe = solvent._probe_bohr()
+        label += f'+vdw({solvent.vdw_scale})+probe({probe})'
+        if solvent.width_table != 'jcp2005' or solvent.switch_cutoff is not None:
+            label += f'+{solvent.width_table}(switch={solvent.switch_cutoff})'
+        if solvent.radii_table is not None:
+            import hashlib
+            from pyscf.solvent.pcm import modified_Bondi
+            from ._population import host
+            radii = np.asarray(host(solvent.radii_table), dtype='<f8')
+            if not np.array_equal(radii, solvent.vdw_scale * modified_Bondi + probe):
+                label += '+custom radii ' + hashlib.sha256(radii.tobytes()).hexdigest()
     if name.upper() == 'PCM/COSMO':
         from pyscf.solvent.pcm import modified_Bondi
         # GPU4PySCF populates the default radii table during build().
@@ -320,8 +335,8 @@ def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, 
     EFG generally has neither derivative. d_doublet_mm_s gives the two
     ordered line slopes for a calibrated field-free spectrum. spin enables
     the spin contribution d_field_t (tesla/bohr). Use scalar_relativistic
-    in vacuum for DKH1/2, X2C or finite nuclei, with a calibration matching
-    the reference. See docs/M3_MOSSBAUER_GRAD.md.
+    for DKH1/2, X2C or finite nuclei in vacuum or equilibrium PCM. Match
+    the calibration to the reference. See docs/M3_MOSSBAUER_GRAD.md.
     """
     sites = _sites(mf.mol, atoms)
     if getattr(mf, 'with_x2c', None) is None and _nucleus(mf.mol, sites) != 'Point':
