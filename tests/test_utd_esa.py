@@ -255,6 +255,33 @@ def test_memory_and_matrix_guards(three, monkeypatch):
         ops.transient(three, method='quadratic')
 
 
+def test_uhf_reuse_and_skew(monkeypatch):
+    td = dense(reference(atom=NH2), False, nroots=4)
+    mf = td._scf
+    c = np.asarray(mf.mo_coeff)
+    jk = _utd_esa._integrals(mf, 0., np, True)
+    optimized = _utd_esa._potential(mf, c, np, jk)
+    direct = _utd_esa._potential(mf, c, np)
+    d = np.random.default_rng(83).normal(size=(2, 65, mf.mol.nao, mf.mol.nao))
+    for u in (d, d-d.swapaxes(-2, -1)):
+        assert_allclose(optimized(u), direct(u), atol=1.e-12, rtol=0.)
+    calls = []
+    build = _utd_esa._integrals
+
+    def count(*args):
+        calls.append(args[1])
+        return build(*args)
+
+    monkeypatch.setattr(_utd_esa, '_integrals', count)
+    a = ops.transient(td, 'all', method='quadratic', return_density=True)
+    assert calls == [0.]
+    monkeypatch.setattr(_utd_esa, '_in_core', lambda *args: False)
+    b = ops.transient(td, 'all', method='quadratic', return_density=True)
+    assert calls == [0.]
+    assert_allclose(a['spin_transition_density'], b['spin_transition_density'],
+                    atol=3.e-10, rtol=0.)
+
+
 def _lift_singlets(mf, count):
     singlet = td_esa.roots(mf, count, True)
     td = mf.to_uhf().TDHF()

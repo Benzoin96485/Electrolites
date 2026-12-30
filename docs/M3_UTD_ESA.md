@@ -142,8 +142,8 @@ triplet in stretched H₂. Both quadratic requests fail.
 
 [The benchmark](../benchmarks/utd_esa.py) checks full nonsymmetric
 alpha and beta AO matrices on STO-3G H₃ and NH₂. The input roots use
-PySCF's explicit `get_ab` matrices on CPU, independent of the directional
-response used for ESA.
+PySCF’s explicit `get_ab` matrices on CPU, independent of both
+matrix builders used for ESA.
 
 1. **Time domain.** Four independently rotated determinants evolve for
    100 atomic time units under the nonlinear UHF equation built from AO
@@ -249,8 +249,16 @@ Use this path for modest orbital spaces.
 - `response_builder='in-core'` uses bounded conventional AO integral
   storage and a single quadrature pass for the second and third XC
   derivatives. The Coulomb and exchange pair contractions construct
-  the complete matrices. Both matrix actions on every supplied root
-  must agree with independent potential derivatives to $10^{-8}$
+  the complete matrices. UHF reuses the same AO Coulomb and exchange
+  tensors for all nonsymmetric Fock derivatives within a call, with
+  Coulomb acting on the total density and exchange on each spin
+  separately. With AO pair matrices $J_{pq,rs}=(pq|rs)$ and
+  $K_{pq,rs}=(pr|qs)$ the derivative is
+  $G_\sigma=J(D_\alpha+D_\beta)-K D_\sigma$ in flattened AO indices.
+  Keep both orientations of the exchange density. Tests include
+  purely antisymmetric spin densities and a 65-density batch.
+  Both matrix actions on every supplied root must agree
+  with the AO potential derivatives to $10^{-8}$
   hartree (`matrix_residual`).
 - When the extra workspace estimate exceeds 512 MiB, a quarter of
   `mf.max_memory` or a quarter of available GPU memory, the directional
@@ -278,15 +286,17 @@ one warmup and excludes SCF and the initial root solver.
 
 | System | Method | CPU (s) | A100 (s) |
 |---|---|---:|---:|
-| NH₂ | UHF | 0.0233 | 0.722 |
-| NH₂ | PBE | 2.221 | 0.517 |
-| NH₂ | PBE0 | 2.265 | 1.178 |
-| CH₂ | UHF | 0.0212 | 0.730 |
-| CH₂ | PBE | 2.214 | 0.510 |
-| CH₂ | PBE0 | 2.206 | 1.157 |
+| NH₂ | UHF | 0.0170 | 0.0258 |
+| NH₂ | PBE | 2.312 | 0.564 |
+| NH₂ | PBE0 | 2.288 | 1.210 |
+| CH₂ | UHF | 0.0151 | 0.0251 |
+| CH₂ | PBE | 2.380 | 0.615 |
+| CH₂ | PBE0 | 2.339 | 1.207 |
 
-CPU was faster for the two small UHF calculations. The four DFT
-calculations were 1.9 to 4.3 times faster on A100. Across all 60 lines
+Before reusing the two existing AO integral maps for the UHF Fock
+actions, these A100 UHF times were 0.722 and 0.730 s. CPU remained
+faster for the two small UHF calculations. The four DFT
+calculations were 1.9 to 4.1 times faster on A100. Across all 60 lines
 the maximum CPU–GPU differences were $5.1\times10^{-9}$ hartree in
 gap, $1.5\times10^{-7}$ in either phase-aligned spin AO density,
 $2.3\times10^{-9}$ in length strength and $2.0\times10^{-8}$ in
@@ -296,6 +306,30 @@ hartree. For NH₂ PBE0 $1\to5$ the length strength changed from
 0.0021153 unrelaxed to 0.0084157 in quadratic response. The latter's
 velocity strength was 0.0341575. Agreement between devices leaves the
 finite-basis gauge difference intact.
+
+### UHF size dependence
+
+A separate NH₂ control transfers the **same** five converged CPU
+roots and orbitals to the GPU, preserving their phases. Clearing the
+packed CPU SCF integral cache before the measurement includes a fresh
+conventional AO integral build on both sides of every call. Each
+entry is the median of five warmed, synchronized calls for all ten
+lines. Both devices used the in-core builder.
+
+| Basis | AOs | CPU (s) | A100 (s) |
+|---|---:|---:|---:|
+| STO-3G | 7 | 0.00280 | 0.0154 |
+| 6-31G | 13 | 0.00613 | 0.0216 |
+| def2-SVP | 24 | 0.0203 | 0.0263 |
+| aug-cc-pVDZ | 41 | 0.1656 | 0.0434 |
+| cc-pVTZ | 58 | 0.7182 | 0.0933 |
+
+On these inputs the crossover lies between 24 and 41 AOs. The largest
+case was 7.7 times faster on the A100. Across all five sizes the maximum
+absolute difference in either spin matrix, pole distance or oscillator
+strength was below $9.5\times10^{-12}$. The 6-31G $2\to4$ line is
+only 0.000793 hartree from a pole and triggers the expected warning.
+Its inclusion here measures runtime only.
 
 ## Reproduce the checks
 
@@ -311,6 +345,7 @@ python -m pytest -q tests/test_utd_esa.py tests/test_utd_esa_gpu.py
 python -m benchmarks.utd_esa
 python -m benchmarks.utd_esa --scan
 python -m benchmarks.utd_esa --compare --gpu --level 4 --repeat 3
+python -m benchmarks.utd_esa --crossover --repeat 5
 for level in 3 4 5 6; do
     python -m benchmarks.utd_esa --compare --level "$level" --repeat 1
 done

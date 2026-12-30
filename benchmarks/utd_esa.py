@@ -222,10 +222,7 @@ def scan():
         yield data
 
 
-def compare(gpu, level, repeat):
-    """Six native ORCA root checks and repeated ESA calls on the same references."""
-    from .utd_esa_orca import DATA
-    from .uxas import CASES, build_reference
+def _timed(td, gpu, repeat):
     if gpu:
         import cupy as cp
 
@@ -234,6 +231,39 @@ def compare(gpu, level, repeat):
             cp.cuda.get_current_stream().synchronize()
         return perf_counter()
 
+    elapsed = []
+    for _ in range(repeat+1):
+        start = clock()
+        r = ops.transient(td, 'all', method='quadratic', return_density=True)
+        elapsed.append(clock()-start)
+    return r, dict(first_s=elapsed[0], warm_s=np.median(elapsed[1:]))
+
+
+def crossover(repeat):
+    """Identical UHF roots on CPU and GPU, independent of SCF and root solver times."""
+    import cupy as cp
+    for basis in ('sto-3g', '6-31g', 'def2-svp', 'aug-cc-pvdz', 'cc-pvtz'):
+        cpu = dense(reference(atom=NH2, basis=basis), False, nroots=5)
+        # Include a fresh conventional AO integral build on both sides.
+        # CPU SCF may otherwise leave a packed integral tensor behind.
+        cpu._scf._eri = None
+        gpu = cpu._scf.to_gpu().TDHF()
+        gpu.nstates, gpu.converged, gpu.e = cpu.nstates, cpu.converged, cp.asarray(cpu.e)
+        gpu.xy = [tuple(tuple(cp.asarray(s) for s in xy) for xy in root) for root in cpu.xy]
+        a, host_time = _timed(cpu, False, repeat)
+        b, device_time = _timed(gpu, True, repeat)
+        if a['backend'] != 'cpu' or b['backend'] != 'gpu':
+            raise RuntimeError('expected CPU and GPU unrestricted solvers')
+        delta = {key: abs(a[key]-b[key]).max()
+                 for key in ('spin_transition_density', 'pole_distance', 'f_length', 'f_velocity')}
+        yield dict(basis=basis, nao=cpu.mol.nao, cpu=host_time, gpu=device_time,
+                   builder=[r['response_builder'] for r in (a, b)], errors=delta)
+
+
+def compare(gpu, level, repeat):
+    """Six native ORCA root checks and repeated ESA calls on the same references."""
+    from .utd_esa_orca import DATA
+    from .uxas import CASES, build_reference
     controls = json.loads(DATA.read_text())['controls']
     for system in ('nh2', 'ch2'):
         for xc in ('uhf', 'pbe', 'pbe0'):
@@ -244,13 +274,9 @@ def compare(gpu, level, repeat):
                 td = solver.set(nstates=5, conv_tol=1.e-7, lindep=1.e-18, max_cycle=160).run()
             else:
                 # All three PySCF UHF get_ab AO integral blocks are
-                # independent of the directional gen_response in ops.
+                # independent of the two matrix builders in ops.
                 td = dense(mf, False, nroots=5)
-            elapsed = []
-            for _ in range(repeat+1):
-                start = clock()
-                r = ops.transient(td, 'all', method='quadratic', return_density=True)
-                elapsed.append(clock()-start)
+            r, timing = _timed(td, gpu, repeat)
             unrelaxed = ops.transient(td, 'all', method='unrelaxed')
             e = host(td.e)
             record = dict(model=name, level=level, nao=mf.mol.nao, backend=r['backend'],
@@ -262,7 +288,7 @@ def compare(gpu, level, repeat):
                           response_residual=max(r['response_residual']),
                           f_length=r['f_length'].tolist(), f_velocity=r['f_velocity'].tolist(),
                           unrelaxed=unrelaxed['f_length'].tolist(), initial=r['initial'].tolist(),
-                          final=r['final'].tolist(), first_s=elapsed[0], warm_s=np.median(elapsed[1:]))
+                          final=r['final'].tolist(), **timing)
             yield record, r
 
 
@@ -272,19 +298,23 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--compare', action='store_true')
     mode.add_argument('--scan', action='store_true')
+    mode.add_argument('--crossover', action='store_true')
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--level', type=int, default=4)
     parser.add_argument('--repeat', type=int, default=3)
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('provide at least one timing repetition')
-    if args.gpu and not args.compare:
-        parser.error('use --gpu with --compare')
+    if args.gpu and not (args.compare or args.crossover):
+        parser.error('use --gpu with --compare or --crossover')
 
     def emit(row):
         print(json.dumps(row, allow_nan=False), flush=True)
 
-    if args.compare and args.gpu:
+    if args.crossover:
+        for data in crossover(args.repeat):
+            emit(data)
+    elif args.compare and args.gpu:
         for (cpu, x), (gpu, y) in zip(compare(False, args.level, args.repeat),
                                       compare(True, args.level, args.repeat), strict=True):
             if any(cpu[key] != gpu[key] for key in ('model', 'initial', 'final')):

@@ -86,3 +86,25 @@ def test_coupled_fallback(monkeypatch, xc):
     assert direct['response_builder'] == 'directional'
     for key in ('spin_transition_density', 'pole_distance', 'f_length', 'f_velocity'):
         assert_allclose(fast[key], direct[key], atol=1.e-8, rtol=1.e-10, err_msg=key)
+
+
+def test_uhf_device_actions(monkeypatch):
+    td = gpu_roots('uhf')
+    calls = []
+    original = _utd_esa._integrals
+
+    def track(*args):
+        pair = original(*args)
+        assert all(isinstance(x, cp.ndarray) for x in pair)
+        calls.append(args[1])
+        return pair
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError('in-core UHF already has both AO integral maps')
+
+    monkeypatch.setattr(_utd_esa, '_integrals', track)
+    monkeypatch.setattr(td._scf, 'gen_response', unexpected)
+    out = ops.transient(td, 'all', method='quadratic')
+    assert calls == [0.]
+    assert out['response_builder'] == 'in-core'
+    assert max(out['matrix_residual']) < 1.e-11

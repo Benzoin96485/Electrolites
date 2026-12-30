@@ -30,11 +30,34 @@ def validate(td, no, nmo, pole_tol, block_size):
     return e, r
 
 
-def _potential(mf, c, xp):
+def _integrals(mf, omega, xp, exchange):
+    """Conventional J(pq,rs) and optionally K(pq,rs) = (pr|qs)."""
+    from pyscf import ao2mo
+
+    nao = mf.mol.nao
+    eri = getattr(mf, '_eri', None)
+    if eri is None or omega:
+        with mf.mol.with_range_coulomb(omega):
+            eri = mf.mol.intor('int2e_sph', aosym='s8')
+    eri = xp.asarray(ao2mo.restore(1, host(eri), nao))
+    k = eri.swapaxes(1, 2).reshape(nao**2, -1) if exchange else None
+    return eri.reshape(nao**2, -1), k
+
+
+def _potential(mf, c, xp, kernels=None):
     """Both nonsymmetric spin MO potentials due to the two AO densities."""
-    response = mf.gen_response(hermi=0)
     coeff = c[:, None]
     transpose = coeff.swapaxes(-2, -1)
+    if kernels is None:
+        response = mf.gen_response(hermi=0)
+    else:
+        # For UHF the two bounded AO tensors already contain the
+        # complete Fock derivative. Use the same tensors for all lines.
+        j, k = kernels
+
+        def response(dm):
+            d = dm.reshape(2, dm.shape[1], -1)
+            return ((d[0]+d[1]) @ j.T - d @ k.T).reshape(dm.shape)
 
     def evaluate(dm):
         out = xp.empty_like(dm)
@@ -89,39 +112,29 @@ def _in_core(mf, count, size, xp):
     return True
 
 
-def _matrices(mf, c, no, gap, exchange, xp):
+def _matrices(mf, c, no, gap, exchange, xp, kernels):
     """In-core Coulomb and exact exchange blocks in (spin,a,i) order."""
-    from pyscf import ao2mo
-
     nao = c.shape[1]
-
-    def integrals(omega):
-        eri = getattr(mf, '_eri', None)
-        if eri is None or omega:
-            with mf.mol.with_range_coulomb(omega):
-                eri = mf.mol.intor('int2e_sph', aosym='s8')
-        return xp.asarray(ao2mo.restore(1, host(eri), nao))
-
     pairs = [xp.einsum('pa,qi->aipq', m[:, n:], m[:, :n]).reshape(-1, nao**2)
              for m, n in zip(c, no)]
     p = xp.vstack(pairs)
-    eri = integrals(0.)
-    direct = p @ eri.reshape(nao**2, -1) @ p.T
+    if kernels is None:
+        coulomb, kernel = _integrals(mf, 0., xp, any(w == 0. for _, w in exchange))
+    else:
+        coulomb, kernel = kernels
+    direct = p @ coulomb @ p.T
     a = direct + xp.diag(gap)
     b = direct.copy()
     for factor, omega in exchange:
-        if not factor:
-            continue
         if omega:
-            eri = integrals(omega)
+            coulomb, kernel = _integrals(mf, omega, xp, True)
         # K_A(ai,bj)=(ab|ij). K_B(ai,bj)=(aj|bi).
-        kernel = eri.swapaxes(1, 2).reshape(nao**2, -1)
         offset = 0
         for pair, n in zip(pairs, no):
             d = len(pair)
             sl = slice(offset, offset+d)
             a[sl, sl] -= factor*(pair @ kernel @ pair.T)
-            j = pair @ eri.reshape(nao**2, -1) @ pair.T if omega else direct[sl, sl]
+            j = pair @ coulomb @ pair.T if omega else direct[sl, sl]
             b[sl, sl] -= factor*j.reshape(d//n, n, d//n, n).swapaxes(1, 3).reshape(d, d)
             offset += d
     return a, b
@@ -195,9 +208,13 @@ def density(td, no, e, r, i, j, method, root_tol, pole_tol, block_size):
     gap = xp.concatenate([(eps[n:, None]-eps[:n]).ravel() for eps, n in zip(energies, no)])
     if not bool(xp.all(gap > 0)):
         raise ValueError('a positive orbital gap is required for each spin')
+    kernels = None
     if method == 'quadratic':
         kind, exchange = _td_response._functional(mf)
-    response = _potential(mf, c, xp)
+        incore = _in_core(mf, gap.size, block_size, xp)
+        if incore and kind is None:
+            kernels = _integrals(mf, 0., xp, True)
+    response = _potential(mf, c, xp, kernels)
     g = response(r)
     x, y = _blocks(r, no, xp)
     gx, gy = _blocks(g, no, xp)
@@ -219,9 +236,8 @@ def density(td, no, e, r, i, j, method, root_tol, pole_tol, block_size):
     info = dict(root_residual=error, spin_overlap=host(xp.stack(overlaps, axis=1)))
     if method == 'quadratic':
         delta = xp.asarray(e[j]-e[i])
-        incore = _in_core(mf, gap.size, block_size, xp)
         if incore:
-            a, b = _matrices(mf, c, no, gap, exchange, xp)
+            a, b = _matrices(mf, c, no, gap, exchange, xp, kernels)
         else:
             a, b = _directional(response, gap, no, nmo, xp)
         info['response_builder'] = 'in-core' if incore else 'directional'
