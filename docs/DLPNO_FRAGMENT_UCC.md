@@ -7,6 +7,7 @@ Hartree/bohr. Each pair can have different domain, MP2, PNO and strong
 pair thresholds. Its amplitudes couple to other pairs across fragment
 boundaries. The resulting forces can extend beyond the fragments that
 define a pair.
+The same parent can return [spin-resolved AO derivatives and dipoles](DLPNO_FRAGMENT_FIELD.md).
 
 ## Calling the adjoint
 

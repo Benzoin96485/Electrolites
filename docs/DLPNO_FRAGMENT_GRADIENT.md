@@ -6,6 +6,8 @@ The result is the derivative of **one coupled system** in Hartree/bohr.
 A pair rule changes the local approximation for two occupied orbitals.
 In particular, an HF-only fragment can still feel a correlation force
 through the whole-system SCF orbitals, localization and fitting basis.
+For electric dipoles, relaxed AO densities and the response of a
+selected pair, see [one-electron fields](DLPNO_FRAGMENT_FIELD.md).
 
 ## Using the gradient
 
