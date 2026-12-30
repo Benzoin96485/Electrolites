@@ -709,11 +709,17 @@ class AdjointDLPNO(RefDLPNO):
         if hasattr(self, '_densities'):
             return self._densities
         target = 'lmp2' if self.level == 'mp2' else 'corr'
-        graph = ad.Linearization([self.e[target]], list(self.leaves.values()))
+        self._densities = self._density_sweep(self.e[target], self.leaves,
+                                              release_graph, release_inputs)
+        return self._densities
+
+    def _density_sweep(self, objective, leaves, release_graph, release_inputs):
+        """Pull back one scalar to selected inputs without caching a partial density."""
+        graph = ad.Linearization([objective], list(leaves.values()))
         previous = getattr(self, '_release_transposes', False)
         self._release_transposes = bool(release_graph)
         try:
-            bars = graph([ad._xp([self.e[target]]).ones_like(self.e[target].v)], release_graph=release_graph,
+            bars = graph([ad._xp([objective]).ones_like(objective.v)], release_graph=release_graph,
                          release_inputs=release_inputs)
         finally:
             self._release_transposes = previous
@@ -729,8 +735,7 @@ class AdjointDLPNO(RefDLPNO):
                 from .resident_regions_gpu import finish
                 finish(self)
         self.diagnostics['density_graph'] = dict(graph.statistics, sweep=graph.last_statistics)
-        self._densities = {name: host(bar) for name, bar in zip(self.leaves, bars)}
-        return self._densities
+        return {name: host(bar) for name, bar in zip(leaves, bars)}
 
 
 def _store_pair(self, p, x, fock, k, t):

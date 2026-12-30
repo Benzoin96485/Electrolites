@@ -324,6 +324,9 @@ register('ac0', 'ac0',
 register('cas_srdft', 'cas_srdft',
          doc='[H11, M4] Variational long-range CASSCF with short-range DFT, '
              'state-specific and state-averaged energies and nuclear gradients.')
+register('cas_srdft_response', 'cas_srdft_response',
+         doc='[H11, M4] Isolated-root gradients, relaxed one-body densities and '
+             'dipoles from the nonlinear or linearized energy after CAS-srDFT averaging.')
 register('ct_mcpdft', 'ct_mcpdft',
          doc='[H11, M4] Complex-translated MC-PDFT energies and linearized CI energies.')
 register('ct_mcpdft_grad', 'ct_mcpdft_grad',
@@ -489,9 +492,15 @@ register('mp2_magnetic', 'mp2_magnetic',
 register('cas_ramsey', 'cas_ramsey',
          doc='[I07, M3] Fixed-orbital CAS nuclear spin couplings averaged over an isolated '
              'multiplet, including transverse response, with explicit or direct CI.')
+register('casscf_ramsey', 'casscf_ramsey',
+         doc='[I07, M6] Orbital-relaxed nuclear spin couplings for stable, '
+             'isolated CASSCF ground singlets on CPU and GPU.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS, closed-shell nuclear couplings and longitudinal UHF spin response.')
+register('dlpno_field', 'dlpno_field',
+         doc='[F03, F05] Total and fragment-pair relaxed densities and dipoles '
+             'for closed and high-spin DLPNO-MP2 and CCSD on fixed domains.')
 register('dlpno_hfc', 'dlpno_hfc',
          doc='[F05] High-spin DLPNO-CCSD first-order densities, HFC and EFG '
              'in ordinary PNO spaces, with QRO and ROHF references.')

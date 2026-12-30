@@ -67,12 +67,18 @@ def orbitals(mf, kind, opts, previous):
 
 
 def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False):
-    if singles and ccsd:
-        raise ValueError('The separate singles correction belongs to standalone MP2')
     mf = (scf.ROHF if kind == 'rohf' else scf.UHF)(mol)
     if driver == 'gpu-scf':
         mf = mf.to_gpu()
     mf.run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=150)
+    return from_scf(mf, opts, kind=kind, driver=driver, previous=previous,
+                    singles=singles, ccsd=ccsd)
+
+
+def from_scf(mf, opts, *, kind='rohf', driver='cpu', previous=None, singles=False, ccsd=False):
+    """Relocalize an independently converged ROHF/UHF parent, including in a field."""
+    if singles and ccsd:
+        raise ValueError('The separate singles correction belongs to standalone MP2')
     if not mf.converged:
         raise RuntimeError(f'{kind} reference failed to converge')
     cl = orbitals(mf, kind, opts, previous)

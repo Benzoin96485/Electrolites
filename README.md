@@ -148,8 +148,10 @@ for closed-shell MP2 and CCSD, high-spin ROHF/QRO MP2 and
 direct response also partitions the correlation gradient by fragment
 pair. High-spin CCSD separates the reference, unordered fragment pairs
 and five correlation components. The total includes global singles.
-All of these derivatives hold the choice of discrete pair and orbital
-domains fixed.
+[Field response](docs/DLPNO_FRAGMENT_FIELD.md) gives relaxed densities
+and dipoles for total energies and individual terms of closed-shell
+and high-spin DLPNO-MP2 and CCSD. All these derivatives hold the
+choice of discrete pair and orbital domains fixed.
 
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
 fragments, request `led=True` on the CC driver. Supply isolated
@@ -434,6 +436,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc, root=1)`, `dcdcas_grad.gradient(mc)` [E] | Isolated ground and excited roots, exact or density-fitted CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [Analytic CAS-srDFT nuclear gradients](docs/M4_CAS_SRDFT_GRAD.md) | `sr.nuc_grad_method().kernel()` [E] | srLDA, srPBE and srPBE0, direct or RI. For fixed weights this differentiates the state average. Includes moving quadrature and orbital orthonormality terms |
+| [Individual CAS-srDFT root derivatives](docs/M4_CAS_SRDFT_ROOTS.md) | `cas_srdft_response.response(sr, state, kind=...)` [E] | Isolated roots at fixed weights. Nuclear gradients, relaxed densities and dipoles for nonlinear root energies and linearized eigenvalues |
 | [ct-MC-PDFT gradients, relaxed densities and dipoles](docs/M4_CT_MCPDFT_GRADIENTS.md) | `ct_mcpdft_grad.response(mc)` and `ct_mcpdft_grad.gradient(mc)` [E] | ctLDA, ctPBE and ctPBE0, including individual isolated roots of fixed-weight CASSCF averages. Exact integrals or a [consistent Coulomb fit](docs/M4_CT_MCPDFT_DF.md) on CPU or GPU |
 | [Full-space CI-ct gradients, densities and dipoles](docs/M4_CI_CT_MCPDFT.md) | `ct_mcpdft_grad.ci_response(mc, state=2)` [E] | Isolated eigenstates in the target spin sector, including levels outside the CASSCF average. Exact or fitted integrals on CPU or GPU |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
@@ -500,6 +503,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
+| [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |
 | [CAS nuclear spin couplings](docs/M6_CAS_RAMSEY.md) | `cas_ramsey.spin_spin` [E] | FC, SD, cross terms, PSO and DSO for a fixed-orbital isolated multiplet. CPU or GPU. |
 | [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. Open-shell [longitudinal FC and SD](docs/M6_CC_LONGITUDINAL.md) use a specified spin axis. |
 | [High-spin DLPNO-CCSD densities and properties](docs/M5_DLPNO_HFC.md) | `dlpno_hfc.kernel` [E] | QRO and ROHF. Contact and spin-dipolar hyperfine tensors, EFG and spin populations. Ordinary PNO levels, optional GPU. |

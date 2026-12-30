@@ -1,0 +1,227 @@
+"""Relaxed one-electron fields for fragment DLPNO-MP2 and DLPNO-CCSD.
+
+Use kernel(parent) for the total density. Select a fragment pair, an
+energy term or both for its contribution. The derivative includes all
+continuous changes at fixed discrete selections. No displaced Hamiltonian
+is evaluated by this module.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from pyscf.data.nist import AU2DEBYE
+
+from .dlpno.adjoint import AdjointDLPNO, host
+from .dlpno.fragment_response import FragmentObjective, check_terms
+from .dlpno.orbital_adjoint import orbital_densities
+from .dlpno.orbital_response import validate_reference
+
+__all__ = ['FieldResponse', 'kernel']
+
+
+def _real(value, name):
+    a = host(value)
+    if a.dtype.kind not in 'fiu' or not np.isfinite(a).all():
+        raise ValueError(f'{name} must be real and finite')
+    return np.asarray(a, dtype=float)
+
+
+@dataclass
+class FieldResponse:
+    """One energy derivative in the original AO basis, stored on the host.
+
+    dm is spin summed. spin_dm holds the alpha and beta derivatives for
+    the ROHF/QRO model. Only total and reference targets include nuclei.
+    """
+    energy: float
+    dm: np.ndarray
+    spin_dm: np.ndarray | None
+    pair: tuple | None
+    term: str
+    diagnostics: dict
+    _mol: object
+
+    def contract(self, operators, *, spin=False):
+        """dE/dt for h(t) = h + t V, without an explicit nuclear term.
+
+        V is real symmetric, with trailing shape (nao, nao). spin=True
+        takes separate alpha/beta potentials of shape (..., 2, nao, nao).
+        """
+        if spin and self.spin_dm is None:
+            raise NotImplementedError('RHF response requires a common alpha/beta potential')
+        dm = self.spin_dm if spin else self.dm
+        ops = _real(operators, 'AO potentials')
+        if ops.shape[-dm.ndim:] != dm.shape or not np.allclose(
+                ops, ops.swapaxes(-1, -2), atol=1.e-12, rtol=1.e-12):
+            raise ValueError(f'Expected symmetric AO matrices with trailing shape {dm.shape}')
+        result = np.tensordot(ops, dm, axes=dm.ndim)
+        return float(result) if result.ndim == 0 else result
+
+    def dipole(self, origin=None, *, unit='au'):
+        """Negative derivative w.r.t. a uniform electric field, origin in bohr."""
+        if unit not in ('au', 'Debye'):
+            raise ValueError("unit must be 'au' or 'Debye'")
+        origin = np.zeros(3) if origin is None else _real(origin, 'origin')
+        if origin.shape != (3,):
+            raise ValueError('origin must contain three coordinates in bohr')
+        mol = self._mol
+        with mol.with_common_orig(origin):
+            r = mol.intor_symmetric('int1e_r', comp=3)
+        result = -self.contract(r)
+        if self.term in ('reference', 'total'):
+            result += mol.atom_charges() @ (mol.atom_coords()-origin)
+        return result * (AU2DEBYE if unit == 'Debye' else 1.)
+
+
+def _check_energy(actual, expected, tolerance, name):
+    err = float(actual)-float(expected)
+    if not np.isfinite(err) or abs(err) > tolerance:
+        raise RuntimeError(f'Replayed {name} energy differs by {err:.3e} Eh. '
+                           'Check the parent convergence and discrete selections')
+    return err
+
+
+def _closed(parent, base, level, term, fragment, backend, kind, ri_backend, tol):
+    mf = validate_reference(base)
+    occupied = mf.mo_occ > 0
+    if not np.array_equal(occupied, np.arange(len(occupied)) < occupied.sum()):
+        raise NotImplementedError('RHF field response requires occupied-first orbitals')
+    if getattr(mf, 'only_dfj', False):
+        raise NotImplementedError('Mixed DF-J and exact exchange response is unsupported')
+    provider = None
+    if kind == 'local':
+        from .dlpno.local import _ri_provider
+        from .dlpno.local_blocks import BlockAdjointDLPNO
+        provider = _ri_provider(base, ri_backend, lmo_cut=0., pao_cut=0.)
+        provider.validate_energy_support()
+        state = BlockAdjointDLPNO(base, inputs=provider, level=level, backend=backend)
+    else:
+        state = AdjointDLPNO(base, level=level, backend=backend)
+    if fragment is not None:
+        state._fragment_objective = FragmentObjective(base.fragment_plan, *fragment)
+    corr = state.kernel()
+    check_terms(state, tol)
+    target = 'lmp2' if level == 'mp2' else 'ccsd'
+    diagnostics = state.diagnostics
+    diagnostics['correlation_error'] = _check_energy(host(corr), base.e[target], tol, target)
+    diagnostics['energy_error'] = _check_energy(float(host(corr))+mf.e_tot, parent.e['tot'],
+                                                 tol, 'total')
+    ref_dm = np.asarray(mf.make_rdm1())
+    if term == 'reference':
+        return float(mf.e_tot), ref_dm, None, diagnostics
+    if fragment is not None:
+        corr = state._fragment_objective.checked_energy(state, tol)
+    value = float(host(corr))
+    if provider is None:
+        # AO integrals and the RI metric are constant for a field. Keep
+        # the coefficient sources from their transformations.
+        leaves = {k: state.leaves[k] for k in ('f', 'co', 'cl', 's', 'r')}
+    else:
+        leaves = state.leaves
+        primitive_statistics = provider.statistics()['blocks']
+    bars = state._density_sweep(corr, leaves, release_graph=True, release_inputs=True)
+    if provider is not None:
+        provider.release_leaves(statistics=primitive_statistics)
+        bars, _ = provider.pullback(bars, nuclear=False)
+        diagnostics['integrals'] = provider.statistics()
+        provider.clear_cache()
+    relaxed, diagnostics['orbitals'] = orbital_densities(base, bars)
+    field = relaxed['f']
+    dm = .5*(field+field.T)
+    if term == 'total':
+        dm += ref_dm
+        value += float(mf.e_tot)
+    return value, dm, None, diagnostics
+
+
+def _open(parent, base, level, term, fragment, backend, kind, ri_backend, tol):
+    method = parent.nuc_grad_method(level=level, backend=backend, integral_backend=kind,
+                                    ri_backend=ri_backend, energy_tolerance=tol)
+    if term == 'reference':
+        fragment = None, 'reference'
+    _, _, response, objective = method._replay(None, fragment=fragment, field=True)
+    # Explicit CCSD replay compares the reference and the correlation
+    # against the solver. A wrapper also has its own stored total.
+    _check_energy(response.e['tot'].v, base.e['tot'], tol, 'solver total')
+    if parent is not base:
+        singles = response.e['singles'].v if 'singles' in response.e else 0.
+        _check_energy(response.e['tot'].v+singles, parent.e['tot'], tol, 'total')
+    if term == 'correlation':
+        objective = objective-response.e_ref
+        _check_energy(objective.v, parent.e['tot']-base.e['ref'], tol, term)
+    elif term == 'singles':
+        objective = response.e['singles']
+        _check_energy(objective.v, parent.e['singles'], tol, term)
+    value = float(objective.v)
+    spin_dm = response.density(objective, relaxed=True, reference=term in ('total', 'reference'))
+    if response.ri is not None:
+        method.diagnostics['integrals'] = response.ri.statistics()
+    return value, spin_dm.sum(axis=0), spin_dm, method.diagnostics
+
+
+def kernel(parent, *, pair=None, term=None, backend='numpy', integral_backend='local',
+           ri_backend=None, energy_tolerance=2.e-8):
+    """Return a relaxed AO derivative of one converged fragment energy.
+
+    The default is 'total' if pair is omitted and 'pairs' otherwise.
+    'pairs' sums the fragment ledger, optionally selecting one unordered
+    fragment pair. A named ledger term selects just that contribution.
+    'correlation' also includes global open-shell MP2 'singles' if present.
+    'reference' is the energy's own determinant, including nuclei.
+    A parent can be a CPU solver, a device solver or the public wrapper.
+    """
+    if backend not in ('numpy', 'cupy') or integral_backend not in ('dense', 'local'):
+        raise ValueError("Choose backend='numpy' or 'cupy' and integral_backend='dense' or 'local'")
+    if ri_backend not in (None, 'cpu', 'gpu') or (ri_backend and integral_backend == 'dense'):
+        raise ValueError("ri_backend='cpu' or 'gpu' requires integral_backend='local'")
+    if not np.isfinite(energy_tolerance) or energy_tolerance < 0:
+        raise ValueError('energy_tolerance must be finite and nonnegative')
+    if not getattr(parent, 'e', {}):
+        parent.kernel()
+    base = getattr(parent, 'solver', parent)
+    plan = getattr(base, 'fragment_plan', None)
+    if plan is None:
+        raise ValueError('A parent energy with fragments is required')
+    if 'tot' not in parent.e or 'tot' not in base.e:
+        raise RuntimeError('A completed fragment energy is required')
+    level = 'mp2' if getattr(base, 'stop_after', None) == 'mp2' else 'ccsd'
+    if ((level == 'ccsd' and base.triples) or plan.subsystem is not None
+            or plan.cc_convention == 'nev_doublet'
+            or getattr(base, 'cc_singles_scale', None) is not None):
+        raise NotImplementedError('Expected ordinary iterative fragment MP2 or CCSD without '
+                                  'triples, subsystem projections or independent singles')
+    if term is None:
+        term = 'total' if pair is None else 'pairs'
+    if not isinstance(term, str) or term not in (
+            'total', 'reference', 'correlation', 'pairs', 'singles', *plan.pair_terms):
+        raise ValueError(f'Unknown fragment field term {term!r}')
+    if term == 'singles' and (level != 'mp2' or 'singles' not in parent.e):
+        raise ValueError('The parent has no global MP2 singles term')
+    if term in ('total', 'reference', 'correlation', 'singles'):
+        if pair is not None:
+            raise ValueError(f'{term} is a whole-system contribution')
+        fragment = None
+    else:
+        fragment = pair, None if term == 'pairs' else term
+    open_shell = hasattr(base, 'e_ref')
+    evaluate = _open if open_shell else _closed
+    value, dm, spin_dm, diagnostics = evaluate(parent, base, level, term, fragment,
+                                              backend, integral_backend, ri_backend,
+                                              energy_tolerance)
+    s = host(base.mf.get_ovlp())
+    mol = base.mf.mol
+    ref = term in ('total', 'reference')
+    if open_shell:
+        populations = np.einsum('sij,ji->s', spin_dm, s)
+        expected = np.asarray(mol.nelec) if ref else np.zeros(2)
+    else:
+        populations = np.array([np.sum(dm*s)])
+        expected = np.array([mol.nelectron if ref else 0.])
+    error = populations-expected
+    if not np.isfinite(value) or not np.isfinite(dm).all() or not np.isfinite(error).all():
+        raise FloatingPointError('Nonfinite field response')
+    if np.max(abs(error)) > 1.e-7:
+        raise RuntimeError(f'Field density changes the electron count by {error}')
+    diagnostics.update(level=level, electron_error=error, backend=backend,
+                       integral_backend=integral_backend)
+    selected = None if pair is None else diagnostics['fragments']['target']['pair']
+    return FieldResponse(value, dm, spin_dm, selected, term, diagnostics, mol.copy())

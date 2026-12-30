@@ -1,0 +1,104 @@
+{
+  "version": "7.0.0",
+  "probes": {
+    "srPBE": {
+      "NoRI": {
+        "input": "! TRAH NoRI 6-31G VeryTightSCF srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.958794213557,
+        "orbital_residual": 5.690741e-11,
+        "roots": [
+          -8.0236245895,
+          -7.8664157733
+        ]
+      },
+      "RIJONX": {
+        "input": "! TRAH RIJONX 6-31G VeryTightSCF srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.958853832939,
+        "orbital_residual": 3.484248e-11,
+        "roots": [
+          -8.0236223194,
+          -7.8664822661
+        ]
+      },
+      "RIJCOSX": {
+        "input": "! TRAH RIJCOSX 6-31G VeryTightSCF srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.958853832936,
+        "orbital_residual": 3.488589e-11,
+        "roots": [
+          -8.0236223194,
+          -7.8664822661
+        ]
+      },
+      "RIJK": {
+        "input": "! TRAH RIJK def2/JK 6-31G VeryTightSCF srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "error": "CASDFT not yet available with RIJK integral approximation!"
+      }
+    },
+    "srPBE0": {
+      "NoRI": {
+        "input": "! TRAH NoRI 6-31G VeryTightSCF srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962346289656,
+        "orbital_residual": 2.253893e-11,
+        "roots": [
+          -8.0310312,
+          -7.868476352
+        ]
+      },
+      "RIJONX": {
+        "input": "! TRAH RIJONX 6-31G VeryTightSCF srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962409670501,
+        "orbital_residual": 3.387299e-11,
+        "roots": [
+          -8.0310253682,
+          -7.8685407027
+        ]
+      },
+      "RIJCOSX": {
+        "input": "! TRAH RIJCOSX 6-31G VeryTightSCF srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962409670543,
+        "orbital_residual": 3.388203e-11,
+        "roots": [
+          -8.0310253682,
+          -7.8685407027
+        ]
+      },
+      "RIJK": {
+        "input": "! TRAH RIJK def2/JK 6-31G VeryTightSCF srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "error": "CASDFT not yet available with RIJK integral approximation!"
+      }
+    },
+    "CI-srPBE0": {
+      "NoRI": {
+        "input": "! TRAH NoRI 6-31G VeryTightSCF CI-srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962346289656,
+        "orbital_residual": 2.253893e-11,
+        "roots": [
+          -8.0435597362,
+          -7.8811328431
+        ]
+      },
+      "RIJONX": {
+        "input": "! TRAH RIJONX 6-31G VeryTightSCF CI-srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962409670501,
+        "orbital_residual": 3.387299e-11,
+        "roots": [
+          -8.0436750303,
+          -7.8811443108
+        ]
+      },
+      "RIJCOSX": {
+        "input": "! TRAH RIJCOSX 6-31G VeryTightSCF CI-srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "average": -7.962409670543,
+        "orbital_residual": 3.388203e-11,
+        "roots": [
+          -8.0436750303,
+          -7.8811443108
+        ]
+      },
+      "RIJK": {
+        "input": "! TRAH RIJK def2/JK 6-31G VeryTightSCF CI-srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+        "error": "CASDFT not yet available with RIJK integral approximation!"
+      }
+    }
+  }
+}

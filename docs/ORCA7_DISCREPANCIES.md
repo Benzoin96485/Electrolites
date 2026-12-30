@@ -7,6 +7,34 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Two model differences with independent controls
+
+* For high-spin H₂···H and tilted H₃, a rectangular opposite-spin
+  amplitude has a zero right singular direction at the initial step.
+  Discarding it changes the coupled energy even at a cutoff of 1e−14.
+  At `TCutPNO=0`, native RI and local MP2 energies coincide to the
+  printed precision. [Independent projection and field controls](DLPNO_FRAGMENT_FIELD.md#why-a-tiny-positive-pno-cutoff-can-differ-from-zero)
+  separate this effect from changes in SCF convergence.
+* On LiH, the [CAS-srDFT integral controls](M4_CAS_SRDFT_ROOTS.md#which-orca-integral-switches-agree)
+  distinguish changing the transformed long-range integral from changing
+  the reference Coulomb fit. A diagnostic with full-range fitting
+  coefficients and operator-specific contractions matches the relative
+  energy shifts for `NoRI` and `RIJONX` within 1.57e−10 Eh. This tests
+  relative shifts only. The analytic derivatives use a stationary
+  fit for each operator.
+
+## CASSCF nuclear pair output
+
+In [twelve H₃⁺ controls](M6_CASSCF_RAMSEY.md#orca-700-comparison), the
+five RHF requests each give all three isotropic couplings, with absolute
+differences up to 1.45e−5 Hz. For CAS(2,2), ORCA 7.0.0 rejects `ssall`,
+`ssfc`, `sssd` and `sspso` at input validation. With `ssdso`, the total
+energy agrees within 2e−12 Eh and the job lists three pairs and terminates
+normally, but neither the coupling table nor the pair values in the
+property file appear. Adding shielding to the request leaves that outcome
+unchanged. The comparison script checks both outputs. These runs give no
+CASSCF DSO values to compare, including no evidence of zero DSO.
+
 ## Correlation potential in CI-ctPBE
 
 For LiH, the two CI-ctPBE roots differ from ORCA 7.0.0 by −2671.73

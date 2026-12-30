@@ -332,9 +332,10 @@ of ethylene agree like the state energies.
   averages. [CI-ct response](M4_CI_CT_MCPDFT.md) covers isolated eigenstates
   of the full-space linearization. Real translated gradients remain open.
 * Short-range gradients require variational CAS-srDFT with optimized orbitals.
-  For a state average, only the fixed-weight functional is supported.
-  The raw `sr.mc` holds a linearized Hamiltonian. Use the gradient method
-  on `sr` itself. Linear response, NEVPT2 and solvent remain outside scope.
+  Use `sr.nuc_grad_method()` for the fixed-weight functional and
+  [state response](M4_CAS_SRDFT_ROOTS.md) for isolated roots of either energy
+  definition. The raw `sr.mc` holds a linearized Hamiltonian. Frequency-dependent
+  response, NEVPT2 and solvent remain outside scope.
 * No variational optimization with the on-top density. Linearized energies need a
   ground state or a state average, not `state_specific_`.
 * No point-group symmetry, no averages over different spins, no second-order

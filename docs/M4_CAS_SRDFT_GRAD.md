@@ -44,11 +44,11 @@ must stay fixed during differentiation.
   external Hamiltonians and incomplete orbital frames require extra care
   and are rejected. Only the ordinary molecular one-electron and nuclear
   Hamiltonians are included.
-* The state-average result is for `sr.e_tot`. Gradients of the individual
-  state energies from the averaged reference, linearized spectra, translated
-  energies and CI corrections would require a separate response treatment.
-  There is no root selection inside the gradient solver. At a crossing,
-  identify and follow a differentiable state before interpreting gradients.
+* The state-average result is for `sr.e_tot`. Use the separate
+  [state response](M4_CAS_SRDFT_ROOTS.md) for isolated nonlinear or
+  linearized roots of the averaged reference. Translated energies require
+  additional response terms. At a crossing, identify and follow a
+  differentiable state before interpreting gradients.
 * The solver rechecks convergence, MO and CI orthonormality, charge and
   spin densities, consistency of geometry and range, and the effective
   Hamiltonian expectation. It rebuilds the charge and spin fields at the

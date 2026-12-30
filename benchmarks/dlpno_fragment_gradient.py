@@ -73,6 +73,12 @@ def problem(case):
 
 def solve(mol, opts, *, driver='cpu', reference=None, ccsd=False):
     mf = scf.RHF(mol).run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=100)
+    return from_scf(mf, opts, driver=driver, reference=reference, ccsd=ccsd)
+
+
+def from_scf(mf, opts, *, driver='cpu', reference=None, ccsd=False):
+    """Relocalize an independently converged RHF parent, including in a field."""
+    mol = mf.mol
     if not mf.converged:
         raise RuntimeError('RHF failed to converge')
     nc = count_frozen_core(mol) if opts.get('frozen_core', True) else 0

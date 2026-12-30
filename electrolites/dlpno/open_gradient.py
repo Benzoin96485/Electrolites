@@ -133,7 +133,7 @@ class OpenShellGradients:
         """
         return self._replay(atmlst, fixed_pnos=fixed_pnos)
 
-    def _replay(self, atmlst, *, fixed_pnos=False, fragment=None):
+    def _replay(self, atmlst, *, fixed_pnos=False, fragment=None, field=False):
         parent = self.base
         self.profile = {}
         self.energy = self.de = None
@@ -169,7 +169,8 @@ class OpenShellGradients:
             raise NotImplementedError('Fixed PNOs are implemented for MP2 and CCSD, not for triples')
         if fragment is not None:
             from .fragment_response import FragmentObjective
-            if level != 'ccsd' or getattr(solver, 'fragment_plan', None) is None:
+            if ((level != 'ccsd' and not (field and level == 'mp2'))
+                    or getattr(solver, 'fragment_plan', None) is None):
                 raise NotImplementedError('A fragment CCSD parent is required')
             objective = FragmentObjective(solver.fragment_plan, *fragment)
         response = self._response(solver, level, fixed_pnos=fixed_pnos)

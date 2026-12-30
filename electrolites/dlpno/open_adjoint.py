@@ -708,7 +708,8 @@ class OpenAdjoint(RefUDLPNO2):
                 self._tno_bases.clear()
                 self._tno_spectra.clear()
         if singles:
-            energy = energy + _singles(self.inputs, self.ncore)
+            self.e['singles'] = _singles(self.inputs, self.ncore)
+            energy = energy + self.e['singles']
         return energy
 
     def _reverse_correlation(self, energy, boundary, blocks):
@@ -728,16 +729,17 @@ class OpenAdjoint(RefUDLPNO2):
             self.diagnostics['correlation_graph']['source_window'] = dict(window.stats)
         return gradients[:len(boundary)], dict(zip(blocks, gradients[len(boundary):]))
 
-    def density(self, energy, *, relaxed):
+    def density(self, energy, *, relaxed, reference=True):
         """Alpha/beta AO density, the derivative of the energy with respect to
         a spin-dependent one-electron field.
 
         The field enters through the Fock matrices only. Without ``relaxed``
         the sweep stops at the reference and localized orbitals. Otherwise the
         frozen-core, localization, QRO and SCF conditions respond as well.
+        Correlation-only sources omit the explicit determinant density.
         """
-        if self.fragment_plan is not None:
-            raise NotImplementedError('Open-shell fragment response supports nuclear gradients only')
+        if self.fragment_plan is not None and not relaxed:
+            raise NotImplementedError('Fragment densities require the relaxed response')
         inputs = self.inputs
         boundary = [inputs.f]
         if relaxed:
@@ -757,7 +759,8 @@ class OpenAdjoint(RefUDLPNO2):
             bar = sum(ad.Linearization(boundary, fields)(seeds))
         else:
             bar = seeds[0]
-        return inputs.det_dm + (bar+bar.transpose(0, 2, 1))*.5
+        result = (bar+bar.transpose(0, 2, 1))*.5
+        return inputs.det_dm + result if reference else result
 
     def gradient(self, energy, atoms, *, reference=True):
         leaves = self.inputs.leaves
