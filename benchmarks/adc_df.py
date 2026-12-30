@@ -101,8 +101,6 @@ def independent_errors(expected, solver):
 
 def restricted_reference(mf, kind, frozen, nroots=3, approximate=False):
     """CPU in-core RADC, with a tighter final nonsymmetric Davidson solve."""
-    from pyscf import lib
-
     ref = radc.RADC(mf, frozen=frozen)
     ref.method_type, ref.if_heri_eris = kind, True
     ref.compute_properties = True
@@ -110,6 +108,13 @@ def restricted_reference(mf, kind, frozen, nroots=3, approximate=False):
     ref.conv_tol, ref.tol_residual = 1.e-12, 1.e-9
     ref.max_cycle, ref.max_space = 150, 64
     *_, eris = ref.kernel(nroots=nroots)
+    return refine_restricted(ref, eris, nroots)
+
+
+def refine_restricted(ref, eris, nroots):
+    """Refine PySCF's stored eigenpairs with a tighter linear-dependence cutoff."""
+    from pyscf import lib
+
     es = ref._adc_es
     sigma, diag = es.gen_matvec(eris=eris)
     conv, e, u = lib.linalg_helper.davidson_nosym1(

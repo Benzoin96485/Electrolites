@@ -64,7 +64,41 @@ def _projector(occ, vir, core):
             repeat(edges[4], mixed, va), repeat(edges[5], same(b), vb))
 
 
-class _CVS(UADC):
+class _Spectrum:
+    @staticmethod
+    def _polarization(polarization):
+        """Real unit vector. Scale before taking the norm to avoid overflow."""
+        vec = np.asarray(polarization)
+        if vec.shape != (3,) or vec.dtype.kind not in 'fiu' or not np.isfinite(vec).all():
+            raise ValueError('polarization must be a finite real three-vector')
+        vec = vec.astype(float)
+        scale = max(abs(vec))
+        if not 0. < scale < np.inf:
+            raise ValueError('polarization must be a nonzero direction')
+        vec /= scale
+        return vec / np.linalg.norm(vec)
+
+    def _spectrum(self, grid_ev, fwhm_ev, strengths, channels=None):
+        grid, width = np.asarray(grid_ev), np.asarray(fwhm_ev)
+        if (grid.ndim != 1 or not grid.size or grid.dtype.kind not in 'fiu'
+                or not np.isfinite(grid).all()):
+            raise ValueError('provide a finite one-dimensional real grid in eV')
+        if (width.ndim != 0 or width.dtype.kind not in 'fiu'
+                or not np.isfinite(width) or float(width) <= 0.):
+            raise ValueError('provide a finite positive FWHM in eV')
+        gamma = .5 * float(width)
+        grid = grid.astype(float, copy=False)
+        if not np.finfo(float).tiny <= gamma < np.inf or not np.isfinite(grid).all():
+            raise ValueError('grid and half-width must fit in double precision')
+        result = np.zeros_like(grid)
+        with np.errstate(over='ignore'):  # distant tails can safely round to zero
+            for i, (center, strength) in enumerate(zip(self.E * HARTREE2EV, strengths)):
+                if channels is None or channels[i]:
+                    result += (strength / np.pi / gamma) / (1. + ((grid - center) / gamma)**2)
+        return result
+
+
+class _CVS(_Spectrum, UADC):
     """Common orbital selection and broadening for charged and neutral CVS."""
 
     def _select_core(self, ncvs, core_orbitals):
@@ -91,25 +125,6 @@ class _CVS(UADC):
     def configuration_indices(self):
         """Retained rows of the active ISR basis in increasing order."""
         return np.concatenate(self._indices)
-
-    def _spectrum(self, grid_ev, fwhm_ev, strengths, channels=None):
-        grid, width = np.asarray(grid_ev), np.asarray(fwhm_ev)
-        if (grid.ndim != 1 or not grid.size or grid.dtype.kind not in 'fiu'
-                or not np.isfinite(grid).all()):
-            raise ValueError('provide a finite one-dimensional real grid in eV')
-        if (width.ndim != 0 or width.dtype.kind not in 'fiu'
-                or not np.isfinite(width) or float(width) <= 0.):
-            raise ValueError('provide a finite positive FWHM in eV')
-        gamma = .5 * float(width)
-        grid = grid.astype(float, copy=False)
-        if not np.finfo(float).tiny <= gamma < np.inf or not np.isfinite(grid).all():
-            raise ValueError('grid and half-width must fit in double precision')
-        result = np.zeros_like(grid)
-        with np.errstate(over='ignore'):  # distant tails can safely round to zero
-            for i, (center, strength) in enumerate(zip(self.E * HARTREE2EV, strengths)):
-                if channels is None or channels[i]:
-                    result += (strength / np.pi / gamma) / (1. + ((grid - center) / gamma)**2)
-        return result
 
 
 class CVSIP(_CVS):

@@ -181,28 +181,29 @@ class _ERIs:
     """oooo, ovoo, oovv, ovvo, ovvv (unpacked) on the device; vvvv in
     PySCF's ``(ac, bd)`` layout when ``with_vvvv``."""
 
-    def __init__(self, adc, with_vvvv=False):
+    def __init__(self, adc, with_vvvv=False, transform=None):
         from electrolites import fastmp2
         mo = cp.asarray(adc.mo_coeff)
         no = adc._nocc
         orbo, orbv = mo[:, :no], mo[:, no:]
-        mol = adc.mol
-        self.ovvv = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbo, orbv,
-                                                        orbv, orbv))
-        ovon = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbo, orbv, orbo, mo))
+        if transform is None:
+            def transform(*coeff):
+                return cp.asarray(fastmp2.get_int4c2e_ovpq(adc.mol, *coeff))
+
+        self.ovvv = transform(orbo, orbv, orbv, orbv)
+        ovon = transform(orbo, orbv, orbo, mo)
         self.ovoo = cp.ascontiguousarray(ovon[:, :, :, :no])
         self.ovvo = cp.ascontiguousarray(
             ovon[:, :, :, no:].transpose(0, 1, 3, 2))
         ovon = None
-        oonn = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbo, orbo, mo, mo))
+        oonn = transform(orbo, orbo, mo, mo)
         self.oooo = cp.ascontiguousarray(oonn[:, :, :no, :no])
         self.oovv = cp.ascontiguousarray(oonn[:, :, no:, no:])
         oonn = None
         self.vvvv = None
         if with_vvvv:
             nv = orbv.shape[1]
-            vvvv = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbv, orbv, orbv,
-                                                       orbv))
+            vvvv = transform(orbv, orbv, orbv, orbv)
             self.vvvv = cp.ascontiguousarray(
                 vvvv.reshape(nv, nv, nv, nv).transpose(0, 2, 1, 3)
             ).reshape(nv * nv, nv * nv)
@@ -421,6 +422,9 @@ class RADC(_radc.RADC):
     def kernel(self, nroots=1, guess=None, eris=None):
         return self._kernel(nroots, guess, eris)
 
+    def ip_cvs_adc(self, *args, **kwargs):
+        raise NotImplementedError('use electrolites.radc_cvs.CVSIP for core ionization')
+
     def compute_dyson_mo(self):
         """Return IP or EA Dyson orbitals as AO-by-root columns."""
         if self._adc_es is None:
@@ -431,17 +435,17 @@ class RADC(_radc.RADC):
             raise ValueError('run with compute_properties=True')
         return cp.asnumpy(cp.asarray(self.mo_coeff) @ cp.asarray(self._adc_es.X))
 
-    def _check_fitted_reference(self, nroots, eris):
+    def _check_reference(self, nroots, eris):
         from pyscf import scf
 
         if (not isinstance(self._scf, scf.hf.RHF) or self._scf.istype('KohnShamDFT')
                 or self._scf.istype('ROHF') or self.mol.spin
-                or hasattr(self.mol, 'lattice_vectors') or self.ncvs is not None):
-            raise NotImplementedError('DF-RADC requires molecular closed-shell RHF without CVS')
+                or hasattr(self.mol, 'lattice_vectors')):
+            raise NotImplementedError('RADC requires molecular closed-shell RHF')
         if not self._scf.converged:
-            raise RuntimeError('converge the RHF reference before DF-RADC')
+            raise RuntimeError('converge the RHF reference before RADC')
         if not numpy.isrealobj(self.mo_coeff) or not numpy.isrealobj(self.mo_energy):
-            raise NotImplementedError('DF-RADC requires real RHF orbitals')
+            raise NotImplementedError('RADC requires real RHF orbitals')
         no, nv = self._nocc, self._nvir
         occ = numpy.arange(len(self.mo_occ)) < self.mol.nelectron // 2
         if (not numpy.array_equal(self.mo_occ, 2 * occ)
@@ -449,9 +453,9 @@ class RADC(_radc.RADC):
                 or self.mo_energy.shape != (no + nv,)
                 or not numpy.isfinite(self.mo_coeff).all() or not numpy.isfinite(self.mo_energy).all()
                 or not numpy.isfinite(self.scf_energy)):
-            raise ValueError('DF-RADC requires finite occupied-first RHF orbitals with 0/2 occupations')
+            raise ValueError('RADC requires finite occupied-first RHF orbitals with 0/2 occupations')
         if min(no, nv) < 1 or self.mo_energy[no:].min() - self.mo_energy[:no].max() <= 1.e-12:
-            raise ValueError('DF-RADC requires a positive occupied-virtual gap')
+            raise ValueError('RADC requires a positive occupied-virtual gap')
         if not isinstance(self.compute_properties, (bool, numpy.bool_)) or (
                 self.approx_trans_moments is not None
                 and not isinstance(self.approx_trans_moments, (bool, numpy.bool_))):
@@ -461,7 +465,19 @@ class RADC(_radc.RADC):
                 or not 1 <= nroots <= dim):
             raise ValueError(f'nroots must be a positive integer no greater than {dim}')
         if eris is not None:
-            raise NotImplementedError('DF-RADC builds its own device MO integrals')
+            raise NotImplementedError('RADC builds its own device MO integrals')
+
+    def _check_options(self, nroots, eris):
+        if self.ncvs is not None:
+            raise NotImplementedError('use electrolites.radc_cvs.CVSIP or CVSEE to select core holes')
+        if self.with_df is not None:
+            self._check_reference(nroots, eris)
+
+    def _conventional(self, with_vvvv):
+        return _ERIs(self, with_vvvv=with_vvvv)
+
+    def _solve_es(self, es, nroots, guess, eris):
+        return es.kernel(nroots, guess, eris)
 
     def _kernel(self, nroots, guess, eris, *, ground_only=False):
         self._clear()
@@ -470,8 +486,7 @@ class RADC(_radc.RADC):
         if self.method != 'adc(2)' or self.method_type not in ('ee', 'ip', 'ea'):
             raise NotImplementedError('GPU RADC supports adc(2) for ee, ip and ea')
         _adc_df.check_fit(self)
-        if self.with_df is not None:
-            self._check_fitted_reference(nroots, eris)
+        self._check_options(nroots, eris)
         log = logger.new_logger(self)
         user_approx = self.approx_trans_moments
         full = self._full_moments(log)
@@ -481,7 +496,7 @@ class RADC(_radc.RADC):
             if self.with_df is not None:
                 eris = self.transform_integrals()
             elif eris is None:
-                eris = _ERIs(self, with_vvvv=full and self.method_type == 'ee')
+                eris = self._conventional(full and self.method_type == 'ee')
             self.mo_energy = cp.asarray(host_e)
             self.e_corr, self.t1, self.t2 = AMP.compute_amplitudes_energy(
                 self, eris=eris, verbose=self.verbose)
@@ -492,7 +507,7 @@ class RADC(_radc.RADC):
                 return self.e_corr, self.t1, self.t2
             es = _es_class(self.method_type)(self)
             es.compute_properties = self.compute_properties
-            e, v, p, x = es.kernel(nroots, guess, eris)
+            e, v, p, x = self._solve_es(es, nroots, guess, eris)
         finally:
             self.mo_energy = host_e
             # Preserve the requested automatic choice across changes of

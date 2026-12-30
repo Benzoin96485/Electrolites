@@ -5,6 +5,8 @@ a real, canonical molecular UHF reference. It returns excitation
 energies, eigenvectors, length-gauge oscillator strengths and spin
 transition densities. The same roots can be used for polarized
 absorption spectra, atomic populations and natural transition orbitals.
+For a closed-shell RHF reference, [CVS-EE-RADC(2)](M1_RADC_CVS.md)
+solves directly in the singlet space.
 
 This extends [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
