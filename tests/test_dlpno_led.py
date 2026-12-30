@@ -233,7 +233,7 @@ def test_projection_respects_the_open_shell_frozen_core():
     ref, nd, ns = qro(mf, qro_fock='spin_blocks')
     n = nd + ns - 1
     occ = ref[:, 1:n+1]
-    plan = SimpleNamespace(lmo_fragments=np.zeros(n, dtype=int))
+    plan = SimpleNamespace(lmo_fragments=np.zeros(n, dtype=int), cc_convention='default')
     s = SimpleNamespace(fragment_plan=plan, mol=mol, n=n, nda=nd-1, reference='qro',
                         frozen_core=True, localizer='boys_checked', qro_fock='spin_blocks',
                         orb=SimpleNamespace(C_lmo=occ))
