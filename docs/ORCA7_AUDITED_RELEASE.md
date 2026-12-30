@@ -89,7 +89,7 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m pytest -q -rs tests/test_dlpno_fragment*.py tests/test_fic_nevpt*.py
 python -m benchmarks.dlpno_fragment_gradient gross
 python -m benchmarks.dlpno_fragment_gradient ccsd
-python -m benchmarks.dlpno_fragment_open nh2 --kind qro --qro-fock spin_blocks --singles
+python -m benchmarks.dlpno_fragment_open nh2 --kind qro --qro-fock spin_blocks --driver gpu --singles
 python -m benchmarks.fic_nevpt_relax --solver-control
 python -m benchmarks.fic_nevpt_core
 python -m benchmarks.fic_nevpt_eri
