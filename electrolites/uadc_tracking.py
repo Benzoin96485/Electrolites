@@ -81,8 +81,18 @@ def _gram(left, right, overlap):
     return result
 
 
+def _check_charged_transform(adc, es, xp):
+    # A PySCF charged residual is recomputed via es.transform_integrals.
+    # Its closure captures the parent ADC object, including the fit.
+    if xp is np and es.method_type in ('ip', 'ea') and (
+            es.with_df is not adc.with_df or es._scf is not adc._scf
+            or es.transform_integrals != adc.transform_integrals):
+        raise ValueError('charged ADC reference, fit or integral transform changed after the solve')
+
+
 def _frame(adc):
-    xp, es, _, label = _backend(adc, allow_ee_df=True)
+    xp, es, _, label = _backend(adc, allow_ee_df=True, allow_charged_df=True)
+    _check_charged_transform(adc, es, xp)
     e = host(es.E)
     if (e.ndim != 1 or not e.size or e.dtype.kind != 'f' or not np.isfinite(e).all()
             or es.U.ndim != 2 or es.U.shape[1] != len(e) or es.P.shape != e.shape
