@@ -91,12 +91,20 @@ class Spectrum:
         return dx.reshape(shape), dy.reshape(shape), dw, float(residual)
 
 
+def orbital_blocks(mf, singlet, solvent):
+    """Build both energy blocks in the current reference orbital order."""
+    xp = array_module(mf.mo_coeff)
+    c, e, occ = mf.mo_coeff, xp.asarray(mf.mo_energy), xp.asarray(mf.mo_occ)
+    gap = e[occ == 0, None]-e[occ > 0]
+    if not xp.all(gap > 0):
+        raise ValueError('a positive reference orbital gap is required')
+    return matrices(mf, singlet, c[:, occ > 0], c[:, occ == 0], gap, solvent)
+
+
 def refine(mf, singlet, amps, solvent, min_gap, root_tol):
     """Validate the input, then differentiate the same dense eigenpair throughout."""
     xp, occ, energy, plus, minus, _ = amps
-    c, e = mf.mo_coeff, xp.asarray(mf.mo_energy)
-    gap = e[occ == 0, None]-e[occ > 0]
-    a, b = matrices(mf, singlet, c[:, occ > 0], c[:, occ == 0], gap, solvent)
+    a, b = orbital_blocks(mf, singlet, solvent)
     x, y = (plus+minus)/np.sqrt(2.), (plus-minus)/np.sqrt(2.)
     spectrum = Spectrum(a, b, energy, x, y, min_gap, root_tol)
     k = spectrum.rank
