@@ -8,7 +8,9 @@ TDA on a restricted Kohn–Sham reference. Use vacuum or
 and the integral and grid derivatives are analytic. The
 [ORCA 7.0.0 controls](ORCA7_DISCREPANCIES.md#singlet-cis-and-tda-hessians)
 include a discrepancy between that release's analytic singlet Hessians
-and its own displaced energies and gradients.
+and its own displaced energies and gradients. A [two-orbital
+experiment](M3_CIS_SINGLE_CHANNEL.md) removes possible root mixing
+and supplies an independent reference for both spins.
 
 ## Example at a CIS minimum
 
