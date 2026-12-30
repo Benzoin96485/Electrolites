@@ -19,6 +19,10 @@ r = x.kernel()
 print(r.e_corr, r.e_tot, r.by_spin, r.outside_pairs)
 print(r.e_occ, r.pairs, r.spin)
 full = UCIM(mf, doi_threshold=0., integrals="exact").kernel()
+cc = UCIM(mf, "uccsd(t)", distance=2.5, integrals="exact")
+cc.conv_tol, cc.conv_tol_normt = 1e-11, 1e-9
+z = cc.kernel()
+print(z.parts, z.by_spin, z.t_by_spin)
 ```
 
 ## Reference and orbital spaces
@@ -78,7 +82,9 @@ D_{pq}^{ab}=\epsilon_p+\epsilon_q-\epsilon_a-\epsilon_b,\quad
 p^P_{ij}=\frac14\sum_{ab}\bar G_{ij}^{ab}\bar\tau_{ij}^{ab}.
 $$
 
-For UMP2, $\tau=G/D$. The unrestricted same-spin block uses the full
+For UMP2, $\tau=G/D$. For UCCSD,
+$\tau_{pq}^{ab}=t_{pq}^{ab}+t_p^at_q^b-t_p^bt_q^a$.
+The unrestricted same-spin block uses the full
 antisymmetrized integral and weight $1/4$. For opposite spins one virtual
 ordering and its exchanged partner give identical products, so we compute
 only $(p_\alpha a_\alpha|q_\beta b_\beta)$ with weight $1/2$ and use its
@@ -93,6 +99,64 @@ $(j,i)$. The diagonal is zero. The unordered pair energy is the sum of
 both entries. `r.by_spin` gives `aa`, `ab` (both orders) and `bb`.
 `r.e_ss` and `r.e_os` sum like and unlike spin contributions.
 `r.e_occ` gives each spin orbital's share of `r.e_corr`.
+
+## Cluster UCCSD and perturbative triples
+
+Each calculation retains the original molecular Fock field, including
+electrons outside the cluster. The active occupied and virtual orbitals
+remain in the occupied and virtual subspaces of this stationary UHF
+determinant, so the off-diagonal occupied–virtual Fock terms vanish.
+The [cluster solver](../electrolites/_ucim_cc.py) uses the
+[unrestricted CC equations](../electrolites/pccsd.py) at all three
+scales equal to one. It verifies the sum of **all** cluster pair energies
+against the iterative solver before picking the central rows. Unconverged
+amplitudes raise an error. Use `conv_tol`, `conv_tol_normt` and `max_cycle`
+as in CIM. For CC runs `parts["mp2"]` is an independent central-only
+diagnostic. The total uses `parts["ccsd"]` in its place.
+
+The [Watts, Gauss and Bartlett (T) formulation](https://doi.org/10.1063/1.464480)
+reduces to conventional (T) on a canonical HF determinant. For the
+spin-orbital contraction we checked the public
+[PySCF GCCSD(T) implementation](https://pyscf.org/_modules/pyscf/cc/gccsd_t.html).
+The following **central projection** is our extension of the partition in
+[restricted CIM](M5_CIM.md#energy-reconstruction). Denote by $C$ the
+product of the cyclic sums over occupied and virtual triples. Write
+
+$$
+\begin{aligned}
+ W_{ijk}^{abc}&=C\left(\sum_e t_{jk}^{ae}G_{ie}^{cb}
+                         -\sum_m t_{im}^{bc}G_{jk}^{ma}\right),\\
+ V_{ijk}^{abc}&=C\left(t_i^a G_{jk}^{bc}\right),\\
+ D_{ijk}^{abc}&=\epsilon_i+\epsilon_j+\epsilon_k-
+                   \epsilon_a-\epsilon_b-\epsilon_c .
+\end{aligned}
+$$
+
+For a central LMO $h$ keep one occupied index open until the final
+contraction. The other occupied orbitals stay quasi-canonical.
+
+$$
+ T_h^P=\frac{1}{36}\sum_{jkabc}
+ \left(\sum_i U_{hi}\frac{W_{ijk}^{abc}}{D_{ijk}^{abc}}\right)
+ \left(\sum_p U_{hp}(W_{pjk}^{abc}+V_{pjk}^{abc})\right).
+$$
+
+Orthogonality makes the sum over all $h$ exactly conventional (T).
+Only $j>k$ blocks are formed, with weight $1/18$. Spin-forbidden
+virtual sectors are removed **before** division. A positive gap per
+spin need not imply a nonzero denominator across forbidden sectors.
+Triples use explicit spin orbitals within a cluster and avoid a full
+six-index array. Peak intermediates include terms of order
+$n_o n_v^3$ and $n_o^2 n_v^2$ in combined spin dimensions. The code
+checks estimated available memory before the CC and (T) contractions.
+These are dense cluster solvers for clusters that fit in memory.
+
+`r.triples[h]` contains the four projected contributions with zero through
+three beta holes. `r.t_by_spin` sums them by `aaa`, `aab`, `abb` and
+`bbb`, with zeros for methods without (T). Triples have no unique pair
+assignment and remain separate. Environmental averaging uses the UCCSD
+pair energies. Only central triples enter. The identity for all methods
+is `e_corr = e_ss + e_os + sum(t_by_spin.values()) = sum(e_occ)`.
 
 ## Distant terms
 
@@ -168,7 +232,8 @@ energies serve as native open-shell controls.
 python -m benchmarks.ucim_orca run "$SCRATCH/ucim-new" --orca "$ORCA_PATH/orca"
 python -m benchmarks.ucim_orca collect "$SCRATCH/ucim-new" --json "$SCRATCH/ucim-new.json"
 python -m benchmarks.ucim --gpu --json "$SCRATCH/ucim-compare.json"
-python -m pytest -q tests/test_ucim.py
+python -m benchmarks.ucim --method 'uccsd(t)' --gpu --json "$SCRATCH/ucim-cc.json"
+python -m pytest -q tests/test_ucim.py tests/test_ucim_cc.py
 ```
 
 ## UMP2 validation
@@ -210,3 +275,71 @@ orbitals in the dipole sum and gives −0.68901538 Eh for RI-UMP2. The
 result is physically unsuitable. A 2 Å explicit floor in this small
 molecule brings every pair back into the calculation. This is a
 diagnostic, with no proposed general-purpose cutoff.
+
+## UCCSD(T) validation
+
+The same 32 settings give agreement with PySCF 2.13 conventional UCCSD
+and DF-UCCSD in their respective full-domain limits. Maximum absolute
+differences were $3.77\times10^{-10}$ Eh in UCCSD and $1.37\times10^{-11}$
+Eh in (T). The sum differed by at most $3.89\times10^{-10}$ Eh.
+Across full and truncated calculations the host and A100 differed by at
+most $7.3\times10^{-15}$ Eh per ordered pair, $1.3\times10^{-16}$ Eh
+per projected spin-triple channel and $4.3\times10^{-14}$ Eh in total.
+The four-center full-domain controls in hartree are
+
+| System | UCCSD | (T) | Sum minus non-CIM ORCA |
+| --- | ---: | ---: | ---: |
+| NH₂ | −0.162685027880 | −0.002602006659 | +7.76e−8 |
+| CH₂ | −0.113886339252 | −0.001800846165 | +4.16e−8 |
+| H₂O | −0.211036545297 | −0.003020272023 | +1.04e−9 |
+| He···H···He | −0.065038940502 | −0.000001512496 | — |
+
+For NH₂ the four triple channels in order are −55.1873, −1560.4759,
+−974.9221 and −11.4213 μEh. For He···H···He the 2.5 Å four-center
+calculation has a central CCSD energy of −0.065037995757 Eh and
+central (T) of −0.000001464713 Eh. The four distant CCSD pairs
+contribute −0.9753 μEh. The remaining sum differs from the
+canonical reference by +0.0172 μEh. The distribution of (T) within
+truncated clusters is an approximation even with this correction.
+
+The [CC tests](../tests/test_ucim_cc.py) independently freeze the
+complement of each He···H···He cluster in a molecular PySCF UCCSD
+calculation. Direct AO transformations, a full spin-orbital doubles tensor
+and a six-index triples tensor verify the retained LMO contributions.
+A second full-tensor test uses unequal virtual ranks and zero denominators
+in forbidden spin sectors. Other controls include changing both spin
+labels and orbital signs, a fully polarized H₃ quartet, the paired RHF
+limit, unequal frozen counts, failed iterations, a small memory budget
+and two A100s with reversed worker order.
+
+### Fitting-basis sensitivity
+
+A converged cluster expansion still depends on the integral approximation.
+In He···H···He the full-domain UCCSD energy changes by −1.599 mEh when
+switching from four-center integrals to cc-pVDZ-RI, even though the
+corresponding UMP2 change is only +8.64 μEh. For CC, choose a fitting
+basis that resolves products of two virtual orbitals and check its
+convergence independently from the cluster radius.
+
+[Run the isolated He control](../benchmarks/ucim_fit.py) with
+`python -m benchmarks.ucim_fit`. For each candidate two-electron tensor
+$g=(pq|rs)$ use $h_{pq}=F_{pq}-2g_{pq00}+g_{p00q}$ so the original
+one-occupied-orbital Fock matrix stays fixed. Subtract the determinant
+energy $2h_{00}+g_{0000}$ from the two-electron FCI ground-state energy.
+This is a separate test of the CC energy with that tensor. In every
+case UCCSD and FCI agreed to $4\times10^{-15}$ Eh. The four-center
+correlation energy was −0.0324343538482 Eh.
+
+| Auxiliary basis, orbital basis fixed at cc-pVDZ | ΔMP2 (μEh) | ΔCCSD (μEh) |
+| --- | ---: | ---: |
+| cc-pVDZ-RI | +3.846 | −807.392 |
+| cc-pVTZ-RI | +15.104 | +17.506 |
+| cc-pVQZ-RI | +4.118 | −1.661 |
+
+For cc-pVDZ-RI the largest four-virtual integral error was 0.10366 Eh.
+Replacing **only** the four-virtual block in the exact tensor changed
+the FCI correlation by −811.361 μEh. Restoring that block in the fitted
+tensor left −0.457 μEh relative to the exact calculation. The two
+directions probe a nonlinear dependence, so these shifts need not add.
+They isolate the main source of the He discrepancy without modifying
+the Coulomb metric or the fitting defaults.

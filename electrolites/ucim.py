@@ -18,7 +18,7 @@ from . import cim
 from ._population import array_module, host, real_array
 
 __all__ = ['METHODS', 'UCIM', 'Job', 'Result', 'solve']
-METHODS = ('ump2',)
+METHODS = ('ump2', 'uccsd', 'uccsd(t)')
 
 
 @dataclass
@@ -29,6 +29,7 @@ class Result(cim.Result):
     """
     spin: np.ndarray = None
     pairs: np.ndarray = None
+    triples: np.ndarray = None
 
     @property
     def by_spin(self):
@@ -47,7 +48,12 @@ class Result(cim.Result):
 
     @property
     def e_occ(self):
-        return self.pairs.sum(axis=1)
+        return self.pairs.sum(axis=1)+self.triples.sum(axis=1)
+
+    @property
+    def t_by_spin(self):
+        """Triples shares are separate from the pair ledger."""
+        return dict(zip(('aaa', 'aab', 'abb', 'bbb'), map(float, self.triples.sum(axis=0))))
 
 
 @dataclass
@@ -66,6 +72,9 @@ class Job:
     central: np.ndarray
     environment: tuple
     max_memory: float
+    conv_tol: float
+    conv_tol_normt: float
+    max_cycle: int
 
     @property
     def nocc(self):
@@ -74,13 +83,17 @@ class Job:
     @property
     def cost(self):
         no, nv = sum(self.nocc), sum(map(len, self.eps))-sum(self.nocc)
+        if self.method == 'uccsd(t)':
+            return float(no**3*nv**3*(no+nv))
+        if self.method == 'uccsd':
+            return float(no**2*nv**4)
         return float(no**2*nv**2*(no+nv))
 
     def solve(self):
         return solve(self)
 
 
-def _pair_block(xp, ov, eo, ev, rot, s, u):
+def _pair_block(xp, ov, eo, ev, rot, s, u, t1, t2):
     """One ordered share per LMO pair. Stream slabs of the first virtual.
 
     Like spins use 1/4 <ij||ab> t_ij^ab. For unlike spins the swapped
@@ -104,7 +117,12 @@ def _pair_block(xp, ov, eo, ev, rot, s, u):
         g = g.reshape(ni, -1, nj, nb).transpose(0, 2, 1, 3)
         if s == u:
             g = g-g.swapaxes(0, 1)       # (ib|ja) = (ja|ib) within this slab
-        t = g/(eo[s][:, None, None, None]+eo[u][:, None, None]-ev[s][a, None]-ev[u])
+        if t2 is None:
+            t = g/(eo[s][:, None, None, None]+eo[u][:, None, None]-ev[s][a, None]-ev[u])
+        else:
+            t = t2[s, u][:, :, a]+t1[s][:, None, a, None]*t1[u][None, :, None, :]
+            if s == u:
+                t -= t1[s][None, :, a, None]*t1[u][:, None, None, :]
         pairs += (rotate(g)*rotate(t)).sum(axis=-1)
     p = host(pairs)*(.25 if s == u else .5)
     if s == u:
@@ -112,13 +130,13 @@ def _pair_block(xp, ov, eo, ev, rot, s, u):
     return p
 
 
-def _pairs(xp, job, ov):
+def _pairs(xp, job, ov, t1=None, t2=None):
     eps, u = ([xp.asarray(x) for x in z] for z in (job.eps, job.rotation))
     eo = [e[:n] for e, n in zip(eps, job.nocc)]
     ev = [e[n:] for e, n in zip(eps, job.nocc)]
 
     def block(s, v):
-        return _pair_block(xp, ov, eo, ev, u, s, v)
+        return _pair_block(xp, ov, eo, ev, u, s, v, t1, t2)
 
     ab = block(0, 1)
     return np.block([[block(0, 0), ab], [ab.T, block(1, 1)]])
@@ -130,28 +148,50 @@ def _has_doubles(job):
     return bool(na*nb*va*vb or min(na, va) >= 2 or min(nb, vb) >= 2)
 
 
-def _solve(job, xp):
-    no = job.nocc
-    rank = None
-    if not _has_doubles(job):
-        p = np.zeros((sum(no),)*2)
+def _integrals(job, xp):
+    if job.integrals == 'exact':
+        from .cc_triples import _three_index
+        b = _three_index(job, job.c, None, xp, cim._CD_TOL, job.max_memory)
     else:
+        # Omit empty transformations. A domain can contain just one spin.
+        mp2 = job.method == 'ump2'
+        blocks = [(x[:, :n], x[:, n:]) if mp2 else (x, x) for x, n in zip(job.c, job.nocc)]
+        fitted = cim._fit_blocks(job, [(a, b) for a, b in blocks if a.size*b.size])
+        rank, it = fitted[0].shape[-1], iter(fitted)
+        b = [next(it) if a.size*b.size else xp.empty((a.shape[1], b.shape[1], rank))
+             for a, b in blocks]
+        if mp2:
+            return b, None
+    return [x[:n, n:] for x, n in zip(b, job.nocc)], b
+
+
+def _solve(job, xp):
+    cc = job.method != 'ump2'
+    do_t = job.method == 'uccsd(t)'
+    out, pick = {}, job.central
+    trip = np.zeros((len(pick), 4))
+    if not _has_doubles(job):
+        p = mp2 = np.zeros((len(pick),)*2)
+    else:
+        ov, b = _integrals(job, xp)
         if job.integrals == 'exact':
-            from .cc_triples import _three_index
-            b = _three_index(job, job.c, None, xp, cim._CD_TOL, job.max_memory)
-            rank = b[0].shape[2]
-            ov = [x[:n, n:] for x, n in zip(b, no)]
-        else:
-            # Omit empty transformations. A domain can contain just one spin.
-            blocks = [(x[:, :n], x[:, n:]) for x, n in zip(job.c, no)]
-            fitted = iter(cim._fit_blocks(job, [(a, b) for a, b in blocks if a.size*b.size]))
-            ov = [next(fitted) if a.size*b.size else None for a, b in blocks]
-        p = _pairs(xp, job, ov)
+            out['eri_rank'] = b[0].shape[2]
+        p = mp2 = _pairs(xp, job, ov)
+        if cc:
+            from . import _ucim_cc
+            e, t1, t2 = _ucim_cc.amplitudes(job, xp, b)
+            p = _pairs(xp, job, ov, t1, t2)
+            if not np.isclose(e, p.sum(), rtol=1e-10, atol=1e-11):
+                raise RuntimeError('UCCSD pairs do not reconstruct the cluster energy')
+            if do_t:
+                trip = _ucim_cc.triples(job, xp, b, t1, t2)
     if not np.isfinite(p).all():
         raise FloatingPointError('nonfinite UCIM cluster energy')
-    out = {'mp2': p[job.central].sum(axis=1), 'pairs': p[job.central]}
-    if rank is not None:
-        out['eri_rank'] = rank
+    out.update(mp2=mp2[pick].sum(axis=1), pairs=p[pick])
+    if cc:
+        out['ccsd'] = out['pairs'].sum(axis=1)
+    if do_t:
+        out.update(t=trip[pick].sum(axis=1), triples=trip[pick])
     if job.environment is not None:
         i, j = job.environment
         out['environment'] = p[i, j]+p[j, i]
@@ -293,7 +333,8 @@ def _dipoles(x, r):
 class UCIM(cim.CIM):
     """Spin-orbital CIM on a converged molecular UHF in vacuum.
 
-    ``distance`` (angstrom), ``doi_threshold``, ``distant``, ``virtual_threshold``,
+    Choose ``ump2``, ``uccsd`` or ``uccsd(t)``. ``distance`` (angstrom),
+    ``doi_threshold``, ``distant``, ``virtual_threshold``,
     ``ao_cut``, ``merge`` and ``integrals`` follow CIM. ``frozen`` is a common
     count per spin or a pair of counts. ``c_lmo`` can supply a basis for
     each active occupied spin space. ``domains`` accepts an explicit symmetric
@@ -411,17 +452,21 @@ class UCIM(cim.CIM):
             raise ValueError('UCIM: ao_cut removed all atoms')
         return Job(self.method, self.mf.mol, self.gpu, self.integrals, self.aux, atoms, x.atoms,
                    tuple(y[np.isin(self.ao_atom, atoms)] for y in c), tuple(eps), tuple(u),
-                   np.isin(x.orbitals, x.central), self._environment(x), self.mf.max_memory)
+                   np.isin(x.orbitals, x.central), self._environment(x), self.mf.max_memory,
+                   self.conv_tol, self.conv_tol_normt, self.max_cycle)
 
     def _result(self, energies, timings):
         pairs = np.zeros_like(self.dipole)
+        triples = np.zeros((len(self.spin), 4))
         for x, e in zip(self.clusters, energies, strict=True):
             pairs[np.ix_(x.central, x.orbitals)] = e.pop('pairs')
+            if 'triples' in e:
+                triples[x.central] = e.pop('triples')
         r = super()._result(energies, timings)
         for (i, j), (val, _) in r.outside_pairs.items():
             pairs[i, j] = pairs[j, i] = .5*val
         pairs += .5*self.dipole
-        result = Result(**vars(r), spin=self.spin.copy(), pairs=pairs)
+        result = Result(**vars(r), spin=self.spin.copy(), pairs=pairs, triples=triples)
         if not np.isclose(result.e_occ.sum(), r.e_corr, atol=1e-11, rtol=1e-11):
             raise RuntimeError('UCIM orbital shares do not reconstruct the correlation energy')
         return result
