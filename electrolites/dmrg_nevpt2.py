@@ -12,8 +12,9 @@ import numpy as np
 from electrolites import dmrg
 from electrolites._population import host
 from electrolites.fic_nevpt2_gpu import FICNEVPT2
+from electrolites.mrpt2_multistate import QDNEVPT2
 
-__all__ = ['DMRGNEVPT2']
+__all__ = ['DMRGNEVPT2', 'DMRGQDNEVPT2']
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,6 @@ def _strings(g, products, left, action):
             ('E', 'H', 'E'): ehe, ('E', 'H', 'E', 'E'): ehee, ('E', 'E', 'Y'): eey}
 
 
-
 class DMRGNEVPT2(FICNEVPT2):
     """State-specific SC and FIC NEVPT2 on a converged DMRGCI root.
 
@@ -143,8 +143,8 @@ class DMRGNEVPT2(FICNEVPT2):
         dmrg.DMRGCI._check_state(state, mc.ncas, mc.nelecas)
         if not state.converged:
             raise ValueError('DMRG root did not converge')
-        energies = np.atleast_1d(host(getattr(mc, 'e_states', None)
-                                     if getattr(mc, 'e_states', None) is not None else mc.e_tot))
+        energies = getattr(mc, 'e_states', None)
+        energies = np.atleast_1d(host(mc.e_tot if energies is None else energies))
         if energies.shape != (len(roots),) or not np.all(np.isfinite(energies)):
             raise ValueError('expected one energy per DMRG root')
         mo = np.asarray(host(mc.mo_coeff))
@@ -162,6 +162,11 @@ class DMRGNEVPT2(FICNEVPT2):
     def _strings(self, ci, n, nelec):
         solver = self.mc.fcisolver
         h, g, _ = self._active_hamiltonian(ci)
+        # Test the full tensors before allocating a four-particle density.
+        # A small orbital change can cancel to first order in the energy.
+        if not all(np.allclose(a, b, atol=1.e-8, rtol=1.e-10)
+                   for a, b in zip(ci._batch.integrals, (h, g))):
+            raise ValueError('MPS and current active orbitals or integrals disagree')
         d1, d2, d3, d4 = solver._rdms(ci, ci, n, nelec, 4, False)
         d = d1.T, d2, d3, d4
         left = _left_products(h, g, d)
@@ -186,7 +191,31 @@ class DMRGNEVPT2(FICNEVPT2):
     def transition_strings(self, ci_ket):
         """Ordered products through rank three in the unrotated active basis."""
         mc = self.mc
+        dmrg.DMRGCI._check_state(ci_ket, mc.ncas, mc.nelecas)
+        if self.ci._batch is not ci_ket._batch:
+            raise ValueError('transition densities require roots of one DMRG solve')
+        overlap = float(self.ci.phase*ci_ket.phase if self.ci.root == ci_ket.root else 0.)
         d1, d2, d3 = mc.fcisolver._rdms(self.ci, ci_ket, mc.ncas, mc.nelecas, 3, False)
-        return {('E',): self.xp.asarray(d1.T), ('E', 'E'): self.xp.asarray(d2),
+        return {(): overlap, ('E',): self.xp.asarray(d1.T), ('E', 'E'): self.xp.asarray(d2),
                 ('E', 'E', 'E'): self.xp.asarray(d3)}
 
+
+class DMRGQDNEVPT2(QDNEVPT2):
+    """Van Vleck QD-NEVPT2 on roots of a single spin-adapted DMRG solve.
+
+    contraction selects 'sc' or 'fic'. The MPS phases are carried through
+    both orders of each transition. All options of DMRGNEVPT2 apply.
+    """
+
+    _single_state = DMRGNEVPT2
+
+    def _project(self, cis):
+        if not isinstance(self.mc.fcisolver, dmrg.DMRGCI):
+            raise TypeError('DMRGQDNEVPT2 requires a DMRGCI solver')
+        for c in cis:
+            dmrg.DMRGCI._check_state(c, self.mc.ncas, self.mc.nelecas)
+        if (any(c._batch is not cis[0]._batch for c in cis)
+                or len({c.root for c in cis}) != len(cis)):
+            raise ValueError('use distinct roots from one DMRG solve')
+        # The solver checked the entire overlap matrix at this solve.
+        return cis

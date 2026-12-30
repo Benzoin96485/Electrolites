@@ -48,6 +48,7 @@ class _Batch:
     tags: tuple
     d1: np.ndarray
     d2: np.ndarray
+    integrals: tuple = field(repr=False)
     transitions: dict = field(default_factory=dict)
 
 
@@ -426,7 +427,9 @@ class DMRGCI(lib.StreamObject):
         converged = errors <= tolerance
         if self.discarded_tol is not None:
             converged &= history.discarded_weight <= _positive(self.discarded_tol, 'discarded_tol')
-        batch = _Batch(result['files'], space, tags, result['d1'], result['d2'])
+        # Keep the symmetrized active Hamiltonian once per solve. Energies
+        # alone cannot detect stale orbitals in a density contraction.
+        batch = _Batch(result['files'], space, tags, result['d1'], result['d2'], (h, g))
         states = [MPS(float(e[i]), float(result['spin'][i]), i, bool(converged[i]), batch)
                   for i in range(nr)]
         self.ci = states[0] if nr == 1 else states
@@ -447,6 +450,9 @@ class DMRGCI(lib.StreamObject):
     def _check_state(state, norb, nelec):
         if not isinstance(state, MPS):
             raise TypeError('a DMRG MPS root is required')
+        if (not isinstance(state.root, (int, np.integer)) or isinstance(state.root, bool)
+                or not 0 <= state.root < len(state._batch.tags) or state.phase not in (-1, 1)):
+            raise ValueError('expected a valid MPS root with a real unit phase')
         if state.norb != norb or state.nelec != _electrons(nelec, state.spin):
             raise ValueError('MPS and requested orbital or electron counts disagree')
 

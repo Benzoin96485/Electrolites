@@ -6,7 +6,9 @@ Python package. It solves a real spin-free molecular Hamiltonian in C1
 with a spin-adapted matrix product state (MPS). It never constructs the
 full determinant CI vector. All DMRG sweeps and density matrices run on
 the CPU. The surrounding orbital optimization is provided by PySCF or
-[Electrolites](../electrolites/casscf_gpu.py).
+[Electrolites](../electrolites/casscf_gpu.py). The same roots support
+[SC, FIC and quasi-degenerate NEVPT2](M4_DMRG_NEVPT2.md) within the
+separate four-body density memory limit.
 
 Install `block2==0.5.4` in a separate Python environment with its
 declared runtime dependencies. Its `pyblock2` module must be importable
