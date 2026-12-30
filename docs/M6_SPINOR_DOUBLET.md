@@ -18,6 +18,7 @@ m = gto.M(atom="H 0 0 0; H .11 .36 1.35; H .19 -.24 -.84",
           spin=1, basis="sto-3g", verbose=0)
 state = sp.solve(m)                         # gpu=True for CUDA
 p = sd.project(state, atoms=[0, 2], magnetization="point")
+london = sd.project(state, gauge="london", balance="rmb")
 print(p.g, p.principal_magnitudes, p.effective_g([1, 1, 0]))
 for h in p.hyperfine:
     print(h.atom, h.g_n, h.A, p.g @ h.A)
@@ -28,10 +29,12 @@ q = sd.one_electron(ion, pair=0, gauge="london", balance="rmb")
 ```
 
 `project` starts from the occupied four-component embedding of a
-converged result. Choose and check the electronic state first. In this
-calculation the magnetic operator acts in the fixed, restricted kinetic
+converged result. Choose and check the electronic state first. By default the
+magnetic operator acts in the fixed, restricted kinetic
 balance (RKB) basis with a common gauge origin in bohr, by default the
-nuclear charge center. `one_electron` directly diagonalizes the one-body
+nuclear charge center. [Moving magnetic bases](M6_SPINOR_LONDON.md)
+include the derivatives of the electron interaction and the overlap
+between determinants. `one_electron` directly diagonalizes the one-body
 Hamiltonian without integral quartets and checks isolation of a
 zero-based pair in the electronic spectrum.
 
