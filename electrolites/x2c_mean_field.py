@@ -39,8 +39,17 @@ class _System(fixed._MolecularSystem):
         if mol.nelectron < 1 or max(mol.nelec) > n or min(mol.nelec) < 0:
             raise ValueError('invalid number of electrons for the AO basis')
         self.zero = xp.zeros((n, n))
-        self.ao = dhf.blocks(tr.b, self.zero, tr.b/maps.p)
-        self.h = dhf.blocks(tr.v, xp.diag(c*maps.p), maps.dec.ss)
+        # Resolving a small kinetic eigenvalue in a spectrum spanning many
+        # decades loses relative accuracy. Recompute the kinetic metric from
+        # AO integrals before building the rest-mass-subtracted Hamiltonian.
+        t2 = 2.*xp.asarray(mol.intor_symmetric('int1e_kin'))
+        u = tr.b/maps.p
+        self._guess_rotation = xp.linalg.cholesky(u.T @ t2 @ u).T
+        q = xp.linalg.inv(self._guess_rotation)
+        self.ao = dhf.blocks(tr.b, self.zero, u @ q)
+        r = q/maps.p[:, None]
+        ss = r.T @ tr.w @ r - 2.*c*c*xp.eye(n)
+        self.h = dhf.blocks(tr.v, c*tr.b.T @ t2 @ self.ao[n:, n:], ss)
         self.g = dhf.Coulomb(mol, xp, max_memory)
         self.nelec = tuple(map(int, mol.nelec))
         self.nuclear = float(mol.energy_nuc() -
@@ -60,7 +69,7 @@ class _System(fixed._MolecularSystem):
         if not unrestricted:
             d = .5*xp.stack([d, d])
         dec = self.maps.dec
-        u = xp.vstack((dec.r, dec.x @ dec.r)) @ self.tr.binv
+        u = xp.vstack((dec.r, self._guess_rotation @ dec.x @ dec.r)) @ self.tr.binv
         return u @ d @ u.T
 
     def potential(self, d):

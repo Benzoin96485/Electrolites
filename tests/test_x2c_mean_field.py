@@ -153,3 +153,20 @@ def test_measured_oh_degenerate_subspace():
     assert row['raw'] > 3. and row['field'] < 2.e-7
     assert abs(row['angle_deg']-117.25412) < 1.e-5
     assert max(row['principal_error'], row['rotated']) < 5.e-10
+
+
+def test_wide_kinetic_spectrum():
+    # Low eigenvalues of the kinetic matrix can be uncertain in
+    # relative terms even with a well-conditioned AO overlap.
+    exponents = (2.e6, 2.e4, 514., 23., 2., .36, .05)
+    m = gto.M(atom='H 0 0 0; H .16 -.82 .22', verbose=0,
+              basis=[[0, [a, 1.]] for a in exponents])
+    helper, field, origin = fixed._helper(m, False, None, False, np.zeros(3), np.zeros(3))
+    system = mm._System(helper, field, origin, 100.)
+    n = m.nao
+    t = m.intor_symmetric('int1e_kin')
+    a, b = system.ao[:n, :n], system.ao[n:, n:]
+    assert_allclose(b.T @ (2*t) @ b, np.eye(n), atol=2.e-13, rtol=0.)
+    assert_allclose(system.h[:n, n:]/system.c, a.T @ (2*t) @ b, atol=2.e-12)
+    assert_allclose(system.h[n:, n:], b.T @ m.intor_symmetric('int1e_pnucp') @ b
+                    - 2.*system.c**2*np.eye(n), atol=1.e-9, rtol=0.)
