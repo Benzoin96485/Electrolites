@@ -4,7 +4,8 @@ import numpy as np
 from . import multipole, tda_hessian
 from ._population import array_module, host, real_array
 
-__all__ = ['operators', 'analyze', 'polarizability', 'vibrational']
+__all__ = ['operators', 'analyze', 'polarizability', 'vibrational',
+           'hyperpolarizability', 'raman_derivative', 'raman']
 
 
 def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7,
@@ -63,6 +64,14 @@ def polarizability(td, state=1, *, origin=None, **kwargs):
     return -operators(td, dipole, state, **kwargs)['hessian']
 
 
+def _field_free(td, origin):
+    mf = td._scf
+    if (isinstance(mf, multipole._Field) or getattr(mf, 'electric_field', None) is not None
+            or 'get_hcore' in vars(mf)):
+        raise NotImplementedError('use a field-free reference without a custom core Hamiltonian')
+    return multipole._origin(mf, origin)
+
+
 def _electronic_derivative(mol, dm, origin):
     """Contract the explicit nuclear derivative of each dipole integral."""
     xp = array_module(dm)
@@ -89,14 +98,11 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
     """
     from .vibrations import ir_modes
     mf = td._scf
-    if (isinstance(mf, multipole._Field) or getattr(mf, 'electric_field', None) is not None
-            or 'get_hcore' in vars(mf)):
-        raise NotImplementedError('use a field-free reference without a custom core Hamiltonian')
+    origin = _field_free(td, origin)
     mol = mf.mol
     if mol.natm < 2:
         raise ValueError('expected a molecule with at least two atoms')
     xp = array_module(mf.mo_coeff)
-    origin = multipole._origin(mf, origin)
     with mol.with_common_orig(origin):
         fields = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
 
@@ -112,5 +118,110 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
                   dipole_dipole=-result.pop('field_hessian'))
     result.update(ir_modes(mol, result['hessian'], apt, mass=mass, cutoff=cutoff))
     if xp is not np:
+        result['host_terms'].append('normal_modes')
+    return result
+
+
+def _symmetric(a, axes, tolerance):
+    """Report the raw permutation defect before enforcing static symmetry."""
+    from itertools import permutations
+
+    if not np.isfinite(a).all():
+        raise RuntimeError('nonfinite static field derivative')
+    views = [a.transpose(*range(a.ndim-axes), *order)
+             for order in permutations(range(a.ndim-axes, a.ndim))]
+    error = max(float(abs(v-a).max()) for v in views)
+    if error > tolerance*max(1., float(abs(a).max())):
+        raise RuntimeError(f'inconsistent static field permutations ({error:.3g}), '
+                           'check SCF, root, gap, grid and field step')
+    return sum(views)/len(views), error
+
+
+def _third(td, state, nuclear, origin, step, opts, *, need_hessian=False):
+    from .vibrations import _positive
+
+    origin = _field_free(td, origin)
+    if step is None and not hasattr(td._scf, 'xc'):
+        from . import _cis_raman
+        result = _cis_raman.response(td, state, origin=origin, nuclear=nuclear, **opts)
+        x = result.pop('_refined_x')
+        if need_hessian:
+            # Reuse the same physical root for the curvature and the Raman
+            # tensors without overwriting any of the input Davidson vectors.
+            other = td.copy()
+            other.e = array_module(x).asarray([result['excitation']])
+            other.xy = [(x, 0)]
+            other.nstates = 1
+            other.converged = np.array([True])
+            result['hessian'] = tda_hessian.kernel(other, 1, **opts)
+        tol = 1.e-7
+    else:
+        from . import _tda_field
+        step = .0005 if step is None else _positive(step, 'step')
+        result = _tda_field.response(td, state, origin, nuclear, step, **opts)
+        tol = 1.e-5
+    beta = result['hyperpolarizability']
+    result['hyperpolarizability'], result['beta_asymmetry'] = _symmetric(beta, 3, tol)
+    if nuclear:
+        derivative = result['derivative']
+        result['derivative'], result['derivative_asymmetry'] = _symmetric(derivative, 2, tol)
+    return result
+
+
+def hyperpolarizability(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                        block_size=512, root_tol=1.e-7, max_memory=None):
+    """Static beta[i,j,k] = d alpha[i,j] / d F[k] of a restricted TDA state.
+
+    Returns a (3, 3, 3) array in atomic units. CIS uses analytic field
+    derivatives. RKS and explicit step use a fourth-order field difference
+    of analytic polarizabilities. See raman_derivative for the field
+    convention and diagnostics, including the unsymmetrized defect.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return _third(td, state, False, origin, step, opts)['hyperpolarizability']
+
+
+def raman_derivative(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                     block_size=512, root_tol=1.e-7, max_memory=None):
+    """Static polarizability derivative of one isolated restricted TDA state.
+
+    derivative[atom, xyz, i, j] is d alpha[i,j] / d R[atom,xyz] in
+    bohr². Also returns the total excited energy, gradient, dipole,
+    dipole_derivative, dipole_dipole (alpha) and hyperpolarizability
+    (beta), all in atomic units. The origin is fixed in bohr. In LR-C-PCM
+    the electric field couples to the solute and the solvent responds.
+
+    With an RHF reference and no step, differentiate the relaxed gradient
+    twice analytically. RKS or an explicit positive field step (a.u.,
+    default 0.0005 for RKS) uses 12 reoptimized TDA solutions at signed
+    full and half steps, differentiating analytic mixed and field
+    derivatives. Check minimum_overlap, derivative_asymmetry and
+    beta_asymmetry. The two correction fields give the largest Richardson
+    change relative to the half-step estimate. They do not bound the error.
+    The analytic method refines validated CIS vectors in the complete
+    space and reports both input_root_residual and root_residual.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return _third(td, state, True, origin, step, opts)
+
+
+def raman(td, state=1, *, hessian=None, mass=None, laser_nm=None, temperature=298.15,
+          origin=None, step=None, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_memory=None):
+    """Nonresonant Raman activities at an isolated excited-state minimum.
+
+    Compute the analytic excited-state Hessian or pass a matching total
+    Hessian in Hartree/bohr². Check the gradient and signed frequencies.
+    The output combines raman_derivative with vibrations.raman_modes
+    (cm^-1, Å⁴/amu, depolarization, optional relative Stokes weights).
+    Laser wavelength in nm only affects the Stokes weights.
+    """
+    from .vibrations import raman_modes
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    result = _third(td, state, True, origin, step, opts, need_hessian=hessian is None)
+    if hessian is not None:
+        result['hessian'] = host(hessian)
+    result.update(raman_modes(td._scf.mol, result['hessian'], result['derivative'],
+                              mass=mass, laser_nm=laser_nm, temperature=temperature))
+    if result['backend'] == 'gpu':
         result['host_terms'].append('normal_modes')
     return result

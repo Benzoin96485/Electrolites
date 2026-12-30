@@ -3,7 +3,7 @@
 from mpmath import mp
 
 
-def _integrals(radius, z, alpha, probes=()):
+def _integrals(radius, z, alpha, probes=(), *, field=0):
     """Unique one- and two-electron integrals and intersite overlap."""
     def boys(x):
         if not x:
@@ -27,7 +27,7 @@ def _integrals(radius, z, alpha, probes=()):
         attr = z * boys(p * x**2) + boys(p * (x - radius)**2)
         for charge, rho, yq, loc in probes:
             attr += charge * boys(p * ((x - loc)**2 + rho**2 + yq**2))
-        h[k] = s * (u * (3 - 2*t) - 2 * mp.sqrt(p / mp.pi) * attr)
+        h[k] = s * (u * (3 - 2*t) - 2 * mp.sqrt(p / mp.pi) * attr + field*x)
         products.append((p, x, s))
         for m, (q, y, sy) in enumerate(products):
             v = p * q / (p + q)
@@ -36,9 +36,9 @@ def _integrals(radius, z, alpha, probes=()):
     return h, eri, products[1][2]
 
 
-def _coefficients(radius, z, alpha, probes=()):
+def _coefficients(radius, z, alpha, probes=(), *, field=0):
     """RHF and CIS energy harmonics in an orthonormal sum/difference frame."""
-    h, eri, s = _integrals(radius, z, alpha, probes)
+    h, eri, s = _integrals(radius, z, alpha, probes, field=field)
     # Pair densities in the (11, 12, 22) basis. The middle entry
     # includes both off-diagonal terms.
     gg = mp.matrix([1, 2, 1]) / (2 * (1 + s))
@@ -46,7 +46,7 @@ def _coefficients(radius, z, alpha, probes=()):
     gu = mp.matrix([1, 0, -1]) / (2 * mp.sqrt(1 - s**2))
     mean, diff = (gg + uu) / 2, (gg - uu) / 2
     one = h + eri * mean
-    c = z / radius + mp.fdot(h + one, mean)
+    c = z / radius + mp.fdot(h + one, mean) - field*radius
     for i, (charge, rho, yq, loc) in enumerate(probes):
         c += charge * (z / mp.sqrt(rho**2 + yq**2 + loc**2)
                        + 1 / mp.sqrt(rho**2 + yq**2 + (loc - radius)**2))
@@ -124,3 +124,23 @@ def independent(z, alpha, radius, *, probes=(), direction=None, dps=45):
                                curvature=float(direct + mixed + square + response),
                                terms=list(map(float, (direct, mixed, square, response))))
         return data
+
+
+def electric(z, alpha, radius, *, dps=45):
+    """Third derivatives of reoptimized energy with an axial electric field."""
+    with mp.workdps(dps):
+        r = mp.mpf(str(radius))
+        a = mp.mpf(str(alpha))
+
+        def energy(length, field):
+            c = _coefficients(length, z, a, field=field)
+            theta = _angle(c)
+            return mp.matrix([_energy(c, theta, state) for state in ('singlet', 'triplet')])
+
+        point = (r, mp.zero)
+        values = dict(dipole=-mp.diff(energy, point, (0, 1)),
+                      polarizability=-mp.diff(energy, point, (0, 2)),
+                      beta=-mp.diff(energy, point, (0, 3)),
+                      derivative=-mp.diff(energy, point, (1, 2)))
+        return {state: {k: float(x[i]) for k, x in values.items()}
+                for i, state in enumerate(('singlet', 'triplet'))}

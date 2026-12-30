@@ -9,6 +9,9 @@ velocity and mixed length–velocity tensors at all three frequency types.
 For isolated singlet and triplet CIS/TDA states, see the
 [excited-state static response](M3_TDA_RESPONSE.md).
 
+For the first hyperpolarizability of an isolated **excited** CIS or
+TDA state see [static third derivatives](M3_TDA_RAMAN.md).
+
 ## Usage and scope
 
 ```python
