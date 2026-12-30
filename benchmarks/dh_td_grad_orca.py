@@ -97,8 +97,8 @@ def write(path, parent=None, *, scan=False, grid=None):
                 (folder/'calc.inp').write_text(deck)
 
 
-def _read(folder, text, model, mode, family, sc, mol, *, ri=True):
-    """Read both MP2 and CIS property blocks. CIS.e0 is the hybrid energy."""
+def _reference(folder, text, mode, sc, *, ri=True):
+    """Check one restricted or unrestricted hybrid and its MP2 energy."""
     out = (folder/'calc.out').read_text()
     prop = (folder/'calc.property.txt').read_text()
     echo = re.findall(r'^\|\s*\d+> (.*)$', out, re.M)
@@ -130,8 +130,14 @@ def _read(folder, text, model, mode, family, sc, mol, *, ri=True):
     if mode == 'ground':
         if '$CIS_Energies' in prop or abs(float(_scalar(prop, 'FinalEnergy'))-ground) > 1.e-10:
             raise ValueError(f'{folder}: inconsistent MP2 ground energy')
-        return dict(energies=[ref, corr], scaling=actual.tolist())
+    return out, prop, ref, corr, actual
 
+
+def _read(folder, text, model, mode, family, sc, mol, *, ri=True):
+    """Read both MP2 and CIS property blocks. CIS.e0 is the hybrid energy."""
+    out, prop, ref, corr, actual = _reference(folder, text, mode, sc, ri=ri)
+    if mode == 'ground':
+        return dict(energies=[ref, corr], scaling=actual.tolist())
     blocks = out.split('*** DAVIDSON DONE ***')[:-1]
     stops = re.findall(r'CONVERGENCE OF (RESIDUAL NORM|ENERGIES) REACHED', out)
     limits = re.findall(r'Convergence tolerance for the (?:residual|energies) +[.]+ +(\S+)', out)
