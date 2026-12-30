@@ -149,11 +149,14 @@ def _charge_response(mf, solvent=None):
 
 
 def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-10,
-              max_cycle=80, root_tol=1e-6, solvent=None, orbital_solver=None):
+              max_cycle=80, root_tol=1e-6, solvent=None, orbital_solver=None,
+              window=None):
     """Evaluate the response for one root or (I ± F)/sqrt(2).
 
     The adjoint and weighted density are quadratic forms. For a superposition
     the eigenvector check must mix the two energy-weighted vectors separately.
+    A fixed window supplies the occupied/occupied and virtual/virtual
+    density terms from the residual outside the selected pair space.
     """
     if (any(not isinstance(n, Integral) or isinstance(n, bool) or n < 1
             for n in (max_cycle, block_size))
@@ -179,14 +182,10 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     d0 = 2*o @ o.T
     oo = -(plus.T @ plus + minus.T @ minus)
     vv = plus @ plus.T + minus @ minus.T
-    diff = o @ oo @ o.T + v @ vv @ v.T
     p, m = v @ plus @ o.T, v @ minus @ o.T
-    response = _charge_response(mf, solvent)
-    f0 = 2*response(diff)
     fp, fm = xp.zeros_like(d0), xp.zeros_like(d0)
     if kind:
         fp, k = _td_grid.source(mf, kind, d0, (p+p.T)*.5, xp, block_size, td.singlet)
-        f0 += 2*k
     # Opposite alpha and beta transitions cancel the triplet Coulomb
     # term. The antisymmetric channel carries only exact exchange.
     if td.singlet:
@@ -200,10 +199,21 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     channels = [(plus, fp), (minus, fm)]
     rp = gap*plus + v.T @ fp @ o - em
     rm = gap*minus + v.T @ fm @ o - ep
-    err = abs((rp+rm)*.5).max() if tda else xp.maximum(abs(rp).max(), abs(rm).max())
+    if window is None:
+        err = abs((rp+rm)*.5).max() if tda else xp.maximum(abs(rp).max(), abs(rm).max())
+    else:
+        err, doo, dvv = window.project(plus, minus, rp, rm, tda, eo, ev)
+        oo += doo
+        vv += dvv
+        del doo, dvv
     err = float(err)
     if not np.isfinite(err) or err > root_tol:
         raise RuntimeError(f'TD eigenvector residual {err:.3g} exceeds {root_tol:.3g}')
+    diff = o @ oo @ o.T + v @ vv @ v.T
+    response = _charge_response(mf, solvent)
+    f0 = 2*response(diff)
+    if kind:
+        f0 += 2*k
     rhs = v.T @ f0 @ o
     for a, f in channels:
         rhs += (v.T @ f @ v).T @ a - a @ (o.T @ f @ o).T

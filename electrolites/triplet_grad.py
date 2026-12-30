@@ -79,12 +79,17 @@ def _restricted_gradient(td, state, grid_response, block_size, tol, max_cycle, r
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     options = dict(block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol)
-    bare, solvent = td, None
+    bare, solvent, work = td, None, None
     if getattr(td._scf, 'with_solvent', None) is not None:
         bare, r, solvent, work = _td_reference.solvated_response(
             td, state, max_memory=max_memory, **options)
     else:
         r = _td_response.solve(td, state, **options)
+    return _result(td, state, bare, r, solvent, work, block_size, grid_response, split)
+
+
+def _result(td, state, bare, r, solvent, work, block_size, grid_response, split):
+    """Assemble the gradient and densities after the orbital adjoint."""
     grad, grid = _contract(bare, r, block_size, grid_response)
     out = dict(grid_gradient=grid, density=r.ground+r.difference,
                difference=r.difference, state=int(state), energy=float(td._scf.e_tot)+r.excitation,
