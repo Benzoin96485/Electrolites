@@ -185,6 +185,38 @@ for the induced field use the SCF backend. The explicit mixed derivative
 requires one Cartesian AO matrix per perturbation. Insufficient memory
 for that array or one integral block raises an error.
 
+## Orbital response and convergence
+
+Let $U^u=C^T S C^u_{\rm occ}$ be the first-order orbital coefficients
+in the original MO basis and $T^u_{pi}=F^u_{pi}-S^u_{pi}\epsilon_i$.
+The explicit derivative $F^u$ contains the mixed pressure derivative and
+the moving-grid contribution. The occupied block uses the symmetric
+gauge $U^u_{ji}=-S^u_{ji}/2$. The virtual block satisfies
+
+$$T^u_{ai}+(\epsilon_a-\epsilon_i)U^u_{ai}
+     +V[U^u]_{ai}=0.$$
+
+$V$ is the joint response of the electronic method, any solvent, and
+GOSTSHYP. Both spins are solved together on an unrestricted reference.
+The occupied energy derivative is
+$T^u_{ji}+(\epsilon_j-\epsilon_i)U^u_{ji}+V[U^u]_{ji}$. With an optional
+nonnegative preconditioner shift $s$, we divide by
+$\epsilon_a-\epsilon_i+s$ and subtract $sU^u_{ai}$ from the induced
+field. These terms cancel in the physical equation.
+
+The CPU and GPU paths use their respective Krylov solvers and the same
+residual check. The overlap derivative is a host integral. On a GPU the
+MO projections, orbital updates and response iterations stay on the
+device, and the final MO response and occupied energy derivatives are
+returned to the host as required by GPU4PySCF's Hessian driver. A block
+Krylov solver can discard nearly dependent directions before reaching
+the desired physical residual. We normalize each right-hand side and
+allow up to three refinement solves using the residual of the unshifted
+equation. `h.response_residual` reports the maximum absolute virtual-row
+residual in Eh/bohr. `h.response_tol` defaults to `mf.conv_tol_cpscf`.
+The calculation raises on a nonfinite or unconverged result. A residual
+test does not prove electronic stability.
+
 ## Electronic terms and limits
 
 - Use converged molecular RHF, UHF, RKS or UKS. Density fitting uses the
@@ -193,6 +225,8 @@ for that array or one integral block raises an error.
   Use integer occupations with an occupied–virtual gap of at least
   $10^{-7}$ Eh. Dispersion and relativistic SCF add-ons are rejected.
   The solver inherits the inner method's electronic Hessian limitations.
+  The pressure derivatives require real orbitals and, for GOSTSHYP,
+  scalar Gaussian AOs of angular momentum up to 10.
   ROHF/ROKS, frozen PCM, MOIST solvent Hessians, density-dependent cavities
   and geometry-dependent radii are outside this implementation.
 - The default KS Hessian includes atomic grid motion. For PySCF 2.13,
@@ -242,78 +276,76 @@ Water, RHF/def2-SVP, 5 GPa pV, iSwiG 110 points per atom, radii
 
 | Step (bohr) | PySCF, gradient FD, all 9 columns | PySCF, energy FD, all 9 diagonals | ORCA EnGrad FD, H1-$y$ column |
 |---:|---:|---:|---:|
-| 0.002 | 2.35e−6 | 1.25e−6 | 1.52e−6 |
-| 0.001 | 6.12e−7 | 7.38e−7 | 3.56e−7 |
+| 0.002 | 2.32e−6 | 1.14e−6 | 1.55e−6 |
+| 0.001 | 5.80e−7 | 4.64e−7 | 3.80e−7 |
 
 The largest analytic pressure component is 0.00867291 Eh/bohr². The ORCA
 two-step extrapolation $(4D_{h/2}-D_h)/3$ differs from the analytic column
-by at most 4.21e−8 Eh/bohr². Tests also exercise the pV surface alone,
+by at most 9.03e−9 Eh/bohr². Tests also exercise the pV surface alone,
 including every Cartesian component and 90° rotations, translated
 geometries, the one-sphere zero, and a constructed iSwiG pruning boundary.
 
 Adding 50 GPa GOSTSHYP to the same water input gives a maximum explicit
-pressure component of 0.04992054 Eh/bohr². Nine point areas lie inside
+pressure component of 0.04992052 Eh/bohr². Nine point areas lie inside
 the quintic activation window. The 214 active points do not change
 between displacements of 0.001 bohr or less. To reproduce the smaller steps,
 add `--steps .002 .001 .0005 .00025 .000125` to the full CPU command.
 
 | Step (bohr) | CPU gradient FD, all 9 columns | CPU energy FD, all 9 diagonals | A100 gradient FD, H1-$y$ | ORCA EnGrad FD, H1-$y$ |
 |---:|---:|---:|---:|---:|
-| 0.002 | 9.33e−5 | 4.84e−5 | 2.99e−6 | 2.97e−6 |
-| 0.001 | 2.44e−5 | 1.18e−5 | 7.13e−7 | 7.14e−7 |
-| 0.0005 | 6.07e−6 | 2.61e−6 | | |
-| 0.00025 | 1.50e−6 | 4.31e−6 | | |
-| 0.000125 | 3.95e−7 | 2.57e−5 | | |
+| 0.002 | 9.33e−5 | 4.85e−5 | 3.04e−6 | 3.04e−6 |
+| 0.001 | 2.44e−5 | 1.18e−5 | 7.53e−7 | 7.44e−7 |
+| 0.0005 | 6.08e−6 | 2.39e−6 | | |
+| 0.00025 | 1.52e−6 | 4.42e−6 | | |
+| 0.000125 | 3.83e−7 | 2.35e−5 | | |
 
 The gradient differences converge quadratically even as energy second
 differences lose precision. The extrapolated ORCA column differs from the
-CPU Hessian by 9.40e−8 Eh/bohr². The maximum translational sum and
-antisymmetry are 1.04e−7 and 1.31e−7 on PySCF 2.13, 9.03e−12 and
-2.78e−17 on GPU4PySCF 1.8.1. The tests separately check the AO potential
+CPU Hessian by 1.97e−8 Eh/bohr². The maximum translational sum and
+antisymmetry are 5.17e−12 and 1.78e−15 on PySCF 2.13, 1.26e−11 and
+5.55e−17 on GPU4PySCF 1.8.1. The tests separately check the AO potential
 derivative at fixed density, Cartesian and spherical basis functions,
 both treatments of negative amplitudes, and a calculation with the
-induced field deliberately disabled.
+induced field deliberately disabled. The calculations with 40 GPa GOSTSHYP
+and 6 GPa pV also check the response against gradient slopes for
+CAM-B3LYP, unrestricted TPSS, and both spin cases of density-fitted HF
+in equilibrium PCM. Atomic tests cover a zero-dimensional virtual space
+and an empty beta occupied space.
 
-### Why match the CPKS grid?
+Independent CPU and A100 SCFs for these 40+6 GPa tests use 6-31G,
+iSwiG with 50 points per atom and, for the functionals, unpruned
+(30,110) atomic grids. Differences refer to the full analytic matrices.
 
-A control on NH₂/6-31G UKS PBE0, 10 GPa pV, iSwiG 50 points, uses the
-`upbe0` case in [the tests](../tests/test_pressure_hessian.py). The SCF
-grid has 30 radial and 110 angular points, without pruning. On identical
-orbitals the partial electronic Hessians at fixed grid agree to 5.54e−12
-Eh/bohr² and the first Fock derivatives to 2.48e−13 Eh/bohr. With grid
-motion and orbital relaxation the CPU nitrogen $xx$ component is
-0.002220222 Eh/bohr². To isolate the effect of the secondary grid, use
-the converged pressure GPU object `mf` and the CPU orbitals `cpu`.
+| Molecule and method | Maximum CPU–GPU Hessian difference, Eh/bohr² | GPU orbital residual, Eh/bohr |
+|---|---:|---:|
+| Water, CAM-B3LYP | 2.91e−10 | 2.15e−11 |
+| NH₂, unrestricted TPSS | 2.11e−10 | 1.77e−11 |
+| Water, density-fitted RHF with PCM | 9.43e−11 | 2.78e−16 |
+| NH₂, density-fitted UHF with PCM | 8.16e−10 | 3.54e−16 |
 
-```python
-import cupy as cp
-from pyscf import lib
-from electrolites.pressure import GPA
-
-mf.mo_coeff, mf.mo_occ, mf.mo_energy = map(
-    cp.asarray, (cpu.mo_coeff, cpu.mo_occ, cpu.mo_energy))
-bare = mf.undo_pressure()  # static pV does not affect the SCF potential
-for grid in (bare.cphf_grids, bare.grids):
-    with lib.temporary_env(bare, cphf_grids=grid):
-        curv = bare.Hessian().set(grid_response=True).kernel()
-        print(curv[0, 0, 0, 0] + 10.*GPA*mf.with_pressure.volume_hessian()[0, 0, 0, 0])
-```
-
-GPU4PySCF 1.8.1 yields 0.002255134 with its separate (50,194) grid
-and 0.002220199 with the SCF grid. Independent GPU gradient slopes at
-0.002 and 0.001 bohr are 0.002220778 and 0.002220459. This is a
-quadrature choice. Matching the grids also reduces the maximum discrepancy
-for RKS PBE water from 3.20e−6 to 2.28e−7 Eh/bohr².
-
+The [GPU4PySCF controls](M3_PRESSURE_GPU_RESPONSE.md) isolate the
+effect of the CPHF preconditioner in vacuum and of using a separate
+CPKS grid. They include an intervention on the returned virtual orbital
+coefficients and a matched-orbital comparison against displaced gradients.
 
 ### Projection and width checks
 
 `python -m benchmarks.pressure_hessian --case water_rhf_pv --surface DROP --orca /scratch/new-dir`
 selects the ORCA 7.0.0 default projection and `scheme='ORCA7'` here.
 For the same 50+5 GPa water case the ORCA EnGrad differences for the
-H1-$y$ column at 0.002 and 0.001 bohr are 1.51e−6 and 3.45e−7 Eh/bohr².
-The extrapolation differs by 4.57e−8. The independently displaced A100
-calculation gives 1.54e−6 and 3.65e−7 Eh/bohr².
+H1-$y$ column at 0.002 and 0.001 bohr are 1.55e−6 and 3.81e−7 Eh/bohr².
+The extrapolation differs by 9.49e−9. The independently displaced A100
+calculation gives 1.56e−6 and 3.90e−7 Eh/bohr².
+
+Full DROP gradient differences over all nine columns at 0.002, 0.001,
+0.0005, 0.00025 and 0.000125 bohr have maximum errors of 1.61e−4,
+6.62e−5, 1.58e−5, 4.00e−7 and 1.05e−7 Eh/bohr². In all cases the
+surface has 253 points with a single projection per retained anchor.
+The larger displacements cross the upper endpoint of the quintic area
+window. For example, anchor 302 (zero-based) at 0.00218706 bohr²
+falls to 0.00216782 under one oxygen $x$ displacement of 0.0005 bohr.
+The upper transition area is 0.00217759 bohr². No point crosses this
+edge at the smallest step.
 
 [The DROP tests](../tests/test_pressure_drop_hessian.py) include six
 3-bohr spheres with centers at

@@ -6,7 +6,8 @@ Tesserae Simulate HYdrostatic Pressure), which compresses the electron
 density. Energies, Fock matrices and nuclear gradients are analytic.
 [Analytic Hessians](M3_PRESSURE_HESSIAN.md) are available for static
 pV and GOSTSHYP on iSwiG and SwiG spheres, and on regular branches of
-the SvdW-DROP surface.
+the SvdW-DROP surface. The [GPU response checks](M3_PRESSURE_GPU_RESPONSE.md)
+isolate the effects of a level shift and a separate CPKS grid.
 
 ```python
 from pyscf import gto, scf

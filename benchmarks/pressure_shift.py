@@ -8,7 +8,7 @@ PySCF/GPU4PySCF objects. A separate SCF uses the pV pressure driver.
 """
 import argparse
 
-from pyscf import gto, scf
+from pyscf import gto, lib, scf
 
 from electrolites._population import host
 from electrolites.pressure import GPA, attach
@@ -37,7 +37,29 @@ def run(spin, gpu, pressure=False, dy=0.):
     return mf
 
 
-def compare(spin, gpu):
+def denominator_control(mf, shift=.3):
+    """Diagnostic specific to GPU4PySCF 1.8.1 MO-space solve_mo1 output.
+
+    Undo the predicted multiplier Delta/(Delta+shift) in the returned
+    virtual rows only, leaving the Krylov solve and energy derivative intact.
+    """
+    h = mf.Hessian().set(level_shift=shift)
+    original = h.solve_mo1
+
+    def rescaled(energy, coeff, occ, *args, **kwargs):
+        u, e1 = original(energy, coeff, occ, *args, **kwargs)
+        channels = [(energy, occ, u)] if occ.ndim == 1 else zip(energy, occ, u)
+        for e, w, x in channels:
+            virt, eps = host(w) == 0, host(e)
+            delta = eps[virt, None]-eps[~virt]
+            x[:, :, virt, :] *= 1.+shift/delta
+        return u, e1
+
+    with lib.temporary_env(h, solve_mo1=rescaled):
+        return host(h.kernel())
+
+
+def compare(spin, gpu, check_denominator=False):
     print(('RHF water', 'UHF NH2')[spin], 'GPU' if gpu else 'CPU')
     vacuum = run(spin, gpu)
     pressure = run(spin, gpu, pressure=True)
@@ -53,6 +75,9 @@ def compare(spin, gpu):
             pair.append(curv)
             columns.append((curv if label == 'vacuum' else curv-pv)[1, :, 1])
         print(label, 'max change', abs(pair[1]-pair[0]).max())
+        if label == 'vacuum' and check_denominator:
+            corrected = denominator_control(mf)
+            print('diagnostic change vs zero shift', abs(corrected-pair[0]).max())
     slopes = []
     for step in (.002, .001):
         up, down = (host(run(spin, gpu, dy=t).nuc_grad_method().kernel())
@@ -67,6 +92,10 @@ def compare(spin, gpu):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--check-denominator', action='store_true',
+                        help='isolate the virtual-row scaling on GPU4PySCF 1.8.1')
     args = parser.parse_args()
+    if args.check_denominator and not args.gpu:
+        parser.error('--check-denominator requires --gpu')
     for spin in (0, 1):
-        compare(spin, args.gpu)
+        compare(spin, args.gpu, args.check_denominator)

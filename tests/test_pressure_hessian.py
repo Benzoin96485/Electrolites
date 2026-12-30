@@ -129,6 +129,9 @@ def test_pv_total(kind):
 
     mf = run(mol)
     obj = mf.Hessian()
+    if kind == 'rhf':
+        # The independent dense solve below checks to 1e-11.
+        obj.response_tol = 1.e-12
     h = obj.kernel()
     assert np.max(abs(h.sum(axis=0))) < 1.e-6
     np.testing.assert_allclose(obj.de_pressure, 10.*GPA*mf.with_pressure.volume_hessian())
@@ -415,3 +418,33 @@ def test_additional_response_terms(kind):
         mf.xc = 'lda'
     with pytest.raises(ValueError, match='stale'):
         obj.kernel()
+
+
+@pytest.mark.parametrize('symbol, basis', [('He', 'sto3g'), ('H', '6-31g')])
+@pytest.mark.parametrize('gpu', [False, True], ids=['cpu', 'gpu'])
+def test_atomic_pressure_response(symbol, basis, gpu):
+    if gpu:
+        device()
+    # No virtual orbitals (He) or no occupied beta orbitals (H).
+    mol = gto.M(atom=f'{symbol} 1 2 3', basis=basis, spin=int(symbol == 'H'), verbose=0)
+    ref = scf.RHF(mol) if symbol == 'He' else scf.uhf.UHF(mol)
+    if gpu:
+        ref = ref.to_gpu()
+    mf = attach(ref, gostshyp=5., pv=10., lebedev_order=11,
+                surface_discretization_method='DROP').run()
+    assert mf.converged
+    obj = mf.Hessian()
+    assert abs(obj.kernel()).max() < 1.e-12
+    assert obj.response_residual < 1.e-12
+
+
+@pytest.mark.parametrize('kind', ['cam-b3lyp', 'utpss', 'dfpcm', 'udfpcm'])
+def test_additional_gpu(kind):
+    cp = device()
+    spin = int(kind.startswith('u'))
+    mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
+    cpu, gpu = (reference(kind, mol, dev, gostshyp=40., pv=6.) for dev in (False, True))
+    assert isinstance(gpu.mo_coeff, cp.ndarray)
+    obj = gpu.Hessian()
+    np.testing.assert_allclose(obj.kernel(), cpu.Hessian().kernel(), rtol=0., atol=2.e-7)
+    assert obj.response_residual <= obj.response_tol
