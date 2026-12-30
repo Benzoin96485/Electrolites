@@ -38,9 +38,8 @@ import numpy as np
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
-from electrolites._population import host
 from electrolites import caspt2_gpu as C
-from electrolites.caspt2_gpu import CLASSES, ORCA_NAMES, cp
+from electrolites.caspt2_gpu import CLASSES, ORCA_NAMES
 
 
 @functools.lru_cache(maxsize=None)
@@ -69,32 +68,6 @@ class FICNEVPT2(C.CASPT2):
         self.sc_thresh = 1e-10
         self.e_corr_sc = None
         self.e_class_sc = None
-
-    @property
-    def xp(self):
-        if self.backend not in ('cpu', 'gpu'):
-            raise ValueError("backend must be 'cpu' or 'gpu'")
-        return cp if self.backend == 'gpu' else np
-
-    def _active_hamiltonian(self, ci):
-        """(h, g, dm1): core-dressed one-electron integrals and ERIs over
-        the active orbitals, consistent with the right-hand side's
-        integrals (exact or fitted)."""
-        data = self._data
-        n = self.mc.ncas
-        a = slice(data.off['a'], data.off['a'] + n)
-        if data.L is not None:
-            la = data.L('a', 'a')
-            g = self.xp.einsum('pqP,rsP->pqrs', la, la)
-        else:
-            g = data.eri[a, a, a, a]
-        g = host(g)
-        dm1 = self._fock_dm1(self.mo_coeff, ci)
-        f = host(data.tensors['f'][a, a])
-        # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
-        h = f - np.einsum('rs,pqrs->pq', dm1, g) \
-            + .5 * np.einsum('rs,prsq->pq', dm1, g)
-        return h, g, dm1
 
     def _strings(self, ci, n, nelec):
         h, g, _ = self._active_hamiltonian(ci)
@@ -155,6 +128,7 @@ class FICNEVPT2(C.CASPT2):
 
     @C._pooled
     def kernel(self, mo_coeff=None, ci=None):
+        self.converged = False
         if self.shift or self.imag_shift or self.ipea:
             raise ValueError('NEVPT2 has no level shifts')
         log = logger.new_logger(self)
@@ -204,6 +178,7 @@ class FICNEVPT2(C.CASPT2):
         self.e_tot = self.e_ref + self.e_corr
         self.e_tot_sc = self.e_ref + self.e_corr_sc
         self.norm = float(sum(xp.sum(a * a) for a in x)) + norm_h
+        self.converged = bool(np.isfinite([self.e_tot, self.e_tot_sc, self.norm]).all())
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) FIC E2 = %.12f  SC E2 = %.12f',
