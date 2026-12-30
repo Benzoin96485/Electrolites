@@ -104,8 +104,12 @@ class Field:
         self.slices = self.surface['gslice_by_atom']
         self.method = ground.surface_discretization_method
 
-    def workspace(self, second):
+    def workspace(self, second, *, nfields=0):
         n, m, g = self.mol.nao, 3*self.mol.natm, self.size
+        if nfields:
+            # Field variations change the three densities and charges
+            # with no derivatives of K or of the AO surface integrals.
+            return 8.e-6*(8*g*g+6*g*n*n+12*nfields*(g+n*n))
         # The pair kernel and three-center integrals have different peaks.
         if not second:
             return 8.e-6*(24*g*g+6*g*n*n+12*g*m+12*m*n*n)
@@ -232,8 +236,8 @@ class Field:
             details.update(width_table=self.pcm.width_table, switch_cutoff=self.pcm.switch_cutoff)
         return details
 
-    def first(self, d, r, p, *, components=False, split=False):
-        """Evaluate the explicit solvent gradient and charge response sources."""
+    def potentials(self, d, r, p):
+        """Common stationary field for fixed and moving cavities."""
         xp = self.xp
         self.dm = xp.stack((d, r, .5*(p+p.T)))
         v = xp.einsum('ijg,kij->kg', self.b, self.dm)
@@ -242,6 +246,11 @@ class Field:
         self.weighted = self.weights @ self.q
         self.ground_energy = float(.5*self.weighted[1] @ v[0])
         self.coupling = float(.5*self.weighted[2] @ v[2])
+
+    def first(self, d, r, p, *, components=False, split=False):
+        """Evaluate the explicit solvent gradient and charge response sources."""
+        xp = self.xp
+        self.potentials(d, r, p)
         dv, self.dbq = self._first_integrals()
         if xp is np:
             self.df = grad.get_dF_dA(self.surface, self.method)[0]
@@ -330,22 +339,30 @@ class Field:
             out += h
         return out
 
-    def second(self, t):
+    def second(self, t, *, fixed=False):
         """Total stationary second variation and transition operator tangents."""
         xp = self.xp
-        h = self._second_surface()+self._second_integrals()
-        h = h.transpose(0, 2, 1, 3).reshape(len(t), len(t))
+        if not fixed:
+            h = self._second_surface()+self._second_integrals()
+            h = h.transpose(0, 2, 1, 3).reshape(len(t), len(t))
         first = t[None] @ self.dm[:, None]
         dm1 = first+first.swapaxes(-1, -2)
-        rhs = self.rhs+xp.einsum('ijg,kuij->kug', self.b, dm1)
+        rhs = xp.einsum('ijg,kuij->kug', self.b, dm1)
+        if not fixed:
+            rhs += self.rhs
         dq = self.solve(rhs)
-        h += xp.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
-        # dB times dM, and the bilinear orbital term in B times d²M.
-        dbw = xp.einsum('kl,luij->kuij', self.weights, self.dbq)
+        induced = xp.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
         bw = xp.einsum('ijg,kg->kij', self.b, self.weighted)
-        cross = xp.einsum('kuij,kvij->uv', dbw, dm1)
-        cross += xp.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
-        h += cross+cross.T
+        cross = xp.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
         trans = .5*bw[2]
-        trans1 = .5*(dbw[2]+self.weights[2, 2]*xp.einsum('ijg,ug->uij', self.b, dq[2]))
+        trans1 = self.weights[2, 2]*xp.einsum('ijg,ug->uij', self.b, dq[2])
+        if fixed:
+            h = induced
+        else:
+            h += induced
+            dbw = xp.einsum('kl,luij->kuij', self.weights, self.dbq)
+            cross += xp.einsum('kuij,kvij->uv', dbw, dm1)
+            trans1 += dbw[2]
+        h += cross+cross.T
+        trans1 *= .5
         return h, trans, trans1
