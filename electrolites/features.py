@@ -411,7 +411,7 @@ register('x2c_grad', 'x2c_grad',
 register('ghf_td', 'ghf_td_gpu',
          doc='[S6] GHF TDA and TDHF on the GPU (ghf_td_gpu.TDA, TDHF)')
 register('vibrations', 'vibrations',
-         doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
+         doc='[roadmap I13] Harmonic IR projection, Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
@@ -622,8 +622,8 @@ register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM')
 register('tda_response', 'tda_response',
-         doc='[G01, I11, M3] Static one-electron and multipole response of '
-             'isolated restricted CIS/TDA states, including LR-C-PCM')
+         doc='[G01, I11, I13, M3] Static electric response, dipole derivatives and harmonic IR '
+             'of isolated restricted CIS/TDA states, including LR-C-PCM')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')

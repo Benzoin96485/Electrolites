@@ -1,4 +1,4 @@
-"""Harmonic Raman, VCD and iron NRVS spectra on a common molecular Hessian (I13).
+"""Harmonic infrared, Raman, VCD and iron NRVS spectra on a common molecular Hessian (I13).
 
 Use atomic units for Cartesian derivatives and Hessians, amu for masses and
 cm^-1 for wavenumbers. See docs/M3_VIBRATIONS.md for response conventions.
@@ -12,7 +12,7 @@ from pyscf.hessian import thermo
 from ._population import host, real_array
 
 __all__ = ['nrvs', 'raman', 'raman_derivative', 'raman_modes', 'broaden',
-           'vcd', 'vcd_tensors', 'vcd_modes']
+           'ir_modes', 'vcd', 'vcd_tensors', 'vcd_modes']
 
 
 def _real(values, name):
@@ -65,16 +65,16 @@ def vcd_tensors(mf, *, tol=1e-10, max_cycle=80):
     return _vcd.response(mf, False, tol, max_cycle)[0]
 
 
-def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
-    """Project polar and axial tensors onto modes above cutoff (cm^-1).
+def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
+    """Project dipole derivatives (atom, displacement, field) in atomic units.
 
-    Rotatory strengths are in 10^-44 esu² cm², dipole strengths in
-    10^-40 esu² cm² and infrared intensities in km/mol. Use mode_index
-    to locate the selected rows of all_frequencies, including imaginary modes.
+    Masses are in amu. Frequencies above cutoff (cm^-1) are returned
+    with IR intensities in km/mol and dipole strengths in 10^-40 esu² cm².
+    all_frequencies includes negative wavenumbers for imaginary modes.
     """
     h, mass, asymmetry = _inputs(mol, hessian, mass)
-    apt, aat = _real(apt, 'atomic polar tensor'), _real(aat, 'atomic axial tensor')
-    if apt.shape != (mol.natm, 3, 3) or aat.shape != apt.shape:
+    apt = _real(apt, 'atomic polar tensor')
+    if apt.shape != (mol.natm, 3, 3):
         raise ValueError('expected (atom, displacement, field) tensors')
     if (not isinstance(cutoff, Real) or isinstance(cutoff, bool)
             or not np.isfinite(cutoff) or cutoff < 0):
@@ -83,17 +83,30 @@ def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
     idx = np.flatnonzero(all_freq > cutoff)
     freq, modes = all_freq[idx], modes[idx]
     polar = np.einsum('max,axy->my', modes, apt)
-    axial = np.einsum('max,axy->my', modes, aat)
-    # The vibrational position and velocity transition factors cancel
-    # the frequency in R. Convert amu to electron masses exactly once.
-    product = np.einsum('mi,mi->m', polar, axial)
     norm2 = np.einsum('mi,mi->m', polar, polar)
-    strength = product * (1e8*nist.AU2DEBYE**2*nist.ALPHA/nist.AMU2AU)
     dipole = norm2 * (1e4*nist.AU2DEBYE**2*nist.HARTREE2WAVENUMBER/(2*nist.AMU2AU))/freq
     ir = norm2 * (np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU))
     return dict(frequency=freq, modes=modes, mode_index=idx, all_frequencies=all_freq,
-                polar=polar, axial=axial, rotatory_strength=strength,
-                dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
+                polar=polar, dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
+
+
+def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
+    """Project polar and axial tensors onto modes above cutoff (cm^-1).
+
+    Rotatory strengths are in 10^-44 esu² cm², dipole strengths in
+    10^-40 esu² cm² and infrared intensities in km/mol. Use mode_index
+    to locate the selected rows of all_frequencies, including imaginary modes.
+    """
+    aat = _real(aat, 'atomic axial tensor')
+    if aat.shape != (mol.natm, 3, 3):
+        raise ValueError('expected (atom, displacement, field) tensors')
+    out = ir_modes(mol, hessian, apt, mass=mass, cutoff=cutoff)
+    axial = np.einsum('max,axy->my', out['modes'], aat)
+    # The vibrational position and velocity transition factors cancel
+    # the frequency in R. Convert amu to electron masses exactly once.
+    product = np.einsum('mi,mi->m', out['polar'], axial)
+    strength = product * (1e8*nist.AU2DEBYE**2*nist.ALPHA/nist.AMU2AU)
+    return dict(**out, axial=axial, rotatory_strength=strength)
 
 
 def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80):

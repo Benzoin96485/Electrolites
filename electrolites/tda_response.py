@@ -4,7 +4,7 @@ import numpy as np
 from . import multipole, tda_hessian
 from ._population import array_module, host, real_array
 
-__all__ = ['operators', 'analyze', 'polarizability']
+__all__ = ['operators', 'analyze', 'polarizability', 'vibrational']
 
 
 def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7,
@@ -61,3 +61,56 @@ def polarizability(td, state=1, *, origin=None, **kwargs):
     with mol.with_common_orig(multipole._origin(td._scf, origin)):
         dipole = mol.intor_symmetric('int1e_r', comp=3)
     return -operators(td, dipole, state, **kwargs)['hessian']
+
+
+def _electronic_derivative(mol, dm, origin):
+    """Contract the explicit nuclear derivative of each dipole integral."""
+    xp = array_module(dm)
+    with mol.with_common_orig(origin):
+        rp = xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, mol.nao, mol.nao)
+    # int1e_irp differentiates the ket in electronic coordinates.
+    # The center derivative has opposite sign. Include the bra as well.
+    by_ao = -xp.einsum('fxij,ij->jxf', rp, dm+dm.T)
+    return xp.stack([by_ao[i:j].sum(axis=0)
+                     for i, j in mol.aoslice_by_atom()[:, 2:]]).reshape(-1, 3)
+
+
+def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6,
+                block_size=512, root_tol=1.e-7, max_memory=None):
+    """Analytic nuclear and dipole derivatives and harmonic IR for one TDA state.
+
+    Returns the tda_hessian.analyze diagnostics, total dipole, static
+    dipole_dipole, dipole_derivative (atom, displacement, field) in a.u.,
+    and the vibrations.ir_modes results in cm^-1 and km/mol. Use the
+    selected state's stationary geometry and inspect the gradient and
+    all_frequencies before interpreting a spectrum. The normal-mode
+    projection alone does not check stationarity. The origin is fixed in
+    bohr. For LR-C-PCM the electric dipole refers to the relaxed solute.
+    """
+    from .vibrations import ir_modes
+    mf = td._scf
+    if (isinstance(mf, multipole._Field) or getattr(mf, 'electric_field', None) is not None
+            or 'get_hcore' in vars(mf)):
+        raise NotImplementedError('use a field-free reference without a custom core Hamiltonian')
+    mol = mf.mol
+    if mol.natm < 2:
+        raise ValueError('expected a molecule with at least two atoms')
+    xp = array_module(mf.mo_coeff)
+    origin = multipole._origin(mf, origin)
+    with mol.with_common_orig(origin):
+        fields = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
+
+    def derivative(mol, dm):
+        return _electronic_derivative(mol, dm, origin)
+
+    result = tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory,
+                                 fields=fields, field_derivative=derivative)
+    charge = mol.atom_charges()
+    dipole = charge @ (mol.atom_coords()-origin)-result.pop('field_gradient')
+    apt = charge[:, None, None]*np.eye(3)-result.pop('mixed_hessian').reshape(-1, 3, 3)
+    result.update(origin=origin, dipole=dipole, dipole_derivative=apt,
+                  dipole_dipole=-result.pop('field_hessian'))
+    result.update(ir_modes(mol, result['hessian'], apt, mass=mass, cutoff=cutoff))
+    if xp is not np:
+        result['host_terms'].append('normal_modes')
+    return result

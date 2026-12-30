@@ -152,7 +152,9 @@ def _stationary(mf, r, p, singlet, t, explicit):
     d1, r1, q1 = [_change(t, m) for m in (d, z, p)]
     mixed = _product(d1+r1, h1)
     if s1 is not None:
-        mixed += _product(d1, z1)+2*_product(q1, p1)-_product(_change(t, w), s1)
+        # s1, z1 and p1 only have nuclear rows. h1 can also have
+        # explicit field rows at the end of the combined batch.
+        mixed[:, :len(s1)] += _product(d1, z1)+2*_product(q1, p1)-_product(_change(t, w), s1)
     s = mf.get_ovlp()
     f, fz = _potential(mf, array_module(d).stack((d, z)), r.exchange)
     f += mf.get_hcore()
@@ -167,14 +169,14 @@ def _stationary(mf, r, p, singlet, t, explicit):
     h += 2*_product(q1, tq)
     h += mixed+mixed.T
     if s1 is not None:
-        h += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
-        tq += p1
+        h[:len(s1), :len(s1)] += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
+        tq[:len(s1)] += p1
     return h, tp, tq
 
 
-def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0):
+def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0, fixed=False):
     td, amps, solvent, work = _td_reference.prepare(
-        td, state, block_size, root_tol, max_memory, second=second, nfields=nfields)
+        td, state, block_size, root_tol, max_memory, second=second, nfields=nfields, fixed=fixed)
     mf = td._scf
     xp, _, _, plus, _, _ = amps
     charge = None
@@ -189,7 +191,7 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0):
     solver = solve_adjoint if second and xp is not np else None
     r = _td_response.quadratic(td, amps, block_size=block_size, root_tol=root_tol,
                                tol=1e-12, solvent=solvent, orbital_solver=solver)
-    if nfields:
+    if fixed:
         if solvent is not None:
             solvent.potentials(r.ground, r.difference, np.sqrt(2.)*r.plus)
         return None, mf, plus, r, work, solvent, charge
@@ -226,15 +228,21 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     return _second(td, state, min_gap, block_size, root_tol, max_memory)
 
 
-def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None):
-    """Common variation for nuclear derivatives or fixed-AO linear fields."""
+def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None,
+            field_derivative=None):
+    """Nuclei, linear fields, or both in a single CP-SCF and CP-TDA batch.
+
+    With both present, field_derivative contracts the explicit operator
+    derivatives with the total relaxed density. Only the electronic
+    coupling is included in the field blocks returned here.
+    """
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
         raise ValueError('use a positive finite min_gap')
-    fixed = fields is not None
+    nfields = 0 if fields is None else len(fields)
+    fixed = fields is not None and field_derivative is None
     g, mf, plus, r, work, solvent, charge = _prepare(
-        td, state, block_size, root_tol, max_memory, second=True,
-        nfields=len(fields) if fixed else 0)
+        td, state, block_size, root_tol, max_memory, second=True, nfields=nfields, fixed=fixed)
     mol, energy, kind = mf.mol, r.excitation, r.kind
     x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
     xp = array_module(mf.mo_coeff)
@@ -242,6 +250,10 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     o, v = c[:, occ > 0], c[:, occ == 0]
     eo, ev = e[occ > 0], e[occ == 0]
     s = mf.get_ovlp()
+    if nfields:
+        field_gradient = host(xp.einsum('xij,ij->x', fields, r.ground+r.difference))
+        if not np.isfinite(field_gradient).all():
+            raise RuntimeError('nonfinite TDA field gradient')
     with _origin(mol):
         if kind:
             from . import _tda_grid
@@ -250,7 +262,7 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
             # Keep the supplied matrices separate from the induced Fock terms.
             explicit = None, fields, None, None
             s1, f1 = xp.zeros_like(fields), fields.copy()
-            g = host(xp.einsum('xij,ij->x', fields, r.ground+r.difference))
+            g = field_gradient
         else:
             explicit = _integrals(p).first(mf, r.ground, r.difference, p, r.exchange, td.singlet)
             s1, f1 = explicit[:2]
@@ -259,6 +271,10 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                 f1 += _tda_grid.first(mf, kind, r.ground, block_size)
             if solvent is not None:
                 f1 += solvent.fock1()
+            if nfields:
+                explicit = (s1, xp.concatenate((explicit[1], fields)), *explicit[2:])
+                s1 = xp.concatenate((s1, xp.zeros_like(fields)))
+                f1 = xp.concatenate((f1, fields))
         operator = None
         reused = charge is not None
         if xp is np:
@@ -284,18 +300,28 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         rhs = fvv @ x-x @ foo+v.T @ trans1 @ o+v.T @ trans @ o1+v1.transpose(0, 2, 1) @ trans @ o
         response, gap, cptd = _excitation(td, energy, x, rhs, min_gap, root_tol, operator)
     h += response
+    if field_derivative is not None:
+        cross = field_derivative(mol, r.ground+r.difference)
+        h[:-nfields, -nfields:] += cross
+        h[-nfields:, :-nfields] += cross.T
     asymmetry = float(abs(h-h.T).max())
     if (not np.isfinite(g).all() or not xp.isfinite(h).all() or not np.isfinite(cp+cptd)
             or max(cp, cptd, asymmetry) > 1e-7):
         raise RuntimeError(f'inconsistent TDA Hessian or response residual {asymmetry=} {cp=} {cptd=}')
     hessian = .5*(h+h.T)
+    coupling = {}
+    if field_derivative is not None:
+        coupling = dict(field_gradient=field_gradient, field_hessian=host(hessian[-nfields:, -nfields:]),
+                        mixed_hessian=host(hessian[:-nfields, -nfields:]))
+        hessian = hessian[:-nfields, :-nfields]
     if not fixed:
         hessian = hessian.reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
     result = dict(hessian=host(hessian), gradient=g, energy=float(mf.e_tot)+energy, excitation=energy,
                   backend='cpu' if xp is np else 'gpu',
                   state=int(state), spin='singlet' if td.singlet else 'triplet', separation=gap,
                   root_residual=r.root_residual, orbital_residual=r.orbital_residual,
-                  cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work)
+                  cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work,
+                  **coupling)
     if fixed:
         ground_gradient = host(xp.einsum('xij,ij->x', fields, r.ground))
         ground_hessian = host(_product(fields, _change(t, r.ground)))

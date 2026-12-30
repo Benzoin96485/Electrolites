@@ -104,9 +104,9 @@ class Field:
         self.slices = self.surface['gslice_by_atom']
         self.method = ground.surface_discretization_method
 
-    def workspace(self, second, *, nfields=0):
-        n, m, g = self.mol.nao, 3*self.mol.natm, self.size
-        if nfields:
+    def workspace(self, second, *, nfields=0, fixed=False):
+        n, m, g = self.mol.nao, 3*self.mol.natm+nfields, self.size
+        if fixed:
             # Field variations change the three densities and charges
             # with no derivatives of K or of the AO surface integrals.
             return 8.e-6*(8*g*g+6*g*n*n+12*nfields*(g+n*n))
@@ -343,26 +343,27 @@ class Field:
         """Total stationary second variation and transition operator tangents."""
         xp = self.xp
         if not fixed:
+            m = 3*self.mol.natm
             h = self._second_surface()+self._second_integrals()
-            h = h.transpose(0, 2, 1, 3).reshape(len(t), len(t))
+            h = h.transpose(0, 2, 1, 3).reshape(m, m)
         first = t[None] @ self.dm[:, None]
         dm1 = first+first.swapaxes(-1, -2)
         rhs = xp.einsum('ijg,kuij->kug', self.b, dm1)
         if not fixed:
-            rhs += self.rhs
+            rhs[:, :m] += self.rhs
         dq = self.solve(rhs)
         induced = xp.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
         bw = xp.einsum('ijg,kg->kij', self.b, self.weighted)
         cross = xp.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
         trans = .5*bw[2]
         trans1 = self.weights[2, 2]*xp.einsum('ijg,ug->uij', self.b, dq[2])
-        if fixed:
-            h = induced
-        else:
-            h += induced
+        if not fixed:
+            # Only the leading nuclear rows differentiate the cavity.
+            # The MO and charge changes span *all* directions.
+            induced[:m, :m] += h
             dbw = xp.einsum('kl,luij->kuij', self.weights, self.dbq)
-            cross += xp.einsum('kuij,kvij->uv', dbw, dm1)
-            trans1 += dbw[2]
-        h += cross+cross.T
+            cross[:m] += xp.einsum('kuij,kvij->uv', dbw, dm1)
+            trans1[:m] += dbw[2]
+        induced += cross+cross.T
         trans1 *= .5
-        return h, trans, trans1
+        return induced, trans, trans1
