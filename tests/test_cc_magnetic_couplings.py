@@ -161,6 +161,28 @@ def test_selection_and_limits():
     assert a['rho_spin'] == b['rho_spin']
 
 
+def test_rotation_and_isotopes():
+    """The two nuclear axes transform separately, K is isotope-independent."""
+    rot = np.array([[-20, 4, 22], [20, -10, 20], [10, 28, 4]])/30
+
+    def transform(mf):
+        xyz = mf.mol.atom_coords() @ rot+[3., -2., 5.]
+        atoms = [(mf.mol.atom_symbol(k), r) for k, r in enumerate(xyz)]
+        return _run(atoms, spin=mf.mol.spin, basis='sto-3g')
+
+    mf = _run(WATER, basis='sto-3g')
+    s = mag.solve(mf, orbitals='unrelaxed', tol=1e-10)
+    t = mag.solve(transform(mf), orbitals='unrelaxed', tol=1e-10)
+    a = mag.spin_spin(s, [(0, 1)], terms=mag.J_TERMS)
+    b = mag.spin_spin(t, [(0, 1)], terms=mag.J_TERMS, g_factors={1: -a['g_factors'][1]})
+    for k in a['K']:
+        np.testing.assert_allclose(rot.T @ a['K'][k] @ rot, b['K'][k], atol=1e-6)
+        np.testing.assert_allclose(rot.T @ a['J'][k] @ rot, -b['J'][k], atol=1e-6)
+    uhf = _run(NH2, spin=1, basis='sto-3g')
+    u, v = [mag.hyperfine_gauge(mag.solve(x), [1]).A for x in (uhf, transform(uhf))]
+    np.testing.assert_allclose(rot.T @ u @ rot, v, atol=1e-8)
+
+
 @pytest.mark.parametrize('mode', ['relaxed', 'unrelaxed'])
 def test_intersite_gauge(mode):
     """Independent real-space quadrature and a field in the CCSD Hamiltonian."""
