@@ -193,7 +193,7 @@ control](../benchmarks/dlpno_hfc_fields.py) for H₂CO⁺ gives
 −102.496802, −36.249966 and 275.894084 MHz. ORCA gives
 −113.905156422115 Eh and −102.4965, −36.2498 and 275.8932 MHz.
 
-The H₂CO⁺ local calculations agree with conventional UCCSD within
+The two archived H₂CO⁺ local calculations agree with conventional UCCSD within
 3.67e−12 Eh, 3.79e−8 MHz in the HFC matrix and 7.10e−11 a.u. in
 the EFG. Their disagreement with native ORCA at zero cutoff is
 larger. The initial Viab loss at positive cutoff does not explain
