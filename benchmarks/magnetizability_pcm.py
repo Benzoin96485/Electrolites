@@ -111,7 +111,7 @@ def main():
     g = p.add_mutually_exclusive_group()
     g.add_argument('--write-inputs', type=Path)
     g.add_argument('--collect', type=Path)
-    p.add_argument('--gpu', action='store_true', help='HF or GGA cases only')
+    p.add_argument('--gpu', action='store_true')
     p.add_argument('--gaussian', action='store_true', help='use the backend default cavity and ESP')
     p.add_argument('--diagnose', action='store_true')
     names = sorted({s.rsplit('_', 1)[0] for s, _ in inputs()})
@@ -130,11 +130,6 @@ def main():
         p.error('unrecognized case name')
     for name, row in json.loads(DATA.read_text())['cases'].items():
         if a.cases and name.rsplit('_', 1)[0] not in a.cases:
-            continue
-        if a.gpu and 'tpss' in name:
-            if a.cases:
-                p.error('meta-GGA response requires a CPU reference')
-            print(name, 'skipped, meta-GGA requires CPU')
             continue
         print(name, json.dumps(compare(row, gpu=a.gpu, point=not a.gaussian,
                                        diagnose=a.diagnose)), flush=True)

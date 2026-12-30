@@ -16,7 +16,8 @@ except cp.cuda.runtime.CUDARuntimeError:
 
 
 @pytest.mark.parametrize('spin, xc, point', [
-    (0, None, False), (1, None, True), (0, 'camb3lyp', True), (1, 'pbe0', False)])
+    (0, None, False), (1, None, True), (0, 'camb3lyp', True), (1, 'pbe0', False),
+    (0, 'tpssh', False), (1, 'tpss', True)])
 def test_backend(spin, xc, point):
     mol = gto.M(atom='O .2 .1 .3; H .02 -.2 1.2; H .1 1.1 .1', charge=spin,
                 basis='6-31g', spin=spin, verbose=0)
