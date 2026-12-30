@@ -22,7 +22,10 @@ b = mp2_polar.polarizability(mf, freq=.08, **opts)
 old = mp2_polar.polarizability(mf, **opts)
 ```
 
-The two entry points with `freq` use the same dynamic implementation.
+The two entry points with `freq` use the same dynamic implementation
+for an HF reference. A KS reference with explicit spin weights or
+a completed `DoubleHybrid` selects the
+[adiabatic double-hybrid response](M3_DH_DYNAMIC.md) through `mp2_polar`.
 Omitting `freq` on `mp2_polar` keeps the
 [existing static code](M3_MP2_POLARIZABILITY.md). `mp2_dynamic` defaults
 to zero and evaluates its own zero-frequency limit. Frequencies are real
@@ -53,9 +56,9 @@ vacuum with integral occupations and positive occupied–virtual gaps.
 A completed GPU4PySCF `DFMP2` or `DFUMP2` can supply the reference and
 all MP2 settings together. For a GPU reference use `.to_gpu()` on the HF
 object. The SCF kernel can use exact or fitted integrals. The correlation
-part always uses an RI fit. Dynamic double hybrids, Kohn–Sham kernels,
-ROHF, frozen virtuals, damping, magnetic and nuclear response are outside
-this implementation.
+part always uses an RI fit. The `mp2_dynamic` entry point accepts only
+HF references. ROHF, frozen virtuals, damping, magnetic and nuclear
+response are outside this implementation.
 
 ## Definition and source
 

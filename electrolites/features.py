@@ -413,6 +413,12 @@ register('pressure', 'pressure',
 register('pressure_td', 'pressure_td',
          doc='[C05, G01] TDA and full TD excitations, gradients and slopes '
              'under pV and GOSTSHYP with optional LR-C-PCM on CPU and GPU.')
+register('cc2_response', 'cc2_response',
+         doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
+             'response and C6 for RHF and UHF on CPU and GPU.')
+register('dh_dynamic', 'dh_dynamic',
+         doc='[D04, M3] Real and imaginary frequency response of adiabatic '
+             'two-step double hybrids on RKS and UKS references.')
 register('cc_pcm', 'cc_pcm',
          doc='[C06] Canonical CCSD in PCM and SMD with equilibrium gradients, '
              'including PTE, PTE(S), PTES and PTED.')

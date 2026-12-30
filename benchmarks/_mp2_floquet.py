@@ -99,6 +99,9 @@ class PeriodicMP2:
                 value += (self.os if s != t else self.ss*.25)*np.sum(x*x / denom)
         return value
 
+    def _double_count(self, g, trial):
+        return np.einsum('snij,snji->', g-.5*self.potential(trial), trial[:, ::-1])
+
     def solve(self, amplitude, omega, k=4):
         """Time-averaged (HF, correlation) at h(t)=h+2 amplitude.r cos(omega t)."""
         if not omega:
@@ -133,7 +136,7 @@ class PeriodicMP2:
                                f'{np.max(abs(err)):.3g})')
         # Sum of occupied quasienergies with the mean-field double count removed.
         q = sum(x[:m].sum() for x, m in zip(e, self.nocc))
-        q -= np.einsum('snij,snji->', g-.5*self.potential(trial), trial[:, ::-1])
+        q -= self._double_count(g, trial)
         value = np.array([q, self._correlation(e, c, omega, k)])
         if np.max(abs(value.imag)) > 2.e-10:
             raise RuntimeError('nonreal quasienergy')

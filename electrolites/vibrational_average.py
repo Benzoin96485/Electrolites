@@ -58,7 +58,9 @@ def moments(ff, temperature=0., *, rotation=False, rotor_options=None):
     a leading temperature axis to the output. rotation=True adds the leading
     classical centrifugal term for nonlinear molecules. rotation='quantum'
     uses free rigid-rotor populations for linear or nonlinear molecules.
-    rotor_options can set rtol and max_j for the latter calculation.
+    rotor_options can set rtol, max_j and spin (SpinStatistics) for the
+    latter calculation. For a single odd mode, spin statistics condition
+    both the rotor and the oscillator on their exchange symmetry.
     """
     w = _omega(ff)
     m = len(w)
@@ -73,22 +75,38 @@ def moments(ff, temperature=0., *, rotation=False, rotor_options=None):
     if not quantum and not isinstance(rotation, (bool, np.bool_)):
         raise ValueError("rotation must be a boolean or 'quantum'")
     if rotor_options is not None and (not quantum or not isinstance(rotor_options, Mapping)
-                                      or not set(rotor_options) <= {'rtol', 'max_j'}):
-        raise ValueError("rotor_options can set rtol and max_j for rotation='quantum'")
+                                      or not set(rotor_options) <= {'rtol', 'max_j', 'spin'}):
+        raise ValueError("rotor_options can set rtol, max_j and spin for rotation='quantum'")
     kt = t[..., None]*_KB
     x = np.full(t.shape+(m,), np.inf)
     np.divide(.5*w, kt, out=x, where=kt > 0)
     square = .5/np.tanh(x)
-    vibrational = -.5*(square @ f.T)/w
     centrifugal = np.zeros_like(square)
-    out = dict(temperature=t, square=square, vibrational=vibrational)
+    out = dict(temperature=t, square=square)
     if quantum:
         from . import vibrational_rotor
-        out['rotor'] = vibrational_rotor.response(ff, t, **(rotor_options or {}))
-        centrifugal = out['rotor']['centrifugal']
+        rotor = out['rotor'] = vibrational_rotor.response(ff, t, **(rotor_options or {}))
+        centrifugal = rotor['centrifugal']
+        if 'spin' in rotor and len(rotor['rotational']) == 3:
+            k = rotor['spin'].odd_mode
+            if k is None:
+                raise ValueError('spin statistics for a top require one identified odd_mode')
+            if abs(f[k]).max() > 1.e-12+1.e-4*abs(f).max():
+                raise ValueError('cubic terms break odd-mode exchange symmetry')
+            # Even levels v=2n have <q²> = 1/2 + 2/(exp(2ω/kT)-1).
+            # The odd ladder starts one quantum higher.
+            square[..., k] = 1./np.tanh(2*x[..., k])-.5+rotor['odd_vibration_fraction']
+            if rotor['spin'].vibrational_parity == 'thermal':
+                # The odd-ladder indicator lies in [0,1], so the omitted
+                # population bounds the change of its expectation.
+                error = np.zeros_like(square)
+                error[..., k] = rotor['partition_tail']
+                out['square_error'] = error
+                out['mean_error'] = rotor['centrifugal_error']+.5*(error @ abs(f).T)/w
     elif rotation:
         centrifugal = .5*kt*_log_inertia1(ff, m)/w
-    out.update(centrifugal=centrifugal, mean=vibrational+centrifugal)
+    vibrational = -.5*(square @ f.T)/w
+    out.update(vibrational=vibrational, centrifugal=centrifugal, mean=vibrational+centrifugal)
     return out
 
 
@@ -103,7 +121,8 @@ def average(ff, equilibrium, first, second, temperature=0., *, rotation=False, r
     See moments for the rotation settings. With rotation='quantum' the
     'rotor' entry reports thermal moments and convergence diagnostics.
     'centrifugal_error' bounds only the effect of the J cutoff, in the
-    same units as the input observable.
+    same units as the input observable. With spin statistics, rotor_error
+    also accounts for thermal mixing of the odd oscillator's parity.
     """
     q = moments(ff, temperature, rotation=rotation, rotor_options=rotor_options)
     return _contract(q, equilibrium, first, second)
@@ -143,6 +162,11 @@ def _contract(q, equilibrium, first, second):
         out['rotor'] = q['rotor']
         out['centrifugal_error'] = (q['rotor']['centrifugal_error'][axes]*abs(p1)).sum(
             axis=mode_axis)
+        if 'spin' in q['rotor']:
+            out['rotor_error'] = out['centrifugal_error']
+            if 'mean_error' in q:
+                out['rotor_error'] = (q['mean_error'][axes]*abs(p1)
+                                      + .5*q['square_error'][axes]*abs(p2)).sum(axis=mode_axis)
     return out
 
 

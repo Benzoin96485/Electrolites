@@ -322,13 +322,17 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
     frozen occupied orbitals (a pair of lists for two spins). The default
     scale factors are 1 and the default auxiliary basis is that of PySCF.
     Returns a dictionary of host arrays. The correlation parts are separate.
-    Supplying freq selects the dynamic MP2 implementation, including the
-    zero-frequency limit. See mp2_dynamic.polarizability for its scope.
+    Supplying freq selects the dynamic MP2 or adiabatic double-hybrid
+    implementation, including the zero-frequency limit. A bare KS object
+    then needs both scale factors. See mp2_dynamic and dh_dynamic.
     """
     if freq is not None:
-        from . import mp2_dynamic
-        return mp2_dynamic.polarizability(mf, freq, c_os=c_os, c_ss=c_ss, frozen=frozen,
-                                           auxbasis=auxbasis, tol=tol, max_cycle=max_cycle)
+        if hasattr(getattr(mf, '_scf', mf), 'xc'):
+            from . import dh_dynamic as dynamic
+        else:
+            from . import mp2_dynamic as dynamic
+        return dynamic.polarizability(mf, freq, c_os=c_os, c_ss=c_ss, frozen=frozen,
+                                      auxbasis=auxbasis, tol=tol, max_cycle=max_cycle)
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
     st = _setup(mf, options, 3, tol, max_cycle)
     mf, mol, xp, kind, orbitals = st.mf, st.mol, st.xp, st.kind, st.orbitals

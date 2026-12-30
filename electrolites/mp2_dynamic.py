@@ -43,7 +43,12 @@ def _check_gaps(st, freqs):
 
 def _explicit(st):
     """Build once for small systems. Direct GPU JK has a higher per-call cost."""
-    return sum(x.size for x in st.orbitals[2]) <= (48 if st.xp is np else 256)
+    limit = 48 if st.xp is np else 256
+    if st.xp is np and st.kind != 'HF':
+        # A frequency sweep amortizes the cost of building the KS kernel
+        # blocks over distinct channel solves, including the current kernel.
+        limit *= min(st.nfreq, 4)
+    return sum(x.size for x in st.orbitals[2]) <= limit
 
 
 def _dense_channels(st, rhs, freq, *, solution_only=False):
@@ -51,7 +56,7 @@ def _dense_channels(st, rhs, freq, *, solution_only=False):
     xp = st.xp
     gaps = st.orbitals[2]
     m = rhs.shape[1]
-    kernel = st.mf.gen_response(hermi=0)
+    kernel = st.response_ref.gen_response(hermi=0)
 
     def unpack(x):
         start = 0
@@ -91,7 +96,8 @@ def _dense_channels(st, rhs, freq, *, solution_only=False):
     else:
         matrix, source = even, -rhs
     if float(xp.linalg.svd(matrix, compute_uv=False)[-1]) < _POLE:
-        raise ValueError('frequency at a TDHF pole')
+        model = 'a TDHF' if st.kind == 'HF' else 'an adiabatic KS'
+        raise ValueError(f'frequency at {model} pole')
     z = xp.linalg.solve(matrix, source.T).T
     residual = float(abs(z @ matrix.T-source).max())
     if not np.isfinite(residual) or residual > max(1.e-7, 20*st.tol):
@@ -111,7 +117,7 @@ def _tdhf(st, rhs, freq):
     if _explicit(st) or hasattr(st, 'tdhf_blocks'):
         return _dense_channels(st, rhs, freq)
     try:
-        return _channels(st.mf, rhs, st.orbitals, st.xp, st.tol, st.max_cycle, freq,
+        return _channels(st.response_ref, rhs, st.orbitals, st.xp, st.tol, st.max_cycle, freq,
                          orbitals=True)
     except (np.linalg.LinAlgError, RuntimeError) as exc:
         if rhs.shape[1] > 384 or (isinstance(exc, RuntimeError)
@@ -270,6 +276,10 @@ def _response(st, fit, relaxed, g, r, freq):
     xs, hs, alpha, residual = _orbitals(st, r, freq)
     w, sig = abs(freq), -1 if freq.imag else 1
     fixed, b1 = _orbital_terms(st, fit, relaxed, g, xs, hs, w, sig)
+    extra = {}
+    if st.kind != 'HF':
+        extra = st.response_ref.mixed(st, xs, relaxed.dm, w, sig)
+        fixed -= sum(extra.values())
     fields = []
     for part in range(2 if w else 1):
         # No rotations within the active occupied or virtual subspace.
@@ -291,7 +301,7 @@ def _response(st, fit, relaxed, g, r, freq):
     return dict(polarizability=total, scf_polarizability=alpha,
                 corr_polarizability=-fixed-amp, fixed_amplitude=-fixed,
                 amplitude_response=-amp, orbital_residual=residual,
-                amplitude_residual=amp_residual, isotropic=np.trace(total)/3)
+                amplitude_residual=amp_residual, isotropic=np.trace(total)/3, **extra)
 
 
 def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=None,
@@ -312,6 +322,13 @@ def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=N
     st = static._setup(mf, options, 3, tol, max_cycle)
     if st.kind != 'HF' or hasattr(st.mf, 'xc'):
         raise NotImplementedError('dynamic MP2 requires an HF reference')
+    return _calculate(st, freqs, scalar)
+
+
+def _calculate(st, freqs, scalar, *, response_ref=None):
+    """Common moving-orbital and doubles equations for HF and generalized KS."""
+    st.response_ref = st.mf if response_ref is None else response_ref
+    st.nfreq = len({(abs(freq), bool(freq.imag)) for freq in freqs})
     _check_gaps(st, freqs)
     mf, mol, xp = st.mf, st.mol, st.xp
     with mol.with_common_orig((0, 0, 0)):

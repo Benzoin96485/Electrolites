@@ -11,9 +11,10 @@ from pyscf.data import nist
 from scipy.linalg import eigh_tridiagonal
 
 from .anharmonic import _number
+from ._rotor_spin import SpinStatistics, _field_spin, _spin_ensemble
 from .vibrational_average import _KB, _array, _directions, _omega
 
-__all__ = ['ensemble', 'response']
+__all__ = ['ensemble', 'response', 'SpinStatistics']
 
 
 def _constants(rotational):
@@ -25,7 +26,7 @@ def _constants(rotational):
     return b
 
 
-def _shell(b, j):
+def _shell(b, j, axis=None):
     """Energies and expectations of J_axis² at fixed J and one M.
 
     Chang et al. (2014), Eqs. (2), (A.1), (C.1-2), setting hB -> B in
@@ -35,7 +36,9 @@ def _shell(b, j):
     if len(b) == 2:
         return np.array([b.mean()*jj]), np.full((1, 2), .5*jj)
     # Choose K along the unique axis for an equal pair, including oblate rotors.
-    i = int(np.argmin(abs(np.roll(b, 1)-np.roll(b, -1))))
+    # An exchange of equivalent nuclei fixes the projection axis. Block
+    # indices still alternate in the parity of K = -J, -J+1, ..., J.
+    i = int(np.argmin(abs(np.roll(b, 1)-np.roll(b, -1)))) if axis is None else axis
     k, other = (i+1) % 3, (i+2) % 3
     longitudinal, mean, split = b[i], .5*(b[k]+b[other]), b[k]-b[other]
     energy = np.empty(2*j+1)
@@ -63,13 +66,13 @@ def _shell(b, j):
     return energy, proj
 
 
-def _bounds(a, n, power):
+def _bounds(a, n, power, offset=0):
     """Upper bounds for omitted partition and J² numerators starting at J=n."""
     # E >= B_min J(J+1). The bounding terms and their products with
     # J(J+1) have decreasing consecutive ratios. Once below one, sum the
     # respective geometric majorants including their first omitted term.
     with np.errstate(over='ignore'):
-        term = (2*n+1)**power*np.exp(-a*n*(n+1))
+        term = (2*n+1)**power*np.exp(-a*(n*(n+1)-offset))
         ratio = ((2*n+3)/(2*n+1))**power*np.exp(-2*a*(n+1))
     ratio2 = ratio*((n+2)/n)
     q = np.divide(term, 1.-ratio, out=np.full_like(a, np.inf), where=ratio < 1.)
@@ -77,14 +80,23 @@ def _bounds(a, n, power):
     return q, j2
 
 
-def ensemble(rotational, temperature=0., *, rtol=1e-10, max_j=512):
-    """Thermal moments of an integer-J rigid rotor without nuclear-spin weights.
+def ensemble(rotational, temperature=0., *, rtol=1e-10, max_j=512, spin=None, odd_frequency=None):
+    """Thermal moments of an integer-J rigid rotor.
 
     Supply two equal transverse constants for a linear molecule or three
     principal constants otherwise, in hartree. The input axis order is
     preserved. A temperature vector in K prepends a temperature axis.
     Both the fractional partition tail and the angular momentum error,
     relative to max(1, <J²>), must pass rtol by max_j.
+    With spin=None use all rotational states with equal statistical weight.
+    A SpinStatistics object selects one pair of equivalent nuclei in an
+    explicitly specified electronic and vibrational symmetry sector.
+    Explicit nuclear_spin for a homonuclear diatomic returns symmetric
+    and antisymmetric pair-spin sectors (the latter is None for I=0).
+    The mechanical rotor angular momentum excludes electronic spin.
+    For a nonlinear rotor specify the exchange axis in the input ordering.
+    With vibrational_parity='thermal', also supply odd_frequency, the
+    harmonic energy (hartree) of the single antisymmetric normal mode.
     """
     b = _constants(rotational)
     t = _array(temperature, 'temperature')
@@ -95,6 +107,10 @@ def ensemble(rotational, temperature=0., *, rtol=1e-10, max_j=512):
     rtol = _number(rtol, 'rtol')
     if not 0. < rtol < 1.:
         raise ValueError('rtol must lie strictly between 0 and 1')
+    if spin is not None:
+        return _spin_ensemble(b, t, spin, rtol, max_j, odd_frequency)
+    if odd_frequency is not None:
+        raise ValueError('odd_frequency requires spin statistics')
     kt = t.reshape(-1)*_KB
     # The J=M=0 ground state has unit weight, energy zero and J_axis²=0.
     excited = np.zeros(t.size)
@@ -157,15 +173,42 @@ def _parameters(ff, m):
     return b, -2*b[:, None]**2*di
 
 
-def response(ff, temperature=0., *, rtol=1.e-10, max_j=512):
+def response(ff, temperature=0., *, rtol=1.e-10, max_j=512, spin=None):
     """Return rotational moments and the leading centrifugal mean shift in q.
 
     Accept an anharmonic.force_field, a compact scf_surfaces field or a
     mapping with omega, rotor, rotational and inverse_inertia1 = dB/dq.
+    A SpinStatistics object can use the isotope and exchange axis of
+    a geometry-bearing field. See docs/M3_ROTOR_SPIN.md.
     """
     w = _omega(ff)
     b, db = _parameters(ff, len(w))
-    result = ensemble(b, temperature, rtol=rtol, max_j=max_j)
+    frequency = None
+    if spin is not None:
+        spin = _field_spin(ff, b, spin)
+        if len(b) == 2 and len(w) != 1:
+            raise ValueError('a spin-weighted diatomic requires one vibrational mode')
+        if spin.odd_mode is not None and spin.odd_mode >= len(w):
+            raise ValueError('odd_mode index out of range')
+        if (spin.odd_mode is not None
+                and abs(db[:, spin.odd_mode]).max() > 1.e-12+1.e-4*abs(db).max()):
+            raise ValueError('diagonal inertia derivative breaks odd-mode exchange symmetry')
+        if spin.vibrational_parity == 'thermal':
+            if spin.odd_mode is None:
+                raise ValueError("vibrational_parity='thermal' requires one identified odd_mode")
+            frequency = w[spin.odd_mode]
+    result = ensemble(b, temperature, rtol=rtol, max_j=max_j, spin=spin, odd_frequency=frequency)
+    if spin is not None and len(b) == 3:
+        # A fixed population of the odd doublet can give a cusp in the
+        # T=0 free energy if the two transverse constants cross.
+        k, other = (spin.exchange_axis+1) % 3, (spin.exchange_axis+2) % 3
+        eps = 16*np.finfo(float).eps*b.max()
+        tie = (abs(b[k]-b[other]) <= eps
+               and not np.allclose(db[k], db[other], atol=1.e-15, rtol=1.e-10))
+        crossing = (frequency is not None
+                    and abs(frequency-b[spin.exchange_axis]-min(b[k], b[other])) <= eps)
+        if (tie or crossing) and np.any((result['temperature'] == 0.) & (result['energy'] > 0.)):
+            raise ValueError('degenerate odd sector has no unique free-energy derivative at 0 K')
     gradient = result['mean_j2'] @ db
     result.update(inverse_inertia1=db.copy(), gradient=gradient, centrifugal=-gradient/w,
                   centrifugal_error=result['j2_error'][..., None]*abs(db).sum(axis=0)/w)
