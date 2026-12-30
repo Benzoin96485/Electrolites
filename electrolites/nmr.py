@@ -34,11 +34,30 @@ def atom_gyro_list(mol):
 
 
 def dso_integral(mol, orig1, orig2, nquad=30):
-    """<r_1 r_2 / (|r - orig1|^3 |r - orig2|^3)> (3, 3, nao, nao) by the
-    radial quadrature of pyscf-properties (JCP 73, 5718)."""
+    """AO integrals of the two Coulomb fields, shape (3, 3, nao, nao).
+
+    Split each field into a point minus Gaussian short-range part and
+    the field of a Gaussian. Only the product of the two short-range
+    parts is omitted. See docs/M3_NMR.md for its uniform relative bound.
+    """
+    distance = np.linalg.norm(np.subtract(orig1, orig2))
+    if not np.isfinite(distance) or distance <= 0:
+        raise ValueError('the DSO integral requires two distinct finite centers')
+    cut = 12./distance
     t, w = np.polynomial.legendre.leggauss(nquad)
-    a = (1 + t) / (1 - t) * .8
-    w *= 2 / (1 - t) ** 2 * .8
+    a, w = .5*cut*(1+t), .5*cut*w
+    # F_A G_B + F_B G_A - G_A G_B. A point charge is always on
+    # the analytic side. The radial integral only needs [0, cut].
+    ab = _dso_mixed(mol, orig1, orig2, a, w, 0.)
+    ba = _dso_mixed(mol, orig2, orig1, a, w, 0.)
+    ab += ba.swapaxes(0, 1)
+    ab -= _dso_mixed(mol, orig1, orig2, a, w, cut**2)
+    return ab
+
+
+def _dso_mixed(mol, orig1, orig2, a, w, zeta):
+    """Analytic Coulomb gradient at A times the radial expansion at B."""
+    nquad = len(a)
     fakemol = gto.Mole()
     fakemol._atm = np.asarray([[0, 0, 0, 0, 0, 0]], dtype=np.int32)
     fakemol._bas = np.asarray([[0, 1, nquad, 1, 0, 3,
@@ -49,6 +68,7 @@ def dso_integral(mol, orig1, orig2, nquad=30):
     fakemol._built = True
     pmol = mol + fakemol
     pmol.set_rinv_origin(orig1)
+    pmol.set_rinv_zeta(zeta)
     mat1 = pmol.intor(mol._add_suffix('int3c1e_iprinv'), comp=3,
                       shls_slice=(0, mol.nbas, 0, mol.nbas,
                                   mol.nbas, pmol.nbas))
@@ -98,20 +118,22 @@ def _prepare(mf, tol, max_cycle, *, london, fock=None):
     return xp, kind, (omega, alpha, hyb), grad
 
 
-def _london_reference(mf, tol, max_cycle):
+def _magnetic_reference(mf, tol, max_cycle, *, london):
     """Keep the variational C-PCM Fock for the reference and its London derivative."""
     fock = f1 = None
-    if getattr(mf, 'with_solvent', None) is not None:
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is not None:
         from . import _magnetic_pcm
 
         bare, state = _magnetic_pcm.prepare(mf)
-        f1, _ = _magnetic_pcm.response(mf, state, second=False)
+        f1, _ = _magnetic_pcm.response(mf, state, order=int(london))
         # Re-evaluating the original get_fock can replace the stored
         # solvent charges. The stationary potential is already available.
-        fock = bare.get_fock()+mf.with_solvent.v
+        fock = bare.get_fock()+pcm.v
         mf = bare
-    xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=True, fock=fock)
-    return SimpleNamespace(mf=mf, xp=xp, kind=kind, rsh=rsh, grad=grad, f1=f1, fock=fock)
+    xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=london, fock=fock)
+    return SimpleNamespace(mf=mf, xp=xp, kind=kind, rsh=rsh, grad=grad, f1=f1,
+                           fock=fock, pcm=pcm)
 
 
 def magnetic_kernel(mf, tau=None):
@@ -164,7 +186,7 @@ def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_siz
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     atoms, coords = _points(mf.mol, atoms, points)
-    ref = _london_reference(mf, tol, max_cycle)
+    ref = _magnetic_reference(mf, tol, max_cycle, london=True)
     d, p, residual = _shielding(ref.mf, ref.xp, ref.kind, ref.rsh, coords, tol, max_cycle,
                                 block_size, ref.f1)
     total = d+p
@@ -260,7 +282,7 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
     """
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    ref = _london_reference(mf, tol, max_cycle)
+    ref = _magnetic_reference(mf, tol, max_cycle, london=True)
     mf, xp = ref.mf, ref.xp
     mol = mf.mol
     atoms, coords = _points(mol, atoms, points)
@@ -400,6 +422,22 @@ def _pairs(mol, pairs):
     return pairs
 
 
+def _spin_kernel(mf, restricted, pcm):
+    # A restricted triplet changes the spin density only. On an unrestricted
+    # reference a longitudinal perturbation can polarize the total density.
+    if restricted:
+        return mf.gen_response(singlet=False, hermi=1)
+    if pcm is None:
+        return None
+    vacuum = mf.gen_response(hermi=1)
+
+    def apply(dm):
+        # The electrostatic operator acts with the same sign on both spins.
+        return vacuum(dm) + pcm._B_dot_x(dm[0]+dm[1])[None]
+
+    return apply
+
+
 def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cycle=80,
               nquad=100, block_size=4096, max_rhs=24):
     """Indirect nuclear spin-spin coupling tensors.
@@ -409,8 +447,10 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
     reduced coupling K in 1e19 T^2/J, in total and for each of the terms
     dso, pso, fc, sd and the traceless fc_sd cross term. For open shells the
     spin terms are the longitudinal response of the M_S = S determinant.
+    Equilibrium C-PCM includes the charge response to the spin perturbation.
     """
-    xp, kind, _, grad = _prepare(mf, tol, max_cycle, london=False)
+    ref = _magnetic_reference(mf, tol, max_cycle, london=False)
+    mf, xp, kind, grad = ref.mf, ref.xp, ref.kind, ref.grad
     terms = tuple(terms)
     if not terms or not set(terms) <= set(TERMS):
         raise ValueError(f'terms must be chosen from {TERMS}')
@@ -468,7 +508,7 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
         e = coupling(_pso, magnetic_kernel(mf, tau), True)
         parts['pso'] = np.array([e[first[a], :, second[b]] for a, b in pairs])
     if 'fc' in terms or 'sd' in terms:
-        kernel = mf.gen_response(singlet=False, hermi=1) if restricted else None
+        kernel = _spin_kernel(mf, restricted, ref.pcm)
         operators = (_spin_operators if 'sd' in terms else
                      lambda mol, r: _spin_operators(mol, r)[:1])
         e = coupling(operators, kernel, False)

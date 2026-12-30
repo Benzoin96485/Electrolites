@@ -73,8 +73,10 @@ determinant. The NLMO rotation can be selected after the Lewis search.
 ## Supported range
 
 RHF, RKS, UHF and UKS with LDA, GGA, meta-GGA, global and range-separated hybrids, from PySCF or GPU4PySCF, as in [`nmr.shielding`](M3_NMR.md).
-The response runs on the CPU or GPU according to the reference, the division on the CPU. The same limits hold: all electrons, no density fitting,
-no solvent, no ROHF. Correlated methods are not covered.
+The response runs on the CPU or GPU according to the reference, the division on the CPU. Use an all-electron calculation without density fitting or ROHF.
+[Equilibrium C-PCM](M3_NMR_CPCM.md) uses the solution Fock matrix and
+the London derivative of the surface potential. Correlated methods and
+other solvents are outside this interface.
 
 ## Validation
 

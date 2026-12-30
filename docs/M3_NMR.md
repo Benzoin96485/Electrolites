@@ -32,8 +32,9 @@ r["iso"], r["zz"]
 | LDA, GGA, global and range-separated hybrids | yes | yes |
 | meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
 | density fitting | rejected | accepted, not tested |
+| [Equilibrium C-PCM](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
 
-ROHF/ROKS, ECPs, X2C, solvent, QM/MM, nonlocal correlation, Laplacian
+ROHF/ROKS, ECPs, X2C, other solvents, QM/MM, nonlocal correlation, Laplacian
 meta-GGAs and fractional occupations are rejected. The perturbative part of a
 double hybrid is not included. The SCF must be converged to an orbital
 gradient below 1e-4. Contact terms need basis functions with tight s
@@ -140,7 +141,7 @@ $J = g_Ag_B\mu_N^2K/h$, the operators in atomic units are
 `J` (Hz) and `K` ($10^{19}$ T²/J) hold each term, the traceless FC–SD cross
 term and the total, as tensors [pair, m_A, m_B]. PSO takes three imaginary
 right-hand sides per second nucleus, FC and SD take seven real ones.
-The DSO integral uses a radial quadrature with `nquad` points (default 100).
+The [DSO integral](#two-coulomb-fields) uses `nquad` points per radial integral (default 100).
 
 **Open shells.** FC and SD are the longitudinal response of the
 $M_S=S$ determinant: each operator component acts with the spin along the
@@ -152,6 +153,44 @@ hyperfine splitting are excluded.
 
 An FC or SD response is meaningless if the reference has a triplet
 instability. Check this first, for example with `mf.stability()`.
+
+### Two Coulomb fields
+
+At site $A$, write $\mathbf F_A=\mathbf r_A/r_A^3$. Its Gaussian-smoothed
+counterpart $\mathbf G_A$ is the field of a unit normalized charge with
+exponent $\lambda^2$. The analytic Coulomb integral can take either
+charge. The second center is integrated using the finite interval
+
+$$
+\mathbf G_B=\frac{4\mathbf r_B}{\sqrt{\pi}}\int_0^\lambda
+   t^2 \exp(-t^2 r_B^2)\,dt .
+$$
+
+The implementation adds $F_A G_B$ and $G_A F_B$ and subtracts $G_A G_B$
+with the same index order. This keeps each singularity on the analytic
+side and avoids large canceling derivatives of narrow Gaussians.
+It also applies to the intersite hyperfine gauge term.
+
+For $\lambda=12/R_{AB}$, the omitted short-range product has relative
+factor $g(x)g(y)$, where $x=\lambda r_A$, $y=\lambda r_B$ and
+$g(t)=\operatorname{erfc}(t)+2t\exp(-t^2)/\sqrt{\pi}$.
+Since $x+y\ge12$ and $x^2+y^2\ge(x+y)^2/2$, this factor is at most
+$(1+12/\sqrt{\pi})^2\exp(-72)<3.3\times10^{-30}$.
+This is a bound on the integrand. It does not control quadrature or
+roundoff or give a relative error on a small contracted tensor.
+
+[Independent tests](../tests/test_dso_radial.py) integrate concentric
+s functions in closed form. The angular integral of the second
+Coulomb potential against the direction vector of the first selects
+the dipole term. Differentiation with respect to the second center then
+leaves elementary radial integrals inside and outside $R_{AB}$.
+The primitive exponents span $10^{-2}$ to $10^6$ and distances 0.5 to
+16 bohr. Exchanging the nuclei of axial HBr at 1.41 Å in def2-SVP
+changed a Cartesian tensor component of the AO operator by $1.26\times
+10^{-4}$ with the previous 100-point semi-infinite rule and
+$2.18\times10^{-13}$ with the split integral at the same order. The
+regression suite uses a tilted bond, both Cartesian and spherical AOs
+and an independent order-160 evaluation.
 
 ## Validation
 

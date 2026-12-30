@@ -127,13 +127,20 @@ def compare(name, ref, gpu=False, *, mf=None):
     result['isotropic'] = float(abs(np.trace(err, axis1=1, axis2=2)).max()/3)
     if 'K' in ref:
         q = nmr.spin_spin(mf, [k['pair'] for k in ref['K']])
-        for t in ('dso', 'pso', 'fc', 'sd'):
-            r = np.array([k[t] for k in ref['K']])
-            result['K_'+t] = float(abs(q['K'][t]-r).max())
-            result['K_'+t+'_iso'] = float(abs(np.trace(q['K'][t]-r, axis1=1, axis2=2)).max()/3)
-        # ORCA prints -1/2 of the cross term, see docs/M3_NMR.md
-        r = np.array([k['fc_sd'] for k in ref['K']])
-        result['K_fc_sd+2*ORCA'] = float(abs(q['K']['fc_sd']+2*r).max())
+        result.update(coupling_errors(q, ref))
+    return result
+
+
+def coupling_errors(q, ref):
+    """Compare reduced Ramsey tensors in the order of the native pairs."""
+    result = {}
+    for t in ('dso', 'pso', 'fc', 'sd'):
+        r = np.array([k[t] for k in ref['K']])
+        result['K_'+t] = float(abs(q['K'][t]-r).max())
+        result['K_'+t+'_iso'] = float(abs(np.trace(q['K'][t]-r, axis1=1, axis2=2)).max()/3)
+    # ORCA prints -1/2 of the cross term, see docs/M3_NMR.md
+    r = np.array([k['fc_sd'] for k in ref['K']])
+    result['K_fc_sd+2*ORCA'] = float(abs(q['K']['fc_sd']+2*r).max())
     return result
 
 

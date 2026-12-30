@@ -70,12 +70,10 @@ def test_translation_and_unit_dielectric(point):
     assert np.max(abs(nmr.shielding(a)['total']-nmr.shielding(limit)['total'])) > .1
 
 
-def test_reject_modified_cavity_and_unsupported_spin_coupling():
+def test_reject_modified_cavity():
     mf = wet(0, None, False)
-    with pytest.raises(NotImplementedError):
-        nmr.spin_spin(mf, [(0, 1)])
     mf.with_solvent.eps += .1
-    for f in (nmr.shielding, nmr.orbital_shielding, ncs):
+    for f in (nmr.shielding, nmr.orbital_shielding, nmr.spin_spin, ncs):
         with pytest.raises(ValueError, match='dielectric'):
             f(mf)
 

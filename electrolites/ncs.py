@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .nbo import _same_density, nbo
-from .nmr import PPM, _london_reference, _london_response, _points, _shielding_operators, analyze
+from .nmr import PPM, _london_response, _magnetic_reference, _points, _shielding_operators, analyze
 from ._population import host
 
 __all__ = ['ncs', 'NCS']
@@ -162,7 +162,7 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
     """
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    ref = _london_reference(mf, tol, max_cycle)
+    ref = _magnetic_reference(mf, tol, max_cycle, london=True)
     mf, xp = ref.mf, ref.xp
     if result is not None and kwargs:
         raise ValueError('give either an NBO result or options for the search')
