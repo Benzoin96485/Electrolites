@@ -1705,6 +1705,24 @@ input keeps tight SCF settings and removes the custom response thresholds.
   Hartree/bohr² across HF and DFT. The separate tightened calculations
   help distinguish this noise from the larger analytic discrepancy.
 
+### A single singlet configuration
+
+[Two-orbital controls](M3_CIS_SINGLE_CHANNEL.md) reproduce a discrepancy
+with just one occupied and one virtual orbital. For HeH⁺ at 2.6 bohr
+the raw axial `Freq` entry is **+0.02479525** Eh/bohr². ORCA energy
+and gradient differences at ±0.002 bohr give **−0.04598575** and
+**−0.04598576**, respectively. Independent primitive integrals and
+implicit differentiation of the single RHF rotation give −0.04598645.
+H₂ with identical s primitives agrees. Changing the exponent on just
+one H suffices to produce a mismatch.
+
+With both nuclei and basis functions held fixed, moving point charges
+also reproduces a discrepancy. On twelve models the [orbital response
+test](M3_CIS_SINGLE_CHANNEL.md#what-happens-with-the-basis-held-fixed)
+accounts for the residual of the Q–Q Cartesian block to 8.27 × 10⁻¹²
+Eh/bohr². The ground-state controls agree. The relation does not
+explain all nuclear derivatives or establish the internal cause.
+
 ### Reproduce the Hessian comparisons
 
 Run the [ORCA-only replay](../benchmarks/tda_hessian_orca.py) from the
