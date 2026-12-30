@@ -279,6 +279,9 @@ register('cvs_grad', 'cvs_grad',
 register('eom_degenerate', 'eom_degenerate',
          doc='[G10, M3] Analytic derivative matrices and directional slopes for '
              'isolated degenerate EOM-CCSD EE, IP, EA and CVS-EE/IP subspaces')
+register('eom_ccsd2_degenerate', 'eom_ccsd2_degenerate',
+         doc='[G09/G10, M3] RHF EOM-CCSD(2) directional splittings and relaxed '
+             'matrices for isolated semisimple EE, IP and EA clusters.')
 register('eom_ccsd2_grad', 'eom_ccsd2_grad',
          doc='[G09/G10, M3] RHF EOM-CCSD(2) singlet EE, IP and EA analytic '
              'gradients, relaxed densities and dipoles on CPU and GPU.')

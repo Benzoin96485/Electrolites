@@ -115,7 +115,7 @@ and a reproduction of an experiment are separate claims.
 | GPU pressure and DRACO Hessians | [Restricted meta-GGA response](M3_RKS_HESSIAN_RESPONSE.md) via the AO kernel on affected GPU4PySCF installations | Electronic and equilibrium solvent terms enter once. The explicit fixed-grid diagnostic uses a PySCF first derivative on the same grid. |
 | Solvated TD gradients | [Singlet and triplet](M3_TD_CPCM.md) and [unrestricted spin-conserving](M3_UTD_CPCM.md) LR-C-PCM gradients, relaxed densities and populations for TDA and full TDHF/TDDFT | Conventional RHF/RKS and UHF/UKS, isolated roots, static or optical response with a common moving cavity. [Point solute potentials](M3_TD_POINT_POTENTIAL.md) are optional for gradients and populations, with [two Gaussian width tables](M3_CPCM_WIDTHS.md). Analytic excited-state Hessians require restricted TDA with native solute integrals. |
 | Spin-flip EOM-CCSD | [Left vectors and paired roots](M3_UEOM_SF_LEFT.md) with both residuals for DF-UCCSD on UHF or semicanonical high-spin ROHF, [densities and interstate spectra](M3_UEOM_SF_DENSITY.md), [tracking](M3_UEOM_SF_TRACKING.md), [gradients and relaxed densities](M3_UEOM_SF_GRAD.md), [relaxed charge, spin and natural difference orbitals](M3_UEOM_SF_RELAXED.md) and [optimization](M3_UEOM_SF_SCANNER.md) | Real collinear ΔMₛ = ±1 sectors. Gradients require isolated roots and no frozen virtual orbitals. Optical moments require two roots in one sector. The solver completes observed clusters at the cutoff. Independent starts may be needed for disconnected symmetry sectors. |
-| EOM-CCSD(2) derivatives | [Analytic nuclear gradients, relaxed AO densities and dipoles](M3_EOM_CCSD2_GRAD.md) | RHF EE singlets, IP and EA. Compare the same root or complete cluster at each geometry. Check the signed change from the MP2 reference. |
+| EOM-CCSD(2) derivatives | [Analytic nuclear gradients, relaxed AO densities and dipoles](M3_EOM_CCSD2_GRAD.md) | RHF EE singlets, IP and EA. Compare the same root or [complete cluster and first-order splittings](M3_EOM_CCSD2_DEGENERATE.md) at each geometry. Check the signed change from the MP2 reference. |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
 | Thermal nonradiative transitions | [CUDA rate integration](M3_NONRADIATIVE_GPU.md), including vibronic IC in a finite basis | Harmonic golden-rule models. Converge the basis and broadening and inspect the quadrature error for the chosen gap. |
 | Vibronic dynamics | [Finite harmonic basis and real-time propagation](M3_IC_DYNAMICS.md) on CPU and GPU, checked against QUANTICS | A local linear model with explicit cutoffs. The TD adapter uses same-spin restricted excited states. A population trace alone does not determine a lifetime. |
@@ -185,9 +185,11 @@ python -m benchmarks.nmr_j_pcm water-hf nh2-hf --diagnose
 python -m benchmarks.magnetizability_pcm h2o2_camb3lyp h2o2_camb3lyp_shift --diagnose
 python -m pytest -q -rs tests/test_cas_pcm*.py
 python -m benchmarks.cas_pcm_symmetry --orders 17 29
-python -m pytest -q -rs tests/test_eom_ccsd2_grad*.py
+python -m pytest -q -rs tests/test_eom_ccsd2_grad*.py tests/test_eom_ccsd2_degenerate*.py
 python -m benchmarks.eom_ccsd2_grad --gpu
 python -m benchmarks.eom_ccsd2_grad_orca
+python -m benchmarks.eom_ccsd2_degenerate --gpu --dz
+python -m benchmarks.eom_ccsd2_degenerate_orca
 python -m pytest -q -rs tests/test_eom_ccsd2_left*.py
 python tests/test_eom_ccsd2_gpu.py
 python -m benchmarks.eom_ccsd2_left_nitrogen

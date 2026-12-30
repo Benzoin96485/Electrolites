@@ -1023,6 +1023,17 @@ in the EE, IP and EA sectors was 2.81e−9 Eh/bohr. A separate request for
 the looser results. This measures sensitivity to convergence settings
 for one system. It does not establish an error in the EOM equations.
 
+## Splitting two spatially degenerate NH₃ roots in RHF EOM-CCSD(2)
+
+The [24 displaced energies](M3_EOM_CCSD2_DEGENERATE.md#orca-700-displacement-check)
+resolve two roots in each of EE, IP and EA using separate ORCA runs for each
+state. Match opposite displacement signs by branch before taking differences.
+The largest extrapolated slope difference is −7.91e−7 Eh/bohr for EA.
+Taking the same difference of the ORCA and independent right-eigenvalue
+offsets accounts for −7.912e−7 Eh/bohr. Using the independent eigenvalues
+leaves less than 6e−10 Eh/bohr in every branch. The single-point offsets
+do not distinguish solver tolerances from integral or method differences.
+
 ## Electron attachment to N₂ in RHF EOM-CCSD(2)
 
 A difference in root numbering is distinguishable from an error in a
