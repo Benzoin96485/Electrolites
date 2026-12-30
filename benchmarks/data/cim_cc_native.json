@@ -1,0 +1,118 @@
+[
+  {
+    "system": "water-He",
+    "method": "ccsd",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "ri"
+    },
+    "scf_residual": 6.374651617144533e-09,
+    "energy_difference": -4.838796030526282e-11,
+    "gradient": 4.09951319071955e-09,
+    "density": 1.7842603061701823e-08
+  },
+  {
+    "system": "water-He",
+    "method": "ccsd",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "exact"
+    },
+    "scf_residual": 6.374651617144533e-09,
+    "energy_difference": -4.814637577510439e-11,
+    "gradient": 4.099405832153069e-09,
+    "density": 1.784381342684327e-08
+  },
+  {
+    "system": "water-He",
+    "method": "ccsd(t)",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "ri"
+    },
+    "scf_residual": 6.374651617144533e-09,
+    "energy_difference": -5.475442321767332e-11,
+    "gradient": 4.113051114973398e-09,
+    "density": 1.7886096270736118e-08
+  },
+  {
+    "system": "water-He",
+    "method": "ccsd(t)",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "exact"
+    },
+    "scf_residual": 6.374651617144533e-09,
+    "energy_difference": -5.447020612336928e-11,
+    "gradient": 4.112957675828088e-09,
+    "density": 1.7887304859520725e-08
+  },
+  {
+    "system": "NH2-He",
+    "method": "uccsd",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "ri",
+      "dipole_min_distance": 0.55
+    },
+    "scf_residual": 3.5444316755765793e-08,
+    "energy_difference": -1.2867928944615414e-11,
+    "gradient": 4.667497868694921e-08,
+    "density": 1.539712945995697e-07
+  },
+  {
+    "system": "NH2-He",
+    "method": "uccsd",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "exact",
+      "dipole_min_distance": 0.55
+    },
+    "scf_residual": 3.544431679374848e-08,
+    "energy_difference": -1.2782663816324202e-11,
+    "gradient": 4.6674306398823435e-08,
+    "density": 1.5397201696878277e-07
+  },
+  {
+    "system": "NH2-He",
+    "method": "uccsd(t)",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "ri",
+      "dipole_min_distance": 0.55
+    },
+    "scf_residual": 3.544431679572993e-08,
+    "energy_difference": -1.2470025012589758e-11,
+    "gradient": 4.661645004716943e-08,
+    "density": 1.539614213072818e-07
+  },
+  {
+    "system": "NH2-He",
+    "method": "uccsd(t)",
+    "model": {
+      "distance": 1.95,
+      "virtual_threshold": 0.03,
+      "distant": "dipole",
+      "integrals": "exact",
+      "dipole_min_distance": 0.55
+    },
+    "scf_residual": 3.544431679471191e-08,
+    "energy_difference": -1.2384759884298546e-11,
+    "gradient": 4.66158165014904e-08,
+    "density": 1.539624574645529e-07
+  }
+]

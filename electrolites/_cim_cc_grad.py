@@ -216,6 +216,11 @@ def _solve(job, xp, factors, frames, weight, info):
     # in the energy to avoid unnecessary T1 paths in the transpose source.
     rotations = [xp.asarray(a.rotation) for a in frames]*copies
     energy = _pairs(eng, rotations, weight, singles, doubles)
+    if job.method.endswith('(t)'):
+        from ._cim_cc_triples import triples
+        e = triples(xp, job, b, fo, fv, rotations, singles, doubles)
+        info['triples'] = float(ad.primal(e))
+        energy += e
     eng.load(*_dress(xp, no, b, fo, fv, singles))
     residual = _residual(eng, doubles)
     gaps = [e[n:]-e[:n, None] for n, e in zip(no, eps)]*copies
@@ -264,6 +269,8 @@ class CoupledCluster(Interactions):
             if not _has_doubles(job):
                 self.stats.append(dict(variables=0, primal_residual=0., adjoint_residual=0.,
                                        iterations=0, backend=xp.__name__))
+                if job.method.endswith('(t)'):
+                    self.stats[-1]['triples'] = 0.
                 return 0.
         if xp is np:
             from scipy.linalg import solve_triangular

@@ -170,8 +170,8 @@ def _weights(x, job, result):
 
 
 def _model(base):
-    if base.method not in ('mp2', 'ump2', 'ccsd', 'uccsd'):
-        raise NotImplementedError('CIM derivatives require canonical MP2 or CCSD clusters')
+    if base.method not in ('mp2', 'ump2', 'ccsd', 'uccsd', 'ccsd(t)', 'uccsd(t)'):
+        raise NotImplementedError('CIM derivatives require canonical MP2, CCSD or CCSD(T) clusters')
     mf = base.mf
     if (mf.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'only_dfj', False)):
@@ -344,6 +344,13 @@ class Response:
         stats.update(virtual_ranks=ranks, replay_energy=float(total.v),
                      replay_error=float(total.v-self.result.e_corr),
                      tail_error=float(ad.primal(tail)-self.result.parts['dipole']))
+        if base.method.endswith('(t)'):
+            cc = stats['cc_clusters']
+            stats['triples_error'] = sum(x['triples'] for x in cc)-self.result.parts['t']
+            aligned = zip(cc, self.result.cluster_energies, strict=True)
+            if not (abs(stats['triples_error']) < 2e-9 and
+                    all(abs(x['triples']-y['t']) < 2e-9 for x, y in aligned)):
+                raise RuntimeError('CIM response cannot reproduce the central (T) energy')
         if not all(abs(stats[k]) < 2e-8 for k in ('replay_error', 'tail_error')):
             raise RuntimeError(f"CIM response cannot reproduce parent energy: {stats['replay_error']:.2e}")
         self.s_bar, f, self.r_bar = ad.gradients(total, [s, fixed, r])

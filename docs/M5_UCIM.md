@@ -8,7 +8,7 @@ Electrolites extension of [CIM](M5_CIM.md). No open-shell ORCA preset is
 assumed. For separate-spin PAOs, PNOs and local cluster accounting see
 [UCIM with local pair spaces](M5_UCIM_DLPNO.md).
 Canonical [UMP2](M5_CIM_GRAD.md#spin-resolved-ump2) and
-[UCCSD](M5_CIM_CC_GRAD.md#uhf-and-unequal-spin-spaces) clusters support
+[UCCSD and UCCSD(T)](M5_CIM_CC_GRAD.md#uhf-and-unequal-spin-spaces) clusters support
 analytic gradients and spin-resolved relaxed densities.
 
 ```python

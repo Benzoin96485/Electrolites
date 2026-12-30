@@ -60,15 +60,15 @@ def _expand(xp, b, no, nv, t1, t2):
     i, j = a
     p, q = r
     doubles[i, j, p, q] = t2[0, 1]
-    doubles[j, i, p, q] = -t2[0, 1].swapaxes(0, 1)
-    doubles[i, j, q, p] = -t2[0, 1].swapaxes(2, 3)
+    doubles[j, i, p, q] = -t2[0, 1].transpose(1, 0, 2, 3)
+    doubles[i, j, q, p] = -t2[0, 1].transpose(0, 1, 3, 2)
     doubles[j, i, q, p] = t2[0, 1].transpose(1, 0, 3, 2)
     g = _outer(oo, ov).transpose(0, 2, 1, 3)
-    ooov = g-g.swapaxes(0, 1)
+    ooov = g-g.transpose(1, 0, 2, 3)
     g = _outer(ov, ov).transpose(0, 2, 1, 3)
-    oovv = g-g.swapaxes(2, 3)
+    oovv = g-g.transpose(0, 1, 3, 2)
     g = _outer(ov, vv).transpose(0, 2, 1, 3)
-    ovvv = g-g.swapaxes(2, 3)
+    ovvv = g-g.transpose(0, 1, 3, 2)
     return singles, doubles, ooov, oovv, ovvv
 
 

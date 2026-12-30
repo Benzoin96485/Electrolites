@@ -6,7 +6,7 @@ converged, molecular RHF or UHF determinants, with either conventional
 HF or a fully density-fitted HF.
 Both `integrals='ri'` and `integrals='exact'` are available independently
 of the HF choice. For the weighted CC response see
-[CIM-CCSD analytic derivatives](M5_CIM_CC_GRAD.md).
+[CIM-CCSD and CCSD(T) analytic derivatives](M5_CIM_CC_GRAD.md).
 
 ```python
 from pyscf import gto, scf
