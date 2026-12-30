@@ -1,8 +1,9 @@
 # Analytic CIM-MP2 derivatives
 
 The response differentiates the [cluster energy used here](M5_CIM.md).
-It applies to canonical MP2 clusters on a real, converged, molecular RHF
-determinant, with either conventional HF or a fully density-fitted HF.
+It applies to canonical MP2 and [UMP2](M5_UCIM.md) clusters on real,
+converged, molecular RHF or UHF determinants, with either conventional
+HF or a fully density-fitted HF.
 Both `integrals='ri'` and `integrals='exact'` are available independently
 of the HF choice. CC and DLPNO clusters remain energy-only.
 
@@ -190,6 +191,117 @@ Other tests cover a nonzero AO cut that removes whole atoms, three distant
 pair occurrences including two merged domains, translation and electron
 conservation, a changed atom order in `atmlst`, frozen and all-electron
 full-domain PySCF MP2 gradient controls, failure and driver reuse.
+
+## Spin-resolved UMP2
+
+```python
+from pyscf import gto, scf
+from electrolites.ucim import UCIM
+
+mol = gto.M(atom='N 0 0 0; H .03 .81 .63; H 0 -.79 .65; He .2 2.6 .3',
+            spin=1, basis='6-31g', verbose=0)
+mf = scf.UHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10, max_cycle=240)
+x = UCIM(mf, distance=1.95, virtual_threshold=.03, distant='dipole',
+         dipole_min_distance=.55, auxbasis='cc-pvdz-ri')
+r = x.response()
+alpha, beta = r.make_rdm1()
+print(r.gradient(), r.dip_moment(unit='AU'))
+```
+
+This differentiates the [UCIM spin graph](M5_UCIM.md), including distinct
+spin spaces, frozen counts, central rows, virtual atoms, explicit `domains`
+and the `dipole_min_distance` guard. The active space on each spin follows
+its own Boys conditions. One coupled UHF orbital adjoint includes both
+density responses. The returned AO matrices trace separately to $N_\alpha$
+and $N_\beta$ with the AO overlap. Charge fields couple to their sum,
+opposite fields to their difference. The HF gradient uses a private copy
+of the same semicanonical spin orbitals used for the energy. This is needed
+even for a complete domain when the input occupied and virtual blocks have
+been rotated.
+
+Apply the amplitude adjoint above to the following three blocks. Use the
+two distinct spin rotations on the left and right of $A$ for unlike spins.
+
+| Block | $H$ and $G$ | Mask passed to $A$ |
+|---|---|---|
+| $\alpha\alpha$ | $I-P$ | $w_{\alpha\alpha}/4$ |
+| $\beta\beta$ | $I-P$ | $w_{\beta\beta}/4$ |
+| $\alpha\beta$ | $I$ | $(w_{\alpha\beta}+w_{\beta\alpha}^{T})/2$ |
+
+Each omitted unordered spin pair contributes one copy of the stationary
+dipole functional, recovering the factor of four when the two spin
+spaces coincide. A spin block with no allowed doubles contributes zero.
+A zero-correlation graph without a tail still returns the complete HF
+gradient and density. Tests include a fully polarized H₃ quartet, H₂⁺
+with a nonzero nuclear gradient, reversed spin labels and an explicit
+domain graph, unequal freezing on a fitted UHF determinant, and both
+RHF limits of the distant-pair models. GPU4PySCF can construct a native
+UHF for H₂⁺ directly. In the tested installation the PySCF `HF1e` class
+cannot itself be converted with `to_gpu()`.
+
+### Independent UHF results
+
+```sh
+python -m pytest -q tests/test_ucim_grad.py
+python -m benchmarks.cim_grad --unrestricted --gpu --json /scratch/ucim_grad.json
+python -m benchmarks.cim_grad --canonical
+```
+
+Six 6-31G systems and settings give 96 reconverged points. Both signs
+of both steps retained the matched occupied domains, virtual and fitting
+atoms, AO masks, PAO pivots and exact integral pivots. The extra perturbation
+is $+h y$ for alpha and $-h y$ for beta at $h=4\times10^{-5}$ and
+$2\times10^{-5}$ au. The non-diagonal AO probes are independent in each
+spin. The chain uses a 1.95 Å radius and `virtual_threshold=.075`, including
+an environment with four virtuals for each spin next to domains with four
+alpha and five beta virtuals. NH₂–He uses the settings above and has
+virtual ranks (9,10) and (4,4). The fitted chain freezes one alpha and
+zero beta orbitals. H₃ has only alpha electrons.
+
+| Model | Geometry, Eh/bohr | AO probe | Charge dipole, au | Spin field, au |
+|---|---:|---:|---:|---:|
+| He–H–He–He, RI, average | 4.56e−11 | 3.18e−10 | 1.17e−9 | 3.73e−10 |
+| Same, exact | 4.24e−11 | 3.32e−10 | 1.03e−9 | 3.55e−10 |
+| NH₂–He, RI, dipole | 1.55e−9 | 6.25e−9 | 1.15e−9 | 1.67e−9 |
+| Same, exact | 1.55e−9 | 6.70e−9 | 1.21e−9 | 1.76e−9 |
+| DF chain, RI, average | 1.48e−9 | 3.32e−10 | 1.78e−8 | 6.33e−9 |
+| H₃ quartet, exact, dipole | 9.41e−12 | 3.90e−11 | 1.94e−11 | 2.28e−11 |
+
+Maximum A100 versus host discrepancies on the same determinant were
+$4.60\times10^{-14}$ Eh/bohr and $2.28\times10^{-12}$ in the AO densities.
+Separately converged native GPU4PySCF and PySCF UHF determinants for
+the chain, H₂⁺ and NH₂–He (both integral models, 1.95 Å dipole domains,
+`virtual_threshold=.075`) agreed to $4.71\times10^{-8}$ Eh/bohr and
+$1.57\times10^{-7}$ in density elements. The largest GPU SCF off-diagonal
+residual in these runs was $3.55\times10^{-8}$.
+
+### Full-domain UMP2 response tolerance
+
+The `--canonical` command above uses the same NH₂–He geometry with a
+100 Å radius, exact integrals and one frozen core per spin. It independently
+reconverges PySCF UMP2 energies on nitrogen $x$ displacements. The CIM
+result is $3.1216348445\times10^{-5}$ Eh/bohr. The PySCF energy differences
+give $3.12156789$, $3.12163273$, $3.12160608$ in units of $10^{-5}$ Eh/bohr
+at $4,2,1\times10^{-4}$ bohr, respectively.
+
+The default PySCF 2.13.0 analytical UMP2 gradient differs by about
+$10^{-6}$ Eh/bohr for this control. The benchmark records the scaled
+UCPHF residual $||x+A(x)-b||_\infty$ in `lib.krylov`, used by
+`pyscf.grad.ump2._response_dm1` through `scf.ucphf.solve`.
+Only in this comparison, rerun that same response with stricter cutoffs
+or solve the matrix assembled from the action on unit vectors. The
+integrals, orbitals and PySCF gradient expressions are unchanged.
+
+| PySCF response solve | Largest linear residual | Largest gradient difference, Eh/bohr |
+|---|---:|---:|
+| Default, `lindep=1e-13` | 1.34e−6 | 1.05e−6 |
+| `lindep=1e-17`, `tol=1e-12` | 1.10e−7 | 4.32e−8 |
+| `lindep=1e-22`, `tol=1e-12` | 1.16e−9 | 6.99e−10 |
+| Dense solve | 2.50e−17 | 4.72e−14 |
+
+This isolates the numerical stopping criterion in this case. The
+production response does not modify PySCF or use the diagnostic dense
+solve.
 
 ## ORCA 7.0.0 ENGRAD dispatch
 
