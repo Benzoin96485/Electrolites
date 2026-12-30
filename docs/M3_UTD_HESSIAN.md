@@ -4,6 +4,8 @@
 single isolated TDA or full TDHF/TDDFT state. Both spin orbital sets can
 change. The orbital response, the Z vector and the signed TD response are
 coupled across spin. The derivatives include the UHF or UKS reference.
+For third derivatives and projection onto normal modes, see
+[open-shell Raman scattering and hyperpolarizability](M3_UTD_RAMAN.md).
 
 ```python
 from pyscf import gto, scf
