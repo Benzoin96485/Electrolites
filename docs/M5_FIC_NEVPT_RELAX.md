@@ -1,9 +1,21 @@
-# Static FIC-NEVPT response of an isolated CASCI root
+# Static FIC-NEVPT response with reference relaxation
 
 `result.properties().relaxed()` differentiates the actual [FIC-NEVPT3,
 FIC-NEVPT4(SD) and FIC-NEVPTX(SD) energy](M5_FIC_NEVPT.md). Its default
 follows the chosen CASCI eigenvector at fixed orbital subspaces. Existing
 [fixed-reference properties](M5_FIC_NEVPT_PROPERTIES.md) are unchanged.
+
+| Choice on `r.properties()` | What follows the perturbation |
+|---|---|
+| `relaxed()` | One isolated CASCI root at fixed orbital subspaces |
+| `relaxed('rhf', mc=mc)` | A CASCI root in [canonical RHF subspaces](#following-canonical-rhf-subspaces) |
+| `relaxed('casscf', mc=mc)` | [One stationary CASSCF state](#single-state-casscf-response), with a [canonical split](#partially-frozen-inactive-core-after-casscf) for partially frozen inactive orbitals |
+
+Every choice supports one-electron operators and
+[real two-electron integral variations](#static-derivative-with-respect-to-the-eris).
+The determinant-space adjoint targets small systems. Inspect
+[the memory, root and rank checks](#same-spin-resolvent-and-safeguards)
+before using a large orbital basis.
 
 ```python
 from electrolites.fic_nevpt import fic_nevpt
@@ -102,6 +114,20 @@ The total coefficient is $L_R+(T+T^T)R$. Apply the transposed raw
 map to obtain the CASCI source. Discarded **nonzero** eigenvalues
 matter. Rotations of the retained orthonormal basis, including the
 diagonalization of the projected Dyall operator, cancel by stationarity.
+
+A direct test sets $R=\mathrm{diag}(1,1,1/2)$, keeps the degenerate
+unit pair and perturbs only the discarded row by $dR_{31}=1$.
+For $y=e_1$ and $\rho=e_3$ the direct raw derivative vanishes.
+The projector term gives $2\rho^T dB x=4/3$, also obtained from
+an independent finite difference of the right singular projector
+after an arbitrary rotation within the kept pair.
+
+For a molecular control, `test_water_projector_sensitivity` disables
+only the discarded-kept term in the adjoint of H₂O CAS(4,4) with two
+frozen orbitals and a $10^{-4}$ cutoff. At rank 25 the largest
+change in a density element is $1.38\times10^{-6}$, and the third-order
+field slope changes by $1.98\times10^{-7}$. This exceeds the complete
+derivative's field errors in the table below.
 
 ### Same-spin resolvent and safeguards
 
@@ -294,9 +320,9 @@ of the calculation. The reference energy is stationary. Its first
 derivative is the ordinary reference density, while the higher-order
 increments acquire both CI and orbital relaxation. All orbitals
 optimize in CASSCF, including any inactive orbitals excluded from
-FIC-NEVPT. The correlation calculation may freeze none or all of
-the inactive core. A partial split needs a further rule to fix the
-otherwise arbitrary inactive orbital rotations and is rejected here.
+FIC-NEVPT. Freezing a proper subset of the inactive core in
+FIC-NEVPT requires canonically separated subspaces of the
+selected-state Fock matrix, as described below.
 State averages and constrained orbital optimizations are outside this
 response.
 
@@ -508,3 +534,108 @@ grouped by excitation class. Another independent control scales $h$
 and $g$ together. Both Hamiltonians then scale uniformly and the
 contracted derivatives must reproduce the entire series of electronic
 energies, order by order, for all three reference choices.
+
+
+## Partially frozen inactive core after CASSCF
+
+```python
+# mc is an unconstrained stationary CASSCF for one root.
+mc.mo_coeff, mc.ci, mc.mo_energy = mc.canonicalize(sort=True, cas_natorb=False)
+r = fic_nevpt(mc, order=4, nfrozen=1)
+p = r.properties().relaxed('casscf', mc=mc)
+print(p.dipole())
+```
+
+Here `nfrozen` applies to the perturbation theory. **All** inactive
+orbitals still participate in the CASSCF optimization. The derivative
+tracks a fixed group of core eigenvectors under changes to the
+selected-state spin-averaged Fock matrix
+$F=h+G_g(\gamma_0)$. This is the convention of PySCF's
+[CAS canonicalization and Fock construction](https://pyscf.org/_modules/pyscf/mcscf/casci.html#canonicalize).
+It is distinct from using the original RHF Fock matrix or keeping the
+ordering of noncanonical CASSCF orbitals. The solver diagonalizes both
+inactive blocks internally. Across the split, the largest off-diagonal
+matrix element must be at most $10^{-8}$ hartree. A separation no
+larger than `gap_tol` across this boundary raises an error. Degeneracy
+inside a single block does not require a denominator.
+
+In an unconstrained CASSCF both groups have occupation two. Rotations
+between them are absent from the nonredundant orbital Hessian. They
+become observable for the correlation energy when only one group
+can be excited. First remove the corresponding selection equations.
+For $p$ in the correlated core and $q$ in the frozen group, let $l_{pq}$
+be the FIC-NEVPT energy gradient after the CASCI adjoint. Define the
+symmetric matrix $W$ with $W_{pq}=W_{qp}=l_{pq}/[2(\epsilon_q-\epsilon_p)]$
+on these pairs and zeros elsewhere. The rotation source is $W:dF$,
+where $dF$ is evaluated before the compensating internal core rotation.
+
+- At fixed CI and fixed other rotations this adds $W$ to $\gamma$
+  and $2\,\operatorname{sym}_8(W\otimes_G\gamma_0)$ to $\Gamma$.
+- The CI-dependent contribution is $G_g(W):d\gamma_0$. Put
+  $b=G_g(W)_{aa}\cdot E_\mathrm{act} c$ and add transition densities
+  from the new CI adjoint $-2 R b$, including the inactive potential.
+- Transforming the integrals by each nonredundant rotation induces these
+  same variations. Add the orbital gradient computed from the two
+  density additions to the source for the usual CASSCF adjoint.
+  The independent rotations inside the entire inactive block must now
+  have zero gradient. This cancellation is checked before solving the
+  reduced orbital system.
+
+The frozen and nonfrozen limits have no boundary equation. The
+correction vanishes identically for the reference at order zero.
+
+### Selection-specific checks
+
+```bash
+python -m pytest -sv tests/test_fic_nevpt_core.py
+python -m benchmarks.fic_nevpt_core --backend gpu
+```
+
+For a perturbation with only the off-diagonal core pair of BeH₂
+nonzero, the reference energy and subspaces are stationary and
+the operator has no explicit matrix elements in the frozen-core
+projected correlation problem. A fixed-orbital calculation gives
+less than $10^{-16}$ for the second-order slope. Following the
+canonical split gives $7.79886736\times10^{-4}$. The full reoptimized,
+recanonicalized finite-field control differs by at most
+$2.52\times10^{-11}$ after extrapolation over orders zero to four.
+
+For Li₂ at 12 Å in STO-3G, CAS(2,2), the same-spin active root
+is isolated but the two inactive Fock eigenvalues are within
+$10^{-7}$ hartree. Freezing one of the two gives no reliable
+isolated-subspace derivative. A separate test applies arbitrary
+rotations and phases within the inactive groups of H₂O and checks
+both AO derivative tensors.
+
+
+For the following fully reoptimized CPU references the one-body
+field used $h=2\times10^{-4}$ and $h/2$. The independent determinant
+two-body control used $h=5\times10^{-5}$ and $h/2$. The reported
+errors are maxima over all orders after Richardson extrapolation.
+In each case the largest error was in the reference energy
+derivative. Considering only the perturbative increments, the largest
+one- and two-electron slope errors were $4.70\times10^{-12}$ and
+$1.87\times10^{-11}$ respectively. The benchmark reports the
+signed error at each order, reference gradient, spin, canonical
+split gap and absolute reduced orbital Hessian gap.
+
+| System, CAS | $m$ | Frozen | Rank | One-body error | Two-body error |
+|---|---:|---:|---:|---:|---:|
+| BeH₂ (2,2) | 7 | 1 | 57 | 3.39e-12 | 1.94e-11 |
+| H₂O (4,3), $\eta=1$ | 4 | 1 | 62 | 1.35e-10 | 1.27e-9 |
+| H₂O (4,3) | 4 | 2 | 34 | 1.35e-10 | 1.32e-9 |
+| NH₂ doublet (3,3) | 3 | 1 | 95 | 3.02e-10 | 2.60e-11 |
+
+The largest independently evaluated orbital gradient component
+was $4.45\times10^{-15}$ hartree per radian. The smallest separation
+across the selection boundary was 0.23365015 hartree, for the second
+water split. The two water calculations have the same variational
+reference but retain different external spaces.
+
+The same partial-freeze series on the A100-SXM4-40GB reproduced
+the host AO derivative matrices to $4.25\times10^{-16}$ for $\gamma$
+and $8.88\times10^{-16}$ for $\Gamma$. The fully active H₂ limit has
+no independent CASSCF orbital rotation. In that case both orbital
+choices reproduce the same fixed-subspace derivative tensors.
+The tests also reject an orbital constraint in the CASSCF optimization
+even when the later PT calculation freezes the same orbital.
