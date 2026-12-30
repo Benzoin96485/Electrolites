@@ -81,7 +81,8 @@ def compare(calculate, gpu):
     d = calculate('cpu')
     if gpu:
         z = calculate('gpu')
-        for name in ('cross_section', 'components', 'line_fraction', 'transmission'):
+        for name in ('cross_section', 'components', 'line_fraction', 'transmission',
+                     'mean_transmission', 'mean_absorptance', 'equivalent_width'):
             if name in d:
                 peak = abs(d[name]).max()
                 error = abs(z[name]-d[name]).max()/peak
@@ -123,6 +124,11 @@ def water_check(gpu):
                                          **args), gpu)
         p = compare(lambda b: rp.spectrum(lines, t, grid=grid, gamma=width, backend=b,
                                          **args), gpu)
+        # A coarse detector bin centred on the ground-state transition.
+        # Keep neighbouring bins to include the rest of the band.
+        coarse = np.array([edges[0], x[low]-.05, x[low]+.05, edges[-1]])
+        bins = rp.spectrum(lines, t, edges=coarse, gamma=width, **args)
+        signal = compare(lambda b: rp.bin_transmission(bins, backend=b), gpu)
         areas = d['components'] @ np.diff(edges)
         expected = d['line_fraction']*d['intensity']
         np.testing.assert_allclose(areas, expected, rtol=5.e-13, atol=0.)
@@ -132,6 +138,9 @@ def water_check(gpu):
             print('T, centre, sigma, fraction, total area, minimum transmission',
                   t[k], x[low], p['sigma'][k, low], d['line_fraction'][k, low],
                   d['bin_area'][k].sum(), p['transmission'][k].min())
+            print('mean T, exp(-mean depth), equivalent width, panels',
+                  signal['mean_transmission'][k, 1], np.exp(-bins['mean_optical_depth'][k, 1]),
+                  signal['equivalent_width'][k], signal['panels'][k])
 
 
 def main():

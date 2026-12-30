@@ -135,8 +135,8 @@ For a bin with width $d$, `cross_section` is the mean
 $d^{-1}\int K\,d\tilde\nu$ and `mean_optical_depth` is its column-scaled
 counterpart. The exponential of the mean optical depth generally
 underestimates mean transmission. Broad bins can hide narrow, saturated
-lines. Use point samples fine enough to resolve the optical depth when
-integrating flux.
+lines. Use [integrated transmission](#finite-bandwidth-transmission)
+for a flat incident spectrum or resolve a varying source on a point grid.
 
 ## Integrating each profile
 
@@ -320,3 +320,135 @@ those with negligible population.
 This comparison isolates the shape calculation. The
 [electronic input comparison](M3_ROTOR_LTE.md#electronic-water-controls)
 uses force fields recomputed on each backend separately.
+
+## Finite-bandwidth transmission
+
+Use `bin_transmission` on the bin calculation with a column density
+to integrate the nonlinear observables. The incident spectral radiant
+power is taken to be constant per unit wavenumber within each bin.
+This is a rectangular spectral response function.
+
+```python
+from electrolites import rotor_profile as rp
+
+b = rp.broaden([1600., 1600.003], [3.e-20, 1.e-20], 296.,
+               mass_u=18.010564684, gamma=[0., 0.001],
+               edges=[1599., 1599.95, 1600.05, 1601.], column_m2=1.e23)
+result = rp.bin_transmission(b)
+print(result["mean_transmission"], result["equivalent_width"])
+```
+
+For the interval $[l,r]$ of width $d$, the code returns
+
+$$
+ \overline{\mathcal T}=\frac{1}{d}\int_l^r e^{-\tau(x)}\,dx,\qquad
+ \overline{\mathcal A}=\frac{1}{d}\int_l^r[1-e^{-\tau(x)}]\,dx,\qquad
+ W=\sum_j d_j \overline{\mathcal A}_j .
+$$
+
+`mean_transmission` and `mean_absorptance` are dimensionless.
+`equivalent_width` is $W$ over the whole supplied window, in cm⁻¹.
+The optical depths of all transitions add before the exponential, so
+two blended saturated lines can have a smaller equivalent width than
+the sum of their isolated widths. Since the exponential is convex,
+$\overline{\mathcal T}\ge \exp(-\bar\tau)$. The
+[ExoCross discussion on p. 6](https://arxiv.org/pdf/1801.09803#page=6)
+also cautions against the use of coarse cross sections for integrated flux.
+
+### Quadrature and safeguards
+
+The initial subdivision includes the bin edges, line centres and
+geometric spacings out into the wings, starting at
+$\max(\sigma_i,\gamma_i)$ and doubling. It also includes the individual
+pure Gaussian and Lorentz estimates of the distance to unit optical
+depth when they exist. These are subdivision points only. Every
+integrand evaluation uses the full sum of the actual profiles.
+
+On each panel the code evaluates 12- and 24-node Gauss–Legendre
+formulas for the mean optical depth, transmission and absorptance.
+It halves the panel if any of the three absolute differences exceeds
+`atol + rtol * abs(value_24)`, with defaults $10^{-14}$ and $10^{-9}$.
+The offsets from each line centre are computed at the panel endpoints
+before interpolation to limit cancellation. Both $\exp(-\tau)$ and
+$-\mathrm{expm1}(-\tau)$ are integrated directly. After aggregation the
+smaller mean is kept and its complement gives the larger one. This
+preserves tiny finite transmissions even when the absorptance rounds
+to one, and vice versa. Empty, dark or zero-column spectra transmit
+unit intensity at every bin.
+
+- `transmission_error` and `absorptance_error` are the width-weighted
+  differences between the two rules for the respective direct
+  integrals. They are numerical diagnostics, with no rigorous error
+  bound. The mean optical depth is also compared with its independently
+  integrated value from the line probabilities. This check uses the same
+  absolute tolerance and a relative tolerance of `max(5e-12, rtol)`.
+- `panels` counts the final intervals per temperature. The default caps
+  are `max_refine=12` successive bisections and `max_panels=200000`.
+  Exceeding either cap, losing floating-point resolution, or failing
+  the independent optical depth check raises an exception. The kernel
+  processes up to 4096 panels together. It evaluates every contributing
+  line on every panel, so this calculation targets individual bands.
+- A positive-area, zero-width line has a defined area in a bin but
+  cannot be exponentiated as an ordinary function. Such inputs are
+  rejected. A finite pressure width or a positive Doppler width is
+  required when the transition contributes.
+
+### Independent Lorentzian check
+
+For one Lorentzian of HWHM $\gamma$, central optical depth $z$ and
+dimensionless distance $x=(\tilde\nu-\tilde\nu_*)/\gamma$, integration
+by parts gives
+
+$$
+ W_\infty
+ =\gamma\int_{\mathbb R}\!\left(1-e^{-z/(1+x^2)}\right)\,dx
+ =2\gamma z\int_{\mathbb R}\frac{x^2 e^{-z/(1+x^2)}}{(1+x^2)^2}\,dx .
+$$
+
+Substituting $x=\tan\theta$ and using
+[NIST DLMF 10.32.3](https://dlmf.nist.gov/10.32#E3) yields
+
+$$
+ W_\infty=\pi\gamma z\,e^{-z/2}[I_0(z/2)+I_1(z/2)].
+$$
+
+The [tests](../tests/test_rotor_transmission.py) use scaled modified
+Bessel functions, $\gamma=10^{-5}$ cm⁻¹ and $|x|\le M=10^8$.
+Subtracting the leading tail $2\gamma z/M$ makes an absolute error
+no larger than $2\gamma(z+z^2/2)/(3M^3)$, from the first two powers
+in $1/x^2$. The eight centre depths range from $10^{-30}$ through
+$10^8$. The largest relative difference in $W$ on the CPU is below
+$10^{-13}$, including the finite-wing approximation. Other controls
+cover a saturated sub-bin Gaussian, blended Voigt profiles compared
+with independent adaptive point integration, a blank continuum, and
+a bin with optical depth 690 that still has nonzero transmission.
+
+### Effect on the water band
+
+For the [computed water example](#computed-water-bending-band) the
+central bin is 0.1 cm⁻¹ wide about the ground-state transition. Two
+neighbouring bins cover the remainder of the same spectral window.
+The first two numerical columns are transmissions in the central
+bin. The equivalent width includes all three bins. These results use
+the finite low-$J$ model specified above.
+
+| $T$ (K) | $\gamma$ (cm⁻¹) | $\overline{\mathcal T}$ | $\exp(-\bar\tau)$ | $W$ (cm⁻¹) |
+|---:|---:|---:|---:|---:|
+| 5 | 0 | 0.98099083 | 0.23385872 | 0.00281773 |
+| 20 | 0 | 0.96867504 | 0.63345525 | 0.02157056 |
+| 5 | 0.0001 | 0.92466356 | 0.23429179 | 0.00871429 |
+| 20 | 0.0001 | 0.94982963 | 0.63382364 | 0.02837221 |
+| 5 | 0.003 | 0.64415423 | 0.24718929 | 0.04226783 |
+| 20 | 0.003 | 0.79595094 | 0.64458708 | 0.08606113 |
+
+The A100 verification uses the same profiles and conditions on both
+paths. With `backend="gpu"` the point profiles, depth sum, exponentials
+and Gauss–Legendre contractions run on the device. The host generates
+and refines panels, combines their integrals and checks the mean depth.
+In this run the mean transmissions were identical at machine precision.
+The largest deviations relative to the corresponding CPU peaks were
+below $1.85\times10^{-16}$ for mean absorptance and
+$3.23\times10^{-16}$ for equivalent width. Run
+`python -m pytest -q tests/test_rotor_transmission.py` and
+`python -m benchmarks.rotor_profile --water --gpu` for the analytic
+and molecular checks.

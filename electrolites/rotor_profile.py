@@ -4,6 +4,9 @@ Input wavenumbers and widths in cm^-1, integrated strengths in cm per
 molecule, total mass in u, temperature in K. The optional column is in
 molecules/m^2. See M3_ROTOR_PROFILE.md for profile and area conventions.
 """
+from collections.abc import Mapping
+from numbers import Integral
+
 import numpy as np
 from scipy.constants import Boltzmann, atmosphere, atomic_mass, c
 
@@ -13,7 +16,7 @@ from ._rotor_profile_bins import _rule, probabilities
 from .anharmonic import _number
 from .vibronic import _check_backend
 
-__all__ = ['spectrum', 'broaden', 'air_self']
+__all__ = ['spectrum', 'broaden', 'air_self', 'bin_transmission']
 
 
 def _values(value, name):
@@ -172,7 +175,8 @@ def broaden(wavenumber, intensity, temperature, *, mass_u, grid=None, edges=None
     grid returns point samples, including transmission when a column in
     molecules/m^2 is given. edges returns bin averages, bin_area integrals
     in cm/molecule and line_fraction inside the supplied interval. A column
-    then gives mean_optical_depth. There is no exponential of that mean.
+    then gives mean_optical_depth. Use bin_transmission on this result
+    for the mean transmitted fraction in each bin.
     """
     _check_backend(backend)
     if not isinstance(components, bool):
@@ -222,3 +226,56 @@ def spectrum(lines, temperature, *, partition, mass_u, grid=None, edges=None,
                 components=components, backend=backend)
     d['lte'] = lte
     return d
+
+
+def bin_transmission(bins, *, rtol=1.e-9, atol=1.e-14, max_refine=12, max_panels=200000,
+                     backend='cpu'):
+    """Integrate Beer-Lambert transmission under a flat incident spectrum.
+
+    Supply the result of broaden or spectrum with edges and column_m2.
+    Illuminated, absorbing transitions must have positive total width.
+    Return complementary mean_transmission and mean_absorptance, plus
+    their estimated absolute quadrature errors. The equivalent_width is
+    the total integrated absorptance in cm^-1 over the supplied window.
+
+    Adapt pairs of Gauss-Legendre rules to the optical depth and both
+    nonlinear observables. max_panels limits the final panel count per
+    temperature. max_refine bounds the number of bisections per panel.
+    The independent analytic mean optical depth provides a final check.
+    """
+    from ._rotor_transmission import integrate
+
+    _check_backend(backend)
+    fields = {'edges', 'temperature', 'centre', 'sigma', 'gamma', 'intensity',
+              'column_m2', 'mean_optical_depth'}
+    if not isinstance(bins, Mapping) or not fields.issubset(bins):
+        raise ValueError('use a result with edges and column_m2')
+    rtol, atol = _number(rtol, 'rtol'), _number(atol, 'atol')
+    if not 0. < rtol < 1. or not 0. <= atol < 1.:
+        raise ValueError('require 0 < rtol < 1 and 0 <= atol < 1')
+    for name, value, low in (('max_refine', max_refine, 0), ('max_panels', max_panels, 1)):
+        if isinstance(value, bool) or not isinstance(value, Integral) or value < low:
+            raise ValueError(f'{name} must be an integer of at least {low}')
+    edges = _grid(None, bins['edges'])
+    t = _temperature(bins['temperature'])
+    column = _condition(bins['column_m2'], 'column_m2', t)
+    optical = _values(bins['mean_optical_depth'], 'mean_optical_depth')
+    shape = t.shape+(len(edges)-1,)
+    if optical.shape != shape or np.any(optical < 0.) or np.any(column < 0.):
+        raise ValueError('invalid optical depth or column')
+    values = [_values(bins[k], k) for k in ('centre', 'sigma', 'gamma', 'intensity')]
+    centre = values[0]
+    if (centre.ndim != t.ndim+1 or centre.shape[:-1] != t.shape or np.any(centre <= 0.)
+            or any(a.shape != centre.shape or np.any(a < 0.) for a in values[1:])):
+        raise ValueError('invalid binned line data')
+    arrays = [a.reshape(t.size, -1) for a in values]
+    arrays[-1] = arrays[-1]*(column.reshape(-1, 1)*1.e-4)
+    means, errors, panels = integrate(edges, *arrays, optical.reshape(t.size, -1), backend,
+                                       rtol=rtol, atol=atol, max_refine=max_refine,
+                                       max_panels=max_panels)
+    transmission = means[..., 0].reshape(shape)
+    absorbed = means[..., 1].reshape(shape)
+    return dict(edges=edges, temperature=t, mean_transmission=transmission,
+                mean_absorptance=absorbed, equivalent_width=absorbed @ np.diff(edges),
+                transmission_error=errors[..., 0].reshape(shape),
+                absorptance_error=errors[..., 1].reshape(shape), panels=panels.reshape(t.shape))
