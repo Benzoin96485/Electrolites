@@ -209,6 +209,12 @@ register('scalar_rel', 'scalar_rel',
 register('x2c_coulomb', 'x2c_coulomb',
          doc='[B02] Projected scalar X2C Coulomb RHF and UHF, electric and spin '
              'observables and analytic nuclear forces on CPU and CUDA.')
+register('x2c_mean_field', 'x2c_mean_field',
+         doc='[B02] Molecular mean-field X2C from the scalar Dirac-Coulomb '
+             'RHF/UHF equations with nuclear gradients, fields and spin tensors')
+register('x2c_magnetic_response', 'x2c_magnetic_response',
+         doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
+             'one- and two-electron SOC and both energy branches')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],
@@ -316,6 +322,9 @@ register('radc_grad', 'radc_grad',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_ion_vibration', 'adc_ion_vibration',
+         doc='[G12, G14] IP, EA and CVS-IP ADC(2) vibrational spectra, '
+             'tracked ionic surfaces and Dyson weight derivatives on CPU and GPU')
 register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
@@ -800,6 +809,9 @@ register('dh_td', 'dh_td',
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
              'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
+register('stda_grad', 'stda_grad',
+         doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
+             'of the selected pairs, perturbative energy shifts and static solvent')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '

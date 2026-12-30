@@ -255,6 +255,11 @@ test does not prove electronic stability.
   SCF grid for the CPKS kernel and restores the caller's `cphf_grids`.
   Setting `h.grid_response = False` explicitly requests the fixed XC grid,
   which can violate translational invariance even when $V_{uv}$ is exact.
+  [Repeated GPU RKS calculations](M3_RKS_HESSIAN_RESPONSE.md)
+  describe the local protection against aliased meta-GGA contractions.
+  Without the optional overlap repair, the explicit fixed-grid diagnostic
+  uses a host first Fock derivative on the same SCF quadrature.
+  Default moving-grid derivatives stay on the GPU.
 - Derivatives are local to a fixed point selection. The code checks all
   original Lebedev points, including the omitted ones, for the hard
   per-factor and total-weight cutoffs of PySCF 2.13. Within a relative

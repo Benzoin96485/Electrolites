@@ -149,7 +149,7 @@ drivers = {
     'td_hessian': 'kernel', 'td_response': 'polarizability',
     'radc_grad': 'kernel', 'dh_td_grad': 'analyze', 'udh_td_grad': 'analyze',
     'radc_triplet': 'solve', 'adc_rixs': 'analyze', 'dh_td_strength': 'analyze',
-    'adc_vibration': 'Scanner', 'adc_ee': 'solve', 'uadc_count': 'audit',
+    'adc_ion_vibration': 'Scanner', 'adc_vibration': 'Scanner', 'adc_ee': 'solve', 'uadc_count': 'audit',
     'pressure_td_hessian': 'analyze',
     'adc_degenerate': 'kernel', 'radc_count': 'below', 'uadc_grad': 'kernel', 'ucis_d_grad': 'analyze',
     'cis_d': 'solve_window', 'cis_d_grad': 'kernel', 'dh_td': 'solve_window',
@@ -165,6 +165,7 @@ drivers = {
     'pressure_td': 'solve', 'xc_threshold': 'density_threshold',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators', 'x2c_coulomb': 'solve',
+    'x2c_mean_field': 'solve', 'x2c_magnetic_response': 'analyze',
     'dkh_hfc': 'analyze',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
@@ -196,7 +197,7 @@ drivers = {
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
     'ueom_sf_degenerate': 'kernel',
     'td_point_potential': 'attach', 'scalar_point_potential': 'attach',
-    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze', 'stda': 'analyze',
+    'td_cpcm': 'analyze', 'utd_cpcm': 'analyze', 'stda': 'analyze', 'stda_grad': 'analyze',
 }
 electrolites.enable(*drivers)
 for feature, driver in drivers.items():

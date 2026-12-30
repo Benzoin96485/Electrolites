@@ -73,7 +73,7 @@ def _check_roots(es, indices):
                 raise RuntimeError('requested ADC root exceeds the residual tolerance')
 
 
-def _spectrum(adc):
+def _spectrum(adc, *, allow_charged_df=False):
     """Common full-moment RADC input checks for populations and tracking."""
     if not isinstance(adc, radc.RADC):
         raise TypeError('use a restricted ADC object')
@@ -106,8 +106,8 @@ def _spectrum(adc):
         raise ValueError('inconsistent ADC spectrum dimensions')
     xp = array_module(es.t2[0])
     if es.method_type != 'ee':
-        if xp is np and (getattr(adc, 'with_df', None) is not None
-                         or getattr(adc._scf, 'with_df', None) is not None):
+        if xp is np and not allow_charged_df and (getattr(adc, 'with_df', None) is not None
+                                                  or getattr(adc._scf, 'with_df', None) is not None):
             raise NotImplementedError('CPU charged ADC residuals require conventional integrals')
         if not np.allclose(2.*np.sum(es.X**2, axis=0), es.P, rtol=1.e-7, atol=1.e-8):
             raise ValueError('ADC Dyson amplitudes disagree with the reported strengths')
