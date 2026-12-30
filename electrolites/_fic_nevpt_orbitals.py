@@ -160,11 +160,70 @@ def _adjoint(hess, source, gap_tol, label):
     return -((source @ vec) / eig) @ vec.T, gap
 
 
-def orbital_response(r, mc, gap_tol, density, *args):
+def _rotate(h, g, p, q):
+    """Integral derivative for the independent rotation kappa[p,q]=1."""
+    dh = np.zeros_like(h)
+    dh[:, q] = h[:, p]
+    dh[:, p] = -h[:, q]
+    dg = np.zeros_like(g)
+    dg[q] = g[p]
+    dg[p] = -g[q]
+    # Contributions from all four MO indices by permutational symmetry.
+    return dh + dh.T, 4 * _sym8(dg)
+
+
+def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
+    """Schur complement of the active CI in the state-specific orbital Hessian."""
+    from pyscf.mcscf.mc1step import CASSCF
+
+    frozen = getattr(mc, 'frozen', None)
+    if not isinstance(mc, CASSCF) or isinstance(mc.ci, (list, tuple)) or (
+            getattr(mc, 'weights', None) is not None or not mc.converged
+            or (frozen is not None and (not np.isscalar(frozen) or frozen != 0))
+            or getattr(mc, 'internal_rotation', False)):
+        raise ValueError('use a converged single-state CASSCF without constrained orbitals')
+    nc, na, n = mc.ncore, mc.ncas, len(h)
+    if r.nfrozen not in (0, nc):
+        raise ValueError('CASSCF response cannot split the inactive core into frozen and correlated')
+    if np.max(abs(gradient[0])) > 1e-8:
+        raise ValueError('CASSCF reference is not stationary for the selected CASCI state')
+    act = slice(nc, nc + na)
+    group = np.repeat(np.arange(3), [nc, na, n-nc-na])
+    p, q = np.where(np.tril(group[:, None] != group[None, :], k=-1))
+    core = np.zeros_like(h)
+    core[:nc, :nc] = 2 * np.eye(nc)
+    string = r._space.data.string
+    ci = string._half[()]
+    mx = np.zeros((ci.size, len(p)))
+    hess = np.zeros((len(p), len(p)))
+    for j, (x, y) in enumerate(zip(p, q)):
+        dh, dg = _rotate(h, g, x, y)
+        hess[:, j] = _orbital_gradient(dh, dg, density[:1], gamma[:1])[0, p, q]
+        da = (dh + _jk(np, dg, core))[act, act]
+        mx[:, j] = string.sp.apply_2e(da, dg[(act,)*4], ci).ravel()
+    # First eliminate delta c = -R (M kappa + O_act c), preserving spin.
+    # The derivative of the orbital gradient with respect to c is 2 M^T.
+    hess -= 2 * mx.T @ resolvent @ mx
+    source = gradient[:, p, q].copy()
+    source[0] = 0.  # Stationary reference. Do not amplify residual solver noise.
+    adj, gap = _adjoint(hess, source, gap_tol, 'CASSCF')
+    k = np.zeros_like(density)
+    k[:, p, q] = adj
+    k[:, q, p] = -adj
+    change = k @ density[0] - density[0] @ k
+    source = -2 * adj @ mx.T @ resolvent
+    ec = string._right(('E',)).reshape(na*na, ci.size)
+    change[:, act, act] += _sym((source @ ec.T).reshape(r.order+1, na, na))
+    return change, gap
+
+
+def orbital_response(r, mc, reference, resolvent, gap_tol, density, *args):
     h, g, s = _integrals(r, mc)
     gamma = _two_body(r, *args, density)
     gradient = _orbital_gradient(h, g, density, gamma)
     for part in (slice(0, r.nfrozen), slice(r.nfrozen, mc.ncore),
                  slice(mc.ncore, mc.ncore + mc.ncas), slice(mc.ncore + mc.ncas, None)):
         _check_close(gradient[:, part, part], 0., 'orbital gauge invariance', 2e-7)
+    if reference == 'casscf':
+        return _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent)
     return _rhf(r, mc, h, g, s, gradient, gap_tol)

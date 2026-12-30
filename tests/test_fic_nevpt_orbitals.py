@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from benchmarks.fic_nevpt_field import BEH2, H2O
-from benchmarks.fic_nevpt_relax import canonical, check, external_operator
+from benchmarks.fic_nevpt_field import BEH2, H2O, NH2
+from benchmarks.fic_nevpt_relax import canonical, check, external_operator, optimized
 from electrolites import _fic_nevpt_orbitals as orb
 from electrolites.fic_nevpt import fic_nevpt
 
@@ -85,17 +85,19 @@ def test_adjoint_singular():
         orb._adjoint(np.diag([1., 1e-10]), np.ones((4, 2)), 1e-7, 'RHF')
 
 
-def test_rhf_gpu(monkeypatch):
+@pytest.mark.parametrize('reference', ['rhf', 'casscf'])
+def test_orbital_gpu(monkeypatch, reference):
     cp = pytest.importorskip('cupy')
     try:
         if not cp.cuda.runtime.getDeviceCount():
             pytest.skip('no CUDA device')
     except cp.cuda.runtime.CUDARuntimeError as exc:
         pytest.skip(f'CUDA unavailable: {exc}')
-    mc = canonical()
-    cpu, gpu = [fic_nevpt(mc, 5, nfrozen=1, backend=backend).properties()
+    mc = canonical() if reference == 'rhf' else optimized()
+    f = 1 if reference == 'rhf' else 0
+    cpu, gpu = [fic_nevpt(mc, 5, nfrozen=f, backend=backend).properties()
                 for backend in ('cpu', 'gpu')]
-    expected = cpu.relaxed('rhf', mc=mc).make_rdm1(True, by_order=True)
+    expected = cpu.relaxed(reference, mc=mc).make_rdm1(True, by_order=True)
     original = orb._pair
     counts = []
 
@@ -107,7 +109,7 @@ def test_rhf_gpu(monkeypatch):
         return original(xp, left, right, one)
 
     monkeypatch.setattr(orb, '_pair', inspect)
-    actual = gpu.relaxed('rhf', mc=mc).make_rdm1(True, by_order=True)
+    actual = gpu.relaxed(reference, mc=mc).make_rdm1(True, by_order=True)
     print(len(counts), abs(actual-expected).max())
     assert len(counts) >= 5
     assert_allclose(actual, expected, atol=2e-10, rtol=0)
@@ -124,3 +126,54 @@ def test_rhf_selection_degeneracy():
     block = p.make_rdm1()[-3:, -3:]
     assert_allclose(block, np.eye(3) * block.trace()/3, atol=1e-10, rtol=0)
     assert_allclose(p.dipole(), 0., atol=1e-11)
+
+
+@pytest.mark.parametrize('atom,ncas,ne,order,norm,frozen', [
+    (BEH2, 2, 2, 7, False, 0),
+    ('Li 0 0 0; H 0 0 1.5', 2, 2, 4, True, 1),
+    (H2O, 3, 4, 4, False, 0),
+    (NH2, 3, 3, 3, False, 0),
+])
+def test_casscf_finite_field(atom, ncas, ne, order, norm, frozen):
+    mc = optimized(atom, ncas, ne)
+    report = check(mc, external_operator(mc), reference='casscf', order=order,
+                   nfrozen=frozen, renormalize=norm)
+    print(report)
+    assert report['min_overlap'] > .9999
+    assert report['response'] > 1e-6
+    coarse, fine, extrapolated = report['errors']
+    assert fine < .4*coarse + 2e-8
+    assert extrapolated < 5e-8
+
+
+def test_casscf_reject_partial_core_and_nonstationarity():
+    mc = optimized()
+    p = fic_nevpt(mc, 3, nfrozen=1).properties()
+    with pytest.raises(ValueError, match='split'):
+        p.relaxed('casscf', mc=mc).make_rdm1()
+    # A valid CASCI eigenvector at RHF orbitals is nonstationary here.
+    fixed = canonical()
+    r = fic_nevpt(fixed, 3)
+    with pytest.raises(ValueError, match='stationary'):
+        r.properties().relaxed('casscf', mc=mc).make_rdm1()
+    with pytest.raises(ValueError, match='single-state'):
+        r.properties().relaxed('casscf', mc=fixed).make_rdm1()
+
+
+def test_casscf_reference_variation_and_rotation():
+    from pyscf.fci.addons import transform_ci_for_orbital_rotation
+
+    mc = optimized()
+    r = fic_nevpt(mc, 4)
+    p = r.properties().relaxed('casscf', mc=mc)
+    dm = p.make_rdm1(True, by_order=True)
+    # The stationary reference has zero orbital contribution at order zero.
+    assert_allclose(dm[0], mc.make_rdm1(), atol=1e-10, rtol=0)
+    assert_allclose(p.dipole(), p.dipole([-.1, .2, .3]), atol=1e-10)
+    assert p.orbital_gap > 1e-7
+    rotation = np.array([[.6, .8], [.8, -.6]])
+    mc.mo_coeff = mc.mo_coeff.copy()
+    mc.mo_coeff[:, 2:4] = mc.mo_coeff[:, 2:4] @ rotation
+    mc.ci = transform_ci_for_orbital_rotation(mc.ci, mc.ncas, mc.nelecas, rotation)
+    q = fic_nevpt(mc, 4).properties().relaxed('casscf', mc=mc)
+    assert_allclose(q.make_rdm1(True, by_order=True), dm, atol=1e-9, rtol=0)

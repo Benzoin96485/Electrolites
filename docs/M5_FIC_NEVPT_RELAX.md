@@ -283,3 +283,102 @@ in atomic Be. The RHF $2p$ triplet is degenerate to below $10^{-10}$
 hartree. Selecting one member for CAS(2,2) rejects the derivative.
 Selecting all three for CAS(2,4) retains a spherical $p$-shell density
 and zero dipole.
+
+
+## Single-state CASSCF response
+
+`r.properties().relaxed('casscf', mc=mc)` follows a stationary,
+unconstrained single-state CASSCF. Use the original `mc`. The
+orbital gradient is checked for the selected root with the integrals
+of the calculation. The reference energy is stationary. Its first
+derivative is the ordinary reference density, while the higher-order
+increments acquire both CI and orbital relaxation. All orbitals
+optimize in CASSCF, including any inactive orbitals excluded from
+FIC-NEVPT. The correlation calculation may freeze none or all of
+the inactive core. A partial split needs a further rule to fix the
+otherwise arbitrary inactive orbital rotations and is rejected here.
+State averages and constrained orbital optimizations are outside this
+response.
+
+The reference equations use the orbital and CI blocks of
+[Sun, Yang and Chan, arXiv:1610.08394, pp. 4–5, Eqs. (14)–(23)](https://arxiv.org/pdf/1610.08394#page=4).
+The following elimination for the projected energy derivative uses
+the same-spin CASCI inverse $R=Y[Y^T(H_\mathrm{act}-E_\mathrm{act})Y]^{-1}Y^T$
+introduced above. Let $K_j$ span the independent core-active, core-virtual
+and active-virtual rotations. For each generator transform both indices
+of $h$ and all four indices of $g$ to first order. Denote the resulting
+active Hamiltonian variation on the reference by
+$M_j=\partial_j H_\mathrm{act}\,c$ including the changing core potential.
+Write $A$ for the fixed-CI orbital Hessian, obtained by differentiating
+the reference orbital gradient with these integral variations. The
+linearized CI equation and reduced orbital equation for source $O$ are
+
+```math
+dc=-R(M\kappa+O_\mathrm{act}c),\qquad
+(A-2M^TRM)\kappa=-b(O)+2M^T R\,O_\mathrm{act}c.
+```
+
+Here $b(O)$ is the explicit operator derivative of the reference
+orbital gradient at fixed CI. The factor two in the orbital row
+arises from differentiating the real reference expectation with
+respect to the ket and bra. If $l$ is the higher-order orbital
+gradient after CASCI relaxation, solve for
+$u=-l(A-2M^TRM)^{-1}$. The orbital part of the density is
+
+```math
+K\gamma_0-\gamma_0 K
+ + \operatorname{sym}\langle -2uM^TR | E_\mathrm{act} | c \rangle ,
+\qquad K=\sum_j u_j K_j .
+```
+
+The response matrix must be symmetric within roundoff and separated
+from singularity by `gap_tol`. A stationary solution can be a saddle.
+The calculation follows the specified local state and makes no global
+minimum assertion. The additional small orbital Hessian, mixed block
+and final adjoint solve use the host.
+
+For independent verification, every finite-field point optimizes a
+PySCF CASSCF and further reduces the orbital gradient with numerical
+root finding on PySCF's own `get_grad`. This is confined to the
+benchmark. It prevents division of residual orbital optimization
+errors by the small field step. The benchmark checks a maximum
+gradient below $10^{-11}$ and follows the root by wavefunction
+overlap.
+
+The analytic path checks that the independently reconstructed reference
+orbital gradient is below $10^{-8}$ hartree per radian and then uses
+the stationary value zero for its orbital source. This check uses the
+CI eigenvector and integrals from the energy calculation.
+
+The independent controls diagonalize the full small CAS matrix at
+every field and at every optimization step, selecting the lowest root
+of the required spin. On the A100 with steps $2\times10^{-4}$ and
+$10^{-4}$, the minimum full-CAS overlap was 0.99999983.
+
+| System, CAS | $m$ | Frozen | Rank | $h$ | $h/2$ | Richardson | Device |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BeH₂ (2,2) | 7 | 0 | 124 | 5.56e-9 | 1.44e-9 | 6.17e-11 | 3.92e-16 |
+| LiH 1.5 Å (2,2), $\eta=1$ | 4 | 1 | 12 | 1.50e-8 | 3.73e-9 | 6.80e-12 | 2.78e-17 |
+| H₂O (4,3) | 4 | 0 | 98 | 5.64e-10 | 2.08e-10 | 8.98e-11 | 3.19e-16 |
+| NH₂ doublet (3,3) | 3 | 0 | 156 | 2.53e-8 | 6.34e-9 | 2.37e-11 | 6.98e-16 |
+
+### Why the benchmark resolves the CI in each orbital gradient
+
+An initial warm-started field control gave Richardson errors of
+$9.50\times10^{-7}$ for BeH₂ and $8.04\times10^{-7}$ for LiH.
+Run `python -m benchmarks.fic_nevpt_relax --solver-control` to inspect
+this control independently. With a CI energy tolerance of $10^{-14}$,
+the zero-field LiH orbital gradient from the iterative CI was
+$3.40\times10^{-16}$, but the CAS eigenvector residual was
+$8.39\times10^{-8}$. A full diagonalization at those same orbitals
+gave an orbital gradient of $1.62\times10^{-8}$. For BeH₂ the
+corresponding numbers were $6.44\times10^{-16}$, $2.20\times10^{-8}$
+and $7.45\times10^{-9}$. A small iterative orbital gradient alone
+can therefore conceal CI errors that a field difference amplifies.
+
+For NH₂, unrestricted selection of the lowest root at fixed
+$M_S=1/2$ gave $\langle S^2\rangle=3.75$ even at zero field.
+Adjacent field points retained a large wavefunction overlap with
+this quartet. The intended doublet has $\langle S^2\rangle=0.75$.
+Explicit spin checks and the independently resolved eigenvectors
+are both needed for this control. No ORCA data enter this diagnosis.

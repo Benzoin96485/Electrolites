@@ -347,7 +347,8 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc):
     if reference != 'casci':
         from electrolites._fic_nevpt_orbitals import orbital_response
         orbital, orbital_gap = orbital_response(
-            r, mc, gap_tol, density, q, one, norms, delta, cv, z, embed, links)
+            r, mc, reference, resolvent, gap_tol, density,
+            q, one, norms, delta, cv, z, embed, links)
         density += orbital
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
@@ -365,8 +366,8 @@ class RelaxedProperties(Properties):
 
     def __init__(self, result, gap_tol, metric_tol, max_memory, reference='casci', mc=None):
         super().__init__(result)
-        if reference not in ('casci', 'rhf'):
-            raise ValueError("reference must be 'casci' or 'rhf'")
+        if reference not in ('casci', 'rhf', 'casscf'):
+            raise ValueError("reference must be 'casci', 'rhf' or 'casscf'")
         if (reference == 'casci') != (mc is None):
             raise ValueError("provide the matching mc only for orbital response")
         for name, value in zip(('gap_tol', 'metric_tol', 'max_memory'),

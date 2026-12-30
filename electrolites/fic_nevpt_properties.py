@@ -124,8 +124,9 @@ class Properties:
         """Analytic reference response for small systems.
 
         'casci' holds the orbital subspaces fixed. 'rhf' follows canonical
-        RHF subspaces too and needs the original mc. Both include changes
-        to the contracted basis and Dyall blocks. Memory is in MB.
+        RHF subspaces. 'casscf' follows a stationary, single-state CASSCF.
+        Both orbital choices need the original mc. All include changes to
+        the contracted basis and Dyall blocks. Memory is in MB.
         See docs/M5_FIC_NEVPT_RELAX.md for limits and gap/rank checks.
         """
         from electrolites.fic_nevpt_relax import RelaxedProperties

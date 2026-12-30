@@ -7,9 +7,12 @@ density with both the central CPU density and independently rebuilt energies.
 """
 import argparse
 import json
+from copy import copy
+from math import comb
 
 import numpy as np
 from pyscf import fci, gto, mcscf, scf
+from scipy import linalg, optimize
 
 from benchmarks.fic_nevpt_field import (
     BEH2, H2O, NH2, Determinants, _coefficients, _point, reference,
@@ -63,12 +66,104 @@ def canonical(atom=BEH2, ncas=2, ne=2, root=0):
     return _casci(mf, ncas, ne, root, mf.get_hcore(), mf.mo_coeff)
 
 
+class _FullCI(fci.direct_spin1.FCISolver):
+    """Small benchmark solver. Always diagonalize, including warm starts."""
+    def kernel(self, h1e, eri, norb, nelec, ci0=None, *, ecore=0, **kwargs):
+        dims = tuple(comb(norb, count) for count in nelec)
+        addr, matrix = self.pspace(h1e, eri, norb, nelec, np=np.prod(dims))
+        energy, vec = np.linalg.eigh(matrix)
+        for w, v in zip(energy, vec[np.argsort(addr)].T):
+            state = v.reshape(dims)
+            ss = fci.spin_op.spin_square0(state, norb, nelec)[0]
+            if abs(ss - self.mol.spin * (self.mol.spin+2) / 4) < 1e-9:
+                self.converged = True
+                return w + ecore, state
+        raise ArithmeticError('no pure benchmark root of the requested spin')
+
+
+def _optimize(mf, ncas, ne, mo, h=None, ci=None, *, full_ci=True):
+    """PySCF CASSCF, then polish its orbital gradient independently."""
+    eri = mf._eri
+    mf = copy(mf)
+    mf._eri = eri
+    if h is not None:
+        mf.get_hcore = lambda *args: h
+    mc = mcscf.CASSCF(mf, ncas, ne)
+    if full_ci:
+        mc.fcisolver = _FullCI(mf.mol)
+    elif not mf.mol.spin:
+        mc.fcisolver = fci.direct_spin0.FCISolver(mf.mol)
+    mc.fcisolver.conv_tol = 1e-14
+    mc.canonicalization = False
+    mc.conv_tol = 1e-10
+    mc.conv_tol_grad = 1e-6
+    mc.max_cycle_macro = 100
+    mc.max_cycle_micro = 8
+    mc.ah_conv_tol = 1e-14
+    mc.ah_lindep = 1e-20
+    mc.ah_start_tol = 1e-6
+    mc.ah_max_cycle = 100
+    mc.kernel(mo, ci)
+    if not mc.converged:
+        raise RuntimeError('unconverged CASSCF reference')
+
+    # Field differences of the nonvariational correlation energy amplify
+    # the residual orbital error. Work only with PySCF gradient evaluations
+    # here, independently of the analytic response and its Hessian.
+    def rotate(v):
+        return mc.mo_coeff @ linalg.expm(mc.unpack_uniq_var(v))
+
+    x0 = np.zeros_like(mc.get_grad())
+    result = optimize.root(lambda v: mc.get_grad(rotate(v)), x0,
+                           options=dict(eps=1e-12, maxfev=100))
+    if np.linalg.norm(result.x) > .001 or np.max(abs(result.fun)) > 1e-11:
+        raise ArithmeticError('independent CASSCF stationarity refinement failed')
+    mc.mo_coeff = rotate(result.x)
+    mc.e_tot, mc.e_cas, mc.ci = mc.casci(mc.mo_coeff, mc.ci)
+    if np.max(abs(mc.get_grad())) > 1e-11:
+        raise ArithmeticError('nonstationary CASSCF field point')
+    return mc
+
+
+def optimized(atom=BEH2, ncas=2, ne=2):
+    mf = scf.RHF(gto.M(atom=atom, basis='sto-3g', spin=ne % 2, verbose=0))
+    mf.kernel()
+    if not mf.converged:
+        raise RuntimeError('unconverged initial Hartree-Fock reference')
+    return _optimize(mf, ncas, ne, mf.mo_coeff)
+
+
+def solver_control():
+    """Diagnosis only. The displaced energies in run() use the full spin check."""
+    for atom, ncas, ne in [('Li 0 0 0; H 0 0 1.5', 2, 2), (BEH2, 2, 2), (NH2, 3, 3)]:
+        m = gto.M(atom=atom, basis='sto-3g', spin=ne % 2, verbose=0)
+        mf = scf.RHF(m).run(conv_tol=1e-12)
+        initial = _optimize(mf, ncas, ne, mf.mo_coeff, full_ci=False)
+        for eps in (0., 1e-4, -1e-4):
+            h = initial.get_hcore() + eps * external_operator(initial)
+            mc = (_optimize(mf, ncas, ne, initial.mo_coeff, h, initial.ci, full_ci=False)
+                  if eps else copy(initial))
+            h1, _ = mc.get_h1eff()
+            addr, h = fci.direct_spin1.pspace(h1, mc.get_h2eff(), ncas, mc.nelecas,
+                                             np=mc.ci.size)
+            c = mc.ci.ravel()[addr]
+            ss = fci.spin_op.spin_square0(mc.ci, ncas, mc.nelecas)[0]
+            norm = np.linalg.norm(h @ c - (c @ h @ c)*c)
+            grad = abs(mc.get_grad()).max()
+            mc.fcisolver = _FullCI(m)
+            yield atom, dict(field=eps, spin=float(ss), ci_residual=float(norm),
+                             warm_gradient=float(grad), resolved_gradient=float(abs(mc.get_grad()).max()))
+
+
 def _solve(mc, root, h, reference):
     mf, mo = mc._scf, mc.mo_coeff
     if reference == 'rhf':
         mf = _rhf(mc.mol, h, mf.make_rdm1())
         mo = mf.mo_coeff
-    pt = _casci(mf, mc.ncas, mc.nelecas, root, h, mo)
+    if reference == 'casscf':
+        pt = _optimize(mf, mc.ncas, mc.nelecas, mo, h, mc.ci)
+    else:
+        pt = _casci(mf, mc.ncas, mc.nelecas, root, h, mo)
     nc = mc.ncore + mc.ncas
     s = mc.mo_coeff[:, :nc].T @ mc._scf.get_ovlp() @ pt.mo_coeff[:, :nc]
     vec = _vector(pt, root)
@@ -153,11 +248,22 @@ def run(backend):
     mc = canonical('Li 0 0 0; H 0 0 1.5')
     yield 'LiH RHF', check(mc, external_operator(mc), backend=backend, reference='rhf',
                            order=4, nfrozen=1, renormalize=True)
+    for atom, ncas, ne, order, norm, frozen in [
+        (BEH2, 2, 2, 7, False, 0),
+        ('Li 0 0 0; H 0 0 1.5', 2, 2, 4, True, 1),
+        (H2O, 3, 4, 4, False, 0),
+        (NH2, 3, 3, 3, False, 0),
+    ]:
+        mc = optimized(atom, ncas, ne)
+        yield atom, check(mc, external_operator(mc), backend=backend, reference='casscf',
+                          order=order, nfrozen=frozen, renormalize=norm)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend', choices=['cpu', 'gpu'], default='cpu')
+    parser.add_argument('--solver-control', action='store_true')
     args = parser.parse_args()
-    for name, row in run(args.backend):
-        print(json.dumps(dict(system=name, backend=args.backend, **row)), flush=True)
+    for name, row in (solver_control() if args.solver_control else run(args.backend)):
+        print(json.dumps(dict(system=name, backend='cpu' if args.solver_control else args.backend,
+                              **row)), flush=True)
