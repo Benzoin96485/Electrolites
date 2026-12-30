@@ -55,6 +55,8 @@ def run(case, delta=None, gpu=False, surface='ISWIG', suppress=False):
     if case['negative']:
         mf.level_shift = .3
     mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, 2.e-10, 200
+    if gpu:
+        mf.conv_tol, mf.conv_tol_grad = 1.e-12, 1.e-9
     mf.conv_tol_cpscf = 1.e-10
     mf.kernel()
     if not mf.converged:

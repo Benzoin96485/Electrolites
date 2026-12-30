@@ -12,7 +12,7 @@ from pyscf.solvent import pcm
 from scipy.special import erf
 
 from . import drop
-from ._population import array_module
+from ._population import array_module, host
 from .pressure import GPA, _step
 
 
@@ -126,7 +126,8 @@ def _surface_blocks(model):
     if model.surface is None:
         model.build()
     s = model.surface
-    if not np.array_equal(s['atom_coords'], model.mol.atom_coords()):
+    if (model._built_for != model._parameters()
+            or not np.array_equal(s['atom_coords'], model.mol.atom_coords())):
         raise ValueError('stale pressure surface, reset after changing geometry')
     if type(s) is not drop.Spheres:
         raise NotImplementedError('a static switched sphere surface is required')
@@ -172,14 +173,74 @@ def volume_hessian(model):
     return h.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
 
 
+def _check_scf(mf, mo_energy, mo_coeff, mo_occ):
+    """The coupled response uses the converged SCF density and its occupied space."""
+    for value, ref in zip((mo_energy, mo_coeff, mo_occ), (mf.mo_energy, mf.mo_coeff, mf.mo_occ)):
+        if value is not None and value is not ref and not np.array_equal(host(value), host(ref)):
+            raise ValueError('pressure Hessians require the converged SCF orbitals')
+    if mf._pressure_reference != mf._pressure_settings():
+        raise ValueError('pressure SCF is stale or missing, reset and converge with these settings')
+    occ, eps = host(mf.mo_occ), host(mf.mo_energy)
+    if occ.ndim == 1:
+        occ, eps = occ[None]*.5, eps[None]
+    if not np.isin(occ, (0., 1.)).all():
+        raise NotImplementedError('fractional occupations are not supported in pressure Hessians')
+    for o, e in zip(occ, eps):
+        if np.any(o) and np.any(o == 0) and np.min(e[o == 0])-np.max(e[o == 1]) < 1.e-7:
+            raise ValueError('a positive occupied-virtual gap is required for pressure response')
+    if mf.do_disp() or getattr(mf, 'with_x2c', None) is not None:
+        raise NotImplementedError('no dispersion or relativistic terms in analytic pressure Hessians')
+
+
+def _with_fock(inner_h1, mf, v, grid1):
+    """Add explicit pressure and moving-grid terms in the backend's representation."""
+    xp = array_module(mf.mo_coeff)
+    unrestricted = getattr(mf.mo_occ, 'ndim', 2) == 2
+
+    def make_h1(coeff, occ, *args, **kwargs):
+        h1 = inner_h1(coeff, occ, *args, **kwargs)
+        for spin, block in enumerate(h1 if unrestricted else (h1,)):
+            if xp is np:
+                for atom in range(mf.mol.natm):
+                    if v is not None:
+                        block[atom] += v[atom]
+                    if grid1 is not None:
+                        block[atom] += grid1[spin, atom]
+            else:
+                c, w = (coeff[spin], occ[spin]) if unrestricted else (coeff, occ)
+                mocc = c[:, w > 0]
+                for atom, change in enumerate(v):
+                    block[atom] += c.T @ xp.asarray(change) @ mocc
+        return h1
+
+    return make_h1
+
+
+def _with_response(inner_response, mf, dm):
+    """GPU4PySCF's MO-based CPHF calls get_veff_resp_mo, not SCF.gen_response."""
+    xp = array_module(mf.mo_coeff)
+
+    def get_veff_resp_mo(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
+        v = inner_response(mol, dms, mo_coeff, mo_occ, hermi=hermi, **kwargs)
+        total = dms if dms.ndim == 3 else dms[0]+dms[1]
+        dv = mf.with_pressure.response(dm, total)
+
+        def project(c, w):
+            return (c.T @ dv @ c[:, w > 0]).reshape(len(total), -1)
+
+        if mo_occ.ndim == 1:
+            return v+project(mo_coeff, mo_occ)
+        return v+xp.hstack([project(c, w) for c, w in zip(mo_coeff, mo_occ)])
+
+    return get_veff_resp_mo
+
+
 class PressureHessian(lib.StreamObject):
     """Total SCF Hessian. The inner method supplies the electronic response."""
 
     def __init__(self, mf):
         model = mf.with_pressure
         _check_model(model)
-        if model.gostshyp:
-            raise NotImplementedError('the GOSTSHYP Hessian is not available')
         if any(cls.__name__ in ('ROHF', 'ROKS') for cls in type(mf).__mro__):
             raise NotImplementedError('pressure Hessians require RHF, RKS, UHF or UKS')
         solvent = getattr(mf, 'with_solvent', None)
@@ -214,29 +275,37 @@ class PressureHessian(lib.StreamObject):
                     or not idx.size or idx.min() < 0 or idx.max() >= self.mol.natm):
                 raise ValueError('atmlst must contain distinct atom indices')
         model = mf.with_pressure
-        if model.gostshyp:
-            raise NotImplementedError('the GOSTSHYP Hessian is not available')
-        partial = model.pv*GPA*volume_hessian(model)
+        _check_scf(mf, mo_energy, mo_coeff, mo_occ)
         settings = {key: getattr(self, key) for key in self._settings}
+        xp = array_module(mf.mo_coeff)
+        v = grid1 = None
         grid2 = 0.
-        if getattr(self, 'grid_response', False) and array_module(mf.mo_coeff) is np:
-            from ._pressure_grid import motion
-            grid2, dv = motion(mf)
-            settings['grid_response'] = False
-            inner_h1 = self.inner.make_h1
-
-            def make_h1(*args, **kwargs):
-                h1 = inner_h1(*args, **kwargs)
-                for spin, block in enumerate([h1] if len(dv) == 1 else h1):
-                    for atom, change in enumerate(dv[spin]):
-                        block[atom] += change
-                return h1
-
-            settings['make_h1'] = make_h1
+        if model.gostshyp:
+            dm = mf.make_rdm1()
+            partial, v = model.fixed_derivatives(dm)
+            if xp is not np:
+                settings['get_veff_resp_mo'] = _with_response(self.inner.get_veff_resp_mo, mf, dm)
+        else:
+            partial = model.pv*GPA*volume_hessian(model)
+        if getattr(self, 'grid_response', False):
+            if xp is np:
+                from ._pressure_grid import motion
+                grid2, grid1 = motion(mf)
+                settings['grid_response'] = False
+            elif 'grid_response' not in settings or mf.small_rho_cutoff > 1.e-20:
+                # The native moving-grid Hessian rebuilds whole atomic grids.
+                raise NotImplementedError('GPU pressure Hessians need grid response support '
+                                          'and no density pruning (small_rho_cutoff=0)')
+        if v is not None or grid1 is not None:
+            settings['make_h1'] = _with_fock(self.inner.make_h1, mf, v, grid1)
         # Evaluate all coordinates before taking subblocks. Some backends
         # require all atoms or silently disregard a subset.
+        # GPU4PySCF normally solves CPKS on a coarser, independent SG-1
+        # grid. A derivative of the discrete SCF energy needs the SCF grid.
+        response = {'cphf_grids': mf.grids} if xp is not np and hasattr(mf, 'xc') else {}
         with lib.temporary_env(self.inner, base=mf, atmlst=None, **settings):
-            h = self.inner.kernel(mo_energy, mo_coeff, mo_occ)+grid2
+            with lib.temporary_env(mf, **response):
+                h = self.inner.kernel(mo_energy, mo_coeff, mo_occ)+grid2
         if atmlst is not None:
             h, partial = h[np.ix_(idx, idx)], partial[np.ix_(idx, idx)]
         self.de_pressure = partial

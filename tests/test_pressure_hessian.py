@@ -170,5 +170,146 @@ def test_pv_gpu(kind):
     mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
     cpu, gpu = (reference(kind, mol, use_gpu, pv=10.) for use_gpu in (False, True))
     assert isinstance(gpu.mo_coeff, cp.ndarray)
+    old = getattr(gpu, 'cphf_grids', None)
     h = gpu.Hessian().kernel()
+    assert getattr(gpu, 'cphf_grids', None) is old
     np.testing.assert_allclose(h, cpu.Hessian().kernel(), rtol=0, atol=3.e-6)
+    if kind == 'upbe0':
+        gpu.small_rho_cutoff = 1.e-5
+        with pytest.raises(NotImplementedError, match='density pruning'):
+            gpu.Hessian().kernel()
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf', 'df', 'pcm', 'pbe', 'upbe0'])
+def test_gost_gpu(kind):
+    cp = device()
+    spin = int(kind.startswith('u'))
+    mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
+    cpu, gpu = (reference(kind, mol, use_gpu, gostshyp=40., pv=6.) for use_gpu in (False, True))
+    assert isinstance(gpu.mo_coeff, cp.ndarray)
+    c, g = cpu.Hessian(), gpu.Hessian()
+    h = g.kernel()
+    np.testing.assert_allclose(h, c.kernel(), rtol=0, atol=3.e-6)
+    np.testing.assert_allclose(g.de_pressure, c.de_pressure, rtol=0., atol=3.e-7)
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf', 'df', 'pcm', 'lda', 'pbe', 'upbe0', 'tpss'])
+def test_gost_relaxed(kind):
+    spin = int(kind.startswith('u'))
+    mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
+
+    def run(mol):
+        return reference(kind, mol, gostshyp=40., pv=6.)
+
+    mf = run(mol)
+    obj = mf.Hessian()
+    h = obj.kernel()
+    assert np.max(abs(h.sum(axis=0))) < 1.e-6
+    assert abs(obj.de_pressure).max() > 1.e-3
+    check_slopes(h, lambda delta: energy_grad(run(moved(mol, delta))), mf.e_tot,
+                 grad_tol=2.e-6, energy_tol=6.e-6)
+    if kind == 'rhf':
+        cur = mf.nuc_grad_method().kernel()
+        new = mol.atom_coords() @ TURN.T+[1., 2., 3.]
+        rotated = run(mol.set_geom_(new, unit='Bohr', inplace=False))
+        np.testing.assert_allclose(rotated.nuc_grad_method().kernel(), cur @ TURN.T, atol=2.e-8)
+        np.testing.assert_allclose(rotated.Hessian().kernel(), TURN @ h @ TURN.T, atol=2.e-7)
+        # Failing to add pressure to the CPHF kernel omits the density dependence
+        # of the amplitudes even if the explicit pressure Hessian is complete.
+        from pyscf import lib
+        p = mf.with_pressure
+        with lib.temporary_env(p, response=lambda dm, dm1: np.zeros_like(dm1)):
+            frozen = mf.Hessian().kernel()
+        assert abs(frozen-h).max() > 1.e-5
+
+
+@pytest.mark.parametrize('cart', [False, True])
+@pytest.mark.parametrize('surface', ['ISWIG', 'SWIG'])
+def test_gost_fixed(cart, surface):
+    """Nontrivial d functions, a contracted sp basis, moving widths, normals and points."""
+    mol = gto.M(atom=WATER, basis='cc-pvdz', cart=cart, verbose=0)
+    dm = scf.RHF(mol).run().make_rdm1()
+    opts = dict(lebedev_order=11, surface_discretization_method=surface, gostshyp=40., pv=6.)
+    p = Pressure(mol, **opts)
+    h, dv = p.fixed_derivatives(dm)
+    assert np.max(abs(h-h.transpose(1, 0, 3, 2))) < 1.e-12
+    assert np.max(abs(h.sum(axis=0))) < 1.e-12
+    assert np.max(abs(dv.sum(axis=0))) < 1.e-12
+    assert np.max(abs(dv-dv.swapaxes(-1, -2))) < 1.e-12
+
+    def slope(delta):
+        q = Pressure(moved(mol, delta), **opts)
+        return q.grad(dm), q.kernel(dm)[1]
+
+    d = np.zeros((3, 3))
+    d[1, 1] = 1.
+    differences = []
+    for step in (1.e-3, 5.e-4):
+        (gp, vp), (gm, vm) = (slope(s*d) for s in (step, -step))
+        differences.append((gp-gm)/(2*step)-h[1, :, 1])
+        assert abs((vp-vm)/(2*step)-dv[1, 1]).max() < 1.e-7
+    coarse, fine = differences
+    assert abs(fine).max() < .32*abs(coarse).max()+3.e-8
+    assert abs((4*fine-coarse)/3).max() < 1.e-7
+    if not cart and surface == 'ISWIG':
+        p.max_memory = 8.
+        h1, dv1 = p.fixed_derivatives(dm)
+        np.testing.assert_allclose(h1, h, atol=2.e-12)
+        np.testing.assert_allclose(dv1, dv, atol=2.e-12)
+        p.max_memory = .001
+        with pytest.raises(MemoryError):
+            p.fixed_derivatives(dm)
+
+
+@pytest.mark.parametrize('suppress', [False, True])
+def test_gost_negative_hessian(suppress):
+    from pyscf.data import nist
+
+    mol = gto.M(atom=WATER, basis='def2-svp', verbose=0)
+    table = np.zeros(120)
+    table[[1, 8]] = np.array([.495, .684])/nist.BOHR
+
+    def run(m):
+        mf = scf.RHF(m)
+        mf.level_shift = .3
+        mf = attach(mf, gostshyp=1., radii_table=table, lebedev_order=17,
+                    suppress_negative=suppress)
+        mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, 2.e-10, 180
+        mf.conv_tol_cpscf = 1.e-10
+        mf.kernel()
+        assert mf.converged and mf.with_pressure.info['negative'] == 5
+        return mf
+
+    mf = run(mol)
+    h = mf.Hessian().kernel()
+    # Steep reciprocal on a small negative f. Check quadratic scaling first,
+    # then cancel the leading h^2 term without pushing energy FD into roundoff.
+    d = np.zeros((3, 3))
+    d[1, 1] = 1.
+    columns, curvatures = [], []
+    for step in (1.e-3, 5.e-4, 2.5e-4):
+        (ep, gp), (em, gm) = (energy_grad(run(moved(mol, s*d))) for s in (step, -step))
+        columns.append((gp-gm)/(2*step)-h[1, :, 1])
+        curvatures.append((ep+em-2*mf.e_tot)/step**2-h[1, 1, 1, 1])
+    assert abs(columns[1]).max() < .3*abs(columns[0]).max()+5.e-7
+    # Energy differences divide the SCF error by h**2, so use the two
+    # larger steps for energies, and the two smaller ones for gradients.
+    assert abs(4*columns[2]-columns[1]).max()/3 < 1.e-6
+    assert abs(4*curvatures[1]-curvatures[0])/3 < 7.e-6
+
+
+def test_gost_reference_guards():
+    mol = gto.M(atom=WATER, basis='sto3g', verbose=0)
+    post = attach(scf.RHF(mol).run(), gostshyp=5.)
+    with pytest.raises(ValueError, match='SCF'):
+        post.Hessian().kernel()
+    mf = reference('rhf', mol, gostshyp=5.)
+    mf.with_pressure.gostshyp = 10.
+    with pytest.raises(ValueError, match='stale'):
+        mf.Hessian().kernel()
+    mf.with_pressure.gostshyp = 5.
+    with pytest.raises(ValueError, match='converged SCF orbitals'):
+        mf.Hessian().kernel(mo_occ=mf.mo_occ*.5)
+    mf.mo_energy[:] = 0.
+    with pytest.raises(ValueError, match='gap'):
+        mf.Hessian().kernel()
