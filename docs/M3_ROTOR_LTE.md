@@ -4,7 +4,9 @@
 list](M3_ROTOR_LINES.md) and computes the Einstein coefficient for
 spontaneous emission and the net integrated absorption at local
 thermodynamic equilibrium (LTE). Both follow the order of the original
-lines. The output contains no line broadening.
+lines. For Doppler and pressure broadening, cross sections, point
+transmission and finite spectral bins, see
+[rotor_profile](M3_ROTOR_PROFILE.md).
 
 ```python
 from electrolites import rotor_lines as rl, rotor_lte as lt

@@ -428,7 +428,7 @@ register('nonelectrostatic', 'nonelectrostatic',
          doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
-             'analytic EEQ and numerical CEH response with optional external data.')
+             'analytic EEQ and spin-resolved numerical CEH response with optional external data.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
@@ -470,6 +470,9 @@ register('cc2_quadratic', 'cc2_quadratic',
 register('ccsd_quadratic', 'ccsd_quadratic',
          doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
              'and complex input frequencies, CPU and GPU.')
+register('rotor_profile', 'rotor_profile',
+         doc='[I13] Thermal line shapes and finite-bin absorption and transmission '
+             'with explicit broadening parameters on CPU and GPU.')
 register('rotor_lte', 'rotor_lte',
          doc='[I13] Einstein A and integrated absorption for thermal or fixed '
              'spin mixtures of rotational and isolated rovibrational lines.')

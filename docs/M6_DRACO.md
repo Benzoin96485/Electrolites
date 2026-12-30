@@ -2,9 +2,10 @@
 
 [draco.attach](../electrolites/draco.py) adds C-PCM, SMD or COSMO
 to a molecular mean field. The radii follow the geometry and molecular
-charge. The default EEQ model has an analytic nuclear gradient. A CEH
-option uses an external xTB calculation for charges and their numerical
-response. GPU mean fields use device electronic integrals and surface
+charge. The default EEQ model has an analytic nuclear gradient.
+[CEH for closed or open shells](M6_DRACO_OPEN_CEH.md) uses xTB or
+tblite for charges and a numerical charge response. GPU mean fields
+use device electronic integrals and surface
 solves with host geometry and charge response.
 
 [Equilibrium Hessians and solute IR modes](M6_DRACO_HESSIAN.md)
@@ -74,6 +75,10 @@ with tblite was tested. One `--ceh` call supplies the charges and
 `--ceh grad` supplies the numerical charge Jacobian only if needed.
 The displacement `step` defaults to 0.001 bohr. Charge and derivative
 files have limited decimal precision. A small net force can remain.
+For higher precision give `tblite="/path/to/tblite"` in place of
+`xtb=`. This selects the 0.8.0 CLI with 4000 K occupations and a
+numerical charge Jacobian. Both paths use the molecular charge and
+the magnitude of `mol.spin`. See [state and precision checks](M6_DRACO_OPEN_CEH.md).
 
 A separate control uses `executable="/path/to/draco"`. This delegates
 the entire radius calculation to the standalone binary, with `--nodamp`.
@@ -116,8 +121,10 @@ $\sum_I (\partial E/\partial R_I)\,dR_I/d\mathbf x$.
 The surface derivatives include switching factors and Gaussian widths
 and, for DROP, projection, normals and curvature. There is no additional
 density derivative at fixed geometry. Ghost atoms and pressure models
-on moving radii are unsupported. External CEH is restricted to
-closed shells. Native EEQ supplies charges for $1\le Z\le 103$, further
+on moving radii are unsupported. The standalone DRACO executable
+lacks a spin argument, so its CEH option remains restricted to closed
+shells. The archive with xTB or tblite supports open shells.
+Native EEQ supplies charges for $1\le Z\le 103$, further
 limited by each radius table and the chosen electronic structure model.
 
 ## Independent checks
