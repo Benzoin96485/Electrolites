@@ -16,6 +16,10 @@ The three agree at zero frequency for two active electrons in the entire
 orbital space, where CCSD is exact. For H₂O the isotropic values below
 are 9.220 (unrelaxed), 8.971 (relaxed) and 9.309 (EOM) a.u.
 
+See [analytic CCSD frequency derivatives](M6_CCSD_SLOPES.md) for
+`polarizability(..., derivatives=True)`. It returns the derivative
+`dalpha_dz` at fixed orbitals and optionally `dalpha_eom_dz`.
+
 ## Usage
 
 ```python

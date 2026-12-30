@@ -45,6 +45,10 @@ axes without changing the arguments. A batch may reuse a result by such
 a permutation, by simultaneous sign reversal, or by complex conjugation.
 `unique_triples` is the number of independent calculations after that check.
 
+Use `derivatives=True` for the [analytic frequency derivatives](M6_CCSD_SLOPES.md)
+`dbeta_du` and `dbeta_dv`. Both include the change in the output argument.
+The SHG derivative along $u=v$ is their sum.
+
 ## Equations
 
 Write $V_i=+r_i$ for the electronic **Hamiltonian derivative**. The electric
