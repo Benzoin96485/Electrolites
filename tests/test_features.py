@@ -158,7 +158,7 @@ drivers = {
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
     'caspt2': 'CASPT2', 'caspt2k': 'CASPT2K',
     'ormas': 'restrict', 'frozen_core': 'separate_core', 'fic_mrci': 'fic_mrci',
-    'dmrg_density': 'state_densities',
+    'dmrg_density': 'state_densities', 'dmrg_csf': 'DMRGCSFNEVPT2',
     'dmrg': 'DMRGCI', 'dmrg_nevpt2': 'DMRGQDNEVPT2',
     'selected_ci': 'SelectedCI', 'sci_nevpt2': 'SCIQDNEVPT2',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',

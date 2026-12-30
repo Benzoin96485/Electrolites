@@ -833,26 +833,74 @@ class _HBlock:
         return out
 
 
+def _eigh(m):
+    """Checked symmetric eigensolver, including a rank-zero model space."""
+    xp = array_module(m)
+    if not len(m):
+        return xp.empty(0), xp.empty((0, 0))
+    if xp is np:
+        return np.linalg.eigh(m)
+    import cupyx
+    with cupyx.errstate(linalg='raise'):
+        return xp.linalg.eigh(m)
+
+
+def _orthogonalize(s, thresh, scaled, dthresh):
+    xp = array_module(s)
+    d = xp.sqrt(xp.clip(xp.diag(s), 0., None))
+    keep = d > max(np.sqrt(dthresh), 1e-14)
+    if scaled:
+        dinv = xp.zeros(len(d))
+        dinv[keep] = 1 / d[keep]
+    else:
+        dinv = keep.astype(float)
+    ss = dinv[:, None] * s * dinv[None, :]
+    w, u = _eigh(ss)
+    m = w > thresh
+    return dinv[:, None] * u[:, m] / xp.sqrt(w[m]), w
+
+
 def orthonormal_basis(s, thresh=1e-10, scaled=True, dthresh=1e-10):
     """Columns X with X^T S X = 1 spanning S's range above ``thresh`` (on
     the unit-diagonal S if ``scaled``) -- as ``mrpt2_ref``, except that
     functions of norm^2 below ``dthresh`` are dropped first: scaled to
     unit norm, functions at round-off level would add spurious
     directions (their true contribution is O(norm^2))."""
-    n = s.shape[0]
-    if n == 0:
-        return np.zeros((0, 0))
-    d = np.sqrt(np.clip(np.diag(s), 0, None))
-    keep = d > max(np.sqrt(dthresh), 1e-14)
-    if scaled:
-        dinv = np.zeros(n)
-        dinv[keep] = 1 / d[keep]
-    else:
-        dinv = keep.astype(float)
-    ss = dinv[:, None] * s * dinv[None, :]
-    w, u = np.linalg.eigh(ss)
-    m = w > thresh
-    return dinv[:, None] * u[:, m] / np.sqrt(w[m])
+    return _orthogonalize(s, thresh, scaled, dthresh)[0]
+
+
+def _at_cutoff(values, threshold):
+    """Detect an ambiguous numerical rank at the strict metric cutoff."""
+    if not len(values):
+        return False
+    values = host(values)
+    scale = max(1., float(np.max(abs(values))))
+    return bool(np.min(abs(values - threshold)) <= 64 * np.finfo(float).eps * scale)
+
+
+def _metric_projection(s, b, transform, shift, lindep, xp):
+    """Return the raw-to-eigenbasis map and the projected spectrum.
+
+    The input matrices are on the host. Retain them unchanged for a
+    repeat on the CPU if a metric eigenvalue is at the cutoff.
+    """
+    ss, bb = xp.asarray(s), xp.asarray(b)
+    if transform is not None:
+        tr = xp.asarray(transform)
+        ss = tr @ ss @ tr.T
+        bb = tr @ bb @ tr.T
+    if shift is not None:
+        bb = CASPT2._apply_ipea(bb, ss, xp.asarray(shift))
+    x, spec = _orthogonalize(ss, *lindep)
+    if xp is not np:
+        th, _, dth = lindep
+        if (_at_cutoff(spec, th) or (transform is not None and dth > 0
+                                     and _at_cutoff(xp.diag(ss), dth))):
+            return _metric_projection(s, b, transform, shift, lindep, np)
+    bt = x.T @ bb @ x
+    w, u = _eigh(.5 * (bt + bt.T))
+    W = (x if transform is None else tr.T @ x) @ u
+    return W, host(w)
 
 
 def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
@@ -1061,6 +1109,9 @@ class CASPT2(lib.StreamObject):
         root : the CAS state (state-averaged references).
         backend : 'gpu' (default) or 'cpu' (NumPy, small active spaces;
             the same equations and conventions).
+        metric_backend : 'auto' (large blocks on the GPU when memory permits),
+            'cpu' or 'gpu' for the single-state overlap and projected
+            Hamiltonian eigensolvers. Inspect metric_blocks after kernel().
         fock_dm_ao : active-space density (AO basis) the Fock operator is
             built from; None (default) = the state's own (what ORCA does
             for each state of a state-averaged reference); XMS-CASPT2
@@ -1104,6 +1155,8 @@ class CASPT2(lib.StreamObject):
         self.ipea = 0.
         self.coupled = True
         self.metric = 'orca'
+        self.metric_backend = 'auto'
+        self.metric_blocks = []
         self.thresh = None
         self.dthresh = None
         self.scaled = None
@@ -1306,6 +1359,11 @@ class CASPT2(lib.StreamObject):
         the raw right-hand side; sets the attributes the solvers use."""
         if self.xp is None:
             raise ModuleNotFoundError('the GPU backend requires CuPy')
+        self.metric_blocks = []
+        if self.metric_backend not in ('auto', 'cpu', 'gpu'):
+            raise ValueError("metric_backend must be 'auto', 'cpu' or 'gpu'")
+        if self.xp is np and self.metric_backend == 'gpu':
+            raise ValueError("metric_backend='gpu' requires the GPU backend")
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
@@ -1400,6 +1458,24 @@ class CASPT2(lib.StreamObject):
                            xp=self.xp)
         return _model_blocks(cls, data, _fock_terms, float(st['F',]))
 
+    def _metric_basis(self, name, s, b, tr, shift, lindep):
+        """Solve a metric block on the configured backend, recording the rank."""
+        xp = np
+        if self.metric_backend == 'gpu' or (
+                self.metric_backend == 'auto' and self.xp is not np and len(s) >= 512
+                and 16 * s.nbytes < _free_bytes()):
+            xp = cp
+        # The large A and C transforms are usually the identity. Avoid
+        # five dense matrix products and a host-to-device copy in that case.
+        if (tr.shape == s.shape and np.count_nonzero(tr) == len(s)
+                and np.all(np.diag(tr) == 1.)):
+            tr = None
+        W, w = _metric_projection(s, b, tr, shift, lindep, xp)
+        device = 'cpu' if array_module(W) is np else 'gpu'
+        self.metric_blocks.append(dict(name=name, size=len(s), rank=len(w),
+                                       backend=device, rechecked=xp is not array_module(W)))
+        return W, w
+
     def _subspaces(self, lindep=None):
         """The sub-cases with their orthonormal eigenbasis W of the
         diagonal blocks, eigenvalues b and denominators D = b + Delta
@@ -1430,12 +1506,14 @@ class CASPT2(lib.StreamObject):
         blocks = self._h_ranges is not None
         hbasis = {}
         for cls in CLASSES:
-            if cls not in cache:
-                cache[cls] = self._model_blocks(cls)
-            S, B = cache[cls]
             model = self._subcase_list(cls, n, *_MODEL[cls])
             real = model if cls == 'H' and blocks else \
                 self._subcase_list(cls, n, nc, nv, self.xp)
+            if not any(s.next for s in real):
+                continue
+            if cls not in cache:
+                cache[cls] = self._model_blocks(cls)
+            S, B = cache[cls]
             for sm, sr in zip(model, real):
                 sr = copy.copy(sr)          # W, b, D below are per call
                 if sr.next == 0:
@@ -1449,23 +1527,18 @@ class CASPT2(lib.StreamObject):
                 bb = np.block([[B[P, Q][np.ix_(ip, iq)]
                                 for Q, iq, _, _ in rows]
                                for P, ip, _, _ in rows])
-                sh = np.concatenate([
-                    docc[into].sum(1) + (2 - docc[out]).sum(1)
-                    for _, _, into, out in rows])
-                # the IPEA shift depends on the raw basis it is added in
                 tr, lead = self._raw_transform(sr, n)
-                ss = tr @ ss @ tr.T
-                bb = tr @ bb @ tr.T
+                shift = None
                 if self.ipea:
-                    bb = self._apply_ipea(bb, ss, .5 * self.ipea * sh[lead])
-                x = orthonormal_basis(ss, *lindep)
-                bt = x.T @ bb @ x
-                bt = .5 * (bt + bt.T)
-                w, u = np.linalg.eigh(bt)
+                    sh = np.concatenate([
+                        docc[into].sum(1) + (2 - docc[out]).sum(1)
+                        for _, _, into, out in rows])
+                    shift = .5 * self.ipea * sh[lead]
+                W, w = self._metric_basis(sr.name, ss, bb, tr, shift, lindep)
                 if cls == 'H' and blocks:
-                    hbasis[sr.name] = (tr.T @ x @ u, w)
+                    hbasis[sr.name] = (host(W), w)
                     continue
-                sr.W = self.xp.asarray(tr.T @ x @ u)
+                sr.W = self.xp.asarray(W)
                 sr.b = w
                 sr.rank = len(w)
                 sr.D = self.xp.asarray(w)[:, None] + sr.delta(ec, ev)[None, :]
@@ -1750,7 +1823,9 @@ class CASPT2(lib.StreamObject):
     def _apply_ipea(bb, ss, sh):
         """B_ll += sh_l S_ll on the raw functions."""
         bb = bb.copy()
-        bb[np.diag_indices_from(bb)] += sh * np.diag(ss)
+        xp = array_module(bb)
+        idx = xp.arange(len(bb))
+        bb[idx, idx] += sh * xp.diag(ss)
         return bb
 
     @staticmethod

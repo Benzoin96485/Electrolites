@@ -77,6 +77,29 @@ def _hamiltonian_transition(driver, settings, ket):
     return dict(norm=norm, overlap=overlap, action=action, **out)
 
 
+def _csf(driver, ket, settings):
+    """Tighten the threshold without asking the trie to enumerate a full CAS."""
+    target, limit = settings['cutoff'], settings['max_csf']
+    cutoff = target if settings['dimension'] <= limit else max(target, 1. / np.sqrt(limit))
+    # The sum of the squared coefficients not seen yet bounds the number
+    # of *additional* paths at the next threshold. Fail closed if this
+    # sufficient bound cannot advance without exceeding the path budget.
+    for _ in range(32):
+        paths, coeff = driver.get_csf_coefficients(ket, cutoff=cutoff, iprint=0)
+        if len(coeff) > limit:
+            break
+        if cutoff == target:
+            return dict(paths=paths, coeff=coeff)
+        if len(coeff) == limit:
+            break
+        missing = max(0., 1. - float(coeff @ coeff))
+        lower = np.sqrt((missing + 1.e-12) / (limit - len(coeff)))
+        if not lower < cutoff:
+            break
+        cutoff = max(target, lower)
+    return dict(limited=True, threshold=cutoff)
+
+
 def _evaluate(driver, settings):
     left, right = settings['left'], settings['right']
     states = {tag: driver.load_mps(tag) for tag in dict.fromkeys(left + right)}
@@ -85,6 +108,8 @@ def _evaluate(driver, settings):
         return dict(overlap=[[driver.expectation(states[i], ident, states[j])
                               for j in right] for i in left])
     i, j = left[0], right[0]
+    if settings['action'] == 'csf':
+        return _csf(driver, states[j], settings)
     if settings['action'] == 'hamiltonian':
         return _hamiltonian_transition(driver, settings, states[j])
     bra = states[i] if i != j else None

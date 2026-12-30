@@ -333,6 +333,9 @@ register('dmrg', 'dmrg',
 register('dmrg_density', 'dmrg_density',
          doc='[H16, M4] Spin-summed unrelaxed DMRG-NEVPT2 densities, natural orbitals, '
              'transition dipoles and Van Vleck state mixing.')
+register('dmrg_csf', 'dmrg_csf',
+         doc='[H02, M4] Spin-complete CSF projections of a DMRG state and SC or FIC '
+             'NEVPT2. Requires the selected-ci extra and a block2 interpreter.')
 register('dmrg_nevpt2', 'dmrg_nevpt2',
          doc='[H02, M4] SC, FIC and quasi-degenerate DMRG-NEVPT2 on CPU or GPU '
              'using dense four-particle densities and checked Hamiltonian action.')

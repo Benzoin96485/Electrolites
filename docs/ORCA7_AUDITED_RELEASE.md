@@ -57,6 +57,7 @@ and a reproduction of an experiment are separate claims.
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
 | Koopmans CASPT2 | [CASPT2-K and plain FIC-CASPT2](M5_CASPT2K.md) on CPU and GPU, using the same convergence checks | Fixed-orbital and determinant controls. The class A denominator in ten of twelve ORCA records is below the bound for the fitted operator used here. Coupled energies can differ. |
 | Restricted active spaces | [ORMAS SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md), [frozen-core diagnosis](M5_FROZEN_CORE.md) and [HF and N₂ curves](M5_FIC_MRCI.md) | One common orthonormal root set for QD. Core repair requires full CI vectors. Published constants depend on the fit window and degree. |
+| Sparse MPS projection | [Spin-adapted extraction, SC and FIC energies](M4_DMRG_CSF.md), [metric projection on the host or device](M4_MRPT_METRIC.md) | The reported total uses the projected reference. Check CSF threshold and bond dimension independently. |
 | MPS one-body properties | [Unrelaxed state densities and transitions](M4_DMRG_DENSITY.md) | Compare revised CAS vectors separately from orthonormalized perturbed states. See the [two-hole test](M4_DMRG_DENSITY.md#a-two-hole-diagnostic) and BLOCK failure controls. |
 | MPS active spaces | [Spin-adapted DMRG-CI, SCF and transition RDMs](M4_DMRG.md) with [SC, FIC and QD-NEVPT2](M4_DMRG_NEVPT2.md) | Optional block2 0.5.4 on CPU, orbitals and external contractions on CPU or GPU. The 16-orbital SCF check uses only lower RDMs. Check the reference bond dimension and the Hamiltonian fit independently. |
 | Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. |
@@ -212,6 +213,8 @@ python -m benchmarks.dmrg_nevpt2
 python -m pytest -q -rs tests/test_dmrg_density.py tests/test_nevpt2_density.py
 python -m benchmarks.dmrg_density
 python -m benchmarks.dmrg_nevpt2 --full-ci
+python -m pytest -q -rs tests/test_dmrg_csf.py tests/test_mrpt_metric.py
+python -m benchmarks.dmrg_csf --gpu --cutoffs .003 .0001 .00003 .00001
 python -m pytest -q -rs tests/test_selected_ci.py tests/test_sci_nevpt2.py
 python -m pytest -q -rs tests/test_caspt2k.py tests/test_qd_nevpt2_host.py tests/test_fic_nevpt2_host.py
 python -m benchmarks.caspt2k_reference

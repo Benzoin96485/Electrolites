@@ -103,8 +103,8 @@ class DMRGNEVPT2(FICNEVPT2):
     """State-specific SC and FIC NEVPT2 on a converged DMRGCI root.
 
     The MPS, fitted action and dense RDMs are evaluated on the host. With
-    backend='gpu', external integrals, metric and energy contractions use
-    the GPU. Set action_bond_dim to enlarge the Hamiltonian fit without
+    backend='gpu', external integrals, large metric blocks and energy
+    contractions use the GPU. Set action_bond_dim to enlarge the Hamiltonian fit without
     changing the reference MPS. Inspect action_check after kernel().
     keep_rdm4 retains the ordered fourth density on the host for unrelaxed
     properties. It is otherwise discarded after the energy calculation.
