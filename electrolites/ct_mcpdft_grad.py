@@ -2,7 +2,8 @@
 
 The target is one isolated state, including when the orbitals minimize
 a fixed-weight average. Orbital, CI and atom-centered grid responses
-are all included. See docs/M4_CT_MCPDFT_GRADIENTS.md.
+are all included. See docs/M4_CT_MCPDFT_GRADIENTS.md for input-state
+energies and docs/M4_CI_CT_MCPDFT.md for full-space CI-ct response.
 """
 from dataclasses import dataclass, field
 from math import comb
@@ -20,10 +21,10 @@ from electrolites._population import host
 from electrolites.dcdcas import _Active
 from electrolites.dcdcas_grad import _eri_sym, _field, _jk, _maxabs, _pair, _sym
 
-__all__ = ['response', 'gradient', 'Response']
+__all__ = ['response', 'gradient', 'ci_response', 'ci_gradient', 'Response']
 
 
-def _project(mc, state, block, tol, gap_tol):
+def _project(mc, state, block, tol, gap_tol, *, ensemble=False):
     """Match the input density projector and follow the actual target CI vector.
 
     A fixed-weight average can include degenerate spectators. Reject a
@@ -33,7 +34,10 @@ def _project(mc, state, block, tol, gap_tol):
         raise ValueError('mixed CASSCF solvers are not supported')
     states = mc.ci if isinstance(mc.ci, (list, tuple)) else [mc.ci]
     nr = len(states)
-    if not isinstance(state, Integral) or isinstance(state, bool) or not 0 <= state < nr:
+    limit = len(block.e_cas) if ensemble else nr
+    if not isinstance(state, Integral) or isinstance(state, bool) or not 0 <= state < limit:
+        if ensemble:
+            raise ValueError('state must index a CI-ct root in the selected spin block')
         raise ValueError('state must index a computed CASSCF state')
     weights = np.asarray(getattr(mc.fcisolver, 'weights', [1.]), dtype=float)
     roots = block.ci_cas
@@ -46,15 +50,18 @@ def _project(mc, state, block, tol, gap_tol):
             or not _maxabs(ci.T @ ci - np.eye(nr)) < 1.e-8):
         raise ValueError('expected normalized orthogonal real CAS vectors')
     overlap = roots.T @ ci
-    i = int(abs(overlap[:, state]).argmax())
-    gap = np.min(abs(np.delete(block.e_cas, i) - block.e_cas[i]), initial=np.inf)
-    if not gap > gap_tol:
-        raise ValueError('non-isolated target CAS state')
+    i, gap = None, np.inf
+    if not ensemble:
+        i = int(abs(overlap[:, state]).argmax())
+        gap = np.min(abs(np.delete(block.e_cas, i) - block.e_cas[i]), initial=np.inf)
+        if not gap > gap_tol:
+            raise ValueError('non-isolated target CAS state')
     weighted = (overlap**2) @ weights
     p = np.zeros(ns)
     p[np.argsort(weighted)] = np.sort(np.pad(weights, (0, ns - nr)))
     err = _maxabs((ci * weights) @ ci.T - (roots * p) @ roots.T)
-    err = max(err, _maxabs(ci[:, state] - np.sign(overlap[i, state])*roots[:, i]))
+    if not ensemble:
+        err = max(err, _maxabs(ci[:, state] - np.sign(overlap[i, state])*roots[:, i]))
     if not err <= tol:
         raise ValueError('CASSCF states do not match a stationary projector at S=M_S')
     return i, p, float(gap), err
@@ -138,6 +145,8 @@ class Response(casscf.Response):
     grid_basis: object = field(repr=False)
     grid_motion: object = field(repr=False)
     grid_weight: object = field(repr=False)
+    ci_vector: np.ndarray | None = field(default=None, repr=False, kw_only=True)
+    ci_energies: np.ndarray | None = field(default=None, repr=False, kw_only=True)
 
     def gradient(self, atmlst=None):
         """Total nuclear energy derivative in Eh/bohr in the given atom order."""
@@ -146,7 +155,7 @@ class Response(casscf.Response):
         return super().gradient(atoms) + host(extra)[list(atoms)]
 
 
-def _check_space(mc, max_det, block_size, density_fit=None):
+def _check_space(mc, max_det, block_size, density_fit=None, linear=False):
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     n, a = mc.mol.nao, mc.ncas
@@ -156,6 +165,9 @@ def _check_space(mc, max_det, block_size, density_fit=None):
     nr = len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1
     fixed = 14*n**4 + 12*d**2 + nr*d*(2*a**4 + 2*n*n)
     estimate = 8.e-6 * (fixed + block_size*(40*n + 8*a*a + 128))
+    if linear:
+        # Two grid passes, local Hessian actions and a second eigensystem.
+        estimate += 8.e-6 * (6*d*d + 3*n**4 + block_size*(24*n + 12*a*a + 640))
     if density_fit is not None:
         from ._dcdcas_df import extra_mb
         estimate += extra_mb(mc)
@@ -177,12 +189,36 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
     Supply density_fit=mc.with_df for the same density fit in the
     stationary equations and the target, including metric response.
     """
+    return _response(mc, functional, state, grids, hybrid, device, max_det, block_size,
+                     gap_tol, stationarity_tol, curvature_tol, density_fit, linear=False)
+
+
+def ci_response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
+                device='cpu', max_det=400, block_size=8192, gap_tol=1.e-6,
+                stationarity_tol=1.e-6, curvature_tol=1.e-8, density_fit=None):
+    """Relaxed response of a full-space linearized CI-ct state.
+
+    state indexes the isolated eigenvalue in the S=M_S block of the
+    effective Hamiltonian, which is built from the stationary CASSCF
+    average. The result includes ci_vector and the full ci_energies.
+    The implicit response uses on-top Hessian-vector products.
+    """
+    return _response(mc, functional, state, grids, hybrid, device, max_det, block_size,
+                     gap_tol, stationarity_tol, curvature_tol, density_fit, linear=True)
+
+
+def _response(mc, functional, state, grids, hybrid, device, max_det, block_size,
+              gap_tol, stationarity_tol, curvature_tol, density_fit, *, linear):
     xp = casscf._check(mc, device, 0, 0, max_det, gap_tol, stationarity_tol, curvature_tol,
                        density_fit)
     cplx, xc, hyb = ct_mcpdft._checked(mc, functional, hybrid)
     if not cplx:
         raise NotImplementedError('the analytic derivative requires ctLDA, ctPBE or ctPBE0')
-    estimate = _check_space(mc, max_det, block_size, density_fit)
+    if linear and hyb and hybrid == 'exchange':
+        raise ValueError("the linearized hybrid is spin free: 'mcscf' or 'spinfree'")
+    if linear and isinstance(mc.fcisolver, addons.StateSpecificFCISolver):
+        raise ValueError('CI-ct needs a ground state or fixed-weight CASSCF average')
+    estimate = _check_space(mc, max_det, block_size, density_fit, linear)
     mol, c, ne = mc.mol, mc.mo_coeff.copy(), tuple(mc.nelecas)
     n, nc, na = len(c), mc.ncore, mc.ncas
     a = slice(nc, nc+na)
@@ -203,7 +239,8 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
                      np.ascontiguousarray(host(g[a, a, a, a])))
     e, roots = active.spin_states(ne)
     block = SimpleNamespace(nelec=ne, e_cas=e, ci_cas=roots)
-    target, weights, gap, ci_err = _project(mc, state, block, stationarity_tol, gap_tol)
+    target, weights, gap, ci_err = _project(mc, state, block, stationarity_tol, gap_tol,
+                                           ensemble=linear)
     ecore = mol.energy_nuc() + .5*float((dc*(h + fc)).sum())
     energy_err = abs(ecore + weights @ e - float(mc.e_tot))
     if not energy_err < 1.e-8:
@@ -211,21 +248,28 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
     ref = casscf._Stationary(xp, h, g, fc, dc, block, weights, nc, na, gap_tol)
     if not ref.residual <= stationarity_tol:
         raise ValueError(f'CASSCF orbitals are not stationary (residual {ref.residual:.3g})')
-    ci = np.ascontiguousarray(roots[:, target].reshape(comb(na, ne[0]), comb(na, ne[1])))
-    dm1s = direct_spin1.make_rdm1s(ci, na, ne)
-    dm2 = xp.asarray(direct_spin1.make_rdm12(ci, na, ne)[1])
-    spins = xp.stack([dc*.5, dc*.5])
-    spins[:, a, a] = xp.asarray(np.stack(dm1s))
-    dm = spins.sum(axis=0)
-    sx = 1.-hyb
-    sc = sx if hybrid == 'mcscf' else 1.
-    grid = Grid(mol, grids, xp.asarray(c), nc, dm[:a.stop, :a.stop],
-                pair_factor(active.ladder, ne, ci), xc, sx, sc, block_size)
-    info.update(device=device, state=int(state), cas_root=target, cas_gap=gap,
-                reference_energy_error=float(energy_err),
+    info.update(device=device, state=int(state), reference_energy_error=float(energy_err),
                 estimated_memory_mb=estimate, stationarity=ref.residual, ci_residual=ci_err)
-    energy, one, two = _target(ref, block, target, ci, grid, dm, dm2, spins, hyb, hybrid,
-                               mol.energy_nuc(), info)
+    vector, levels = None, None
+    if linear:
+        from ._ci_ct import target as linearized_target
+        energy, one, two, grid, vector, levels = linearized_target(
+            ref, block, weights, active, mc, c, state, grids, xc, hyb, hybrid,
+            block_size, gap_tol, info)
+    else:
+        ci = np.ascontiguousarray(roots[:, target].reshape(comb(na, ne[0]), comb(na, ne[1])))
+        dm1s = direct_spin1.make_rdm1s(ci, na, ne)
+        dm2 = xp.asarray(direct_spin1.make_rdm12(ci, na, ne)[1])
+        spins = xp.stack([dc*.5, dc*.5])
+        spins[:, a, a] = xp.asarray(np.stack(dm1s))
+        dm = spins.sum(axis=0)
+        sx = 1.-hyb
+        sc = sx if hybrid == 'mcscf' else 1.
+        grid = Grid(mol, grids, xp.asarray(c), nc, dm[:a.stop, :a.stop],
+                    pair_factor(active.ladder, ne, ci), xc, sx, sc, block_size)
+        info.update(cas_root=target, cas_gap=gap)
+        energy, one, two = _target(ref, block, target, ci, grid, dm, dm2, spins, hyb, hybrid,
+                                   mol.energy_nuc(), info)
     field0 = _field(h, g, one, two) + grid.field
     ref.solve_orbitals(one, two, field0, curvature_tol, info)
     field = _field(h, g, one, two) + grid.field
@@ -236,7 +280,8 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
         raise RuntimeError('ct-MC-PDFT derivative violates electron conservation')
     fitted = fit.derivative(two, info) if fit is not None else None
     return Response(mol.copy(), c, energy, one, two, -.5*_sym(field), info,
-                    grid.basis, grid.moving, grid.weight, _fit=fitted)
+                    grid.basis, grid.moving, grid.weight, _fit=fitted,
+                    ci_vector=vector, ci_energies=levels)
 
 
 def gradient(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
@@ -244,3 +289,10 @@ def gradient(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
     """Total nuclear derivative of one ct-MC-PDFT state in Eh/bohr."""
     atoms = casscf._atoms(mc.mol, atmlst)
     return response(mc, functional, state, grids, hybrid, **options).gradient(atoms)
+
+
+def ci_gradient(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
+                atmlst=None, **options):
+    """Analytic nuclear derivative of one full-space linearized CI-ct root."""
+    atoms = casscf._atoms(mc.mol, atmlst)
+    return ci_response(mc, functional, state, grids, hybrid, **options).gradient(atoms)

@@ -157,11 +157,13 @@ class Grid:
             variations.extend(4 * vs * g * d for g in grad)
         self.u += half @ a.T + a @ half.T
         self.w += (pair * vp) @ pair.T
+        self._orbital_motion(atom, ao, variations)
 
+    def _orbital_motion(self, atom, ao, variations):
         # Motion of the grid center and the opposite motion of every AO
         # center. The unprojected coefficient derivative is needed for Pulay.
         for k, v in enumerate(variations):
-            self.field[:, :len(d)] += self.mo.T @ (ao[k] @ v.T)
+            self.field[:, :len(self.dm)] += self.mo.T @ (ao[k] @ v.T)
             bar = self.occ @ v
             for xyz, idx in enumerate(_DERIV):
                 s = (bar * ao[idx[k]]).sum(axis=1)

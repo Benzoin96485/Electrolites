@@ -9,7 +9,7 @@ from pyscf.grad import rks
 
 from benchmarks.dcdcas_gradient import CASES as _CASES, finite_difference, reference
 from electrolites import ct_mcpdft
-from electrolites.ct_mcpdft_grad import response
+from electrolites.ct_mcpdft_grad import ci_response, response
 
 # Root energies are not stationary in CASSCF parameters. Tighten the
 # orbital solve at both the center and every displaced point.
@@ -83,18 +83,25 @@ def finite_field(case, options, *, axis=2, step=.0002, level=1):
     return val, finite_difference(shifted, step) - val
 
 
-def quadrature(case, options, *, atom=1, axis=2, step=.0002, level=1):
+def quadrature(case, options, *, atom=1, axis=2, step=.0002, level=1, linear=False):
     """Move AO centers, points and weights separately, holding MO and CI fixed."""
     mc = reference(**case)
     mol = mc.mol
-    r = response(mc, grids=mesh(mol, level), **options)
+    method = ci_response if linear else response
+    r = method(mc, grids=mesh(mol, level), **options)
 
     def quadrature_at(m):
         raw = rks.grids_noresponse_cc(mesh(m, level))
         return tuple(np.concatenate(v) for v in zip(*raw))
 
     coords, weights = quadrature_at(mol)
-    dm1s, dm2 = ct_mcpdft._state(mc, options.get('state', 0))
+    if linear:
+        from pyscf.fci import direct_spin1
+        d1, d2 = mc.fcisolver.make_rdm12(mc.ci, mc.ncas, mc.nelecas)
+        x1, x2 = direct_spin1.make_rdm12(r.ci_vector, mc.ncas, mc.nelecas)
+    else:
+        dm1s, d2 = ct_mcpdft._state(mc, options.get('state', 0))
+        d1 = dm1s.sum(axis=0)
     _, xc, hyb = ct_mcpdft._parse(options['functional'])
     sx = 1.-hyb
     sc = sx if options.get('hybrid', 'mcscf') == 'mcscf' else 1.
@@ -103,7 +110,11 @@ def quadrature(case, options, *, atom=1, axis=2, step=.0002, level=1):
         tmp = copy.copy(mc)
         tmp.mol = m
         grid = SimpleNamespace(coords=points, weights=w)
-        ex, ec, *_ = ct_mcpdft.on_top_xc(tmp, mc.mo_coeff, dm1s.sum(axis=0), dm2, grid, xc)
+        if linear:
+            (ex, ec, *_), u, wmat = ct_mcpdft.on_top_xc(
+                tmp, mc.mo_coeff, d1, d2, grid, xc, scale_x=sx/sc, potential=True)
+            return sx*ex + sc*(ec + np.sum(u*(x1-d1)) + .5*np.sum(wmat*(x2-d2)))
+        ex, ec, *_ = ct_mcpdft.on_top_xc(tmp, mc.mo_coeff, d1, d2, grid, xc)
         return sx*ex + sc*ec
 
     def displaced(h):
@@ -119,12 +130,13 @@ def quadrature(case, options, *, atom=1, axis=2, step=.0002, level=1):
     return v, finite_difference(displaced, step) - v
 
 
-def integral_controls(case, options, *, step=2.e-4, level=1):
+def integral_controls(case, options, *, step=2.e-4, level=1, linear=False):
     """Independent AO h, chemists' ERI and metric variations, fixed grid."""
     from pyscf import ao2mo
 
     mc = reference(**case)
-    r = response(mc, grids=mesh(mc.mol, level), **options)
+    method = ci_response if linear else response
+    r = method(mc, grids=mesh(mc.mol, level), **options)
     c = r.mo_coeff
     n = len(c)
     npair = n*(n+1)//2
@@ -141,6 +153,11 @@ def integral_controls(case, options, *, step=2.e-4, level=1):
     for label, op, analytic in targets:
         def perturbed(t):
             point = reference(**case, previous=mc, **{label: t*op})
+            if linear:
+                kw = dict(options)
+                k = kw.pop('state', 0)
+                return ct_mcpdft.ci_energies(
+                    point, grids=mesh(point.mol, level), nroots=k+1, **kw)[0][k]
             return ct_mcpdft.energy(point, grids=mesh(point.mol, level), **options)['e_tot']
 
         errors.append(finite_difference(perturbed, step) - analytic)

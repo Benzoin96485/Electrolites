@@ -1,0 +1,140 @@
+{
+  "version": "7.0.0",
+  "probes": {
+    "CI-ctLDA_-2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.380000000\n*\n",
+      "final": -7.908162636679,
+      "orbital_norm": 2.469361e-12,
+      "roots": [
+        -7.8893339555,
+        -7.8075539011
+      ]
+    },
+    "CI-ctLDA_-1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.390000000\n*\n",
+      "final": -7.907996632422,
+      "orbital_norm": 2.533184e-12,
+      "roots": [
+        -7.8890158895,
+        -7.8075923855
+      ]
+    },
+    "CI-ctLDA_0": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907830170814,
+      "orbital_norm": 2.604285e-12,
+      "roots": [
+        -7.888697539,
+        -7.8076303144
+      ]
+    },
+    "CI-ctLDA_1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.410000000\n*\n",
+      "final": -7.907663265322,
+      "orbital_norm": 2.674886e-12,
+      "roots": [
+        -7.8883789206,
+        -7.8076676957
+      ]
+    },
+    "CI-ctLDA_2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.420000000\n*\n",
+      "final": -7.90749592921,
+      "orbital_norm": 2.748009e-12,
+      "roots": [
+        -7.8880600513,
+        -7.8077045352
+      ]
+    },
+    "CI-ctPBE_-2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.380000000\n*\n",
+      "final": -7.908162636679,
+      "orbital_norm": 2.467346e-12,
+      "roots": [
+        -8.0180116585,
+        -7.9406113421
+      ]
+    },
+    "CI-ctPBE_-1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.390000000\n*\n",
+      "final": -7.907996632422,
+      "orbital_norm": 2.534624e-12,
+      "roots": [
+        -8.0176986243,
+        -7.9406463312
+      ]
+    },
+    "CI-ctPBE_0": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907830170814,
+      "orbital_norm": 2.605922e-12,
+      "roots": [
+        -8.0173853955,
+        -7.9406807162
+      ]
+    },
+    "CI-ctPBE_1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.410000000\n*\n",
+      "final": -7.907663265322,
+      "orbital_norm": 2.676355e-12,
+      "roots": [
+        -8.01707199,
+        -7.9407145029
+      ]
+    },
+    "CI-ctPBE_2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.420000000\n*\n",
+      "final": -7.90749592921,
+      "orbital_norm": 2.747562e-12,
+      "roots": [
+        -8.0167584257,
+        -7.9407476971
+      ]
+    },
+    "CI-ctPBE0_-2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.380000000\n*\n",
+      "final": -7.908162636679,
+      "orbital_norm": 2.467346e-12,
+      "roots": [
+        -8.0180170222,
+        -7.9001054671
+      ]
+    },
+    "CI-ctPBE0_-1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.390000000\n*\n",
+      "final": -7.907996632422,
+      "orbital_norm": 2.534624e-12,
+      "roots": [
+        -8.0176828534,
+        -7.900169958
+      ]
+    },
+    "CI-ctPBE0_0": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907830170814,
+      "orbital_norm": 2.605922e-12,
+      "roots": [
+        -8.0173482468,
+        -7.9002339916
+      ]
+    },
+    "CI-ctPBE0_1": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.410000000\n*\n",
+      "final": -7.907663265322,
+      "orbital_norm": 2.676355e-12,
+      "roots": [
+        -8.017013217,
+        -7.9002975779
+      ]
+    },
+    "CI-ctPBE0_2": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF CI-ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.420000000\n*\n",
+      "final": -7.90749592921,
+      "orbital_norm": 2.747562e-12,
+      "roots": [
+        -8.0166777786,
+        -7.9003607269
+      ]
+    }
+  }
+}

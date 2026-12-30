@@ -468,7 +468,7 @@ $1.05\times10^{-14}$ and $2.45\times10^{-15}$ Eh/bohr respectively.
   Complex translation concerns the effective spin densities only.
 - The differentiated quantity is one post-CASSCF state energy. CASCI,
   variational short-range DFT, the real clipped translation and
-  linearized CI-ct functionals have different response equations.
+  [linearized CI-ct functionals](M4_CI_CT_MCPDFT.md) have different response equations.
   State-average weights are constant. There is no derivative of a
   geometry-dependent weight or of a degenerate cluster.
 - `gap_tol` defaults to $10^{-6}$ Eh for the target state and for

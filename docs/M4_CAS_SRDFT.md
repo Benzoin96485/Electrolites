@@ -309,10 +309,12 @@ of ethylene agree like the state energies.
   $b=\beta\pi^2/3=0.2195149727$ here and in libxc. With the rounded $b=0.21951$ the
   difference for Ne falls from −0.020 to −0.001 mEh ($\mu=0$), and from −0.018 to
   −0.001 ($\mu=0.4$). Goll et al. print the rounded value.
-* **CI-ctPBE and CI-ctPBE0.** The ORCA energies are reproduced for all systems and
-  states, to −0.014 to −0.026 mEh, if $\partial E_c/\partial\Pi$ is left out of the Hamiltonian.
-  This is the PBE offset. The derivative belongs to the published equation. The full
-  Hamiltonian of Electrolites agrees with finite differences.
+* **CI-ctPBE and CI-ctPBE0.** A [potential-by-potential control](M4_CI_CT_MCPDFT.md#which-potential-changes-the-comparison)
+  isolates the contribution of the correlation derivative with respect to $R$,
+  including its chain rule in the density potential. Omitting that contribution
+  and using the printed PBE and PW92 coefficients reproduces all ten energies
+  above within 0.78 µEh. The published equation and an independent reconstruction
+  from nonlinear ensemble energies support keeping the full derivative.
 * **sr-ct.** For one determinant $\Pi=2\rho_\alpha\rho_\beta$, so sr-ctPBE must be srPBE for a
   closed shell. ORCA deviates for Ne by 0.03 mEh ($\mu=0.4$), 0.25 (1) and −3.9 (20).
   sr-ctLDA must also be srLDA for a high-spin determinant. ORCA deviates by 0.04 to
@@ -327,7 +329,8 @@ of ethylene agree like the state energies.
 
 * [ct-MC-PDFT response](M4_CT_MCPDFT_GRADIENTS.md) covers isolated roots
   of a CASSCF reference, including individual roots of fixed-weight
-  averages. CI-ct and real translated gradients remain open.
+  averages. [CI-ct response](M4_CI_CT_MCPDFT.md) covers isolated eigenstates
+  of the full-space linearization. Real translated gradients remain open.
 * Short-range gradients require variational CAS-srDFT with optimized orbitals.
   For a state average, only the fixed-weight functional is supported.
   The raw `sr.mc` holds a linearized Hamiltonian. Use the gradient method

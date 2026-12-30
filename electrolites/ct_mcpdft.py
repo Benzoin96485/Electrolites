@@ -26,15 +26,15 @@ _FZ20 = 8 / (9 * (2 * 2 ** (1 / 3) - 2))                    # f''(0)
 
 
 # ----------------------------------------------------------- LDA correlation
-def _g_pw92(rs, a, a1, b1, b2, b3, b4):
-    xp = array_module(rs)
+def _g_pw92(rs, a, a1, b1, b2, b3, b4, *, ops=None):
+    xp = array_module(rs) if ops is None else ops
     x = xp.sqrt(rs)
     return -2 * a * (1 + a1 * rs) * xp.log1p(
         1 / (2 * a * x * (b1 + x * (b2 + x * (b3 + x * b4)))))
 
 
-def _g_vwn(rs, a, x0, b, c):
-    xp = array_module(rs)
+def _g_vwn(rs, a, x0, b, c, *, ops=None):
+    xp = array_module(rs) if ops is None else ops
     x, q = xp.sqrt(rs), (4 * c - b * b) ** .5
     big, big0 = rs + b * x + c, x0 * x0 + b * x0 + c
     t = xp.arctan(q / (2 * x + b))
@@ -42,22 +42,22 @@ def _g_vwn(rs, a, x0, b, c):
         xp.log((x - x0) ** 2 / big) + 2 * (b + 2 * x0) / q * t))
 
 
-def _lda_c(rs, z2, f, kind):
+def _lda_c(rs, z2, f, kind, *, ops=None):
     """Energy per electron for zeta^2 (negative for imaginary zeta).  'PW92' has
     the rounded prefactors of the article, as the short-range functionals of
     libxc; 'PW92mod' those of PBE."""
     if kind == 'PW92':
-        e0 = _g_pw92(rs, .031091, .21370, 7.5957, 3.5876, 1.6382, .49294)
-        e1 = _g_pw92(rs, .015545, .20548, 14.1189, 6.1977, 3.3662, .62517)
-        ac = -_g_pw92(rs, .016887, .11125, 10.357, 3.6231, .88026, .49671)
+        e0 = _g_pw92(rs, .031091, .21370, 7.5957, 3.5876, 1.6382, .49294, ops=ops)
+        e1 = _g_pw92(rs, .015545, .20548, 14.1189, 6.1977, 3.3662, .62517, ops=ops)
+        ac = -_g_pw92(rs, .016887, .11125, 10.357, 3.6231, .88026, .49671, ops=ops)
     elif kind == 'PW92mod':
-        e0 = _g_pw92(rs, .0310907, .21370, 7.5957, 3.5876, 1.6382, .49294)
-        e1 = _g_pw92(rs, .01554535, .20548, 14.1189, 6.1977, 3.3662, .62517)
-        ac = -_g_pw92(rs, .0168869, .11125, 10.357, 3.6231, .88026, .49671)
+        e0 = _g_pw92(rs, .0310907, .21370, 7.5957, 3.5876, 1.6382, .49294, ops=ops)
+        e1 = _g_pw92(rs, .01554535, .20548, 14.1189, 6.1977, 3.3662, .62517, ops=ops)
+        ac = -_g_pw92(rs, .0168869, .11125, 10.357, 3.6231, .88026, .49671, ops=ops)
     else:
-        e0 = _g_vwn(rs, .0310907, -.10498, 3.72744, 12.9352)
-        e1 = _g_vwn(rs, .01554535, -.325, 7.06042, 18.0578)
-        ac = _g_vwn(rs, -1 / (6 * np.pi ** 2), -.0047584, 1.13107, 13.0045)
+        e0 = _g_vwn(rs, .0310907, -.10498, 3.72744, 12.9352, ops=ops)
+        e1 = _g_vwn(rs, .01554535, -.325, 7.06042, 18.0578, ops=ops)
+        ac = _g_vwn(rs, -1 / (6 * np.pi ** 2), -.0047584, 1.13107, 13.0045, ops=ops)
     return e0 + f * (ac / _FZ20 * (1 - z2 * z2) + (e1 - e0) * z2 * z2)
 
 
@@ -444,12 +444,14 @@ def _state_terms(mc, mo, dm1s, dm2, exchange):
     return e_cl, e_wf, ex
 
 
-def ci_energies(mc, functional='ctPBE', grids=None, hybrid='mcscf'):
+def ci_energies(mc, functional='ctPBE', grids=None, hybrid='mcscf', *, nroots=None):
     """(energies, CI vectors) of the MC-PDFT energy linearized in the density,
     its gradient and the on-top density about the (state-averaged) CASSCF or
     CASCI density, CI-ctPBE etc.  The Hamiltonian is diagonalized in the full
-    active space for as many states as the average contains; the vectors are
-    orthogonal.  ``hybrid``: 'mcscf' or 'spinfree', see :func:`energy`."""
+    active space. By default the number of states equals the size of the
+    average. Set ``nroots`` to request more or fewer orthogonal eigenvectors
+    of the same linearization. For ``hybrid`` use 'mcscf' or 'spinfree',
+    see :func:`energy`."""
     cplx, xc, hyb = _checked(mc, functional, hybrid)
     if hyb and hybrid == 'exchange':
         raise ValueError("the linearized hybrid is spin free: 'mcscf' or 'spinfree'")
@@ -460,6 +462,11 @@ def ci_energies(mc, functional='ctPBE', grids=None, hybrid='mcscf'):
     if not averaged and isinstance(mc.ci, (list, tuple)) or isinstance(
             fs, addons.StateSpecificFCISolver):
         raise ValueError('a ground state or a state average is expected')
+    if nroots is None:
+        nroots = len(fs.weights) if averaged else 1
+    if (isinstance(nroots, bool) or not isinstance(nroots, (int, np.integer))
+            or nroots < 1):
+        raise ValueError('nroots must be a positive integer')
     dm1, dm2 = (host(x) for x in fs.make_rdm12(mc.ci, mc.ncas, mc.nelecas))
     mol, mo = mc.mol, host(mc.mo_coeff)
     core, act = mo[:, :mc.ncore], mo[:, mc.ncore:mc.ncore + mc.ncas]
@@ -485,4 +492,4 @@ def ci_energies(mc, functional='ctPBE', grids=None, hybrid='mcscf'):
         eri = ao2mo.restore(1, host(mc.get_h2cas(mo)), mc.ncas)
         one, w = (1 - hyb) * one + hyb * host(h1), (1 - hyb) * w + hyb * eri
         e0 = (1 - hyb) * e0 + hyb * float(e_core)
-    return solve_linearized(mc, one, w, e0, len(fs.weights) if averaged else 1)
+    return solve_linearized(mc, one, w, e0, int(nroots))
