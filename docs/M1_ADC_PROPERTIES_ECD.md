@@ -5,6 +5,8 @@ This item completes the M1 first queue in the
 (ADC(2) transition moments) and G08 (basic ECD).
 For EE-ADC(2) singlets with full transition moments, see also
 [state densities and natural orbitals](M3_EOM_POPULATION.md).
+For both spin references, [ADC optical spectra](M3_ADC_OPS.md) cover
+velocity-gauge absorption, ECD and full plane waves in EE and CVS-EE.
 For closed-shell core ionization or absorption, use the
 [spin-adapted CVS-IP and CVS-EE solvers](M1_RADC_CVS.md).
 
@@ -192,7 +194,7 @@ relation between them.
 
 ## Limits
 
-- ECD covers closed-shell RHF/RKS TDA/TDDFT singlets only. It does not
+- `ecd.rotatory_strengths` covers closed-shell RHF/RKS TDA/TDDFT singlets only. It does not
   cover open-shell or spin-flip states, ADC/EOM states, GIAO/London
   orbitals, the magnetic-quadrupole (full semiclassical) intensities, or
   ECP molecules (the velocity and magnetic operators need the `[r, V_ECP]`

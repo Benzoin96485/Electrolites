@@ -9,6 +9,8 @@ describes numerical Hessians for RPA. The analytic calculation here follows
 by differentiating the [restricted X/Y stationary equations](M3_TRIPLET_GRAD.md)
 and retaining the negative-frequency part of the spectrum.
 
+See also [Raman tensors and first hyperpolarizability](M3_TD_RAMAN.md) of the selected state.
+
 ## Use
 
 ```python

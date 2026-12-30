@@ -29,12 +29,13 @@ def _dot(a, b):
     return np.einsum('ni,ni->n', a.conj(), b).real
 
 
-def _adjusted(e, d, v, q, m, origin):
+def _adjusted(e, d, v, q, m, origin, *, groups=None):
     """Minimize length Q² + M² independently for each transition.
 
     Under a displacement s the moments lose s d^T + d s^T and s x v.
     Solve for the minimum-norm displacement, including rank-deficient
     problems. No displacement is needed for two vanishing dipoles.
+    Optional slices group equal-energy lines at one common origin.
     """
     basis = np.eye(3)
     dv = np.cross(basis[None], v[:, None]) / np.sqrt(6.)
@@ -44,17 +45,21 @@ def _adjusted(e, d, v, q, m, origin):
     target = np.column_stack((m/np.sqrt(6.), _traceless(q).reshape(len(e), 9)
                               * e[:, None]/np.sqrt(20.)))
     shift = np.zeros(m.shape)
-    for i, (a, b) in enumerate(zip(design, target)):
+    if groups is None:
+        groups = (slice(i, i+1) for i in range(len(e)))
+    for group in groups:
+        a = design[group].transpose(1, 0, 2).reshape(3, -1)
+        b = target[group].ravel()
         if np.iscomplexobj(a) or np.iscomplexobj(b):
             a, b = np.hstack((a.real, a.imag)), np.hstack((b.real, b.imag))
         if np.linalg.norm(a) > 1e-12:
-            shift[i] = np.linalg.lstsq(a.T, b, rcond=1e-12)[0]
+            shift[group] = np.linalg.lstsq(a.T, b, rcond=1e-12)[0]
     terms = abs(target-np.einsum('ni,nij->nj', shift, design))**2
     scale = ALPHA**2*e
     return origin+shift, scale*terms[:, :3].sum(axis=1), scale*terms[:, 3:].sum(axis=1)
 
 
-def _expansion(result, q, a, octupole, b):
+def _expansion(result, q, a, octupole, b, *, adjusted_groups=None):
     """Isotropic strengths through second order in the photon wave vector.
 
     a_ij and b_ijk are the antisymmetrized r_i grad_j and r_i r_j grad_k
@@ -79,7 +84,7 @@ def _expansion(result, q, a, octupole, b):
     f_po = -2/45*scale*_dot(v, u+2*t)
     f_dm = 2/9*scale*e*_dot(d, t-u)
     f_pm = 2/9*scale*_dot(v, t-u)
-    origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'])
+    origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'], groups=adjusted_groups)
     fl = result['f_length']+fm+fq
     fv = result['f_velocity']+fm+fp
     # m here is <r x grad>, the negative of Im <L> in ecd.py.
@@ -96,7 +101,7 @@ def _expansion(result, q, a, octupole, b):
                   f_second_length=fl+f_do+f_dm, f_second_velocity=fv+f_po+f_pm)
 
 
-def _plane_wave(mol, e, transition_density, points, xp):
+def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     """Isotropic finite-wavelength strengths from transverse plane waves."""
     from pyscf.dft.LebedevGrid import MakeAngularGrid
     from pyscf.gto.ft_ao import ft_aopair
@@ -109,18 +114,32 @@ def _plane_wave(mol, e, transition_density, points, xp):
     # Limit a batch of complex three-component AO pairs to about 64 MiB.
     block = max(1, (64 << 20)//(3*mol.nao**2*16))
     f = xp.empty(len(e))
+    if circular:
+        df = xp.empty_like(f)
+        normals = xp.asarray(directions)
     for n, omega in enumerate(e):
         k = ALPHA*omega
         density = transition_density(n).ravel()
         total = xp.zeros(())
+        if circular:
+            difference = xp.zeros(())
         for start in range(0, len(grid), block):
             sl = slice(start, start+block)
             pair = ft_aopair(mol, k*directions[sl], intor='GTO_ft_pxp', comp=3)
             op = xp.asarray(pair.reshape(3, len(pair[0]), -1))
             amplitude = op @ density
             total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
+            if circular:
+                # n . Im(A* x A) is unchanged by the common phase and
+                # 90-degree transverse rotation of the Fourier kernel.
+                cross = xp.cross(amplitude.real.T, amplitude.imag.T)
+                difference += 2*(normals[sl]*cross).sum(axis=1) @ weights[sl]
             del op, pair
         f[n] = total/(omega*k*k)
+        if circular:
+            df[n] = difference/(omega*k*k)
+    if circular:
+        return host(f), host(df)
     return host(f)
 
 
@@ -141,6 +160,12 @@ def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, e
         nmo, tda = len(occ), None
     if not np.isfinite(root_tol) or root_tol <= 0:
         raise ValueError('root_tol must be finite and positive')
+    point = _origin(mol, origin, multipoles, semiclassical, angular_points)
+    return no, nmo, point, tda
+
+
+def _origin(mol, origin, multipoles, semiclassical, angular_points):
+    """Validate shared optical options and return a Cartesian point in bohr."""
     if not all(isinstance(k, (bool, np.bool_)) for k in (multipoles, semiclassical)):
         raise ValueError('multipoles and semiclassical must be booleans')
     if semiclassical:
@@ -151,7 +176,7 @@ def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, e
     point = gauge_origin(mol, origin)
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
-    return no, nmo, point, tda
+    return point
 
 
 def _read_roots(roots, occupied, virtual, root_tol):
@@ -182,7 +207,8 @@ def _read_roots(roots, occupied, virtual, root_tol):
     return _utd.States((ch,), e, tda, err)
 
 
-def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points):
+def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
+                *, circular=False, adjusted_groups=None):
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
     v = contract(-mol.intor('int1e_ipovlp', comp=3), True)
@@ -198,9 +224,16 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
 
         with mol.with_common_orig(point):
             _expansion(result, moment('int1e_rr', 2), moment('int1e_irp', 2, True),
-                       moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
+                       moment('int1e_rrr', 3), moment('int1e_irrp', 3, True),
+                       adjusted_groups=adjusted_groups)
     if semiclassical:
-        result['f_semiclassical'] = _plane_wave(mol, e, density, angular_points, xp)
+        wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular)
+        if circular:
+            wave, df = wave
+            result['df_semiclassical'] = df
+            result['R_semiclassical'] = 3*df/(4*ALPHA*e)
+            result['R_semiclassical_cgs'] = result['R_semiclassical']*AU2CGS_R
+        result['f_semiclassical'] = wave
         result['angular_points'] = int(angular_points)
     if not all(np.isfinite(x).all() for x in result.values() if isinstance(x, np.ndarray)):
         raise RuntimeError('nonfinite transition moments or oscillator strengths')

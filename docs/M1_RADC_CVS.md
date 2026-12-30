@@ -6,6 +6,8 @@ length-gauge XAS. Both use a converged real molecular RHF reference on
 one GPU. They preserve the supplied orbital energies and occupations.
 For an open-shell reference use [CVS-IP-UADC(2)](M1_UADC_CVS.md) or
 [CVS-EE-UADC(2)](M1_UADC_XAS.md).
+Use [`adc_ops.analyze`](M3_ADC_OPS.md) to obtain both absorption
+gauges, ECD and full plane waves from full-moment CVS-EE roots.
 
 ## Oxygen K edge in water
 

@@ -195,11 +195,19 @@ def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole,
     return model, info
 
 
-def td_model(td, state, hessian, mass, cutoff):
+def td_model(td, state, hessian, mass, cutoff, *, excited_mol=None, excited_hessian=None,
+             adiabatic_energy=None):
     """Evaluate a spin-conserving transition at the ground minimum on the SCF backend."""
     from ._raman import reference
     from .excited_population import _root
 
+    surfaces = [x is not None for x in (excited_mol, excited_hessian, adiabatic_energy)]
+    if any(surfaces):
+        if not all(surfaces):
+            raise ValueError('supply excited_mol, excited_hessian and adiabatic_energy together')
+        _positive(adiabatic_energy, 'adiabatic energy')
+        if _nonnegative(cutoff, 'cutoff'):
+            raise ValueError('cutoff applies only to the vertical-gradient model')
     _root(td, state)
     if td.e is None or state > len(td.e):
         raise ValueError('missing excitation energy for the requested state')
@@ -215,9 +223,15 @@ def td_model(td, state, hessian, mass, cutoff):
     obj = copy(td)
     obj._scf = mf
     mu = obj.transition_dipole()[state-1]
-    grad = obj.nuc_grad_method().kernel(state=int(state))
+    if excited_mol is None:
+        grad = obj.nuc_grad_method().kernel(state=int(state))
     if hessian is None:
         hessian = mf.Hessian().kernel()
-    model, info = gradient_model(mf.mol, hessian, energy, grad, mu, mass, cutoff)
+    if excited_mol is None:
+        model, info = gradient_model(mf.mol, hessian, energy, grad, mu, mass, cutoff)
+    else:
+        model, info = adiabatic_model(mf.mol, hessian, excited_mol, excited_hessian,
+                                      adiabatic_energy, mu, mass)
+        info['vertical_energy'] = energy*_WN
     info.update(state=int(state), backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
     return model, info
