@@ -256,3 +256,56 @@ state energies unchanged at the printed precision. The tests therefore
 point primarily to coordinate conversion. They do not establish an
 error in either DMRG algorithm. At shared coordinates the largest
 difference between block2 and the ORCA BLOCK table was 1.29e−10 Eh.
+
+## Optional Fiedler order
+
+Before the first solve, reorder the active columns explicitly if desired.
+A fixed order makes the returned densities and checkpoints directly
+interpretable in the chosen basis.
+
+```python
+from electrolites.dmrg import DMRGCI, fiedler_order
+
+h, _ = mc.get_h1eff()
+idx = fiedler_order(h, mc.get_h2eff())
+mo = mc.mo_coeff.copy()
+active = slice(mc.ncore, mc.ncore + mc.ncas)
+mo[:, active] = mo[:, active][:, idx]
+mc.fcisolver = DMRGCI(mc.mol, bond_dim=128)
+mc.kernel(mo)
+```
+
+For the spectral step see
+[Barcza et al., Phys. Rev. A 83, 012508, author version p. 6](https://arxiv.org/pdf/1008.4607#page=6).
+The graph here uses the exchange-based weights of
+[block2 orbital_reordering](https://block2.readthedocs.io/en/latest/api/pyblock2.html#pyblock2.driver.core.DMRGDriver.orbital_reordering).
+For version 0.5.4 its default simplifies in this real spin-free case to
+$W_{ij}=|(ij|ji)|+10^{-7}|h_{ij}|$ off the diagonal. This choice is
+invariant under orbital sign changes. We remove edges at or below
+`edge_tol` (default zero), group connected components by their first
+input site, and sort each by the second eigenvector of
+$\operatorname{diag}(W\mathbf1)-W$. The sign puts the first resolved
+entry below zero. Ties preserve input order. If either adjacent gap of
+the second eigenvalue is unresolved relative to the largest eigenvalue
+(default `eigen_tol=1e-10`), we keep that component in its input order.
+Disconnected or degenerate cases have no unique global ordering.
+
+```sh
+python -m benchmarks.dmrg --check-fiedler
+python -m benchmarks.dmrg --ordering scrambled --bonds 16 32
+python -m benchmarks.dmrg --ordering fiedler --bonds 16 32
+```
+
+The first command uses the native block2 driver directly in the standalone
+process. All ten random orthogonal rotations of H₁₆ gave the same order
+up to reversal. In the next two commands we separate even and odd sites
+in the initial frame of the uniform chain. That input order failed the
+sweep convergence criterion at both M values with final changes of
+1.45e−3 and 1.18e−3 Eh. Fiedler ordering recovered the chain order and
+the converged energies above within 2e−14 Eh. There is no guarantee
+of an optimal permutation for a general molecule.
+
+The root controls also include a rotated one-electron Hamiltonian with
+overlap magnitudes $1/\sqrt2$, for which matching correctly rejects an
+ambiguous assignment, and the $M_S=0$ triplet obtained independently
+by spin-lowering the $M_S=1$ FCI vector.

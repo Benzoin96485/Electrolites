@@ -4,9 +4,9 @@ from importlib.util import find_spec
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
-from pyscf import fci, gto, mcscf, scf
+from pyscf import ao2mo, fci, gto, mcscf, scf
 
-from electrolites.dmrg import DMRGCI, MPS, _products
+from electrolites.dmrg import DMRGCI, MPS, _products, fiedler_order
 
 requires_block2 = pytest.mark.skipif(find_spec('pyblock2') is None,
                                      reason='optional block2 package not installed')
@@ -197,3 +197,86 @@ def test_truncation_guard(tmp_path):
     assert energy > mc.e_tot + 1e-8
     with pytest.raises(ValueError, match='converged'):
         solver.match_roots(state, state)
+
+
+def test_fiedler_sign_fragments_and_laplacian_degeneracy():
+    # A four-site path, a fully symmetric triangle and an isolated site.
+    # The latter two have no preferred Fiedler order.
+    n = 8
+    h = np.zeros((n, n))
+    g = np.zeros((n,)*4)
+    for p, q in [(0, 5), (5, 2), (2, 6), (1, 4), (4, 7), (7, 1)]:
+        h[p, q] = h[q, p] = -1
+        for i, j in ((p, q), (q, p)):
+            g[i, j, i, j] = g[i, j, j, i] = 1.
+    expected = [0, 5, 2, 6, 1, 4, 7, 3]
+    assert fiedler_order(h, g).tolist() == expected
+    assert fiedler_order(h, ao2mo.restore(8, g, n)).tolist() == expected
+    assert fiedler_order(h, 0.*g).tolist() == expected
+    assert fiedler_order(h, 0.*g, one_electron=0.).tolist() == list(range(n))
+    phase = np.array([1, -1, -1, 1, -1, 1, 1, -1])
+    signs = np.outer(phase, phase)
+    assert fiedler_order(h*signs, g*np.outer(signs, signs).reshape(g.shape)).tolist() == expected
+    h[3, 5] = h[5, 3] = 1e-5
+    assert fiedler_order(h, g, edge_tol=1e-11).tolist() == expected
+
+
+@requires_block2
+def test_fiedler_density_covariance(tmp_path):
+    mc = _reference(4, 0, 1)
+    h, e = mc.get_h1eff()
+    g = ao2mo.restore(1, mc.get_h2eff(), 4)
+    order = fiedler_order(h, g)
+    signs = np.array([-1, 1, 1, -1])
+    transform = np.eye(4)[:, order]*signs
+    ht = transform.T @ h @ transform
+    gt = ao2mo.incore.full(g, transform, compact=False)
+    solver = DMRGCI(mc.mol, bond_dim=32, max_memory=384, scratch=tmp_path,
+                    davidson_tol=1e-20)
+    energy, state = solver.kernel(ht, gt, 4, mc.nelecas, ecore=e)
+    assert_allclose(energy, mc.e_tot, atol=2e-11, rtol=0)
+    ref = mc.fcisolver.make_rdm12(mc.ci, 4, mc.nelecas)
+    d, pair = solver.make_rdm12(state, 4, mc.nelecas)
+    assert_allclose(transform @ d @ transform.T, ref[0], atol=1e-9, rtol=0)
+    assert_allclose(ao2mo.incore.full(pair, transform.T, compact=False).reshape(g.shape),
+                    ref[1], atol=1e-9, rtol=0)
+
+@requires_block2
+def test_triplet_zero_projection(tmp_path):
+    mc = _reference(4, 2, 1)
+    h, e = mc.get_h1eff()
+    solver = DMRGCI(mc.mol, bond_dim=32, spin=2, max_memory=384, scratch=tmp_path,
+                    davidson_tol=1e-20)
+    energy, state = solver.kernel(h, mc.get_h2eff(), 4, (2, 2), ecore=e)
+    assert_allclose(energy, mc.e_tot, atol=1e-10, rtol=0)
+    # Apply S_minus to the independently obtained M=1 FCI vector.
+    lowered = sum(fci.addons.cre_b(fci.addons.des_a(mc.ci, 4, (3, 1), p), 4, (2, 1), p)
+                  for p in range(4)) / np.sqrt(2.)
+    assert_allclose(np.linalg.norm(lowered), 1., atol=1e-11, rtol=0)
+    ref = fci.direct_spin1.make_rdm1s(lowered, 4, (2, 2))
+    assert_allclose(solver.make_rdm1s(state, 4, (2, 2)), ref, atol=1e-9, rtol=0)
+    assert_allclose(solver.spin_square(state, 4, (2, 2)), [2., 3.], atol=2e-11, rtol=0)
+
+
+@requires_block2
+def test_one_electron_ambiguous_roots(tmp_path):
+    # Rotate the complete one-electron Hamiltonian through 45 degrees.
+    # Each new eigenstate has equal overlap magnitude with both old ones.
+    h = np.diag([-1., .8])
+    t = np.array([[1., -1.], [1., 1.]]) / np.sqrt(2.)
+    g = np.zeros((2,)*4)
+    solver = DMRGCI(nroots=2, bond_dim=8, scratch=tmp_path, max_memory=384)
+    _, old = solver.kernel(h, g, 2, (0, 1))
+    _, new = solver.kernel(t.T @ h @ t, g, 2, (0, 1))
+    assert_allclose(abs(solver.overlap(old, new)), 1/np.sqrt(2), atol=1e-10, rtol=0)
+    with pytest.raises(ValueError, match='ambiguous'):
+        solver.match_roots(old, new)
+    with pytest.raises(ValueError, match='insufficient overlap'):
+        solver.match_roots(old, new, min_overlap=.9)
+    da, db = solver.make_rdm1s(old[0], 2, (0, 1))
+    assert_allclose(da, 0., atol=2e-12)
+    assert_allclose(db, np.diag([1., 0.]), atol=2e-12)
+    d1, *higher = solver.trans_rdm1234(*old, 2, (0, 1))
+    assert_allclose(np.linalg.norm(d1), 1., atol=2e-12)
+    for d in higher:
+        assert_allclose(d, 0., atol=2e-12)
