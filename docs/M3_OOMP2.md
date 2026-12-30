@@ -82,7 +82,9 @@ f[x,y]=\frac1y\left(\frac{r(x)}{x}-\sum_{c\ne0}w_c\,
 Here $`h`$ is a difference of two orbital energies and does not depend on the
 summation indices. Each exponential therefore costs one matrix product. The
 code evaluates $`h\ge0`$ only and uses the symmetry for the rest, which
-avoids overflow and division by small differences.
+avoids overflow and division by small differences. For σ², the exponent
+also depends on the summed indices. A [blocked Gaussian divided
+difference](M3_OOMP2_REGULARIZATION.md) handles each trial determinant.
 
 **Orbital gradient.** Define $`\Gamma=\partial E_2/\partial B`$ for the fitted
 integrals $`B_{ia}^Q`$ and the Fock response $`G[D]=J[D]-K[D]`$. Per spin,
@@ -108,11 +110,12 @@ energy-weighted density $`W=\tfrac14(Y+Y^T)`$ with derivative integrals.
 ## Validation
 
 All in def2-SVP with the def2-SVP/C auxiliary basis or smaller bases
-(`tests/test_oomp2.py`, 47 CPU and 2 GPU tests, 13 s on four threads).
+(`tests/test_oomp2.py`, 53 CPU and 4 GPU tests, plus
+49 native and one-electron controls in `tests/test_oomp2_regularization.py`).
 
 | Check | Result |
 |---|---|
-| Energy at random nonstationary orbitals against explicit spin-orbital sums, RHF and UHF, five parameter sets | below 1e-9 Eh |
+| Energy at random nonstationary orbitals against explicit spin-orbital sums, RHF and UHF, seven parameter sets | below 1e-9 Eh |
 | Orbital gradient along random directions, finite differences with two steps | below 1e-7 Eh |
 | Fixed-orbital energies against the same sums, and PySCF's native DF-MP2 | below 1e-9 and 1e-10 Eh |
 | RHF = UHF for a closed shell: energy, density, nuclear gradient | 1e-10, 1e-6, 1e-7 a.u. |
@@ -185,6 +188,9 @@ $`1-e^{-\kappa\Delta}`$, which is not the derivative of its κ energy. With
 this change the RHF replay agrees within 1e-10 Eh. The UHF κ energy of NH2 also
 contains the same-spin difference above and is 1.3e-4 Eh below `OOMP2`. The ORCA manual states
 that only single-point energies are tested for regularized MP2.
+[Independent replay of 48 optimized energies](M3_OOMP2_REGULARIZATION.md)
+also reproduces the UHF κ electronic and spin traces. On H₂⁺, the
+native optimized energy changes with κ despite zero doubles energy.
 
 The numerical derivatives of the ORCA energies agree with the present dipole
 and gradient, not with the analytic ORCA values. For
@@ -209,8 +215,6 @@ and 5e-5 a.u. This remainder is not explained.
 * [Fixed-orbital response](M3_REGMP2_RESPONSE.md) requires separated occupied
   and virtual levels, a separated frozen core and tightly converged HF.
   [`dfmp2_grad`](M2_DFUMP2_GRAD.md) also supports unregularized calculations.
-* σ² is available for fixed orbitals only. Its divided difference does not
-  factorize as above.
 * A nonpositive $`\Delta`$ raises an error. During the optimization the step is
   shortened instead.
 * The optimizer finds a stationary point with a decreasing energy. It does not

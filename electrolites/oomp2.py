@@ -7,7 +7,7 @@ With D = e_a + e_b - e_i - e_j the correlation energy is
     r = 1                          MP2
     r = (1 - exp(-kappa D))^2      kappa
     r = 1 - exp(-sigma D)          sigma
-    r = 1 - exp(-sigma2 D^2)       sigma2 (fixed orbitals only)
+    r = 1 - exp(-sigma2 D^2)       sigma2
 
 and separate factors for the opposite- and same-spin parts. ``OOMP2`` makes
 E_HF[C] + E2[C] stationary with respect to all orbital rotations. The
@@ -539,11 +539,6 @@ class OOMP2(MP2):
     conv_tol_grad = 1e-6
     max_cycle = 100
     max_step = .3
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.reg.kind == 'sigma2':
-            raise NotImplementedError('sigma2 is available for fixed orbitals only')
 
     def _rotations(self, s):
         """Masks (row, column) of the independent rotations of spin s."""
