@@ -47,19 +47,21 @@ def read_cfour_x2c(directory, atom):
     return shells
 
 
+# Liu et al., DOI 10.1021/acs.jctc.8b01160.s001, Table S1 (bohr).
+# Reference eV values are the SR-ADC(2) column of de Moura and
+# Sokolov, DOI 10.1039/D1CP05476G, Table 1, displayed at 0.01 eV.
+CASES = [('HF', 'H 0 0 1.64523; F 0 0 -.08728', [691.99]),
+         ('H2O', 'O 0 0 .12441; H 0 1.42689 -.98721; H 0 -1.42689 -.98721', [538.68]),
+         ('CO', 'C 0 0 1.21815; O 0 0 -.91390', [540.95, 298.58])]
+
+
 def main():
     from electrolites.uadc_cvs import CVSIP
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     args = parser.parse_args()
-    # Liu et al., DOI 10.1021/acs.jctc.8b01160.s001, Table S1 (bohr).
-    # Reference eV values are the SR-ADC(2) column of de Moura and
-    # Sokolov, DOI 10.1039/D1CP05476G, Table 1, displayed at 0.01 eV.
-    cases = [('HF', 'H 0 0 1.64523; F 0 0 -.08728', [691.99]),
-             ('H2O', 'O 0 0 .12441; H 0 1.42689 -.98721; H 0 -1.42689 -.98721', [538.68]),
-             ('CO', 'C 0 0 1.21815; O 0 0 -.91390', [540.95, 298.58])]
-    for label, atom, table in cases:
+    for label, atom, table in CASES:
         elements = sorted({site.split()[0] for site in atom.split(';')})
         basis = {s: read_cfour_x2c(args.directory, s) for s in elements}
         mol = gto.M(atom=atom, basis=basis, unit='Bohr', verbose=0)

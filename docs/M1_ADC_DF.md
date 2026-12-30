@@ -1,8 +1,9 @@
 # GPU density fitting for molecular ADC(2) (G12)
 
 Use `.density_fit()` on [RADC](M1_ADC_PROPERTIES_ECD.md) or
-[UADC](M1_UADC_GPU.md) for EE, IP or EA. The [CVS-IP](M1_UADC_CVS.md)
-and [CVS-EE](M1_UADC_XAS.md) solvers inherit the same option.
+[UADC](M1_UADC_GPU.md) for EE, IP or EA. [Restricted CVS-IP and CVS-EE](M1_RADC_CVS.md)
+and unrestricted [CVS-IP](M1_UADC_CVS.md) and [CVS-EE](M1_UADC_XAS.md)
+inherit the same option.
 Fitting changes the two-electron integrals used for correlation.
 The supplied Hartree–Fock orbitals, orbital energies and SCF energy
 are held fixed.
@@ -53,9 +54,9 @@ excitation = xas.kernel(nroots=2)
   $d^T S d$ equals the active MO norm $X^T X$ for each block.
 - Frozen occupied and virtual indices, spin normalization and root order
   are the same as for conventional integrals. The CVS selector acts on
-  the excited-state space. CVS-EE applies the original choice of
-  `correlate_core` to the fitted ground amplitudes. Select core orbitals
-  in the original UHF indexing and leave those orbitals active.
+  the excited-state space. Solvers with a `correlate_core` switch apply
+  it to the fitted ground amplitudes. Select core orbitals in the
+  original RHF or UHF indexing and leave those orbitals active.
 
 ## Equations
 
@@ -106,8 +107,8 @@ three-center integrals on the device. MO transformations, metric solves,
 integral products, amplitudes and sigma contractions use double-precision
 device arrays. The CPU sets up basis and SCF metadata, evaluates one-electron
 overlap and dipoles, schedules work and receives the requested results.
-RADC diagonalizes the small projected Davidson matrix on the CPU.
-UADC diagonalizes its projected matrices on the GPU.
+Valence RADC diagonalizes the small projected Davidson matrix on the CPU.
+UADC and restricted CVS diagonalize their projected matrices on the GPU.
 
 - The builder stores the active pair factors and forms the needed
   `oooo`, `ovoo`, `ovvo` and `oovv` spin blocks by matrix products.
@@ -126,7 +127,7 @@ UADC diagonalizes its projected matrices on the GPU.
   within the installed GPU three-center kernel's orbital and auxiliary
   angular-momentum limits. Prebuilt DF objects and supplied fitted ERIs
   are rejected. This option does not add ROHF, spin-flip, periodic,
-  ADC(2)-x, ADC(3) or restricted CVS methods.
+  ADC(2)-x or ADC(3).
 
 ## Reproduction
 
