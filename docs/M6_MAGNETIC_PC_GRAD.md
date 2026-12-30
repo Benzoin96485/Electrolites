@@ -50,14 +50,16 @@ a spin density by a bare Fermi-contact factor would change this observable.
   charge of each nucleus. Use `"point"` or a fixed positive Gaussian
   exponent in bohr$^{-2}$ to decouple the dipole and charge models. The
   widths and nuclear g factors remain fixed during differentiation.
-* Real molecular UHF and UKS in vacuum, all electrons, integer occupations,
+* Real molecular UHF and UKS in vacuum or with
+  [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), all electrons, integer occupations,
   complete orbitals and a differentiable SCF solution are required.
   Conventional and fully fitted J/K use the corresponding response. Apply
   `scalar_relativistic` before `density_fit`. Both PySCF and GPU4PySCF
-  one-electron HF representations are supported.
+  one-electron HF representations are supported in vacuum. Use an
+  iterative `scf.uhf.UHF` reference for one electron in solution.
 * There is no orbital hyperfine term from SOC response, diamagnetic correction,
-  two-electron picture change, ROHF response, PCM response for these scalar
-  Hamiltonians, nonlocal functional, or applied field. Molecular one-center
+  two-electron picture change, ROHF response, frozen solvent support,
+  nonlocal functional, or applied field. Molecular one-center
   decoupling is unavailable at nonzero magnetic order. The original
   [nonrelativistic derivatives](M3_EFG_HFC_GRAD.md) retain their PCM path.
 

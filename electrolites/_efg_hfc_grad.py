@@ -223,7 +223,7 @@ def _equilibrium_pcm(mf, bare, xp):
     return bare.PCM(pcm)
 
 
-def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axes):
+def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axes, *, kernel=None):
     """Project the metric and Fock derivatives before the coupled solve."""
     slices = mf.mol.aoslice_by_atom()[:, 2:]
     residual = 0.
@@ -240,7 +240,7 @@ def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axe
                 block += xp.tensordot(directions[:, a], forces, axes=1)
             oo.append(metric)
             rhs.append(block[:, w == 0])
-        u, _, err = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo)
+        u, _, err = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, kernel=kernel)
         residual = max(residual, err)
         for i, (c, w, e) in enumerate(zip(coeff, occ, ei)):
             dc = xp.empty((len(directions), c.shape[1], e.size))
@@ -249,7 +249,7 @@ def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axe
     return [xp.concatenate(rows) for rows in rotations], residual
 
 
-def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=None):
+def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=None, kernel=None):
     """One nuclear response for all probe nuclei and both observables."""
     orbitals = _orbitals(mf, xp)
     c, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
@@ -286,9 +286,10 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=No
         _moving_grid(mf, kind, dm, h1)
     ei = [e[w > 0] for e, w in zip(energy, occ)]
     if axes is not None:
-        mo1, residual = _mode_response(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle, axes)
+        mo1, residual = _mode_response(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle, axes,
+                                       kernel=kernel)
         return orbitals, c, mo1, residual
-    mo1, _, residual = _nuclear(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle)
+    mo1, _, residual = _nuclear(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle, kernel=kernel)
     # The shared solver stores nuclear response on the host. Transfer it
     # once, outside the loop over probe sites.
     return orbitals, c, [xp.asarray(m) for m in mo1], residual
