@@ -258,8 +258,9 @@ operator change. The largest changes are $2.40\times10^{-6}$ Eh
 (0.53 cm⁻¹) in the SOC matrix, $5.78\times10^{-4}$ a.u. in the
 unmixed dipole and $7.10\times10^{-10}$ Eh in a level. This is a
 sensitivity test. Passing `s2_tol` does not bound the errors of
-individual couplings or dark-line intensities. The production method
-does not project or reoptimize the states.
+individual couplings or dark-line intensities. The screened `space.mix()`
+retains the original states. Use [`space.project()`](M3_SOC_PROJECTION.md)
+to project the generators and choose the spin-free energy model.
 
 ### Native ORCA 7.0.0 controls
 

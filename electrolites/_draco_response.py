@@ -1,4 +1,4 @@
-"""Equilibrium SCF Hessian and solute dipole response on DRACO iSwiG spheres."""
+"""Equilibrium SCF Hessian and solute dipole response in a polarizable medium."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -59,13 +59,18 @@ def _apt(mf, mo1, total):
     return mu
 
 
-def coupled(mf, fixed, response_tol, max_cycle, level_shift):
+def coupled(mf, fixed, response_tol, max_cycle, level_shift, *, reaction=None, label='DRACO'):
     """Backend one- and two-electron derivatives plus the full equilibrium solve."""
     xp = array_module(mf.mo_coeff)
-    inner = mf.undo_solvent().Hessian()
+    if reaction is None:
+        inner = mf.undo_solvent().Hessian()
+        reaction = mf.with_solvent._B_dot_x
+    else:
+        # A private bare reference with its own equilibrium gen_response.
+        inner = mf.Hessian()
     driver = SimpleNamespace(base=mf, mol=mf.mol, inner=inner, response_tol=response_tol,
                              max_memory=mf.max_memory, max_cycle=max_cycle, level_shift=level_shift)
-    solve = checked_solver(driver, label='DRACO')
+    solve = checked_solver(driver, label=label)
 
     def capture(*args, **kwargs):
         value = solve(*args, **kwargs)
@@ -85,17 +90,19 @@ def coupled(mf, fixed, response_tol, max_cycle, level_shift):
             grid2, grid1 = motion(mf)
             settings['grid_response'] = False
         elif not hasattr(inner, 'grid_response'):
-            raise NotImplementedError('GPU DRACO Hessians need moving-grid response')
+            raise NotImplementedError(f'GPU {label} Hessians need moving-grid response')
         else:
             settings['grid_response'] = True
             grids['cphf_grids'] = mf.grids
     if xp is not np:
-        gpu_response(inner, mf, settings, mf.with_solvent._B_dot_x)
+        gpu_response(inner, mf, settings, reaction)
     settings['make_h1'] = _with_fock(inner.make_h1, mf, fixed['fock1'], grid1)
     with lib.temporary_env(inner, **settings), lib.temporary_env(mf, **grids):
         electronic = host(inner.kernel())+grid2
     if not hasattr(driver, 'mo1'):
-        raise RuntimeError('backend bypassed equilibrium DRACO CPHF/CPKS')
-    dm = host(mf.with_solvent._total(mf.make_rdm1()))
+        raise RuntimeError(f'backend bypassed equilibrium {label} CPHF/CPKS')
+    dm = host(mf.make_rdm1())
+    if dm.ndim == 3:
+        dm = dm.sum(axis=0)
     apt = _apt(mf, driver.mo1, dm)
     return electronic, apt, driver.response_residual

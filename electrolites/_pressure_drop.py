@@ -129,9 +129,9 @@ def _level(level, r, shape=False):
     return g, h
 
 
-def _project(level, xyz, multiplier, a):
+def _project(level, xyz, multiplier, a, field=_level):
     """Implicit-function theorem applied twice to (r - a + lambda grad S, S)."""
-    m = 3*len(level.radii)
+    m = a[0].d.shape[1]
     count = len(multiplier)
     s, g, h = level.jet(xyz)
     k = np.zeros((count, 4, 4))
@@ -144,7 +144,7 @@ def _project(level, xyz, multiplier, a):
     v = [_Jet(x, np.zeros((count, m)), np.zeros((count, m, m)))
          for x in (*xyz.T, multiplier)]
     for order in (1, 2):
-        s, g = _level(level, v[:3])
+        s, g = field(level, v[:3])
         equations = [x-y+v[3]*z for x, y, z in zip(v[:3], a, g)]+[s]
         rhs = np.stack([q.d if order == 1 else q.h for q in equations], axis=1)
         response = np.linalg.solve(k, -rhs.reshape(count, 4, -1)).reshape(rhs.shape)
@@ -156,9 +156,9 @@ def _project(level, xyz, multiplier, a):
     return v[:3]
 
 
-def _geometry(level, a, r, unit, scheme):
+def _geometry(level, a, r, unit, scheme, field=_level, *, curvature=False):
     """Normal, signed distance, area Jacobian and projection gates."""
-    g, h = _level(level, r, shape=True)
+    g, h = field(level, r, shape=True)
     norm2 = _dot(g, g)
     if np.min(norm2.v) < 1.e-14:
         raise ValueError('critical point on the DROP level set')
@@ -195,7 +195,8 @@ def _geometry(level, a, r, unit, scheme):
     for name, x in zip(('critical', 'focal', 'horizon', 'reach'), (size, margin, cos, abs_p)):
         if name in scheme:
             gate *= x.chain(*drop.smoothstep(x.v, *scheme[name], second=True))
-    return normal, .5*p*p, np.sign(cos.v)*cos*jac**-1, gate
+    terms = normal, .5*p*p, np.sign(cos.v)*cos*jac**-1, gate
+    return terms+(.5*tr,) if curvature else terms
 
 
 def _composite(x, gates, i):

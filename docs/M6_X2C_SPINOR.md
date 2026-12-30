@@ -61,8 +61,10 @@ multiply $(\boldsymbol\sigma\cdot\mathbf p)\chi$, so the raw metric
 contains two copies each of $S$ and $2T$. The one-electron LS block
 is $2cT$. The SS block contains
 $(\boldsymbol\sigma\cdot\mathbf p)V(\boldsymbol\sigma\cdot\mathbf p)-4c^2T$.
-We recompute the kinetic metric and use a Cholesky factor before
-subtracting the rest energy. All electronic and negative-energy
+We rescale the two metrics separately by their diagonal norms and use
+Cholesky factors before subtracting the rest energy. Neither a scalar
+one-electron projector nor a simultaneous overlap eigenvalue cutoff is
+needed. This keeps both RKB partners for very tight orbitals. All electronic and negative-energy
 orbitals remain in the iteration. Each Fock diagonalization must yield
 exactly $2n$ eigenvalues on either side of $-c^2$.
 
@@ -154,6 +156,15 @@ one at −2.457e−8 Eh. The fixed-positive-space check alone gives negative
 curvatures even on the first branch. Relaxing the z solution recovers
 the lower energy within 3e−14 Eh on CPU and A100.
 
+For the independently optimized z solutions, a change of AO
+orthogonalization exposed the numerical sensitivity to the two soft
+modes. Commutator norms of 5.35e−14 and 2.91e−14 still allowed a
+1.24e−7 maximum difference in raw density. The soft curvatures agreed
+to 3.83e−15 Eh. The largest difference across the 126 electronic
+eigenvalues was 1.77e−10 Eh (7.84e−11 relative on that pair of modes).
+Reevaluating both Hessians on the identical density reduced the maximum
+difference to 1.78e−14 Eh. The regression now checks all three comparisons.
+
 For OH/6-31G* the default spinor solution has four downhill directions,
 the lowest at −0.008423 Eh. A separate default PySCF run reaches
 −75.435123721820 Eh. Matching the starting density instead recovers the
@@ -208,6 +219,13 @@ specified PySCF version and basis sets.
 | NH₂, uncontracted cc-pVDZ-DK | 2.93e−12 | 7.61e−11 |
 | PH₂, uncontracted cc-pVDZ-DK | 2.73e−12 | 6.22e−12 |
 | HBr, cc-pVDZ-DK | 4.55e−12 | 2.75e−11 |
+| HI, ANO-RCC@6s5p3d on I, cc-pVDZ-DK on H | 1.82e−12 | 1.44e−10 |
+| Xe, ANO-RCC@6s5p3d | 3.64e−12 | 3.60e−25 |
+
+HI and Xe use the finite Dyall nuclear charge model. The zero atomic
+gradient is a translation check. HI gives a nontrivial force comparison.
+For magnetic observables of an odd-electron spinor see
+[the Kramers-pair construction](M6_SPINOR_DOUBLET.md).
 
 The spherical spinor ERI test has maximum absolute error 1.28e−13
 on CPU and A100. Differentiating an independent spinor Coulomb probe
@@ -229,7 +247,12 @@ center derivatives before translation reduction.
 | Torque balance, Eh | 1.37e−10 | 1.37e−10 |
 
 Across these cases CPU and GPU energies differ by at most 8.53e−14 Eh
-and dipoles by 5.07e−14 atomic units.
+and dipoles by 5.07e−14 atomic units. Repeating all 912 displacements
+after the separate Cholesky orthogonalizations and translation reduction
+gave maximum force errors of 1.23e−10 Eh/bohr and dipole errors of
+5.06e−9 atomic units. For HBr the two-body gradient on a single CPU core
+took 92.06 s on all centers and 6.95 s with translation reduction.
+The largest change in that term was 4.75e−13 Eh/bohr.
 
 ## Reproduction
 
@@ -246,7 +269,7 @@ do
         python -m benchmarks.x2c_spinor --finite --field --label "$label" $device
     done
 done
-for label in oh nh2 ph2 Br
+for label in oh nh2 ph2 Br I Xe
 do
     python -m benchmarks.x2c_spinor --label "$label" --matched
 done
