@@ -199,7 +199,7 @@ register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_magnetism', 'soc_magnetism',
          doc='[G07, I01, I03] Projected spin Zeeman operators, state and powder '
-             'magnetic response, effective g and spin Hamiltonians')
+             'magnetic response, direct dipolar coupling, effective g and spin Hamiltonians')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
              'Full two-electron Breit-Pauli response for RHF in vacuum. '
@@ -220,6 +220,9 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_noci', 'spinor_noci',
+         doc='[B02, I01] Kramers-paired nonorthogonal CI in a common '
+             'positive-energy space with spin and Zeeman observables')
 register('spinor_doublet', 'spinor_doublet',
          doc='[B02, I01, I02] Kramers-pair Zeeman and magnetic hyperfine tensors, '
              'many-electron London orbitals and restricted magnetic balance')
@@ -330,6 +333,9 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('adc_soc', 'adc_soc',
+         doc='[G12, B03] Spin-resolved valence EE-ADC(2) singlet and triplet '
+             'densities, spin-orbit state interaction and intensity borrowing')
 register('adc_ic', 'adc_ic',
          doc='[G12, G14] Local valence EE-ADC(2) vibronic matrix derivatives, '
              'label transport, linear models and wavepacket dynamics')
