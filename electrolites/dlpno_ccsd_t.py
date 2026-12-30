@@ -25,6 +25,8 @@ unordered. Unspecified pairs use ``pno``. Triples entirely inside
 ``.fragment_energies`` holds a correlation breakdown in Hartree.
 For CCSD with at least two fragments, ``led=True`` also resolves the
 reference and strong-pair excitation types in ``.led`` (docs/M2_LED.md).
+For RHF, cc_convention='gross_unordered' applies gross atomic populations,
+spin-summed PNO occupations and unordered pair screening to the CC driver.
 
 For high-spin ROHF and UHF/QRO, ``.nuc_grad_method().kernel()`` uses
 the host adjoint by default. The local high-spin driver uses host
@@ -51,7 +53,7 @@ class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, integral_backend='dense', uhf_stability='check',
                  fragments=None, pair_levels=None, no_triples_fragments=None, led=False,
-                 led_localizer='boys', **opts):
+                 led_localizer='boys', *, cc_convention='default', cc_singles_scale=None, **opts):
         if uhf_stability not in ('check', 'follow', None):
             raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
         self.uhf_stability = uhf_stability
@@ -61,6 +63,17 @@ class DLPNO_CCSD_T:
         if integral_backend not in ('dense', 'local'):
             raise ValueError("integral_backend must be 'dense' or 'local'")
         self.integral_backend = integral_backend
+        if cc_singles_scale is not None:
+            if cc_convention != 'gross_unordered':
+                raise ValueError("cc_singles_scale requires cc_convention='gross_unordered'")
+            opts['cc_singles_scale'] = cc_singles_scale
+        if cc_convention != 'default':
+            if cc_convention != 'gross_unordered':
+                raise ValueError("cc_convention must be 'default' or 'gross_unordered'")
+            if (self._standalone_mp2 or integral_backend != 'dense' or mf.mol.spin
+                    or getattr(mf.mo_occ, 'ndim', 0) == 2):
+                raise NotImplementedError('cc_convention requires ordinary RHF CC with standard RI')
+            opts['cc_convention'] = cc_convention
         if isinstance(fragments, str):
             if fragments != 'auto':
                 raise ValueError("fragments must be an atom partition or 'auto'")
@@ -148,7 +161,7 @@ class DLPNO_CCSD_T:
 
     def _collect_fragments(self):
         s = self.solver
-        if getattr(s, 'fragment_plan', None) is not None:
+        if getattr(s, 'fragment_plan', None) is not None and not s.fragment_plan.isolated:
             ref = s.e_ref if hasattr(s, 'e_ref') else s.mf.e_tot
             self.fragment_energies = s.fragment_plan.result(ref, self.e)
 
@@ -163,6 +176,8 @@ class DLPNO_CCSD_T:
     run = kernel
 
     def nuc_grad_method(self, method='auto', **kwargs):
+        if 'cc_singles_scale' in self.opts:
+            raise NotImplementedError('Independent singles PNOs require an energy calculation')
         if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
             if 'fragments' in self.opts and not self._standalone_mp2:
                 raise NotImplementedError('Open-shell fragment gradients require standalone MP2')
@@ -170,7 +185,7 @@ class DLPNO_CCSD_T:
                 raise ValueError('Open-shell DLPNO gradients require the adjoint method')
             from electrolites.dlpno.open_gradient import OpenShellGradients
             return OpenShellGradients(self, **kwargs)
-        if 'fragments' in self.opts and not self._standalone_mp2:
+        if ('fragments' in self.opts or 'cc_convention' in self.opts) and not self._standalone_mp2:
             if self.triples or kwargs.get('level', 'auto') not in ('auto', 'ccsd'):
                 raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
             kwargs['level'] = 'ccsd'
