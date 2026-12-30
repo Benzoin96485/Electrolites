@@ -4,8 +4,10 @@
 global models and [15 long-range corrected models](M3_DH_TD_LC.md)
 for closed-shell molecules and, through UKS, for
 [open shells](#open-shell-references). The global entry points in
-[dh_td](../electrolites/dh_td.py) use conventional RKS, singlet or
-triplet linear response and a spin-resolved RI doubles correction.
+[dh_td](../electrolites/dh_td.py) use RKS, singlet or triplet linear
+response and a spin-resolved RI doubles correction. Both RKS and UKS
+accept conventional integrals (default) or a
+[density-fitted SCF and response](M3_TD_DF.md).
 Energies are in hartree and retain the original response root order.
 
 ## Usage
@@ -84,10 +86,10 @@ basis, real wavefunctions and a nonrelativistic all-electron molecule
 in vacuum. For a leading [frozen occupied core](M3_FROZEN_TD.md) use
 `dh_td.solve_frozen` before analysis. For independent occupied and
 virtual selections use [dh_td.solve_window](M3_TD_WINDOWS.md).
-For these global models,
-density-fitted SCF, corrections to transition
-moments and excited-state gradients of these double hybrids remain
-outside the validated scope.
+Choose `jfit` for fitted J with exact exchange or `jkfit` for fitting
+both J and K. The separate `auxbasis` in `analyze` controls the doubles
+fit. Corrections to transition moments and excited-state gradients of
+these double hybrids remain outside the validated scope.
 
 ## Full response projection
 
@@ -154,8 +156,8 @@ indices preserves their identities.
 
 `reference` returns UKS when `mol.spin` is nonzero. `analyze` then
 accepts spin-conserving UKS TDA or full TDDFT for all 24 models,
-including the [LC options](M3_DH_TD_LC.md) `jfit` and
-`doubles='orca7-nori'`.
+including [RI-J or RI-JK](M3_TD_DF.md). For conventional LC parents
+the [NoRI option](M3_DH_TD_LC.md) is also available.
 
 ```python
 from pyscf import gto, tdscf

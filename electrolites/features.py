@@ -575,7 +575,7 @@ register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
              'frozen cores or explicit occupied and virtual lists on CPU or GPU. '
-             'Independent same- and opposite-spin T and U coefficients.')
+             'Independent SCF and doubles fits, same- and opposite-spin T and U coefficients.')
 
 register('rohf_cis', 'rohf_cis',
          doc='[roadmap G03] Spin-scalar CIS/TDA and RPA on high-spin ROHF '
@@ -603,9 +603,12 @@ register('rocis_rixs', 'rocis_rixs',
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU for RKS and UKS, including '
-             'spin-component and opposite-spin scaling, frozen cores and spin-resolved '
-             'orbital selections.')
+             'independent RI-J or RI-JK parents, spin-component and opposite-spin scaling, '
+             'frozen cores and spin-resolved orbital selections.')
 
+register('stda', 'stda',
+         doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
+             'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '
@@ -661,6 +664,9 @@ register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
              'Gaussian or point solute potentials')
+register('tda_response', 'tda_response',
+         doc='[G01, I11, M3] Static one-electron and multipole response of '
+             'isolated restricted CIS/TDA states, including LR-C-PCM')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')

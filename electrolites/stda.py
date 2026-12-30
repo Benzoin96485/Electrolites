@@ -1,7 +1,8 @@
 """Simplified TDA and TD-DFT (sTDA, sTD-DFT) with atomic monopole integrals.
 
-RHF/RKS singlets and triplets and spin-conserving UHF/UKS roots. See
-docs/M6_STDA.md for the equations, parameter sources and validation.
+RHF/RKS singlets and triplets and spin-conserving UHF/UKS roots. The
+optional solvent model uses polarized SCF orbitals only. See docs/M6_STDA.md
+for the equations, parameter sources and validation.
 """
 from numbers import Integral, Real
 from typing import NamedTuple
@@ -124,6 +125,48 @@ def gammas(mol, par, hardness=None):
     return damped(mean, alpha), damped(ax*mean, beta) if ax else np.zeros_like(mean)
 
 
+def _solvent(mf, solvent):
+    """Validate a self-consistent reaction field without evaluating its response."""
+    pcm = getattr(mf, 'with_solvent', None)
+    if solvent is None:
+        if pcm is not None:
+            raise NotImplementedError("for SCF solvent polarization only, pass solvent='orbitals' "
+                                      "(no linear response)")
+        return None
+    if not isinstance(solvent, str) or solvent != 'orbitals':
+        raise ValueError("solvent must be None or 'orbitals' (no linear response)")
+    if pcm is None:
+        raise ValueError("solvent='orbitals' needs a solvated SCF reference")
+    method = str(getattr(pcm, 'method', '')).upper()
+    if method not in ('C-PCM', 'CPCM', 'COSMO'):
+        raise NotImplementedError('only C-PCM and COSMO SCF references are supported')
+    if pcm.frozen or getattr(pcm, 'frozen_dm0_for_finite_difference_without_response', None) is not None:
+        raise ValueError('a frozen solvent field is unsupported')
+    if hasattr(mf, '_point_model'):
+        mf._check_solved()
+    # Attaching PCM to an already converged vacuum calculation can preserve
+    # mf.converged. Require evidence that the SCF included the current field.
+    field = pcm._intermediates or {}
+    if (pcm.mol is not mf.mol or 'e_solvent' not in mf.scf_summary or pcm.v is None
+            or 'q_sym' not in field or 'v_grids' not in field or not pcm.surface
+            or not np.array_equal(host(pcm.surface['atom_coords']), mf.mol.atom_coords())):
+        raise ValueError('rerun SCF with the attached solvent')
+    eps = float(pcm.eps)
+    if not eps >= 1.:
+        raise ValueError('invalid static dielectric')
+    scale = 1. if np.isinf(eps) else (eps-1.)/(eps+(.5 if method == 'COSMO' else 0.))
+    cached = field.get('f_epsilon')
+    if cached is None or not np.isclose(float(cached), scale, atol=1.e-12, rtol=0.):
+        raise ValueError('rebuild the solvent and rerun SCF with the current dielectric')
+    # A separate call to pcm.kernel can replace both the potential and
+    # charges without updating the orbitals or SCF energy.
+    energy = .5*float(field['q_sym'] @ field['v_grids'])
+    tol = max(1.e-10, min(1.e-6, 10*mf.conv_tol))
+    if not np.isclose(energy, float(mf.scf_summary['e_solvent']), atol=tol, rtol=0.):
+        raise ValueError('stale solvent energy, rerun SCF')
+    return dict(mode='orbitals', method=method, eps=eps, linear_response=False)
+
+
 def _reference(mf):
     mol = mf.mol
     if not mf.converged:
@@ -131,8 +174,8 @@ def _reference(mf):
     if hasattr(mol, 'lattice_vectors') or not (mf.istype('RHF') or mf.istype('UHF')) or mf.istype('ROHF'):
         raise NotImplementedError('requires a molecular RHF/RKS or UHF/UKS reference')
     if (mol.cart or mol.has_ecp() or getattr(mol, 'pseudo', None) or np.any(mol.atom_charges() == 0)
-            or any(getattr(mf, k, None) is not None for k in ('with_solvent', 'with_x2c', 'mm_mol'))):
-        raise NotImplementedError('requires a spherical all-electron molecule in vacuum')
+            or any(getattr(mf, k, None) is not None for k in ('with_x2c', 'mm_mol'))):
+        raise NotImplementedError('requires a spherical all-electron molecule without X2C or MM charges')
     occ, energy = host(mf.mo_occ), host(mf.mo_energy)
     restricted = occ.ndim == 1
     full = 2. if restricted else 1.
@@ -189,29 +232,28 @@ class _Integrals:
             values.append(d)
         return values
 
-    def rows(self, left, right, backward=False):
-        """Blocks (row slice, column slice, A, B) for per-spin index lists."""
-        xp, start = self.xp, 0
-        for m, (i, a) in enumerate(left):
+    def _blocks(self, indices):
+        start = 0
+        for spin, (i, a) in enumerate(indices):
             for first in range(0, len(i), self.block):
-                p, q = i[first:first+self.block], a[first:first+self.block]
-                row = slice(start+first, start+first+len(p))
-                col = 0
-                for n, (j, b) in enumerate(right):
-                    column = slice(col, col+len(j))
-                    col += len(j)
-                    if not len(j):
-                        continue
-                    v = self.s*(self.k[m][:, p, q].T @ self.channels[n].ov[:, j, b])
-                    w = v.copy() if backward else None
-                    if m == n and self.ax:
-                        c = self.channels[m]
-                        v -= xp.einsum('Apq,Apq->pq', self.j[m][:, p[:, None], j], c.vv[:, q[:, None], b])
-                        if backward:
-                            w -= self.ax*xp.einsum('Apq,Apq->pq', self.k[m][:, p[:, None], b],
-                                                   c.ov[:, j, q[:, None]])
-                    yield row, column, v, w
+                stop = min(first+self.block, len(i))
+                yield spin, slice(start+first, start+stop), i[first:stop], a[first:stop]
             start += len(i)
+
+    def rows(self, left, right, backward=False):
+        """Block both axes, including the potentially large PT2 candidate list."""
+        xp = self.xp
+        for m, row, p, q in self._blocks(left):
+            for n, column, j, b in self._blocks(right):
+                v = self.s*(self.k[m][:, p, q].T @ self.channels[n].ov[:, j, b])
+                w = v.copy() if backward else None
+                if m == n and self.ax:
+                    c = self.channels[m]
+                    v -= xp.einsum('Apq,Apq->pq', self.j[m][:, p[:, None], j], c.vv[:, q[:, None], b])
+                    if backward:
+                        w -= self.ax*xp.einsum('Apq,Apq->pq', self.k[m][:, p[:, None], b],
+                                               c.ov[:, j, q[:, None]])
+                yield row, column, v, w
 
 
 def _split(masks, xp):
@@ -253,7 +295,7 @@ def _select(ints, ethresh, pthresh, ptlimit, xp):
 
 
 def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, window, par, block_size,
-           max_memory):
+           max_memory, solvent):
     if not all(isinstance(k, (bool, np.bool_)) for k in (tda, singlet, pt_shift)):
         raise ValueError('tda, singlet and pt_shift must be booleans')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
@@ -265,6 +307,7 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, wind
     if ptlimit < ethresh:
         raise ValueError('ptlimit must not be below ethresh')
     mol, xp, restricted, occ, energy, coeff = _reference(mf)
+    field = _solvent(mf, solvent)
     if not restricted and not singlet:
         raise ValueError('singlet applies only to a restricted reference')
     par = parameters(mf) if par is None else Parameters(*map(float, par))
@@ -297,11 +340,13 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, wind
                              for m, (c, (i, k)) in enumerate(zip(channels, index))])
     info = dict(configurations=config, primary=primary, pt_shift=host(shift), parameters=par,
                 multiplicity=(1 if singlet else 3) if restricted else None)
+    if field is not None:
+        info['solvent'] = field
     return a, b, channels, index, info
 
 
 def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
-             pt_shift=True, mo_window=None, parameters=None, block_size=256, max_memory=None):
+             pt_shift=True, mo_window=None, parameters=None, block_size=256, max_memory=None, solvent=None):
     """Dense A and B (None for TDA) on the SCF device, in Hartree.
 
     configurations has one row (spin, occupied MO, virtual MO) per axis with
@@ -309,13 +354,13 @@ def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh
     the second-order diagonal shift. See analyze for the arguments.
     """
     a, b, _, _, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                              mo_window, parameters, block_size, max_memory)
+                              mo_window, parameters, block_size, max_memory, solvent)
     return dict(a=a, b=b, **info)
 
 
 def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
             pt_shift=True, mo_window=None, parameters=None, nroots=None, origin='mass', multipoles=True,
-            block_size=256, max_memory=None):
+            block_size=256, max_memory=None, solvent=None):
     """sTDA (tda=True) or sTD-DFT roots, oscillator and rotatory strengths.
 
     hardness defaults to HARDNESS. It maps element symbols to (I-A)/2 in eV,
@@ -326,6 +371,11 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
     keeps occupied MOs down to LUMO - mo_window and virtual MOs up to
     HOMO + mo_window. parameters overrides the published (ax, alpha, beta).
     singlet=False gives RHF/RKS triplets.
+
+    For converged C-PCM or COSMO references pass solvent='orbitals'.
+    Polarization enters through the SCF orbital energies and coefficients
+    alone. No transition-density response or excited-state field is added.
+    block_size limits both dimensions of the configuration-pair tiles.
 
     All roots up to ethresh are returned, or the lowest nroots. Rows of x and
     y are states with x.x - y.y = 1. multipoles adds both gauges of ECD and
@@ -339,7 +389,7 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     a, b, channels, index, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                                         mo_window, parameters, block_size, max_memory)
+                                         mo_window, parameters, block_size, max_memory, solvent)
     xp, n = array_module(a), len(a)
     if nroots is not None and nroots > n:
         raise ValueError(f'only {n} configurations were selected')

@@ -145,8 +145,9 @@ def test_restrictions():
         cis_d.analyze(other, auxbasis=AUX)
     with pytest.raises(NotImplementedError, match='TDA'):
         cis_d.analyze(mf.TDHF().set(nstates=2).run(), auxbasis=AUX)
-    with pytest.raises(NotImplementedError, match='UHF CIS'):
-        cis_d.analyze(mf.density_fit().run().TDA().set(nstates=2).run(), auxbasis=AUX)
+    fitted = mf.density_fit().run(conv_tol=1e-11, conv_tol_grad=1e-8)
+    result = cis_d.analyze(fitted.TDA().set(nstates=2, conv_tol=1e-9).run(), auxbasis=AUX)
+    assert result['parent_fit'] == 'ri-jk' and result['reference'] == 'UHF'
     ks = dft.UKS(mf.mol, xc='pbe').run()
     with pytest.raises(NotImplementedError, match='UHF CIS'):
         cis_d.analyze(ks.TDA().set(nstates=2).run(), auxbasis=AUX)

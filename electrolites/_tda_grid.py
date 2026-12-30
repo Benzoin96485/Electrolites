@@ -25,7 +25,7 @@ def _slater(mf):
     return bool(terms) and all(code == 1 for code, _ in terms)
 
 
-def check(mf):
+def check(mf, *, fixed=False):
     g = mf.grids
     schemes = (gen_grid.original_becke,)
     radii = (None, radi.treutler_atomic_radii_adjust, radi.becke_atomic_radii_adjust)
@@ -38,9 +38,9 @@ def check(mf):
         radii = (None, gpu_radi.treutler_atomic_radii_adjust)
         # Fourth derivatives use the host library, whose build may lack LXC.
         xc = libxc
-    if g.becke_scheme not in schemes or g.radii_adjust not in radii:
+    if not fixed and (g.becke_scheme not in schemes or g.radii_adjust not in radii):
         raise NotImplementedError('requires original Becke weights with standard radius adjustment')
-    if g.atm_idx is None or g.quadrature_weights is None:
+    if not fixed and (g.atm_idx is None or g.quadrature_weights is None):
         raise ValueError('requires the SCF atomic grid and quadrature metadata')
     if not _slater(mf) and not xc.test_deriv_order(mf.xc, 4):
         raise NotImplementedError('analytic TDA Hessian needs fourth XC derivatives (Libxc with LXC)')
@@ -208,8 +208,11 @@ def _potential(a, a1, u, u1):
     n = a.shape[-1]
     g = .5*_dual(a, u).reshape(-1, n)
     phi = a.reshape(-1, n)
-    x = a1.reshape(len(a1), -1, n).transpose(0, 2, 1) @ g
-    return phi.T @ g, x+x.transpose(0, 2, 1)+.5*phi.T @ _dual(a, u1).reshape(len(a1), -1, n)
+    first = .5*phi.T @ _dual(a, u1).reshape(len(u1), -1, n)
+    if a1 is not None:
+        x = a1.reshape(len(a1), -1, n).transpose(0, 2, 1) @ g
+        first = x+x.transpose(0, 2, 1)+first
+    return phi.T @ g, first
 
 
 def first(mf, kind, d, size):
@@ -266,38 +269,56 @@ def _pair(x, y):
     return x.reshape(len(x), -1) @ y.reshape(len(y), -1).T
 
 
-def second(mf, r, p, singlet, t, size):
+def _variations(mf, kind, size, fixed):
+    if fixed:
+        xp = array_module(mf.mo_coeff)
+        for coords, w, _, _ in _td_grid._blocks(mf, xp, size, False):
+            a = _td_grid._ao(mf, coords, int(kind != 'LDA'), xp)
+            yield a, None, None, w, None, None
+    else:
+        for center, coords, w, dw, d2w in _blocks(mf, size):
+            yield (*_fields(mf, kind, center, coords, 2), w, dw, d2w)
+
+
+def second(mf, r, p, singlet, t, size, *, fixed=False):
     """Second variation of e_xc + v.r + p.f_t.p along the CP-SCF solution."""
     matrices = (r.ground, r.difference, .5*(p+p.T))
     xp = array_module(p)
     h = xp.zeros((len(t), len(t)))
     trans, trans1 = xp.zeros_like(p), xp.zeros_like(t)
     slater = _slater(mf)
-    for center, coords, w, dw, d2w in _blocks(mf, size):
-        a, a1, contract = _fields(mf, r.kind, center, coords, 2)
-        b = a1+a @ t[:, None]
+    for a, a1, contract, w, dw, d2w in _variations(mf, r.kind, size, fixed):
+        b = a @ t[:, None]
+        if not fixed:
+            b += a1
         rho, z, q = [_td_grid._density(a, m, r.kind, xp) for m in matrices]
         dr, dz, dq = [_density1(a, b, m, r.kind) for m in matrices]
         exc, v, fc, ft, kc, kp, lpp = _kernels(mf, r.kind, rho, q, singlet, slater)
         uq = xp.einsum('ijg,jg->ig', ft, q)
         duq = xp.einsum('ijg,xjg->xig', ft, dq)+xp.einsum('ijg,xjg->xig', kp, dr)
-        u0, u1 = _potential(a, a1, w*uq, w*duq+dw[:, None]*uq)
+        derivative = w*duq if fixed else w*duq+dw[:, None]*uq
+        u0, u1 = _potential(a, a1, w*uq, derivative)
         trans += u0
         trans1 += u1
         ur = v+xp.einsum('ijg,jg->ig', fc, z)+xp.einsum('jig,jg->ig', kp, q)
-        val = exc+(v*z+uq*q).sum(axis=0)
-        h += d2w @ val
+        if not fixed:
+            val = exc+(v*z+uq*q).sum(axis=0)
+            h += d2w @ val
         # Curvature in density space. The two cross terms occur twice.
         rr = fc+xp.einsum('ijkg,kg->ijg', kc, z)+lpp
         h += _pair(dr, w*xp.einsum('ijg,xjg->xig', rr, dr))
         h += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', ft, dq))
         mixed = _pair(dz, w*xp.einsum('ijg,xjg->xig', fc, dr))
         mixed += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', kp, dr))
-        grad = xp.zeros_like(a)
+        if not fixed:
+            grad = xp.zeros_like(a)
         for u, m, change in zip((ur, v, 2*uq), matrices, (dr, dz, dq)):
-            mixed += dw @ (change*u).sum(axis=1).T
-            grad += _dual(a, w*u) @ m
+            if not fixed:
+                mixed += dw @ (change*u).sum(axis=1).T
+                grad += _dual(a, w*u) @ m
             h += _pair(b, _dual(b, w*u) @ m)
-        mixed += _pair(a1, grad @ t[:, None].transpose(0, 1, 3, 2))
-        h += contract(grad)+mixed+mixed.T
+        if not fixed:
+            mixed += _pair(a1, grad @ t[:, None].transpose(0, 1, 3, 2))
+            h += contract(grad)
+        h += mixed+mixed.T
     return h, trans, trans1

@@ -61,7 +61,9 @@ two spin sectors for UHF/UKS. The response action is PᵀAP in TDA and
 diag(P,P)ᵀ L diag(P,P) in the full X,Y problem, where
 L = [[A,B],[−B,−A]]. The code scatters trial vectors before calling the
 parent response action and gathers the result. This keeps the reference
-orbital energies, density, exact exchange and XC kernel intact. Applying
+orbital energies, density, exchange operator and XC kernel intact. For
+[RI-J and RI-JK](M3_TD_DF.md) the action retains the SCF fit in the
+projected equations and residual. Applying
 a mask after solving the unprojected response generally gives different
 roots.
 

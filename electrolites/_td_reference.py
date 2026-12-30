@@ -9,23 +9,26 @@ from . import _td_response
 from ._population import array_module
 
 
-def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle):
+def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfields=0):
     """Estimate incremental workspace in decimal MB, excluding the input SCF."""
     mol = mf.mol
-    n, m = mol.nao, 3*mol.natm
+    n, m = mol.nao, nfields or 3*mol.natm
     # Adjoint Krylov basis and AO densities shared with the gradient.
     words = max_cycle*pairs+40*n*n
     cpu = array_module(mf.mo_coeff) is np
     if second:
-        # Cartesian AO derivatives, response matrices and eigensolver work.
-        words += 32*m*n*n+6*pairs*pairs
+        # AO derivatives, response matrices and eigensolver work.
+        words += 32*m*n*n+6*pairs*pairs+12*m*m
     if second and cpu:
         # The direct ERI pass and batched response actions run separately.
         # At most 11 density contractions, each with nine Cartesian outputs,
         # plus per-thread reductions and a shell quartet integral buffer.
         threads = lib.num_threads()
         shell = int(np.diff(mol.ao_loc_nr()).max())
-        direct = 11*9*(1+threads)*n*n+9*threads*shell**4
+        if nfields:
+            direct = 2*(1+threads)*max(m, min(32, pairs))*n*n+threads*shell**4
+        else:
+            direct = 11*9*(1+threads)*n*n+9*threads*shell**4
         transform = 0 if kind else max(128, n)*(n*(n+1)//2+ao2mo.incore.BLOCK)
         words += max(direct, transform, 6*min(32, pairs)*n*n)
     if cpu and mf._eri is None and (mol.incore_anyway or mf._is_mem_enough()):
@@ -39,7 +42,8 @@ def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle):
         derivatives = 2*(2*nvar)**(4 if second else 3)+2*(2*nvar)**2
         # The Becke denominator, numerator and product carry Cartesian
         # Hessians, while individual pair switches touch at most nine axes.
-        words += block_size*(24*m*n+(8 if second else 3)*m*m+derivatives+800)
+        grid = 80*m if nfields else (8 if second else 3)*m*m
+        words += block_size*(24*m*n+grid+derivatives+800)
         # The SCF response generator caches rho, Vxc and Fxc over the
         # supplied grid. Include an AO evaluation batch as well.
         points = getattr(mf.grids.weights, 'size', 0)
@@ -53,7 +57,7 @@ def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle):
 
 
 def prepare(td, state, block_size, root_tol, max_memory=None, *,
-            second=False, tda_only=True, max_cycle=80):
+            second=False, tda_only=True, max_cycle=80, nfields=0):
     """Validate a restricted derivative calculation and separate the solvent.
 
     Both spin sectors support full response for gradients and relaxed
@@ -88,16 +92,17 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     if len(occ) != mol.nao:
         raise NotImplementedError('requires a complete orbital basis')
     kind, exchange = _td_response._functional(mf)
-    work = _workspace(mf, plus.size, kind, block_size, second, bool(exchange), max_cycle)
+    work = _workspace(mf, plus.size, kind, block_size, second, bool(exchange), max_cycle,
+                      nfields=nfields)
     if solvent is not None:
-        work += solvent.workspace(second)
+        work += solvent.workspace(second, nfields=nfields)
     if work > max_memory:
         raise MemoryError(f'estimated TD derivative workspace {work:.1f} MB exceeds max_memory')
     if xp is not np:
         _tda_gpu.check_memory(work)
     if kind and second:
         from . import _tda_grid
-        _tda_grid.check(mf)
+        _tda_grid.check(mf, fixed=bool(nfields))
     c = mf.mo_coeff
     if not xp.allclose(c.T @ mf.get_ovlp() @ c, xp.eye(mol.nao), rtol=0., atol=1e-8):
         raise ValueError('nonorthonormal reference orbitals')

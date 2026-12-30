@@ -3,19 +3,32 @@
 The four channels are T(ss), T(os), U(ss), U(os) in ORCA 7 order.
 See docs/M3_CIS_D.md for the spin adaptation and numerical controls.
 """
-from copy import copy
+from copy import copy, deepcopy
 from numbers import Integral
 
 import numpy as np
 
+from ._doubles_parent import build_parent, parent_info
 from ._doubles_window import _SelectedResponse, solve_window
 from ._frozen_td import core_count, solve_frozen
 from ._population import array_module, host
 from .soc_td import _read_active, _reference
 
-__all__ = ['analyze', 'rescale', 'solve_frozen', 'solve_window']
+__all__ = ['reference', 'analyze', 'rescale', 'solve_frozen', 'solve_window']
 
 _CHANNELS = ('CTss', 'CTos', 'CUss', 'CUos')
+
+
+def reference(mol, *, gpu=False, jfit=None, jkfit=None):
+    """Build an unrun RHF parent, or UHF for nonzero mol.spin.
+
+    Set jfit for RI-J with exact exchange, or jkfit to fit both J and K.
+    Each option takes a parent auxiliary basis. The doubles fit is set
+    separately in analyze().
+    """
+    from pyscf import scf
+    mf = (scf.UHF if mol.spin else scf.RHF)(mol)
+    return build_parent(mf, gpu=gpu, jfit=jfit, jkfit=jkfit)
 
 
 def _scale(scaling):
@@ -30,6 +43,14 @@ def rescale(result, scaling):
     scale = _scale(scaling)
     shift = result['components'] @ scale
     return dict(result, scaling=scale, correction=shift, excitation=result['cis']+shift)
+
+
+def _doubles_basis(mol, auxbasis):
+    if auxbasis is None:
+        from pyscf import df
+        return df.make_auxbasis(mol, mp2fit=True)
+    # make_auxmol can expand 'autoaux' entries in the supplied dictionary.
+    return deepcopy(auxbasis)
 
 
 def _factors(mol, c, auxbasis, xp, rs=None):
@@ -130,10 +151,10 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     response solve as well. Use solve_frozen for leading cores or solve_window
     for explicit occupied and virtual indices on either backend.
     On CPU, PySCF's integer td.frozen is accepted too. The response uses
-    SCF integrals. Only the doubles correction is RI fitted (default MP2
-    fitting basis). Both ordinary and spin-scaled results use the full CIS
-    shift (lambda=1). Components and energies are small NumPy arrays. No SCF
-    or TD mutation.
+    the SCF integral choice (conventional, RI-J or RI-JK). The doubles
+    use an independent RI fit (default MP2 fitting basis). Both ordinary
+    and spin-scaled results use the full CIS shift (lambda=1). Components
+    and energies are small NumPy arrays. No SCF or TD mutation.
     """
     scale = _scale(scaling)
     if host(td._scf.mo_occ).ndim == 2:
@@ -259,12 +280,12 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
     from ._frozen_td import _Window, _project_action, core_windows
     _check_controls(block_size, denom_tol, root_tol)
     mf, mol = td._scf, td.mol
-    if (hasattr(mf, 'xc') != ks or (not ks and getattr(mf, 'with_df', None) is not None)
+    if (hasattr(mf, 'xc') != ks
             or getattr(td, 'with_solvent', None) is not None
             or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
             or getattr(mf, 'mm_mol', None) is not None):
         method = 'UKS' if ks else 'UHF CIS'
-        raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
+        raise NotImplementedError(f'requires molecular {method} in a spherical basis')
     frozen = getattr(td, 'frozen', None)
     # A GPU window response keeps the all-orbital object that it projects.
     plain = copy(getattr(td, '_td', td))
@@ -272,6 +293,7 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
     nelec, nmo, tda = _utd.reference(plain)
     if not ks and not tda:
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
+    parent = parent_info(mf)
     xp = array_module(mf.mo_coeff[0])
     occ = host(mf.mo_occ)
     if isinstance(td, _SelectedResponse):
@@ -309,9 +331,7 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
         coefficients.append(active)
     if not all(bool(xp.all(xp.isfinite(g) & (g > 0))) for g in gaps):
         raise ValueError('a positive reference orbital gap is required')
-    if auxbasis is None:
-        from pyscf import df
-        auxbasis = df.make_auxbasis(mol, mp2fit=True)
+    auxbasis = _doubles_basis(mol, auxbasis)
     factors = [_factors(mol, c, auxbasis, xp, rs) for c in coefficients]
     terms, closest = _spin_terms(factors, gaps, energies, vectors, xp, block_size, denom_tol)
     terms = host(terms)
@@ -325,7 +345,7 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
                 direct=terms[:, 3], min_abs_denominator=host(closest),
                 backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
                 singlet=None, reference='UKS' if ks else 'UHF', s2=s2.get('s2'), reference_s2=s2['reference_s2'],
-                naux=len(factors[0]), auxbasis=auxbasis, ncore=ncore)
+                naux=len(factors[0]), auxbasis=auxbasis, ncore=ncore, **parent)
 
 
 def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
@@ -334,12 +354,12 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
     mf = td._scf
     mol, occ, no = _reference(mf)
     if (hasattr(mf, 'xc') != ks or not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
-            or (not ks and getattr(mf, 'with_df', None) is not None)
             or getattr(td, 'with_solvent', None) is not None
             or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
             or getattr(mf, 'mm_mol', None) is not None):
         method = 'RKS' if ks else 'RHF CIS'
-        raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
+        raise NotImplementedError(f'requires molecular {method} in a spherical basis')
+    parent = parent_info(mf)
     xp = array_module(mf.mo_coeff)
     nv = len(occ)-no
     if isinstance(td, _SelectedResponse):
@@ -374,9 +394,7 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
     gap = eps[None, no:]-eps[:no, None]
     if not bool(xp.all(xp.isfinite(gap) & (gap > 0))):
         raise ValueError('a positive reference orbital gap is required')
-    if auxbasis is None:
-        from pyscf import df
-        auxbasis = df.make_auxbasis(mol, mp2fit=True)
+    auxbasis = _doubles_basis(mol, auxbasis)
     factors = _factors(mol, mf.mo_coeff[:, order], auxbasis, xp, rs)
     values, minimum = [], []
     for w, a in zip(energies, b):
@@ -393,4 +411,4 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
                 direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
                 backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
                 singlet=bool(td.singlet), reference='RKS' if ks else 'RHF', naux=len(factors), auxbasis=auxbasis,
-                ncore=ncore)
+                ncore=ncore, **parent)
