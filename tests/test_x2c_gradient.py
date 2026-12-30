@@ -84,3 +84,42 @@ def test_uniform_field_covariance():
         assert_allclose(getattr(b, key), getattr(a, key) @ rotation, atol=2.e-8, rtol=0.)
     z = pc.solve(mol, field=f, origin=-ref.ORIGIN, dm0=x.density, **opts)
     assert_allclose(z.gradient(), a.total, atol=3.e-9, rtol=0.)
+
+
+@pytest.mark.parametrize('label', ['cluster', 'lih'])
+def test_orbital_newton_and_jacobian(label):
+    from electrolites._x2c_orbitals import Rotations, polish
+
+    x = pc.solve(grad.system(label), conv_tol_grad=1.e-9)
+    rot = Rotations(x.integrals, x.mo_coeff, x.mo_occ)
+    z = np.random.default_rng(43).normal(size=rot.dim)
+    z /= np.linalg.norm(z)
+    h = rot.jacobian()
+    assert_allclose(h, h.T, atol=1.e-13)
+
+    def gradient(step):
+        return Rotations(x.integrals, rot.move(step*z), x.mo_occ).grad
+    fd = (gradient(1.e-5)-gradient(-1.e-5))/(2.e-5)
+    assert_allclose(fd, h @ z, atol=2.e-9, rtol=0.)
+    energy, _, c, n = polish(x.integrals, rot.move(1.e-5*z), x.mo_occ, 1.e-12, 2.e-9, 6)
+    assert n < 5 and Rotations(x.integrals, c, x.mo_occ).norm < 2.e-9
+    assert_allclose(energy+x.e_nuclear-x.integrals.mol.energy_nuc(), x.e_tot,
+                    atol=2.e-11, rtol=0.)
+    with pytest.raises(RuntimeError, match='outside'):
+        polish(x.integrals, rot.move(.05*z), x.mo_occ, 1.e-12, 2.e-9, 6)
+    with pytest.raises(ValueError, match='newton_cycles'):
+        pc.solve(x.integrals, newton_cycles=-1)
+
+
+def test_near_singular_pi_rotation():
+    mol = grad.system('oh')
+    f = ref.DIRECTION*.01
+    kw = dict(field=f, origin=ref.ORIGIN, conv_tol=1.e-12,
+              conv_tol_grad=2.e-9, newton_cycles=8)
+    x = pc.solve(mol, **kw)
+    d = np.zeros((2, 3))
+    d[0, 1] = .001
+    s = pc.solve(grad.displaced(mol, d), dm0=x.density, max_cycle=24, **kw)
+    assert s.residual < 2.e-8
+    assert_allclose(s.e_tot, -75.4362162453726+s.e_nuclear-s.integrals.mol.energy_nuc(),
+                    atol=1.e-10, rtol=0.)

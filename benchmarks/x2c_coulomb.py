@@ -210,7 +210,7 @@ def magnetic_scf(mol, *, gpu=False, c=12., step=4.e-5):
         mf.get_hcore = lambda *args: pt @ h @ p
         mf.get_veff = veff
         mf.direct_scf, mf.chkfile = False, None
-        mf.run(dm0=host(x.density), conv_tol=1.e-13, conv_tol_grad=2.e-9, max_cycle=150)
+        mf.run(host(x.density), conv_tol=1.e-13, conv_tol_grad=2.e-9, max_cycle=150)
         if not mf.converged:
             raise RuntimeError('RKB spin-dependent UHF failed to converge')
         return mf.e_tot

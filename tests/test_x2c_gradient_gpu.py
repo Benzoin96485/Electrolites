@@ -42,3 +42,16 @@ def test_four_component_split():
 def test_device_field_gradient():
     row = grad.check('cluster', gpu=True, field=True, directional=True)
     assert np.max(row['error']) < 4.e-8
+
+
+def test_oh_field_newton():
+    mol = grad.system('oh')
+    kw = dict(field=ref.DIRECTION*.01, origin=ref.ORIGIN, gpu=True,
+              conv_tol=1.e-12, conv_tol_grad=2.e-9, newton_cycles=8)
+    x = pc.solve(mol, **kw)
+    d = np.zeros((2, 3))
+    d[0, 1] = .001
+    s = pc.solve(grad.displaced(mol, d), dm0=x.density, max_cycle=24, **kw)
+    assert s.residual < 2.e-8
+    assert_allclose(s.e_tot, -75.4362162453726+s.e_nuclear-s.integrals.mol.energy_nuc(),
+                    atol=1.e-10, rtol=0.)

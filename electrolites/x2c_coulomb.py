@@ -338,6 +338,7 @@ class Result:
     density: object
     residual: float
     cycles: int
+    newton_steps: int
 
     @property
     def backend(self):
@@ -367,7 +368,7 @@ class Result:
 
 
 def solve(system, *, unrestricted=None, dm0=None, conv_tol=1.e-11, conv_tol_grad=None,
-          max_cycle=100, **options):
+          max_cycle=100, newton_cycles=0, **options):
     """SCF with the transformed two-electron integrals at every iteration.
 
     system is a molecule or the result of build(). A molecule takes
@@ -376,6 +377,8 @@ def solve(system, *, unrestricted=None, dm0=None, conv_tol=1.e-11, conv_tol_grad
     The positive-energy subspace is defined by the one-electron problem
     and is held fixed during the SCF. The mean-field Fock matrix and
     total energy include the entire projected scalar interaction.
+    newton_cycles permits extra local Newton steps after nonconverged
+    DIIS with a small occupied-virtual gradient (below 1.e-3).
     """
     if isinstance(system, Integrals):
         if options:
@@ -393,6 +396,9 @@ def solve(system, *, unrestricted=None, dm0=None, conv_tol=1.e-11, conv_tol_grad
         raise ValueError('invalid number of electrons for the AO basis')
     if (not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1):
         raise ValueError('max_cycle must be a positive integer')
+    if (not isinstance(newton_cycles, Integral) or isinstance(newton_cycles, bool)
+            or newton_cycles < 0):
+        raise ValueError('newton_cycles must be a nonnegative integer')
     conv_tol = _positive(conv_tol, 'conv_tol')
     if conv_tol_grad is not None:
         conv_tol_grad = _positive(conv_tol_grad, 'conv_tol_grad')
@@ -414,7 +420,12 @@ def solve(system, *, unrestricted=None, dm0=None, conv_tol=1.e-11, conv_tol_grad
     mf.max_cycle, mf.conv_tol = int(max_cycle), conv_tol
     converged, e, eps, coeff, occ = kernel(
         mf, conv_tol=conv_tol, conv_tol_grad=conv_tol_grad, dm0=dm0, dump_chk=False)
-    if not converged:
+    extra = 0
+    if not converged and newton_cycles:
+        from ._x2c_orbitals import polish
+        e, eps, coeff, extra = polish(ints, coeff, occ, conv_tol,
+                                      conv_tol_grad or np.sqrt(conv_tol), newton_cycles)
+    elif not converged:
         raise RuntimeError('spin-free X2C Coulomb SCF did not converge')
     dm = xp.asarray(mf.make_rdm1(coeff, occ))
     one, two = ints.energy(dm)
@@ -429,4 +440,4 @@ def solve(system, *, unrestricted=None, dm0=None, conv_tol=1.e-11, conv_tol_grad
         raise ArithmeticError('nonfinite SCF residual')
     return Result(ints, uhf, float(one+two+nuclear), one, two, float(nuclear),
                   xp.asarray(eps), xp.asarray(coeff), xp.asarray(occ), dm,
-                  residual, int(mf.cycles))
+                  residual, int(mf.cycles)+extra, extra)

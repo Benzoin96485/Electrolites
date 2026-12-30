@@ -33,6 +33,26 @@ The total energy includes $-\sum_A Z_A\mathbf E\cdot(\mathbf R_A-\mathbf O)$.
 The dipole is minus its derivative. The residual is the norm of $FDS-SDF$
 in the contracted AO basis, summed in quadrature over spins.
 
+For an almost stationary determinant on which DIIS stalls, set
+`newton_cycles=10`. This permits up to ten additional Newton steps
+after `max_cycle`. The option is off by default. It requires an initial
+occupied-virtual gradient norm below $10^{-3}$ and a dense orbital
+Jacobian that fits the workspace budget. `state.newton_steps` reports
+the number actually used. The real rotation $Z$ changes each spin
+density by $C_v Z C_o^T + C_o Z^T C_v^T$. The Jacobian action is
+
+$$
+F_{vv} Z-Z F_{oo}+C_v^T (\delta J - \delta K_\sigma) C_o .
+$$
+
+The Jacobian uses the projected interaction. Singular directions are
+dropped at a relative cutoff of $10^{-12}$ with unit scale floor.
+A thin SVD exponentiates the rotations. A bounded step and backtracking
+control the orbital residual. Both the energy and orbital criteria
+must pass. Canonicalization at the end only mixes orbitals of equal
+occupation. This local stationary-point procedure cannot establish
+global stability or resolve a choice of degenerate SCF states.
+
 ## Model and boundary
 
 [ORCA 7 Section 2.13.5](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/relativistic.html#exact-two-component-theory-x2c)
@@ -209,8 +229,8 @@ opposite magnetic fields and differences their full energy.
   reoptimizes the determinant as well. For the Gaussian He site of the
   three-electron HeH₂⁺ test, the spin slope was −0.19038595047 on CPU
   including +0.00006167878 from the interaction. The extrapolated finite
-  difference was −0.19038594965. The A100 slope differed from this
-  reference by $9.8\,10^{-9}$. The electric tests include both this ion
+  difference was −0.19038594947. The A100 slope differed from this
+  reference by $9.7\,10^{-9}$. The electric tests include both this ion
   and neutral LiH, plus a change of dipole origin.
 * A deliberately diffuse Gaussian nucleus ($\langle r^2\rangle=0.01875$
   bohr²) amplifies the contact derivative. The total contact density
@@ -254,3 +274,28 @@ $5.62\,10^{-8}$ bohr⁻³ in the total tensor and $1.07\,10^{-12}$
 bohr⁻³ in the explicit two-electron term. The largest case used seven
 blocks. The sign and magnitude of these changes are model differences.
 They do not diagnose an ORCA error.
+
+### Nuclear gradient controls
+
+The all-coordinate stencil used $h=0.001$ and $0.0005$ bohr with
+four-point extrapolation. HeH₂⁺, LiH, OH and Cartesian H₂O ran at
+zero and nonzero electric field. NH₂ and PH₂ used Gaussian nuclei at
+zero field. Each backend reoptimized **312 displaced determinants**.
+The first two columns below use the *central* AO density for component
+checks. Total derivatives use the relaxed determinant at each geometry.
+
+| Backend | Core | Interaction plus projection | Nuclear | Total | Translation | Torque |
+|---|---:|---:|---:|---:|---:|---:|
+| CPU | 9.68e−10 | 6.93e−10 | 5.58e−12 | 1.28e−9 | 2.05e−13 | 5.02e−10 |
+| A100 | 1.33e−9 | 7.55e−10 | 5.58e−12 | 1.69e−9 | 4.00e−15 | 8.98e−10 |
+
+The entries bound maximum absolute errors in Eh/bohr, except torque in
+Eh. The torque test includes $\boldsymbol\mu\times\mathbf E$.
+An independent dense RKB check differentiates the primitive tensor with
+the map held fixed and vice versa. The largest errors in these two pieces
+were $1.32\,10^{-11}$ and $1.49\,10^{-10}$ Eh/bohr respectively.
+For the OH field stencil, DIIS alone stalled on an oxygen displacement
+at orbital gradient $2.21\,10^{-9}$ in the CPU calculation, above the
+requested $2\,10^{-9}$. The local Newton option converged the whole
+stencil at the original tolerance, using 28 extra steps across the
+calculations on each backend. No failed point entered the error table.

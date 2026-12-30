@@ -45,7 +45,7 @@ def check(label, *, gpu=False, directional=False, step=.001, field=False, contra
     if label in ('nh2', 'ph2'):
         c = magnetic_pc.C_ORCA
     options = dict(light_speed=c, origin=ref.ORIGIN, gpu=gpu, uncontract=not contracted,
-                   conv_tol=1.e-12, conv_tol_grad=2.e-9, max_cycle=180,
+                   conv_tol=1.e-12, conv_tol_grad=2.e-9, max_cycle=90, newton_cycles=10,
                    field=ref.DIRECTION*(.01 if field else 0.))
 
     def solve(mol, dm=None):
@@ -63,12 +63,13 @@ def check(label, *, gpu=False, directional=False, step=.001, field=False, contra
     else:
         dirs = np.eye(xyz.size).reshape(-1, *xyz.shape)
     projected = np.einsum('kax,dax->dk', exact, dirs)
-    residual = []
+    residual, extra = [], [state.newton_steps]
     density = state.density
 
     def energy(offset):
         result = solve(displaced(mol, offset), density)
         residual.append(result.residual)
+        extra.append(result.newton_steps)
         e1, e2 = result.integrals.energy(density)
         return np.array([e1, e2, result.e_nuclear, result.e_tot])
 
@@ -88,7 +89,7 @@ def check(label, *, gpu=False, directional=False, step=.001, field=False, contra
                 projection=_max(g.projection), interaction=_max(g.interaction),
                 torque=_max(torque), translation=_max(force), error=errors.tolist(),
                 residual=max([state.residual, *residual]), coarse=_max(coarse-projected),
-                fine=_max(fine-projected), nfd=len(residual), seconds=elapsed)
+                fine=_max(fine-projected), nfd=len(residual), newton=sum(extra), seconds=elapsed)
     if not (_max(errors) < 2.e-6 and _max(force) < 1.e-7 and _max(torque) < 2.e-6):
         raise AssertionError(info)
     return info
