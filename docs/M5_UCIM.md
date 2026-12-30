@@ -47,6 +47,18 @@ print(z.parts, z.by_spin, z.t_by_spin)
   criterion of CIM on the combined list. Zero requests the full graph. A third
   option, `domains`, accepts a symmetric boolean adjacency matrix, diagonal true,
   in the same order. Domains refer to active occupied orbitals only.
+  To reuse a graph at the same geometry, pass `domains=x.near` together
+  with `c_lmo=[o.lmo for o in x.orb]`. Symmetry-equivalent localized
+  orbitals may exchange labels on a fresh localization. A graph indexed
+  by the old labels would then describe different pairs.
+  In 260 repeats with one to three threads on the symmetric He₅H
+  fixture, seven independent localizations returned a different
+  permutation. The direct elementwise pair difference reached
+  0.00554 Eh. Matching the occupied columns by absolute overlap
+  reduced the maximum to 9.48e−16 Eh. The largest difference in the
+  sum, before matching, was 1.60e−16 Eh. The [regression](../tests/test_ucim.py)
+  now pins the columns when testing cluster merging and independently
+  permutes the graph, signs and orbital order when testing covariance.
   `merge=True` reuses one solve for identical neighbourhoods. A proper subset
   stays separate. Use `x.build()` to inspect `x.near`, `x.spin`, `x.orb` and
   `x.clusters` or to rebuild them after changing the reference.
