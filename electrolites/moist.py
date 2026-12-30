@@ -503,6 +503,14 @@ class _Continuum:
             return _Layers(xp, s, kappa, 1./eps, 1./self.eps_inf-1./eps)
         return _Dielectric(xp, s, dielectric, self.method == 'SS(V)PE')
 
+    def _make_surface(self, ng, radii):
+        """Construct the host cavity before assembling solvent operators."""
+        return drop.for_molecule(
+            self.mol, ng, method=self.surface_discretization_method, table=self.radii_table,
+            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
+            scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=self._xp,
+            width_table=self.width_table, switch_cutoff=self.switch_cutoff)
+
     def build(self, ng=None):
         if self.frozen:
             raise NotImplementedError('a frozen solvent is not supported')
@@ -510,12 +518,8 @@ class _Continuum:
             raise RuntimeError('an isodensity cavity needs a density matrix: call kernel(dm)')
         xp = self._xp
         radii, self._radii_pull = (None, None) if self.radii is None else self.radii(self.mol)
-        s = self._host = drop.for_molecule(
-            self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng,
-            method=self.surface_discretization_method, table=self.radii_table,
-            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
-            scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=xp,
-            width_table=self.width_table, switch_cutoff=self.switch_cutoff)
+        n = gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng
+        s = self._host = self._make_surface(n, radii)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
         self.model = self._make_model(xp, s)
