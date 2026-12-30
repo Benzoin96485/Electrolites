@@ -245,10 +245,6 @@ class MagneticMultiplets(ProjectedMultiplets):
     momentum: np.ndarray
 
     @property
-    def _starts(self):
-        return np.array([i for i, (_, s, m) in enumerate(self.labels) if m == s])
-
-    @property
     def weights(self):
         """Spin-free output-root weights of each zero-field mixed level."""
         return np.add.reduceat(abs(self.vectors)**2, self._starts, axis=0)
@@ -376,7 +372,7 @@ class MagneticMultiplets(ProjectedMultiplets):
                                axes, float(residual), zfs)
 
     def zfs(self, parent=0, first=0, tol=1.e-9, *, min_weight=.5):
-        """SOC-only quadratic zero-field splitting in cm^-1 for S >= 1."""
+        """Selected quadratic zero-field splitting in cm^-1 for S >= 1."""
         result = self.spin_hamiltonian(parent, first, tol=tol, min_weight=min_weight)
         if result.zfs is None:
             raise ValueError('quadratic ZFS requires S >= 1')

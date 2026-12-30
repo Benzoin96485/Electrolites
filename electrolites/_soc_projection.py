@@ -3,7 +3,7 @@
 All projectors are normalized matrix units in SU(2). See
 docs/M3_SOC_PROJECTION.md for conventions, quadrature and validation.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from math import comb
 from numbers import Integral, Real
 
@@ -169,7 +169,9 @@ class ProjectedMultiplets(sm.Multiplets):
     gram is the overlap of projected highest weights. The columns of
     transform turn these into the orthonormal spin-free output roots.
     projected_h is the optional raw projected Hamiltonian in Eh relative
-    to the input SCF energy. Its overlap metric is gram.
+    to the input SCF energy. Its overlap metric is gram. soc and the
+    optional dipolar ssc are fixed operators in the spin-free sublevel
+    basis. The selected interactions determine the eigensystem.
     """
     input_roots: tuple
     input_energy: np.ndarray
@@ -177,6 +179,54 @@ class ProjectedMultiplets(sm.Multiplets):
     gram: np.ndarray
     transform: np.ndarray
     projected_h: np.ndarray | None
+    ssc: np.ndarray | None = field(default=None, kw_only=True)
+
+    @property
+    def _starts(self):
+        return np.array([i for i, (_, s, m) in enumerate(self.labels) if m == s])
+
+    @property
+    def hamiltonian(self):
+        """Selected zero-field Hamiltonian in the spin-free sublevel basis, Eh."""
+        mode = self.metadata.get('interactions', 'soc')
+        h = np.diag(self.spin_free.astype(complex))
+        if mode in ('soc', 'both'):
+            h += self.soc
+        if mode in ('ssc', 'both'):
+            h += self.ssc
+        return h
+
+    def with_interactions(self, interactions):
+        """Rediagonalize with 'soc', 'ssc' or 'both', retaining both operators."""
+        if interactions not in ('soc', 'ssc', 'both'):
+            raise ValueError("interactions must be 'soc', 'ssc' or 'both'")
+        if interactions != 'soc' and self.ssc is None:
+            raise ValueError('request spin_spin during projection to include SSC')
+        result = replace(self, metadata=dict(self.metadata, interactions=interactions))
+        result.energies, u = np.linalg.eigh(result.hamiltonian)
+        result.vectors = u
+        result.dipoles = u.conj().T @ result.unmixed_dipoles @ u
+        return result
+
+    def spin_spin_zfs(self, parent=0, *, tol=1.e-9):
+        """First-order SSC tensor (cm^-1) of one spin-free output root, zero-based."""
+        from .qdpt import _fit_zfs
+        sm._positive(tol, 'tol')
+        if self.ssc is None:
+            raise ValueError('request spin_spin during projection to include SSC')
+        if (not isinstance(parent, Integral) or isinstance(parent, bool)
+                or not 0 <= parent < len(self.roots)):
+            raise ValueError('parent must index a spin-free output root')
+        starts = self._starts
+        a = starts[parent]
+        s = self.labels[a][1]
+        if s < 1:
+            raise ValueError('quadratic ZFS requires S >= 1')
+        for i in starts:
+            if i != a and self.labels[i][1] == s and abs(self.spin_free[i]-self.spin_free[a]) <= tol:
+                raise ValueError('spin-free parent belongs to a degenerate group')
+        sl = slice(a, a+int(2*s+1))
+        return _fit_zfs(_spin(s), self.ssc[sl, sl]*nist.HARTREE2WAVENUMBER, 1.)
 
     def lines(self, temperature=0., *, tol=1.e-10, polarization=None):
         """Group length E1 sticks at temperature in K. tol groups adjacent levels in Eh.
@@ -256,7 +306,7 @@ class ProjectedMultiplets(sm.Multiplets):
         return host(density/(np.sqrt(2.*np.pi)*sigma))
 
 
-def _inputs(space, states, lower, higher, tol, model):
+def _inputs(space, states, lower, higher, tol, model, *, allow_reference=False):
     mol = space._mol
     n = space._coeff[0].shape[1]
     xp = array_module(space._coeff[0])
@@ -279,7 +329,7 @@ def _inputs(space, states, lower, higher, tol, model):
             columns.append(sm._pack(sec._x[idx], k, mol.nelec, n))
         if len(keys) > start:
             spans[k] = slice(start, len(keys))
-    if len(keys) < 2:
+    if len(keys) < 2 and not allow_reference:
         raise ValueError('select at least one excited or spin-flip root')
     x = xp.concatenate(columns)
     c0 = xp.zeros(len(keys))
@@ -297,6 +347,17 @@ def _checked(matrix, sign, name, tol=1.e-8):
     return .5*(matrix+other)
 
 
+def _rotations(space, x, c0, spins, points):
+    xp = array_module(x)
+    up = _join(space._plus, xp)[0]
+    unit = xp.eye(len(up))
+    nodes, weights = np.polynomial.legendre.leggauss(points)
+    for node, weight in zip(nodes, weights):
+        c, s = np.sqrt(.5*(1+node)), np.sqrt(.5*(1-node))
+        rot = _Rotation(c0, x, c*unit+s*(up.T-up))
+        yield rot, s/c, xp.asarray(.5*weight*(2*spins+1)*c**(2*spins))
+
+
 def _integrate(space, x, c0, spins, points, z, r, hamiltonian, magnetic=None):
     xp = array_module(x)
     ca, cb = space._coeff
@@ -305,19 +366,13 @@ def _integrate(space, x, c0, spins, points, z, r, hamiltonian, magnetic=None):
     az = _join(sm._operator(ca.T @ z @ ca, -cb.T @ z @ cb, None, nelec), xp)
     au = _join(sm._operator(None, None, ca.T @ z @ cb, nelec), xp)
     ad = _join(sm._operator(-ca.T @ r @ ca, -cb.T @ r @ cb, None, nelec), xp)
-    up = _join(space._plus, xp)[0]
-    unit = xp.eye(len(up))
-    nodes, weights = np.polynomial.legendre.leggauss(points)
     gram = xp.zeros((len(x), len(x)))
     h = xp.zeros_like(gram) if hamiltonian else None
     dip = xp.zeros((3, len(x), len(x)))
     same_z, adjacent = xp.zeros_like(dip), xp.zeros_like(dip)
     same = xp.asarray(spins[:, None] == spins)
     higher = xp.asarray(spins[:, None] == spins+1)
-    for node, weight in zip(nodes, weights):
-        c, s = np.sqrt(.5*(1+node)), np.sqrt(.5*(1-node))
-        rot = _Rotation(c0, x, c*unit+s*(up.T-up))
-        w = xp.asarray(.5*weight*(2*spins+1)*c**(2*spins))
+    for rot, ratio, w in _rotations(space, x, c0, spins, points):
         factor = same*w
         gram += factor*rot.gram
         if hamiltonian:
@@ -328,7 +383,7 @@ def _integrate(space, x, c0, spins, points, z, r, hamiltonian, magnetic=None):
             dip[axis] += factor*rot.one(ad[axis])
             flip = rot.one(au[axis])
             # The second term supplies the bra projection for rank one.
-            same_z[axis] += factor*(rot.one(az[axis])+2*(s/c)*flip)
+            same_z[axis] += factor*(rot.one(az[axis])+2*ratio*flip)
             adjacent[axis] += higher*w*flip
     same_z *= xp.asarray(spins/(spins+1.))
     return (_checked(host(gram), 1, 'Gram matrix'),
@@ -407,10 +462,16 @@ def _expand_operators(roots, energies, windows, reference_spin, dip, same, adjac
 
 def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight_tol=None,
             drop_linear=False, points=None, method='exact', auxbasis='def2-universal-jfit',
-            zeff=None, somf_device='auto', degeneracy_tol=1.e-7, magnetic=False):
+            zeff=None, somf_device='auto', degeneracy_tol=1.e-7, magnetic=False,
+            spin_spin=None, g_factor=nist.G_ELECTRON, ssc_memory_mb=256.):
     """Project generators from a previously solved MultipletSpace."""
     if not isinstance(magnetic, bool):
         raise ValueError('magnetic must be a boolean')
+    if spin_spin is not None and (not isinstance(spin_spin, str)
+                                  or spin_spin not in ('full', 'same_spin')):
+        raise ValueError("spin_spin must be None, 'full' or 'same_spin'")
+    sm._positive(g_factor, 'g_factor')
+    sm._positive(ssc_memory_mb, 'ssc_memory_mb')
     if energy_model not in ('tda', 'projected_hf'):
         raise ValueError("energy_model must be 'tda' or 'projected_hf'")
     hf = energy_model == 'projected_hf'
@@ -424,7 +485,8 @@ def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight
         raise ValueError('drop_linear is available only with projected_hf')
     if method not in sm.somf.PRESETS:
         raise ValueError('unknown SOMF method')
-    keys, e0, original, spans, c0, x = _inputs(space, states, lower, higher, degeneracy_tol, energy_model)
+    keys, e0, original, spans, c0, x = _inputs(
+        space, states, lower, higher, degeneracy_tol, energy_model, allow_reference=spin_spin is not None)
     ref = space.metadata['reference_spin']
     spins = np.asarray([ref+k for k, _ in keys])
     minimum = _order(space._coeff[0].shape[1], space._mol.nelectron, spins)
@@ -446,12 +508,20 @@ def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight
         roots, levels-levels[0], windows, ref, *(b.T @ a @ b for a in (dip, same, adjacent)))
     if not np.isfinite(so).all() or not np.allclose(so, so.conj().T, atol=1.e-9, rtol=0.):
         raise ValueError('invalid projected SOC')
-    e, u = np.linalg.eigh(np.diag(free)+so)
     info = dict(space.metadata, method=method, somf_device=device, degeneracy_tol=degeneracy_tol,
                 energy_model=energy_model, jk=jk, points=points, minimum_points=minimum, weight_tol=weight_tol,
                 sectors=diagnostics, reference_shift=levels[0], drop_linear=drop_linear)
+    ssc = None
+    if spin_spin is not None:
+        from ._soc_projected_ssc import matrix
+        ssc, options = matrix(space, x, c0, spins, points, b, labels, spin_spin, g_factor, ssc_memory_mb)
+        info.update(options, interactions='both')
+    total = np.diag(free)+so
+    if ssc is not None:
+        total += ssc
+    e, u = np.linalg.eigh(total)
     result = ProjectedMultiplets(roots, labels, s2, free, so, e, u, mu, u.conj().T @ mu @ u,
-                                 info, keys, e0, original, gram, b, h)
+                                 info, keys, e0, original, gram, b, h, ssc=ssc)
     return angular.attach(result) if magnetic else result
 
 
@@ -464,11 +534,16 @@ def projected_multiplets(mf, states=(), *, lower=(), higher=(), collinear='col',
     projected span for conventional UHF. Only that model supports explicit
     rank reduction with drop_linear=True. magnetic=True also projects
     the orbital Zeeman and momentum operators for magnetic observables.
-    See docs/M3_SOC_PROJECTION.md and docs/M3_SOC_PROJECTED_MAGNETISM.md.
+    spin_spin='full' adds the two-electron dipolar interaction. 'same_spin'
+    restricts this term to equal total spin. g_factor enters only this term.
+    With spin_spin enabled and no excited states, project the reference
+    determinant alone, skipping TDA. ssc_memory_mb sets the approximate
+    contraction workspace budget in MB.
+    See docs/M3_SOC_PROJECTION.md, docs/M3_SOC_PROJECTED_MAGNETISM.md and
+    docs/M3_SOC_PROJECTED_SSC.md.
     """
     changes = [k for k, sel in ((0, states), (-1, lower), (1, higher)) if np.size(sel)]
-    if not changes:
+    if not changes and options.get('spin_spin') is None:
         raise ValueError('select at least one excited or spin-flip root')
-    space = sm.multiplet_space(mf, changes, collinear=collinear, samples=samples,
-                               root_tol=root_tol, canonical_tol=canonical_tol)
+    space = sm._snapshot(mf, changes, collinear, samples, root_tol, canonical_tol)
     return project(space, states, lower=lower, higher=higher, **options)
