@@ -11,6 +11,8 @@ real orbitals in a spherical basis, vacuum and all orbitals active.
 virtual orbitals for each spin. An additional [pair mask](M3_TD_PAIR_MASK.md)
 restricts the singles in these lists. Build the GPU parent before the SCF to
 keep the device and host range parameters consistent.
+[Energy-corrected absorption and ECD](M3_DH_TD_STRENGTH.md)
+use the same projection and doubles operator options.
 The correction changes the excitation energies in the original root
 order. [Analytic gradients and permanent dipoles](M3_DH_TD_GRAD.md)
 are available for conventional RKS and [spin-conserving UKS](M3_UDH_TD_GRAD.md)
