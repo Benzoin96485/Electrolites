@@ -480,6 +480,11 @@ register('cim', 'cim',
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')
+register('vibrational_resonance', 'vibrational_resonance',
+         doc='[I13] Static properties in resonantly mixed GVPT2 states and thermal ensembles.')
+register('cc_soc_zfs', 'cc_soc_zfs',
+         doc='[I03] Second-order SOC splitting for an isolated triplet in complete CCSD '
+             'or an explicitly constrained truncated model.')
 register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')

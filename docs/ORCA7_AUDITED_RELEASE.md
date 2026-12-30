@@ -40,14 +40,15 @@ and a reproduction of an experiment are separate claims.
 | Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF and [UHF](M5_UCCSD_F12.md), conventional unscaled triples. The largest matched RHF F12 residual is 1.46e−8 Eh. The UHF comparison isolates a separate quadratic contribution in the ORCA data. |
 | Local explicit correlation | [MP2-F12](M5_DLPNO_F12.md) and [CCSD(T)-F12](M5_DLPNO_CCSD_F12.md) in pair spaces | Dense closed-shell C and D energies. Global fitting kernels, conventional triples and documented domain and singles errors. |
 | Fragment field response | [Relaxed densities and dipoles by energy and fragment pair](DLPNO_FRAGMENT_FIELD.md) | Fixed discrete domains, RHF or high-spin MP2 and CCSD. Global singles do not belong to individual pairs. |
-| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection, global frozen core and no triples. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
+| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection and a global frozen core. For RHF, [T0 and iterative triples](DLPNO_FRAGMENT_TRIPLES.md) include gradients, relaxed densities and dipoles. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
 | Doublet pair spaces | [NEV-PNOs and independent singles](DLPNO_NEV_DOUBLET.md) in CCSD, T0 and LED | One alpha SOMO and at least one active doubly occupied orbital. The [SOMO sign control](DLPNO_SOMO_SIGN.md) changes only the auxiliary pair. No analytic gradients in this mode. |
 | RHF pair ranks | [Gross populations, unordered thresholds and optional independent singles](DLPNO_CC_RANKS.md) for DLPNO-CCSD(T) and LED, plus [HFLD controls](DLPNO_CC_RANKS.md#hfld-controls) | Independent singles apply to energies. Analytic gradients require shared spaces. Pair ranks alone do not determine the virtual localization. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
-| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
+| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations, or [mixed GVPT2 states](M3_VIBRATIONAL_RESONANCE.md) with a finite ensemble. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
+| CCSD spin–orbit splitting | [One-electron and mean-field SOC](M6_CC_SOC_ZFS.md), including finite-field controls | The complete model requires an isolated two-electron or two-hole triplet. Truncated CCSD requires explicit selection of the constrained orientation derivative. |
 | CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. [Transverse FC and SD](M6_CC_TRANSVERSE.md) require a specified model. The intersite gauge term covers one-electron operators. |
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
@@ -254,14 +255,16 @@ python -m pytest -q -rs tests/test_dlpno_{dipole_bound,distant_pairs,distant_orc
 python -m benchmarks.dlpno_fock --molecule bh3 ch3 --complete --rotate --slope
 python -m benchmarks.dlpno_distant_audit --gpu
 python -m benchmarks.dlpno_ccsd_f12 --gpu
-python -m pytest -q -rs tests/test_vibrational_average.py
+python -m pytest -q -rs tests/test_vibrational_average.py tests/test_vibrational_resonance.py
 python -m benchmarks.vibrational_average_orca --verify
 python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py
 python -m benchmarks.mp2_magnetic
 python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
 python -m benchmarks.mp2_magnetic_noc
-python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py
+python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py tests/test_cc_soc_zfs.py
+python -m benchmarks.cc_soc_zfs --fields
+python -m pytest -q -rs tests/test_dlpno_fragment_triples.py
 python -m pytest -q -rs tests/test_casscf_ramsey.py tests/test_cas_srdft_roots*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_field*.py
 python -m pytest -q -rs tests/test_cas_ramsey.py tests/test_dlpno_ucc_empty.py

@@ -150,7 +150,9 @@ pair. High-spin CCSD separates the reference, unordered fragment pairs
 and five correlation components. The total includes global singles.
 [Field response](docs/DLPNO_FRAGMENT_FIELD.md) gives relaxed densities
 and dipoles for total energies and individual terms of closed-shell
-and high-spin DLPNO-MP2 and CCSD. All these derivatives hold the
+and high-spin DLPNO-MP2 and CCSD. For RHF,
+[fragment triples](docs/DLPNO_FRAGMENT_TRIPLES.md) include gradients and
+one-electron response through T0 and iterative triples. These derivatives hold the
 choice of discrete pair and orbital domains fixed.
 
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
@@ -501,10 +503,12 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
 | [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |
 | [CAS nuclear spin couplings](docs/M6_CAS_RAMSEY.md) | `cas_ramsey.spin_spin` [E] | FC, SD, cross terms, PSO and DSO for a fixed-orbital isolated multiplet. CPU or GPU. |
+| [Second-order spin–orbit splitting](docs/M6_CC_SOC_ZFS.md) | `cc_soc_zfs.zfs` [E] | UHF CCSD on CPU or GPU. Complete two-electron or two-hole triplets, or an explicitly constrained orientation response for truncated CCSD. |
 | [Transverse CCSD nuclear spin response](docs/M6_CC_TRANSVERSE.md) | `cc_transverse.spin_spin(st, mode=...)` [E] | Spin-flip FC, SD and both cross terms. Specify a spin bias, a fixed magnetization or a zero-field projection. In truncated UCCSD this projection is a constrained model. |
 | [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. Open-shell [longitudinal FC and SD](docs/M6_CC_LONGITUDINAL.md) use a specified spin axis. |
 | [High-spin DLPNO-CCSD densities and properties](docs/M5_DLPNO_HFC.md) | `dlpno_hfc.kernel` [E] | QRO and ROHF. Contact and spin-dipolar hyperfine tensors, EFG and spin populations. Ordinary PNO levels, optional GPU. |

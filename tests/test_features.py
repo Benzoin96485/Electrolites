@@ -122,6 +122,7 @@ drivers = {
     'adld': 'interaction_density',
     'mp2_magnetic': 'shielding', 'oomp2': 'MP2',
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
+    'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
     'cc_magnetic': 'solve',
     'dlpno_hfc': 'kernel',

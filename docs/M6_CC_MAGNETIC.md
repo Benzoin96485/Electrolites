@@ -48,7 +48,9 @@ j["K_spin"][0]                                   # 7 × 7 operator response
 
 The implementation excludes CCSD(T), CC2, CC3 and CCSDT, the other methods of `cc_family` (see below), ROHF,
 density fitting, ECPs with London orbitals or g, X2C, solvent, the explicit two-electron spin–orbit operator
-(`SOC2` of ORCA), the spin–orbit part of the ZFS and the two-electron hyperfine gauge correction.
+(`SOC2` of ORCA) and the two-electron hyperfine gauge correction.
+For the [spin–orbit part of ZFS](M6_CC_SOC_ZFS.md), pass the CCSD solution
+to `cc_soc_zfs.zfs` and check the conditions on the spin multiplet.
 
 ## Definition
 
