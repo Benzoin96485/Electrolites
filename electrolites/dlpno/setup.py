@@ -8,11 +8,10 @@ Pinski et al., JCP 143, 034108 (2015) and their Psi4 implementation
 fitting domains, PAO domains completed by atom.
 """
 import numpy as np
-from .screening import row_above, column_above, mask_pairs, empty_mask_like
-import scipy.linalg
+from .screening import row_above, column_above, mask_pairs
+from .screening import empty_mask_like as empty_mask_like  # Re-exported for solver setup.
 from contextvars import ContextVar
 
-from pyscf import lib
 from pyscf.dft import gen_grid, numint, radi
 from pyscf.data import elements
 
@@ -129,8 +128,12 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
         # PySCF's CIAH Boys with the dipole tensors on the device
         # (electrolites.lo_gpu): same objective and driver, no per-step AO work
         try:
-            from electrolites.lo_gpu import Boys
+            import cupy as cp
         except ImportError:
+            cp = None
+        if cp is not None and cp.is_available():
+            from electrolites.lo_gpu import Boys
+        else:
             Boys = lo.Boys
         loc = Boys(mol, c_act)
         if hasattr(loc, 'save_dipoles') and method.lower() != 'boys_checked':
@@ -233,9 +236,12 @@ def compute_doi(mol, C_lmo, C_pao, grid=(25, 50), blksize=4096, need_uv=True):
     import cupy as cp
     try:
         from gpu4pyscf.dft import numint as gnum
-        ev = lambda c: gnum.eval_ao(mol, cp.asarray(c))
+
+        def ev(c):
+            return gnum.eval_ao(mol, cp.asarray(c))
     except ImportError:
-        ev = lambda c: cp.asarray(numint.eval_ao(mol, c))
+        def ev(c):
+            return cp.asarray(numint.eval_ao(mol, c))
     nl, nu = C_lmo.shape[1], C_pao.shape[1]
     L, P = cp.asarray(C_lmo), cp.asarray(C_pao)
     ij = cp.zeros((nl, nl))
@@ -406,7 +412,7 @@ class Domains:
 def union(*lists):
     if not lists:
         return np.zeros(0, int)
-    return np.unique(np.concatenate([np.asarray(l, dtype=int) for l in lists]))
+    return np.unique(np.concatenate([np.asarray(indices, dtype=int) for indices in lists]))
 
 
 class SparsePairIndex:

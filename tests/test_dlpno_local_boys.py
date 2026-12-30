@@ -25,6 +25,27 @@ def test_default_boys_escapes_symmetric_occupied_saddle():
     assert np.min(np.abs(np.diag(v.T @ r[2] @ v))) > 3.
 
 
+@pytest.mark.parametrize('available', [False, True])
+def test_boys_device_probe_does_not_hide_solver_errors(monkeypatch, available):
+    cp = pytest.importorskip('cupy')
+    from electrolites import lo_gpu
+    from electrolites.dlpno.setup import localize
+
+    monkeypatch.setattr(cp, 'is_available', lambda: available)
+
+    class FailingBoys(lo.Boys):
+        def kernel(self):
+            raise RuntimeError('device localization failed')
+
+    monkeypatch.setattr(lo_gpu, 'Boys', FailingBoys)
+    mol = gto.M(atom='He 0 0 0', basis='sto-3g', verbose=0)
+    if available:
+        with pytest.raises(RuntimeError, match='device localization failed'):
+            localize(mol, np.eye(1))
+    else:
+        np.testing.assert_allclose(localize(mol, np.eye(1)), np.eye(1))
+
+
 def reference_action(dipoles):
     # The molecular integral is replaced, not the reference Hessian code.
     n = dipoles.shape[1]
