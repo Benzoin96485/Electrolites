@@ -202,14 +202,26 @@ Releasing O 1s in d-aug-cc-pVTZ increases the two levels to 7.186138
 and 8.829083 eV, with a gap of 1.642945 eV and length strength 0.315818.
 The conventional, frozen-core d-aug-cc-pVTZ result is 7.173071,
 8.816560, 1.643489 eV and 0.316086. This distinguishes the size of
-the fit dependence from the effect of core correlation. In a sequential
-run the full conventional GPU integral transformation ran out of
-memory in the 126-AO calculation on the 40 GiB A100. The benchmark's
-`--conventional` option therefore transforms exact integrals on the
-host, transfers the packed pairs and expands the four-virtual block
-in device slabs. For the other three bases, both core choices, the
-host-pair and direct GPU routes agree within 4.8e−11 for all four
-reported quantities.
+the fit dependence from the effect of core correlation. The original sequential
+conventional GPU run exhausted the 40 GiB A100 at 126 AOs. The
+`--conventional` option transforms exact integrals on the host,
+transfers packed pairs and expands the four-virtual block in
+device slabs. The `--direct` option now uses the
+[AO exchange ladder](M1_ADC_EXCHANGE.md), [physical singlets](M1_RADC_LOWEST.md)
+and restoration of the CUDA stack after each conventional
+transformation. Both options ran all four bases with and without
+O 1s correlation on a single A100-SXM4-40GB. The same eight cases
+were also run with RI. The sixteen published figures at the printed
+precision are reproduced by the frozen O 1s RI model.
+
+The direct and host-pair conventional paths gave the same four
+symmetry labels in every case. The largest differences between
+them were $9.95\times10^{-10}$ eV for either level,
+$4.38\times10^{-10}$ eV for the gap, $1.04\times10^{-9}$ for
+the length oscillator strength and $4.62\times10^{-9}$ for
+velocity. These comparisons used independent SCF solves in
+separate processes. The conventional calculation does not
+reproduce every rounded RI value.
 
 ## Independent density and strength checks
 
@@ -339,6 +351,7 @@ python -m benchmarks.adc_esa --long-wave
 python -m benchmarks.adc_esa --gpu --adcc
 python -m benchmarks.adc_esa_water
 python -m benchmarks.adc_esa_water --conventional
+python -m benchmarks.adc_esa_water --direct
 python -m benchmarks.adc_esa --density-timing --nroots 6 --repeat 3 --basis sto-3g cc-pvdz cc-pvtz
 python -m benchmarks.adc_esa --gpu --timing --nroots 4 --repeat 3
 python -m pytest -q tests/test_adc_esa.py tests/test_adc_ops.py tests/test_ops.py

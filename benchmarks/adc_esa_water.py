@@ -46,7 +46,7 @@ def assigned(es, name):
     return kinds
 
 
-def calculate(name, fit, nroots):
+def calculate(name, fit, nroots, *, direct=False):
     import cupy as cp
     from electrolites.adc_gpu import RADC
     mol = gto.M(atom=ATOM, basis=basis(name), unit='Bohr', verbose=0)
@@ -54,7 +54,9 @@ def calculate(name, fit, nroots):
     if not mf.converged:
         raise RuntimeError('RHF failed to converge')
     aux = ('aug-cc-pvdz-ri' if name.endswith('DZ') else 'aug-cc-pvtz-ri') if fit else None
-    pairs = None if fit else cp.asarray(host_pairs(mf))
+    if fit and direct:
+        raise ValueError("choose conventional or fitted integrals")
+    pairs = None if fit or direct else cp.asarray(host_pairs(mf))
     for core in (1, 0):
         start = perf_counter()
         a = RADC(mf, frozen=core or None, compute_properties=True, approx_trans_moments=False)
@@ -62,7 +64,7 @@ def calculate(name, fit, nroots):
             a.density_fit(aux)
         a.conv_tol, a.tol_residual = 1.e-11, 5.e-8
         a.max_cycle, a.max_space = 150, 96
-        eris = None if fit else conventional_blocks(a, pairs, cp)
+        eris = None if pairs is None else conventional_blocks(a, pairs, cp)
         a.kernel(nroots=nroots, eris=eris)
         es = a._adc_es
         labels = assigned(es, name)
@@ -74,23 +76,28 @@ def calculate(name, fit, nroots):
         end = perf_counter()
         values = [es.E[i]*HARTREE2EV, es.E[j]*HARTREE2EV, x['energy_ev'][0], x['f_length'][0]]
         yield dict(basis=name, nao=mol.nao, frozen=core, aux=aux, labels=labels,
+                   integrals='fit' if fit else 'direct' if direct else 'packed',
                    values=values, published=PUBLISHED[name], f_velocity=x['f_velocity'][0],
                    delta=(np.asarray(values)-PUBLISHED[name]).tolist(),
                    solve_s=warm-start, transient_s=end-warm)
         del eris, es, a
-        gc.collect()  # reclaim parent/EE cycles before the next dense vvvv block
+        gc.collect()  # reclaim parent/EE cycles before the next solve
         cp.get_default_memory_pool().free_all_blocks()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='*')
-    parser.add_argument('--conventional', action='store_true',
-                        help='transform conventional AO integrals on the host, transfer packed pairs')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--conventional', action='store_true',
+                      help='transform conventional AO integrals on the host, transfer packed pairs')
+    mode.add_argument('--direct', action='store_true',
+                      help='use direct conventional GPU integrals and the AO exchange ladder')
     parser.add_argument('--nroots', type=int, default=4)
     args = parser.parse_args()
     for name in args.names or PUBLISHED:
         if name not in PUBLISHED:
             parser.error(f'no published ISR-ADC(2) reference for {name}')
-        for data in calculate(name, not args.conventional, args.nroots):
+        for data in calculate(name, not (args.conventional or args.direct), args.nroots,
+                              direct=args.direct):
             print(json.dumps(data, allow_nan=False), flush=True)
