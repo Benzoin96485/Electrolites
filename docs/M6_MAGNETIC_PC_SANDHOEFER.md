@@ -20,6 +20,12 @@ The results apply to the spin contribution requested by `aiso, adip` with
 for other versions and no conclusion about a complete EPR response including
 orbital and gauge contributions.
 
+The [neutral-molecule check](M6_MAGNETIC_PC_ORIENTATIONS.md) uses 112
+further ORCA 7.0.0 calculations on sextet FeF₃ and doublet PHF. Six
+permutations separate the component selection effect from the DKH
+spin-dipole difference, with an independent prediction at a seventh
+orientation.
+
 ## A rotation check independent of Electrolites
 
 Use one electron and four noncoplanar nuclei. The first model is HeH₃⁴⁺,

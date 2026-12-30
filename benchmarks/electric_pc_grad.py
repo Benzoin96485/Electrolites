@@ -36,6 +36,11 @@ def deck(system, case, i):
     if system == 'carbon':
         raw = audit.diagnostic_input(case, 'base', displacement=i*spin.STEP*spin.AXIS)
         return raw.replace('aiso, adip, PPP=1000000', 'rho, fgrad')
+    return molecular_deck(case, FE_SYMBOLS, FE_COORDS+i*FE_STEP*FE_DIR, 5, 'sto-3g')
+
+
+def molecular_deck(case, symbols, coordinates, spin, basis):
+    """Neutral all-electron UHF control with electric and magnetic probes on atom zero."""
     method, order, finite = ref._options(case)
     rel = method.upper() if method != 'nr' else ''
     lines = [f'! UHF {rel} NoRI NoCOSX ExtremeSCF Bohrs NoAutoStart NoSOSCF NoSym',
@@ -46,18 +51,20 @@ def deck(system, case, i):
         lines += ['%rel', f' PictureChange {order}', f' FiniteNuc {str(finite).lower()}',
                   ' OneCenter false', 'end']
     lines += ['%basis']
-    for symbol in ('Fe', 'F'):
+    for symbol in dict.fromkeys(symbols):
         lines += [f' NewGTO {symbol}']
-        for ell, *values in gto.basis.load('sto-3g', symbol):
+        for ell, *values in gto.basis.load(basis, symbol):
             data = np.asarray(values)
             for j in range(1, data.shape[1]):
                 lines += [f'  {"SPDF"[ell]} {len(data)}']
                 lines += [f'   {n+1} {v[0]} {v[j]}' for n, v in enumerate(data)]
         lines += [' end']
-    lines += [' DelECP Fe', 'end', '* xyz 0 6']
-    for s, (x, y, z) in zip(FE_SYMBOLS, FE_COORDS+i*FE_STEP*FE_DIR):
+    if 'Fe' in symbols:
+        lines += [' DelECP Fe']
+    lines += ['end', f'* xyz 0 {spin+1}']
+    for s, (x, y, z) in zip(symbols, coordinates, strict=True):
         lines += [f'{s} {x:.14f} {y:.14f} {z:.14f}']
-    lines += ['*', '%eprnmr', ' Nuclei = all Fe { rho, fgrad, aiso, adip, PPP=1000000 }',
+    lines += ['*', '%eprnmr', f' Nuclei = all {symbols[0]} {{ rho, fgrad, aiso, adip, PPP=1000000 }}',
               'end', '']
     return '\n'.join(lines)
 
@@ -70,7 +77,7 @@ def _matrix(prop, key, block, charge):
     if not end or fields.count(f'&{key} [&Type "ArrayOfDoubles", &Dim (3,3)]') != 1:
         raise ValueError(f'incomplete {block} tensor')
     for entry, value in (('numOfNucs', 1), ('NUC', 0), ('Elems?', charge),
-                         ('Mult', 2 if charge == 6 else 6)):
+                         ('Mult', 6 if charge == 26 else 2)):
         if not re.search(rf'&{entry} \[&Type "Integer"\]\s+{value}\s', fields):
             raise ValueError(f'unexpected {entry} for {block}')
     lines = fields.split(f'&{key} [')[1].splitlines()[3:6]
@@ -95,16 +102,17 @@ def parse(path, expected, system):
             or 'Program Version 7.0.0 ' not in text or 'ORCA TERMINATED NORMALLY' not in text
             or 'SCF CONVERGED AFTER' not in text or text.count(' Raw EFG matrix') != 1):
         raise ValueError(f'incomplete or mismatched {path}')
-    v = _matrix(fields, 'V', 'EFG', 6 if system == 'carbon' else 26)
+    charge = {'carbon': 6, 'iron': 26, 'phf': 15}[system]
+    v = _matrix(fields, 'V', 'EFG', charge)
     printed = text.split(' Raw EFG matrix')[1].splitlines()[2:5]
     matrix = np.array([line.split() for line in printed], float)
     if not np.allclose(v, matrix[np.triu_indices(3)], atol=5.1e-8, rtol=0):
         raise ValueError(f'mismatched EFG output in {path}')
     row = [float(energy[0]), float(s2[0]), float(rho[0]), *v]
-    if system == 'iron':
+    if system in ('iron', 'phf'):
         if ('P=1000000.0000 MHz.au**3' not in text or text.count(' Total HFC matrix') != 1):
             raise ValueError(f'unexpected hyperfine prefactor at {path}')
-        a = _matrix(fields, 'ARaw', 'A', 26)
+        a = _matrix(fields, 'ARaw', 'A', charge)
         printed = text.split(' Total HFC matrix')[1].splitlines()[2:5]
         matrix = np.array([line.split() for line in printed], float)
         if not np.allclose(a, matrix[np.triu_indices(3)], atol=5.1e-5, rtol=0):
@@ -149,9 +157,13 @@ def collect(work, orca, save):
 
 def iron(case, h=0., dm=None, *, basis='sto-3g', prepare=None):
     """High-spin FeF3 at a fixed displacement in bohr."""
+    return molecular_scf(case, FE_SYMBOLS, FE_COORDS+h*FE_DIR, 5, basis, dm=dm, prepare=prepare)
+
+
+def molecular_scf(case, symbols, coordinates, spin, basis, *, dm=None, prepare=None):
     method, _, finite = ref._options(case)
-    mol = gto.M(atom=list(zip(FE_SYMBOLS, FE_COORDS+h*FE_DIR)),
-                basis=basis, unit='Bohr', spin=5, charge=0, verbose=0,
+    mol = gto.M(atom=list(zip(symbols, coordinates, strict=True)),
+                basis=basis, unit='Bohr', spin=spin, charge=0, verbose=0,
                 nucmod=gto.mole.dyall_nuc_mod if finite else {})
     mf = scalar_relativistic(scf.UHF(mol), method, light_speed=ref.C_ORCA)
     if prepare is not None:
@@ -171,7 +183,7 @@ def iron(case, h=0., dm=None, *, basis='sto-3g', prepare=None):
     mf.kernel(dm0=dm)
     del mf._eigh, mf.DIIS
     if not mf.converged:
-        raise RuntimeError(f'{case}, displacement {h} did not converge')
+        raise RuntimeError(f'{case} UHF on {symbols} did not converge')
     return mf
 
 
