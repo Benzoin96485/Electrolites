@@ -21,7 +21,7 @@ from pyscf.lib import logger
 
 from electrolites._population import host, real_array
 
-__all__ = ['DMRGCI', 'MPS', 'RootMatch', 'SweepHistory']
+__all__ = ['DMRGCI', 'MPS', 'RootMatch', 'SweepHistory', 'fiedler_order']
 
 
 @dataclass(frozen=True)
@@ -154,6 +154,54 @@ def _integrals(h1e, eri, n, approximate):
     g = .5 * (g + g.swapaxes(0, 1))
     g = .5 * (g + g.swapaxes(2, 3))
     return h, .5 * (g + g.transpose(2, 3, 0, 1))
+
+
+def fiedler_order(h1e, eri, *, one_electron=1e-7, edge_tol=0., eigen_tol=1e-10):
+    """An optional active-orbital permutation computed before starting DMRG.
+
+    Use the block2 exchange graph with weights |(ij|ji)| + one_electron
+    times |h_ij|. Edges at or below edge_tol in Eh are removed. Order
+    connected components by their first input index. Retain the input
+    order within components with an unresolved second eigenvalue.
+    Apply the returned indices once to the active MO columns. The solver
+    never applies the permutation or changes a saved MPS implicitly.
+    """
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    one_electron = _positive(one_electron, 'one-electron weight', zero=True)
+    edge_tol = _positive(edge_tol, 'edge tolerance', zero=True)
+    eigen_tol = _positive(eigen_tol, 'relative eigenvalue tolerance')
+    h1e = real_array(np, host(h1e), 'one-electron integrals')
+    if h1e.ndim != 2 or not h1e.size:
+        raise ValueError('expected a nonempty one-electron integral matrix')
+    h, g = _integrals(h1e, eri, len(h1e), False)
+    w = np.abs(np.einsum('ijji->ij', g)) + one_electron*np.abs(h)
+    np.fill_diagonal(w, 0.)
+    w[w <= edge_tol] = 0.
+    ncomp, labels = connected_components(csr_matrix(w), directed=False)
+    order = []
+    for k in range(ncomp):
+        indices = np.flatnonzero(labels == k)
+        if len(indices) <= 2:
+            order.extend(indices)
+            continue
+        sub = w[np.ix_(indices, indices)]
+        values, vectors = np.linalg.eigh(np.diag(sub.sum(axis=1)) - sub)
+        gap = min(values[1]-values[0], values[2]-values[1])
+        if gap <= eigen_tol*values[-1]:
+            order.extend(indices)
+            continue
+        # Resolve the arbitrary eigenvector sign. Sort indistinguishable
+        # coordinates by the input indices, including symmetry partners.
+        x = vectors[:, 1]
+        tol = min(.5*np.max(abs(x)), 32*np.finfo(float).eps*values[-1]/gap)
+        if x[np.flatnonzero(abs(x) > tol)[0]] > 0:
+            x = -x
+        rank = np.argsort(x, kind='stable')
+        for group in np.split(rank, np.flatnonzero(np.diff(x[rank]) > tol) + 1):
+            order.extend(indices[np.sort(group)])
+    return np.asarray(order, dtype=int)
 
 
 def _tagged(name, tag):
