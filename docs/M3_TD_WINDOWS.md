@@ -3,8 +3,10 @@
 A window specifies a list of occupied orbitals and a list of virtual
 orbitals. Use it when valence and core states need different response
 spaces, when cutting high virtuals, or when the active spaces differ by
-spin. The same lists define the singles and the doubles. All ground-state
-orbitals still contribute to the SCF reference.
+spin. By default the same lists define the singles and the doubles.
+An optional [pair mask](M3_TD_PAIR_MASK.md) further restricts the
+single excitations. All ground-state orbitals still contribute to the
+SCF reference.
 
 ## Examples
 
@@ -43,21 +45,28 @@ order. A virtual index is counted from the first MO. Lists can have gaps,
 and may be permuted. `None` selects the entire corresponding space, also
 within a spin pair. For instance `virtual=([7], None)` keeps all beta
 virtuals. Each spin must have at least one occupied and one virtual MO.
-Each Cartesian product contains all its pairs.
+By default each Cartesian product contains all its pairs. To retain only
+specific transitions, pass `pair_mask` as a boolean matrix in the order
+of the lists, or an (α, β) pair of matrices for UHF and UKS. For example,
+`pair_mask=([[True, False], [False, True]], None)` selects the two
+diagonal pairs in a 2 × 2 α window and all pairs in the β window.
 
 Pass a converged real molecular reference and a fresh, unfrozen TD object.
 Choose `td.nstates` no larger than the active singles dimension.
 The returned object contains `e`, `xy`, `converged`, `gen_vind()` and
 the selections. It is intended for the two analysis functions above.
-`xy` uses the input orbital order. `ncore` is `None` in the analysis
-result because a core count cannot describe general windows. The
+`xy` uses the input orbital order, with zeros at any masked positions.
+Use [`pack`](M3_TD_PAIR_MASK.md#inputs-and-results) to supply the compact
+vectors required by `gen_vind()` when a mask is active.
+`ncore` is `None` in the analysis result because a core count cannot describe general windows. The
 [leading-core interface](M3_FROZEN_TD.md) is unchanged.
 
 ## Projecting the equations
 
 For spin σ let the columns of P be full occupied–virtual pair unit
 vectors, with the selected occupied position outermost. Concatenate the
-two spin sectors for UHF/UKS. The response action is PᵀAP in TDA and
+two spin sectors for UHF/UKS. With a mask, keep only the columns for
+the allowed pairs. The response action is PᵀAP in TDA and
 diag(P,P)ᵀ L diag(P,P) in the full X,Y problem, where
 L = [[A,B],[−B,−A]]. The code scatters trial vectors before calling the
 parent response action and gathers the result. This keeps the reference
@@ -68,7 +77,8 @@ a mask after solving the unprojected response generally gives different
 roots.
 
 In [CIS(D)](M3_CIS_D.md), every occupied and virtual sum in CTss, CTos,
-CUss and CUos uses those same lists. The AO three-center factors are
+CUss and CUos uses those same lists, including every orbital whose
+single excitations were excluded by `pair_mask`. The AO three-center factors are
 transformed in that order. See [Rhee and Head-Gordon, equations 3–10 and
 21–24](https://digital.library.unt.edu/ark:/67531/metadc925761/m2/1/high_res_d/949213.pdf).
 For [double hybrids](M3_DH_TD.md) the metric is always the original
@@ -90,7 +100,7 @@ against a dense solve where feasible and inspect the amplitudes.
 The restrictions of [CIS(D)](M3_CIS_D.md) and
 [the LC models](M3_DH_TD_LC.md) still apply. Full TDHF can be solved as
 a response check. CIS(D) requires TDA. These interfaces cover energy
-corrections in vacuum. They exclude individual pair masks, spin flips,
+corrections in vacuum. They exclude selection of individual doubles, spin flips,
 complex orbitals, symmetry selection, response in a solvent, derivatives
 of the selected corrections and corrected transition moments.
 

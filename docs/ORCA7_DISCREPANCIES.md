@@ -1787,6 +1787,35 @@ python -m benchmarks.rohf_cis_orca --read controls > results.json
 python -m benchmarks.rohf_cis_orca --ranges controls > ranges.json
 ```
 
+## Dipole derivatives in excited-state frequency jobs
+
+**Scope.** In the ORCA 7.0.0 Linux AVX2 HF/def2-SVP cases below,
+the `$dipole_derivatives` block and the associated IR intensities
+follow the **ground** state even when the frequency calculation selects
+a CIS state. This is an observed output limitation. The
+[Hessian](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#excited-state-hessian)
+and [vibrations](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
+sections do not establish a guarantee for the selected-state dipole
+derivative in these jobs.
+
+At separate stationary geometries of LiH S₁ and S₄ the stretch
+intensities in `Freq` **and** `NumFreq` are 252.07 and 255.51 km/mol.
+Their dipole derivatives agree with SCF controls at the same positions.
+Three ORCA-only estimates of the H-z dipole derivative from relaxed
+dipoles, field-dependent gradients and mixed total energy differences
+give −0.654500 and −0.074770 instead. These correspond to 474.46 and
+6.19 km/mol with the masses in `calc.hess`. `KeepDens` and `UPop`
+controls leave the discrepancy in place. The `NumFreq` stretches,
+840.59 and 838.87 cm⁻¹, agree with the independent analytic curvatures.
+
+The [75 new calculations and existing 75 field probes](M3_TDA_IR.md#orca-700-dipole-derivatives)
+also check all 27 Cartesian components in water S₁, S₂ and T₁.
+Halving the numerical step takes the `NumFreq` dipole derivatives
+closer to the **same** ground-state block for all three roots. The
+selected-state field derivatives differ from it by up to 6.88 atomic
+units. Use explicitly selected relaxed dipoles or gradients under fields
+to check IR intensities independently of a Hessian comparison.
+
 ## Singlet CIS and TDA Hessians
 
 The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
@@ -1912,6 +1941,47 @@ test](M3_CIS_SINGLE_CHANNEL.md#what-happens-with-the-basis-held-fixed)
 accounts for the residual of the Q–Q Cartesian block to 8.27 × 10⁻¹²
 Eh/bohr². The ground-state controls agree. The relation does not
 explain all nuclear derivatives or establish the internal cause.
+
+### Sensitivity to additional inline charges
+
+The [multiorbital controls](M3_CIS_CHARGE_CONTROL.md) compare 756
+curvature entries from nine geometries on S₁ and S₂. A generalization
+of the two-orbital relation to full occupied and virtual blocks fails
+on all 18 states. A revised expression including amplitude response
+still fails on the 6-31G tests. Neither expression is used for energies
+or derivatives.
+
+In [LiH with two probes](M3_CIS_CHARGE_CONTROL.md#a-spectator-ring-with-zero-electronic-potential-in-this-basis),
+six additional inline charges of alternating sign form a regular
+hexagon about the molecular axis. In this s,p basis their contributions
+cancel for every AO pair. At charge magnitude 10⁻⁷ the largest residual
+AO potential element is 2.09e−18 Eh. After subtracting the known
+classical curvature, the original Q2-z diagonal changes by +1.6732e−4
+on S₁ and the Q1-x diagonal by +1.9765e−4 Eh/bohr² on S₂ in `Freq`.
+Assigning zero to the six added charges restores the initial values
+to 1e−14. The last printed CP-TDA iteration index changes from 2 to 1
+for the nonzero charges.
+
+The same subtraction applied to central differences of ORCA gradients
+leaves the **entire** original 6×6 blocks invariant to 1.15e−9 Eh/bohr².
+The minimum state overlap exceeds 0.99999979. The comparison uses
+96 additional displaced `EnGrad` runs for the small ring charges and
+a second geometry with two rings. These observations show sensitivity
+to extra perturbations with no electronic effect in this basis.
+The iteration index is a correlation. It does not establish the cause.
+
+### Compensated motion of a nucleus and two probes
+
+[124 new CIS jobs](M3_CIS_MOVING_BASIS.md) isolate paths with
+vanishing first derivatives of the two canonical RHF orbital energies
+and a chosen occupied–virtual rotation. In equal-exponent HeH⁺
+with two inline charges the singlet `Freq` curvature along the
+compensated direction is −0.1028543626 Eh/bohr². A scalar energy model
+gives −0.1026310384, agreeing with ORCA gradient differences to
+8.57e−11. A fixed-basis null direction in the same system has a
+`Freq` discrepancy below 3.32e−12. This rules out explaining the
+moving-basis differences solely by the rotation and gap-derivative
+product. The molecular checks also include H₂CO, LiH and H₂O.
 
 ### Reproduce the Hessian comparisons
 

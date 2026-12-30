@@ -435,7 +435,7 @@ register('x2c_grad', 'x2c_grad',
 register('ghf_td', 'ghf_td_gpu',
          doc='[S6] GHF TDA and TDHF on the GPU (ghf_td_gpu.TDA, TDHF)')
 register('vibrations', 'vibrations',
-         doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
+         doc='[roadmap I13] Harmonic IR projection, Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
 register('ccsd_f12', 'ccsd_f12',
          doc='[D06] Canonical RHF and UHF CCSD(2)F12 with C or D approximation '
@@ -574,7 +574,7 @@ register('triplet_grad', 'triplet_grad',
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
-             'frozen cores or explicit occupied and virtual lists on CPU or GPU. '
+             'frozen cores, orbital lists and singles pair masks on CPU or GPU. '
              'Independent SCF and doubles fits, same- and opposite-spin T and U coefficients.')
 
 register('rohf_cis', 'rohf_cis',
@@ -604,7 +604,7 @@ register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU for RKS and UKS, including '
              'independent RI-J or RI-JK parents, spin-component and opposite-spin scaling, '
-             'frozen cores and spin-resolved orbital selections.')
+             'frozen cores, spin-resolved orbital lists and singles pair masks.')
 
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
@@ -665,8 +665,8 @@ register('tda_hessian', 'tda_hessian',
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
              'Gaussian or point solute potentials')
 register('tda_response', 'tda_response',
-         doc='[G01, I11, M3] Static one-electron and multipole response of '
-             'isolated restricted CIS/TDA states, including LR-C-PCM')
+         doc='[G01, I11, I13, M3] Static electric response, dipole derivatives and harmonic IR '
+             'of isolated restricted CIS/TDA states, including LR-C-PCM')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')

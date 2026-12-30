@@ -196,7 +196,8 @@ def _read(path, text):
         if int(blocks[3]) != len(atoms) or abs(float(blocks[6]) - data['energy']) > 1e-10:
             raise ValueError(f'Inconsistent engrad in {path}')
         table = np.loadtxt(blocks[12].strip().splitlines())
-        np.testing.assert_allclose(table[:, 1:], xyz, rtol=0, atol=1e-10)
+        # ORCA writes the geometry in the engrad file to seven decimals.
+        np.testing.assert_allclose(table[:, 1:], np.round(xyz, 7), rtol=0, atol=1e-10)
         np.testing.assert_array_equal(table[:, 0], [charges[a] for a in atoms])
         data['gradient'] = np.array(blocks[9].split(), dtype=float).reshape(3 * len(atoms)).tolist()
     else:

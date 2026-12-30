@@ -47,6 +47,7 @@ only the energies would misassign transition properties.
 | `external`, `internal`, `v3`, `direct` | Same- and opposite-spin columns of XE, XI, V3 and U |
 | `scaling`, `singlet`, `backend`, `auxbasis`, `naux` | Coefficients, spin, device and fitting information |
 | `parent_fit`, `jfit`, `jkfit`, `parent_residual` | SCF and response approximation, fitting basis and fitted canonical Fock check |
+| `pair_mask`, `pair_count` | Window solutions only. Effective singles mask and number of retained pairs |
 | `reference` | `'RHF'` or `'UHF'`. For UHF `singlet` is `None` |
 | `s2`, `reference_s2` | UHF only: ⟨S²⟩ of each CIS root and of the reference |
 | `min_abs_denominator`, `root_residual` | Closest shifted denominator and largest absolute CIS residual per root |
@@ -176,8 +177,10 @@ excitation energies. The default uses all orbitals. For a leading
 [frozen occupied core](M3_FROZEN_TD.md) use `cis_d.solve_frozen` before
 analysis. Use [solve_window](M3_TD_WINDOWS.md) for explicit occupied
 and virtual lists, which can differ between alpha and beta. The code
-rejects KS, ROHF, full response, ECP, individual pair masks and solvent
-inputs. For fitted parents choose either `cis_d.reference(mol, jfit=...)`
+also accepts [individual singles masks](M3_TD_PAIR_MASK.md) in these
+lists. A mask leaves the full listed orbital spaces in the doubles sums.
+The code rejects KS, ROHF, full response, ECP and solvent inputs.
+For fitted parents choose either `cis_d.reference(mol, jfit=...)`
 for exact exchange or `cis_d.reference(mol, jkfit=...)` to fit J and K.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
 the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports TDA and full TDDFT. Corrections to

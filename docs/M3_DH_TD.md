@@ -86,6 +86,8 @@ basis, real wavefunctions and a nonrelativistic all-electron molecule
 in vacuum. For a leading [frozen occupied core](M3_FROZEN_TD.md) use
 `dh_td.solve_frozen` before analysis. For independent occupied and
 virtual selections use [dh_td.solve_window](M3_TD_WINDOWS.md).
+Its [`pair_mask`](M3_TD_PAIR_MASK.md) selects individual transitions
+in both X and Y while preserving the two orbital lists in the doubles sums.
 Choose `jfit` for fitted J with exact exchange or `jkfit` for fitting
 both J and K. The separate `auxbasis` in `analyze` controls the doubles
 fit. Corrections to transition moments and excited-state gradients of

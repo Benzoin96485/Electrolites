@@ -98,13 +98,14 @@ entry, or `None` for conventional parents. This numerical test can miss
 a change smaller than its threshold. Reconverge after changing the
 operator. The usual independent TD eigenvector residual check always
 runs against the actual response action, including
-[frozen cores](M3_FROZEN_TD.md) and [explicit windows](M3_TD_WINDOWS.md).
+[frozen cores](M3_FROZEN_TD.md), [explicit windows](M3_TD_WINDOWS.md)
+and [singles pair masks](M3_TD_PAIR_MASK.md).
 
 The scope is real molecular RHF/UHF TDA and hybrid RKS/UKS TDA or full
 X,Y response in vacuum. The [existing restrictions](M3_CIS_D.md#scope-and-failure-modes)
 on the orbital basis, Hamiltonian, spin, active spaces and denominators
 still apply. The fitted options cover excitation energies. Corrected
-transition moments, excited-state gradients, individual pair masks,
+transition moments, excited-state gradients, selection of individual doubles,
 COSX and independent changes of the response fit after SCF remain outside
 these interfaces.
 
