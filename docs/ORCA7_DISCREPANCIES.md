@@ -36,6 +36,25 @@ choice can be tested with `xf_occupied="all"`. The default sums over
 active occupied rows. Even the alternative leaves finite-domain errors
 of several microhartree on NH₂.
 
+## Rotation of the input in native VPT2
+
+[Three pairs of input decks](M3_WATSON.md#dependence-on-input-orientation)
+differ only by a rigid rotation, within 2e−12 Å. Their equilibrium
+rotational constants are identical. ORCA's NHClF A-reduction ΔK changes
+from 7.255589e−7 to 2.139092e−5 cm⁻¹. For NH₂D the largest changes in
+B₀ and the fundamentals are 0.02174 and 1.286 cm⁻¹ respectively.
+A rotated H₂O control gives identical results. Independent force fields
+recomputed in both frames for all three molecules give changes below
+1.1e−15, 2.6e−10 and 3.9e−5 cm⁻¹ respectively in ΔK, B₀ and the
+deperturbed fundamentals.
+
+The archived geometries show appreciable off-diagonal inertia in the
+native working frame. Using the three diagonal entries as principal
+moments reproduces the reported tensor. Even when off-diagonal inertia
+is negligible there is a [separate reduction diagnostic](M3_WATSON.md#rotational-constants-in-the-reduction)
+for the intermediate b-axis shift. These numerical reconstructions are
+confined to the benchmark. Neither identifies an internal code path.
+
 ## Reusing VPT2 displacements after a step change
 
 [Eight water calculations](M3_VPT2_RESTART.md#orca-700-displacement-step-control)
@@ -801,6 +820,15 @@ documented STEOM-CCSD control the first core state is at 538.642 eV
 and its main excitation removes an electron from orbital 0. See
 the [decks, termination checks and STEOM warnings](M3_ADC_CORE_VALENCE.md#orca-700-targeting-diagnostic).
 These unsupported ADC2 inputs cannot validate CVS spectra.
+
+With `DoTriplet true` and the same three selectors, the four ADC2
+electric lines still carry singlet labels. All have strengths above
+0.07. Their leading holes start at orbital 3. STEOM-CCSD with a
+triplet block gives 537.987 eV, $\langle S^2\rangle=2$ and orbital
+0 as the leading hole. A separate triplet CVS-ADC(2) calculation
+gives 537.177800 eV with agreement to adcc within $10^{-9}$ eV.
+[Five original jobs and the spin diagnostics](M3_RADC_TRIPLET_CVS.md#orca-700-core-and-spin-targeting)
+separate an unsupported request from a comparison of matching methods.
 
 ## ADC(2) slopes at the NH₃ double degeneracy
 

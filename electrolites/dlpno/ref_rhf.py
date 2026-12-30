@@ -14,7 +14,8 @@ the thresholds themselves:
 * the DOI grid is PySCF's Treutler grid with the same 25 x 50 points per
   atom, unpruned (Psi4 prunes with its "robust" scheme);
 * the LMOs come from PySCF's Boys localiser started from the canonical
-  orbitals, as Psi4's.
+  orbitals, as Psi4's;
+* DIIS always admits the new residual to avoid repeating an extrapolation.
 """
 import time
 
@@ -44,6 +45,17 @@ def _phase_log(key, dt):
     if os.environ.get('DLPNO_STOP_AFTER') == key:      # profiling aid
         raise SystemExit(0)
 
+def _diis_evict(norms2):
+    """Discard the largest error unless that repeats the last extrapolation.
+
+    If the incoming error is the largest, evict the oldest entry. Keeping
+    only a permanent set of low errors can trap the iteration even when
+    its underlying fixed point is attractive.
+    """
+    worst = int(np.argmax(norms2))
+    return 0 if worst == len(norms2) - 1 else worst
+
+
 class DIIS:
     def __init__(self, nvec=6):
         self.nvec = nvec
@@ -53,8 +65,7 @@ class DIIS:
         self.x.append(x.copy())
         self.e.append(e.copy())
         if len(self.x) > self.nvec:
-            # Psi4 removes the vector with the largest error
-            k = int(np.argmax([np.dot(v, v) for v in self.e]))
+            k = _diis_evict([np.dot(v, v) for v in self.e])
             del self.x[k], self.e[k]
         n = len(self.x)
         if n < 2:

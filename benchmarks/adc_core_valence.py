@@ -54,18 +54,22 @@ def determinant_errors(mf, result, spectators, *, fit=False):
     """Slater-Condon matrices with disjoint valence/core determinant lists."""
     restricted = mf.mo_occ.ndim == 1
     core = result['core_orbitals']
-    if restricted:
+    spin_basis = _highest_weight if restricted else None
+    if result.get('multiplicity') == 3:
+        from .radc_triplet import _spin_one
+        spin_basis = _spin_one
+    elif restricted:
         core = (core, core)
     nv = len(result['valence_energy'])
     ref = determinants(
         mf.to_uhf(), core, nroots=len(result['core_energy']), mixed_valence_roots=nv,
         frozen=(spectators, spectators), include_double_core=result['include_double_core'],
-        spin_basis=_highest_weight if restricted else None, ao_eri=ao_fit(mf.mol) if fit else None,
+        spin_basis=spin_basis, ao_eri=ao_fit(mf.mol) if fit else None,
         state_pairs=list(zip(result['initial'], result['final']+nv, strict=True)))
     return _errors(mf.mol, result, ref.energy[:nv], ref.energy[nv:], ref.state_pairs)
 
 
-def adcc_states(mf, result):
+def adcc_states(mf, result, *, eri=None):
     """Use adcc for both solves, CVS transfer, MP amplitudes and the ISR operator.
 
     Only a common contiguous prefix of core orbitals is used here. Embed
@@ -80,16 +84,18 @@ def adcc_states(mf, result):
     adcc.set_n_threads(1)
     restricted = mf.mo_occ.ndim == 1
     cores = result['core_orbitals']
+    triplet = result.get('multiplicity') == 3
+    if triplet:
+        if not restricted or cores[0] != cores[1]:
+            raise ValueError('use a common RHF core for both triplet spin channels')
+        cores = cores[0]
     nc = len(cores) if restricted else len(cores[0])
     prefix = tuple(range(nc))
     if (cores != (prefix if restricted else (prefix, prefix)) or result['include_double_core']):
         raise ValueError('adcc control requires a core prefix and singly core-excited states')
     n = len(result['valence_energy'])
-    counts = dict(n_singlets=n) if restricted else dict(n_states=n)
-    val = adcc.adc2(import_scf(mf), frozen_core=nc, conv_tol=1.e-9, output=None, **counts)
-    if not val.converged or len(val.excitation_energy) != n:
-        raise RuntimeError('adcc valence solve failed')
-    core = external_states(mf, nc, len(result['core_energy']))
+    val = external_states(mf, 0, n, eri, triplet=triplet, frozen=nc)
+    core = external_states(mf, nc, len(result['core_energy']), eri, triplet=triplet)
     full = adcc.AdcMatrix('adc2', import_scf(mf))
     c = transfer_cvs_to_full(core, full)
     occupied = full.mospaces.occupied_orbitals
@@ -124,9 +130,9 @@ def adcc_states(mf, result):
     return val, core, v, c, Frozen(mp.reference_state)
 
 
-def adcc_errors(mf, result):
+def adcc_errors(mf, result, *, eri=None):
     from adcc.adc_pp.state2state_transition_dm import state2state_transition_dm
-    val, core, v, c, ground = adcc_states(mf, result)
+    val, core, v, c, ground = adcc_states(mf, result, eri=eri)
     # adcc uses final-state bra. Its real AO arrays are in the Tr(O D)
     # convention needed here for the reverse matrix element.
     blocks = []

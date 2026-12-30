@@ -23,7 +23,7 @@ from .utd_cpcm import _perturb, _plus
 
 def solve(name, *, full=False, triplet=False, surface='ISWIG', solvent=None,
           basis='sto-3g', order=17, level=1, gpu=False, suppress=False, nstates=4,
-          delta=None, field=None, dg=0., dv=0., ds=0., do=0., xc=None):
+          delta=None, field=None, dg=0., dv=0., ds=0., do=0., xc=None, prepare=None):
     case = CASES[name]
     mol = gto.M(atom=[(a[0], a[1:]) for a in case['atoms']], basis=basis,
                 spin=case['spin'], verbose=0)
@@ -37,6 +37,8 @@ def solve(name, *, full=False, triplet=False, surface='ISWIG', solvent=None,
         mf.small_rho_cutoff = 0.
     if gpu:
         mf = mf.to_gpu()
+    if prepare is not None:
+        mf = prepare(mf)
     table = np.zeros(120)
     for symbol, radius in case['radii'].items():
         table[elements.charge(symbol)] = radius/nist.BOHR

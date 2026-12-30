@@ -297,7 +297,13 @@ register('eom_population', 'eom_population',
              'natural difference orbitals and both sets of natural transition orbitals')
 register('radc_count', 'radc_count',
          doc='[G12] Count physical RHF ADC(2) roots below energy cuts by '
-             'block elimination, for valence EE, IP and EA with optional fitting')
+             'block elimination for valence and core states')
+register('uadc_count', 'uadc_count',
+         doc='[G12] Count UHF and spin-projected RHF triplet ADC(2) '
+             'levels by sector in valence and core windows')
+register('adc_ee', 'adc_ee',
+         doc='[G12] Neutral ADC(2) with complete low-energy groups and '
+             'independent spectral rank checks for RHF and UHF')
 register('uadc_grad', 'uadc_grad',
          doc='[G12, G15] Unrestricted ADC(2) gradients, permanent dipoles and '
              'relaxed spin densities for IP, EA, EE, CVS-IP and CVS-EE')
@@ -311,7 +317,7 @@ register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
 register('radc_triplet', 'radc_triplet',
-         doc='[G12, G15] Spin-adapted triplet EE-ADC(2), spin transition '
+         doc='[G12, G15] Valence and core triplet EE-ADC(2), spin transition '
              'densities and relaxed response on CPU and GPU')
 register('adc_rixs', 'adc_rixs',
          doc='[G06, G12] Coherent resonant electric-dipole X-ray scattering '
@@ -419,6 +425,9 @@ register('moist', 'moist',
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
          doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
+register('pressure_td_hessian', 'pressure_td_hessian',
+         doc='[C05, G01] TDA and full TD Hessians and mixed pressure, '
+             'dielectric and static field derivatives')
 register('pressure_td', 'pressure_td',
          doc='[C05, G01] TDA and full TD excitations, gradients and slopes '
              'under pV and GOSTSHYP with optional LR-C-PCM on CPU and GPU.')
@@ -430,7 +439,10 @@ register('projected_response', 'projected_response',
              'response, oscillator strengths and C6 for small molecules.')
 register('rotor_distortion', 'rotor_distortion',
          doc='[I13] Quartic centrifugal distortion tensor and body-frame '
-             'rotor Hamiltonian from a Hessian or harmonic force field.')
+             'rotor Hamiltonian from a Hessian or harmonic force field. Watson A and S reductions.')
+register('cc_polarizability', 'cc_polarizability',
+         doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
+             'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
 register('cc2_response', 'cc2_response',
          doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
              'response and C6 for RHF and UHF on CPU and GPU.')
@@ -522,6 +534,9 @@ register('vibrations', 'vibrations',
 register('ccsd_f12', 'ccsd_f12',
          doc='[D06] Canonical RHF and UHF CCSD(2)F12 with C or D approximation '
              'and optional conventional triples.')
+register('ucim', 'ucim',
+         doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
+             'for molecular UHF on CPU or multiple GPUs.')
 register('cim', 'cim',
          doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF.')
 register('dlpno_f12', 'dlpno_f12',

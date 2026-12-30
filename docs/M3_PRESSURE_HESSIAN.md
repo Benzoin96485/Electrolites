@@ -3,6 +3,8 @@
 The pressure is held fixed in GPa and distances are differentiated in
 bohr. The total result has shape $(N,N,3,3)$ in Eh/bohr². Neither the
 surface nor the SCF is displaced to evaluate it.
+For an excited state from `pressure_td.solve`, use the
+[pressure TD Hessian and static response](M3_PRESSURE_TD_HESSIAN.md).
 
 ```python
 from pyscf import gto, scf

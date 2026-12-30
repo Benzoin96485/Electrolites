@@ -235,13 +235,23 @@ def test_poles_and_residue():
     roots = mc.eomee_ccsd_singlet(nroots=3)[0]
     e = roots[0]
     # alpha = r/(w_k - w) + smooth: r from the odd part around the EOM root
-    steps = 1e-3, 5e-4
-    out = cp.polarizability(mc, [e+x for s in steps for x in (-s, s)], eom=True, tol=1e-9)
+    steps = np.array([1e-3, 5e-4, 2.5e-4])
+    points = [e+x for s in steps for x in (-s, s, 1j*s)]
+    out = cp.polarizability(mc, points, eom=True, tol=1e-9)
+    residues = []
     for key in ('alpha', 'alpha_eom'):
-        t = np.trace(out[key], axis1=1, axis2=2)
-        r = [(t[2*k]-t[2*k+1])*s/2 for k, s in enumerate(steps)]
-        assert r[0] > 1e-3
-        assert r[0] == pytest.approx(r[1], rel=2e-3)
+        t = out[key]
+        real = steps[:, None, None]*(t[::3]-t[1::3]).real/2
+        damped = steps[:, None, None]*t[2::3].imag
+        assert real[0].trace() > 1e-3
+        assert real[0].trace() == pytest.approx(real[1].trace(), rel=2e-3)
+        # Both limits recover the same tensor despite different regular
+        # backgrounds on the real axis and above the pole.
+        err = abs(damped-real).max(axis=(1, 2))
+        assert np.all(err[1:] < .35*err[:-1])
+        residues.append((4*damped[2]-damped[1])/3)
+        assert abs((4*real[2]-real[1])/3-residues[-1]).max() < 2.e-7
+    assert abs(residues[0]-residues[1]).max() > 1.e-5
 
 
 def test_translation_and_rotation():
@@ -250,17 +260,18 @@ def test_translation_and_rotation():
     mol = mc.mol.copy()
     mol.set_geom_(mc.mol.atom_coords() @ q.T+[1., -2., 3.], unit='B')
     new = _solve(cc.CCSD(scf.RHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-9), frozen=1))
-    a, b = (cp.polarizability(m, .1, eom=True, tol=1e-9) for m in (mc, new))
+    a, b = (cp.polarizability(m, [.1, .2+.025j], eom=True, tol=1e-9) for m in (mc, new))
     for key in ('alpha', 'alpha_eom'):
         assert abs(q @ a[key] @ q.T-b[key]).max() < 1e-6
 
 
 def test_size_extensivity():
     one = 'Li 0 0 0; H 0 0 1.6'
-    a = cp.polarizability(_cc(one), .05, eom=True, tol=1e-9)
-    b = cp.polarizability(_cc(one+'; Li 0 5000 0; H 0 5000 1.6'), .05, eom=True, tol=1e-9)
+    points = [.05, .05+.02j]
+    a = cp.polarizability(_cc(one), points, eom=True, tol=1e-9)
+    b = cp.polarizability(_cc(one+'; Li 0 5000 0; H 0 5000 1.6'), points, eom=True, tol=1e-9)
     assert abs(b['alpha']-2*a['alpha']).max() < 1e-5
-    assert abs(b['alpha_eom']-2*a['alpha_eom']).max() > 1e-3
+    assert np.all(abs(b['alpha_eom']-2*a['alpha_eom']).max(axis=(1, 2)) > 1e-3)
 
 
 def test_restart_of_the_response_subspace():

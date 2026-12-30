@@ -289,11 +289,12 @@ def _dielectric(field, z, q, info):
 
 
 def tait(solvent, gpa):
-    """Static and optical dielectric constants and their slopes at 25 °C.
+    """Static and optical dielectric constants, slopes and curvatures at 25 °C.
 
     For methylcyclohexane (MCH) or acetonitrile (ACN), use the continuous
     Tait fits and Lorentz-Lorenz model in Pausch, SI Eqs. 1–6, DOI
-    10.1021/acs.jpclett.5c03809.s001. Pressure is in GPa, slopes per GPa.
+    10.1021/acs.jpclett.5c03809.s001. Pressure is in GPa. Slopes are per GPa
+    and curvatures are second derivatives per GPa squared.
     Check the liquid range separately. The experimental values themselves
     can differ from the fits. No SCF, model or geometry is modified.
     """
@@ -309,14 +310,17 @@ def tait(solvent, gpa):
 
     def relative(u, v):
         ratio = 1./(1.-u*np.log1p((p-1.)/(1.+v)))
-        return ratio, ratio**2*1.e4*u/(v+p)
+        slope = ratio**2*1.e4*u/(v+p)
+        return ratio, slope, slope*(2.*slope/ratio-1.e4/(v+p))
 
-    f, df = relative(a, b)
-    rho, drho = relative(ar, br)
+    f, df, ddf = relative(a, b)
+    rho, drho, ddrho = relative(ar, br)
     k = (n*n-1.)/(n*n+2.)
     c = rho*k
     return dict(eps=eps*f, optical=(1.+2.*c)/(1.-c), static_slope=eps*df,
-                optical_slope=3.*k*drho/(1.-c)**2, static_extrapolated=p > limit,
+                optical_slope=3.*k*drho/(1.-c)**2, static_curvature=eps*ddf,
+                optical_curvature=3.*k*ddrho/(1.-c)**2+6.*(k*drho)**2/(1.-c)**3,
+                static_extrapolated=p > limit,
                 optical_extrapolated=p > rho_limit)
 
 

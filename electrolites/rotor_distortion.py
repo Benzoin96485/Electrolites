@@ -4,18 +4,21 @@ All energies and distortion constants are in hartree. Angular momenta
 are dimensionless. See docs/M3_ROTOR_DISTORTION.md for the conventions
 and the low-J range of the expansion.
 """
+from itertools import combinations_with_replacement, permutations
 from numbers import Integral
 
 import numpy as np
 from pyscf.data import nist
 
 from . import anharmonic as an
-from ._harmonic_modes import _normal_modes
+from ._harmonic_modes import _internal, _normal_modes
+from ._nuclear_response import _nuclear, _origin
+from ._polar_response import _orbitals
 from ._population import host
-from .vibrational_average import _array, _compact_field, _directions, _gradient, _omega
+from .vibrational_average import _array, _directions, _gradient, _omega
 from .vibrational_rotor import _constants
 
-__all__ = ['from_hessian', 'from_scf', 'tensor', 'block']
+__all__ = ['from_hessian', 'from_scf', 'tensor', 'block', 'watson']
 
 
 def _geometry(coords, mass):
@@ -43,21 +46,52 @@ def from_hessian(coords, mass, hessian):
     return tensor(dict(coords=x, mass=mass, omega=w, displacement=d))
 
 
+def _response_hessian(mf, xp):
+    """Build a Hessian with the residual-checked orbital response of VPT2."""
+    driver = mf.Hessian()
+    orbitals = _orbitals(mf, xp)
+    restricted = orbitals[3]
+    coeff, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
+    h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+    kwargs = dict(h1ao=h1) if xp is np else dict(h1mo=h1)
+    if restricted:
+        coeff, occ, energy, h1 = coeff[None], occ[None], energy[None], [h1]
+    ei = [e[w > 0] for e, w in zip(energy, occ)]
+    ds = -xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+    mo, de, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, 1.e-11, 80)
+    if restricted:
+        mo, de = mo[0], de[0]
+    h = host(driver.hess_elec(mo1=mo, mo_e1=de, **kwargs))+driver.hess_nuc(mf.mol)
+    if mf.do_disp():
+        h += driver.get_dispersion()
+    return h, residual
+
+
 def from_scf(mf, *, mass=None, gradient_tol=1.e-5):
     """Evaluate a gradient and one equilibrium Hessian on the SCF backend.
 
-    Uses the same harmonic field as vibrational_average.scf_surfaces.
+    The returned response_residual is the maximum absolute error in
+    the projected orbital response equations (atomic units).
     """
     from .multipole import _reference
 
-    _reference(mf, 1.e-10, 80)
+    xp = _reference(mf, 1.e-11, 80)
     if (mf.mol.natm < 2 or mf.mol.symmetry or hasattr(mf, 'field_components')
             or getattr(mf, 'with_df', None) is not None):
         raise NotImplementedError('use a molecule without symmetry, external fields or density fitting')
     if mf.istype('UHF') and tuple(host(mf.mo_occ).sum(axis=1)) != tuple(mf.mol.nelec):
         raise ValueError('set the molecular spin to match the unrestricted occupations')
     tol = an._number(gradient_tol, 'gradient_tol')
-    return tensor(_compact_field(mf, mass, _gradient(mf), tol))
+    x = mf.mol.atom_coords()
+    internal = _internal(x, np.ones(len(x)))
+    obj = mf.copy()
+    obj.chkfile = None
+    with _origin(obj.mol):
+        force = abs(_gradient(obj) @ internal.T @ internal).max()
+        if force > tol:
+            raise ValueError(f'optimize the geometry first (maximum force {force:.2g} Eh/bohr)')
+        h, residual = _response_hessian(obj, xp)
+    return dict(from_hessian(x, an._mass(mf.mol, mass), h), response_residual=residual)
 
 
 def tensor(ff):
@@ -158,11 +192,125 @@ def block(terms, j):
 
     Use low J. The quartic expansion is unbounded below at high rotation.
     Matrix order is K_a=-J,...,J. A linear l=0 block has dimension one.
+    For watson() results the second matrix includes the induced shift
+    of the quadratic rotational terms in the same basis.
     """
     if not isinstance(j, Integral) or isinstance(j, bool) or j < 0:
         raise ValueError('expected a nonnegative integer J')
+    j = int(j)
+    if 'reduction' in terms:
+        return _reduced_block(terms, j)
     b, tau = _parameters(terms)
     if len(b) == 2:
         jj = j*(j+1)
         return np.array([[b.mean()*jj]]), np.array([[.25*tau[0, 0, 0, 0]*jj**2]])
     return _operators(b, tau, _angular(j))
+
+
+_REPRESENTATIONS = {'Ir': (1, 2, 0), 'IIr': (2, 0, 1), 'IIIr': (0, 1, 2)}
+_QUARTICS = {'A': ('Delta_J', 'Delta_JK', 'Delta_K', 'delta_J', 'delta_K'),
+             'S': ('D_J', 'D_JK', 'D_K', 'd1', 'd2')}
+
+
+def _choice(reduction, representation):
+    if not isinstance(reduction, str) or reduction not in _QUARTICS:
+        raise ValueError("choose Watson reduction 'A' or 'S'")
+    if not isinstance(representation, str) or representation not in _REPRESENTATIONS:
+        raise ValueError("choose representation 'Ir', 'IIr' or 'IIIr'")
+    return _QUARTICS[reduction], _REPRESENTATIONS[representation]
+
+
+def _basis(angular, j, reduction, order):
+    """Three quadratic shifts and the five operators of Eq. (92) or (93)."""
+    x, y, z = angular[list(order)]
+    z2 = z @ z
+    jj = j*(j+1)
+    p = x+1j*y
+    p2 = p @ p
+    ladder = p2+p2.conj().T
+    ops = list(angular @ angular)
+    ops.extend([-jj**2*np.eye(len(z)), -jj*z2, -z2 @ z2])
+    if reduction == 'A':
+        ops.extend([-jj*ladder, -.5*(z2 @ ladder+ladder @ z2)])
+    else:
+        p4 = p2 @ p2
+        ops.extend([jj*ladder, p4+p4.conj().T])
+    return np.array(ops)
+
+
+def _generators(angular):
+    """Three J components and ten Weyl-ordered cubic monomials in a,b,c."""
+    ops = list(angular)
+    for triple in combinations_with_replacement(range(3), 3):
+        ops.append(sum(angular[a] @ angular[b] @ angular[c]
+                       for a, b, c in permutations(triple))/6)
+    return np.array(ops)
+
+
+def _reduced_block(terms, j):
+    reduction = terms['reduction']
+    names, order = _choice(reduction, terms.get('representation'))
+    b = _array(terms.get('rotational'), 'rotational', (3,))
+    shift = _array(terms.get('shift'), 'shift', (3,))
+    params = _array([terms['quartic'][k] for k in names], 'quartic', (5,))
+    ops = _basis(_angular(j), j, reduction, order)
+    return (np.einsum('a,aij->ij', b, ops[:3]),
+            np.einsum('a,aij->ij', np.r_[shift, params], ops))
+
+
+def watson(terms, reduction='A', *, representation='Ir'):
+    """Reduce the equilibrium quartic operator for a resolved asymmetric top.
+
+    Supply the result of tensor(), from_scf() or from_hessian(). The
+    default is Watson A in I^r, (x,y,z)=(b,c,a). II^r and III^r place z
+    along b and c respectively. All rotational vectors remain in a,b,c
+    order. The quadratic shift and quartic constants are in hartree.
+
+    Fit an exact first-order operator identity including all 13 contact
+    generators, then check it on a separate angular momentum block.
+    See docs/M3_WATSON.md for signs and conditioning limits.
+    """
+    names, order = _choice(reduction, representation)
+    b, tau = _parameters(terms)
+    threshold = np.sqrt(np.finfo(float).eps)
+    if len(b) != 3 or np.min(-np.diff(b)) <= threshold*b.max():
+        raise ValueError('Watson reduction requires a resolved asymmetric top')
+    # Remove an identity in each J block before taking the commutator.
+    # Scaling by the span puts the generator columns on an energy scale
+    # comparable to the quartic columns. Undo that scaling after the solve.
+    span = np.ptp(b)
+    relative = (b-b[1])/span
+    design, rhs = [], []
+    for j in (1, 2):
+        angular = _angular(j)
+        rigid, quartic = _operators(relative, tau, angular)
+        gen = _generators(angular)
+        cols = np.concatenate([_basis(angular, j, reduction, order),
+                               1j*(gen @ rigid-rigid @ gen)])
+        design.append(cols.reshape(len(cols), -1).T)
+        rhs.append(quartic.ravel())
+    design, rhs = np.vstack(design), np.concatenate(rhs)
+    design = np.vstack([design.real, design.imag])
+    rhs = np.r_[rhs.real, rhs.imag]
+    norm = np.linalg.norm(design, axis=0)
+    if not np.all(norm):
+        raise ValueError('singular Watson reduction for this representation')
+    coeff, _, rank, s = np.linalg.lstsq(design/norm, rhs, rcond=None)
+    if rank != len(norm) or s[-1] <= threshold*s[0]:
+        raise ValueError('ill-conditioned Watson reduction for this representation')
+    coeff /= norm
+    shift = coeff[:3]
+    result = dict(reduction=reduction, representation=representation,
+                  rotational=b.copy(), shift=shift, effective=b+shift,
+                  quartic=dict(zip(names, coeff[3:8], strict=True)),
+                  generator=coeff[8:]/span, condition=s[0]/s[-1])
+    # Hold out J=3. At this order H04 = H04(red) + i[G,H02].
+    angular = _angular(3)
+    rigid, quartic = _operators(relative, tau, angular)
+    gen = np.einsum('a,aij->ij', coeff[8:], _generators(angular))
+    reduced = _reduced_block(result, 3)[1]
+    err = np.linalg.norm(quartic-reduced-1j*(gen @ rigid-rigid @ gen))
+    result['residual'] = err/max(np.linalg.norm(quartic), np.finfo(float).tiny)
+    if not np.isfinite(result['residual']) or result['residual'] > threshold:
+        raise ValueError('unstable Watson operator reduction')
+    return result

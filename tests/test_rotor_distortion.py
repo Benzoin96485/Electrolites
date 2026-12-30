@@ -221,7 +221,10 @@ def test_independent_scf(name, backend):
     if gpu:
         assert isinstance(mf.mo_coeff, cp.ndarray)
     opt = dict(gradient_tol=1.e-3 if name == 'hcn' else 1.e-5)
+    tol0 = mf.conv_tol_cpscf
     t = rd.from_scf(mf, **opt)
+    assert t['response_residual'] <= 1.e-8
+    assert mf.conv_tol_cpscf == tol0
     tau = np.array(DATA[name]['tau_cm'], float).reshape((3,)*4)
     if name == 'hcn':
         tau = tau[1:, 1:, 1:, 1:]

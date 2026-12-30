@@ -32,7 +32,7 @@ def _scf(mol, kind):
 def _solve(mol, kind, level, **options):
     s = CPUUDLPNO(_scf(mol, kind), reference=kind, auxbasis=AUX,
                   triples=level if level in ('t0', 't1') else None,
-                  **TIGHT, **options)
+                  **dict(TIGHT, **options))
     if level == 'mp2':
         s.stop_after = 'mp2'
     s.kernel()
@@ -164,8 +164,11 @@ def _canonical(mf):
 @pytest.mark.parametrize('atom, n', [(H2, 2), (H3, 3)])
 def test_all_alpha_ccsd_and_triples(atom, n):
     mol = gto.M(atom=atom, spin=n, basis='6-31g', verbose=0)
+    # A 1e-4 bohr quotient magnifies the stopping error in the energies.
+    # Require the same tight solve at the center and on both sides.
+    settings = dict(FULL, E_CONVERGENCE=1.e-13, R_CONVERGENCE=1.e-11)
     with np.errstate(divide='raise', invalid='raise'):
-        s = _solve(mol, 'qro', 't1', **FULL)
+        s = _solve(mol, 'qro', 't1', **settings)
         grad = s.Gradients().kernel([1])
     assert s.nda == 0 and len(s.sop) == n*(n-1)
     assert len(s.sot) == n-2 and abs(s.e['ccsd']) > 1e-4
@@ -176,7 +179,7 @@ def test_all_alpha_ccsd_and_triples(atom, n):
         coords = mol.atom_coords()
         coords[1, 2] += z
         displaced = mol.set_geom_(coords, unit='Bohr', inplace=False)
-        return _solve(displaced, 'qro', 't1', **FULL).e['tot']
+        return _solve(displaced, 'qro', 't1', **settings).e['tot']
 
     for step in (2.e-4, 1.e-4):
         assert abs(grad[0, 2]-_central(energy, step)) < 1e-8

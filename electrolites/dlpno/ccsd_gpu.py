@@ -1419,6 +1419,7 @@ class _DeviceDIIS:
         self.disk = None
 
     def _keep(self, v):
+        """Store one live or checkpointed vector using the same memory policy."""
         if self.host is None:
             free, tot = cp.cuda.runtime.memGetInfo()
             free += cp.get_default_memory_pool().free_bytes()
@@ -1441,14 +1442,15 @@ class _DeviceDIIS:
             m = np.lib.format.open_memmap(fn, mode='w+', dtype=v.dtype, shape=v.shape)
             S = self.SEG
             for i in range(0, v.size, S):
-                m[i:i + S] = cp.asnumpy(v[i:i + S])
+                seg = v[i:i + S]
+                m[i:i + S] = cp.asnumpy(seg) if isinstance(seg, cp.ndarray) else seg
             m.flush()
             del m
             return np.load(fn, mmap_mode='r')
         if self.host:
             from electrolites.dlpno.devmem import to_pinned
             return to_pinned(v)
-        return v.copy()
+        return v.copy() if isinstance(v, cp.ndarray) else cp.asarray(np.ascontiguousarray(v))
 
     def _drop(self, v):
         if self.disk is not None and isinstance(v, np.memmap):
@@ -1517,6 +1519,8 @@ class _DeviceDIIS:
         if float(z['tok']) != float(tok):
             return False
         ids = [int(i) for i in z['ids']]
+        if len(ids) > self.nvec:
+            return False  # A smaller new history cannot continue this extrapolation.
         vs = []
         for i in ids:
             pair = []
@@ -1531,23 +1535,12 @@ class _DeviceDIIS:
             vs.append(pair)
         for x, e in vs:
             for v, lst in ((x, self.x), (e, self.e)):
-                lst.append(self._restore(v))
+                lst.append(self._keep(v))
         self.G = np.array(z['G'])
         self._ids = ids
         self._next = int(z['nxt'])
         self._written = set(ids)
         return True
-
-    def _restore(self, v):
-        """a saved history vector (memory-mapped) into this DIIS's storage"""
-        if self.host is None:
-            free, tot = cp.cuda.runtime.memGetInfo()
-            free += cp.get_default_memory_pool().free_bytes()
-            self.host = (2 * self.nvec * v.nbytes > min(0.1 * free, 0.05 * tot, 1 << 30)
-                         or os.environ.get('DLPNO_DIIS_HOST') == '1')
-        if not self.host:
-            return cp.asarray(np.ascontiguousarray(v))
-        return self._keep(v)
 
     SEG = 1 << 26        # elements per host -> device slice (512 MB)
 
@@ -1570,7 +1563,8 @@ class _DeviceDIIS:
         ids.append(self.__dict__.get('_next', 0))
         self._next = ids[-1] + 1
         if len(self.x) > self.nvec:
-            k = int(np.argmax(np.diag(self.G)))
+            from .ref_rhf import _diis_evict
+            k = _diis_evict(np.diag(self.G))
             ids.pop(k)
             xk, ek = self.x.pop(k), self.e.pop(k)
             self._drop(xk)

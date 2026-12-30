@@ -1,7 +1,7 @@
 """Centrifugal distortion from a single equilibrium Hessian.
 
 python -m benchmarks.rotor_distortion
-python -m benchmarks.rotor_distortion --scf [--gpu]
+python -m benchmarks.rotor_distortion --scf [--gpu] [--driver]
 python -m benchmarks.rotor_distortion --run /scratch/fresh --orca /path/to/orca
 python -m benchmarks.rotor_distortion --extract /scratch/fresh --save file.json
 """
@@ -38,9 +38,9 @@ def decks():
                      f"%scf MaxIter 220 end\n* xyz 0 {mol.spin+1}\n{xyz}\n*\n")
 
 
-def run(root, exe):
+def run(root, exe, inputs=None):
     root.mkdir(parents=True, exist_ok=True)
-    for name, deck in decks():
+    for name, deck in (decks() if inputs is None else inputs):
         folder = root/name
         folder.mkdir()
         (folder/'calc.inp').write_text(deck)
@@ -50,10 +50,10 @@ def run(root, exe):
                            stdout=stream, stderr=subprocess.STDOUT)
 
 
-def extract(root):
+def extract(root, inputs=None):
     """Require the echoed deck and normal termination and preserve all 81 slots."""
     records = {}
-    for name, deck in decks():
+    for name, deck in (decks() if inputs is None else inputs):
         folder = root/name
         out = _read_job(folder, deck)
         text = (folder/'calc.vpt2').read_text()
@@ -70,6 +70,17 @@ def extract(root):
                              mass_amu_xyz_angstrom=field['mass_amu_xyz_angstrom'],
                              hessian_Eh_bohr2=field['hessian_Eh_bohr2'])
         if name != 'hcn':
+            for key in ('R5', 'R6', 'sigma'):
+                records[name][key] = float(re.search(
+                    rf'^\s*{key}\s+([-+\d.]+e[-+]\d+)\s*$', out, re.M).group(1))
+            for key in ('B_e', 'B_0'):
+                line = re.search(rf'^{key}\s+([\d. \-]+)$', out, re.M)
+                records[name][key] = list(map(float, line.group(1).split()))
+            table = out.split('Fundamental transitions [1/cm]')[1].split('Zero-point')[0]
+            freq = re.findall(r'^\s*\d+\s+[\d.]+\s+([-\d.]+)\s+[-\d.]+\s*$', table, re.M)
+            if len(freq) != field['nmode']:
+                raise ValueError(f'incomplete fundamentals in {folder}')
+            records[name]['fundamentals'] = list(map(float, freq))
             inertia = text.split('# Inertia tensor')[1].split('#')[0].splitlines()[1:]
             a = np.array([line.split() for line in inertia if len(line.split()) == 3], float)
             records[name]['inertia1_sqrt_amu_A'] = a.reshape(field['nmode'], 3, 3).tolist()
@@ -113,7 +124,7 @@ def inertia_check(row):
             abs(reported-reported.swapaxes(1, 2)).max())
 
 
-def compare(data, scf=False, gpu=False):
+def compare(data, scf=False, gpu=False, driver=False):
     from electrolites import rotor_distortion as rd
 
     for name, case in rows().items():
@@ -137,9 +148,21 @@ def compare(data, scf=False, gpu=False):
             if gpu:
                 import cupy as cp
                 assert isinstance(mf.mo_coeff, cp.ndarray)
-            result = rd.from_scf(mf, gradient_tol=1.e-3 if name == 'hcn' else 1.e-5)
+            kwargs = dict(gradient_tol=1.e-3 if name == 'hcn' else 1.e-5)
+            result = rd.from_scf(mf, **kwargs)
             print(name, 'independent SCF, max difference (cm^-1)',
-                  abs(tau-result['tau']*an.CM).max(), flush=True)
+                  abs(tau-result['tau']*an.CM).max(),
+                  'response residual', result['response_residual'], flush=True)
+            if gpu:
+                cpu = rd.from_scf(reference(case), **kwargs)
+                print(name, 'CPU/GPU difference (cm^-1)',
+                      abs(cpu['tau']-result['tau']).max()*an.CM, flush=True)
+            if driver:
+                raw = rd.from_hessian(mf.mol.atom_coords(), an._mass(mf.mol, None),
+                                      mf.Hessian().kernel())
+                print(name, 'default driver vs ORCA and checked response (cm^-1)',
+                      abs(tau-raw['tau']*an.CM).max(),
+                      abs(raw['tau']-result['tau']).max()*an.CM, flush=True)
 
 
 def main():
@@ -151,6 +174,8 @@ def main():
     parser.add_argument('--save', type=Path)
     parser.add_argument('--scf', action='store_true')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--driver', action='store_true',
+                        help='also compare the backend default Hessian solver')
     args = parser.parse_args()
     if args.run:
         if not args.orca:
@@ -160,7 +185,7 @@ def main():
     data = extract(root) if root else json.loads(ARCHIVE.read_text())
     if args.save:
         args.save.write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
-    compare(data, args.scf or args.gpu, args.gpu)
+    compare(data, args.scf or args.gpu or args.driver, args.gpu, args.driver)
 
 
 if __name__ == '__main__':
