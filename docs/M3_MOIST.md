@@ -92,7 +92,7 @@ $Q_{\rm solute}\,\phi_{\rm static}$ in SLIC.
 | SS(V)PE | the same with $WS$ replaced by its symmetric part |
 | DPCM | $(2\pi-f_\varepsilon W^T)q=f_\varepsilon Av_n$ |
 | LPB | $(2\pi-W_\kappa)(v+Sq)+\frac1\varepsilon S_\kappa t=0$ |
-| NLE | $(2\pi-W_\kappa)(v+Sq-\frac1\varepsilon\psi)+(\frac1{\varepsilon_\infty}-\frac1\varepsilon)S_\kappa t=0$ |
+| NLE, default source | $(2\pi-W_\kappa)(v+Sq-\frac1\varepsilon\psi)+(\frac1{\varepsilon_\infty}-\frac1\varepsilon)S_\kappa t=0$ |
 | SLIC | $4\pi q(1-Fh(E))+FAE=0$ |
 
 Here $t=z+(2\pi+W^T)q$ with $Sz=(W-2\pi)v$ is the area times the inner normal
@@ -106,8 +106,17 @@ method. `SLIC_WATER` uses $\alpha=0.5$, $\beta=-17.1$ and $\gamma=-0.5$,
 the atomic-unit parameters in [ORCA 7 §2.14, Table 2.101](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 
 The Fock matrix is the derivative of the energy, so it uses the symmetric part
-of the solvent matrix for the models that depend on $v$ alone. DPCM and SLIC
-need integrals of the field as well.
+of the solvent matrix for the models that depend on $v$ alone.
+DPCM, SLIC and mixed-source NLE need integrals of the field as well.
+
+For NLE, `nle_source='potential'` preserves the equations above.
+The alternative [`nle_source='mixed'`](M3_NLE_SOURCE.md) uses the
+direct solute normal derivative on the difference of screened
+and Laplace layers, and solves the discrete three-field equations
+for the reaction traces. The equations here use total flux and
+auxiliary potential. The linked derivation separates the solute
+and reaction contributions. Select it explicitly for the new ORCA
+comparisons and fixed-radius NLE Hessians.
 
 ## Supported range
 
@@ -118,11 +127,13 @@ need integrals of the field as well.
   [Isodensity](M3_CAVITY_TERMS.md#isodensity-cavity) includes the first
   derivative of the cavity in the Fock matrix and the nuclear gradient.
 - Equilibrium [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
-  regular projections, and [DRACO Hessians](M6_DRACO_HESSIAN.md) in
-  the ranges described there.
+  regular projections, [mixed-source NLE Hessians](M3_NLE_SOURCE.md)
+  for fixed radii and regular isodensity contours, and
+  [DRACO Hessians](M6_DRACO_HESSIAN.md) in the ranges described there.
 - GPU4PySCF objects. C-PCM, COSMO, IEF-PCM, SS(V)PE, LPB and NLE run their
-  matrices and integrals on the GPU. DPCM and SLIC take the integrals from the
-  CPU. The cavity is always built on the CPU.
+  matrices and, for the default NLE source, their integrals on the GPU.
+  DPCM, SLIC and mixed-source NLE take the integrals from the CPU.
+  The cavity is always built on the CPU.
 - `cavity='ISWIG'` or `'SWIG'` uses the spheres of PySCF with any model.
 - Radii, `vdw_scale`, `r_probe` and `lebedev_order` as in PySCF's PCM. The
   default is 302 points per sphere; ORCA uses 170.
@@ -199,12 +210,17 @@ Gaussian charges and no pruning of its grid.
   scheme of MOIST 2.0.
 - NH₂: ORCA stopped with an orbital gradient of 4.8e-6, above its own threshold
   of 2e-6. With `ExtremeSCF` its gradient agrees to 5e-9.
-- **The NLE difference persists** when we specify both dielectric
-  constants explicitly. See the [sphere controls](#nonlocal-sphere-controls).
+- The original NLE difference persists with the default source and
+  explicit dielectric constants. The [mixed-source controls](M3_NLE_SOURCE.md)
+  distinguish two contributing terms and reproduce the tested ORCA
+  energies to within $10^{-9}$ hartree at matched permittivities.
 - GSOLV for water: $\Delta G$ agrees to 1e-9 Eh at a fixed geometry and to
   4e-8 Eh with separately optimized geometries.
 
 ### Nonlocal sphere controls
+
+The numbers in this subsection use the original `nle_source='potential'`.
+For the new source see [the matched calculations](M3_NLE_SOURCE.md).
 
 `python -m benchmarks.moist_nle` replays eleven ORCA 7.0.0 controls
 with RHF/def2-SVP, SvdW-DROP, Gaussian coupling, no pruning, water
@@ -253,8 +269,10 @@ assumption. We have no direct comparison of the intermediate traces.
 ORCA reports MOIST v1.2.1-alpha.
 The [MOIST changelog](https://moist.readthedocs.io/en/latest/changelog.html)
 records a later correction to the NLE right-hand sides affecting the
-local limit. That limit already agrees closely in our test. The cause
-remains unresolved.
+local limit. That limit already agrees closely in our test.
+A [controlled comparison](M3_NLE_SOURCE.md#separating-the-two-changes)
+now identifies both the source term and the discrete reaction flux
+as material to reproducing the ORCA numbers.
 
 ### Paired DFT and ROHF controls
 

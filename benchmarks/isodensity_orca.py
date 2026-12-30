@@ -99,9 +99,11 @@ def _direct(task):
     return values, orbital, count
 
 
-def _reference(key, gpu, mol=None):
+def _reference(key, gpu, mol=None, nle_source=None):
     mol = _geometry(key) if mol is None else mol
     name, eps, kw, load = model(dict(keywords=KEYWORDS[key]))
+    if key in ('nle', 'nlelocal'):
+        kw['nle_source'] = nle_source
     if key == 'nlelocal':
         kw['eps_inf'] = eps
     mf = scf.UHF(mol) if mol.spin else scf.RHF(mol)
@@ -174,8 +176,8 @@ def field_probe(mf):
     return dict(yukawa=energy(op.y), difference=energy(op.y-op.s))
 
 
-def compare(key, rows, gpu, axis=None):
-    mf = _reference(key, gpu)
+def compare(key, rows, gpu, axis=None, nle_source=None):
+    mf = _reference(key, gpu, nle_source=nle_source)
     analysis = iso.analyze(mf)
     h = analysis['hessian'].transpose(0, 2, 1, 3).reshape(9, 9)
     g = analysis['gradient'].ravel()
@@ -193,7 +195,9 @@ def compare(key, rows, gpu, axis=None):
         row[str(step)] = dict(slope=g @ v-first[0], curvature=v @ h @ v-second[0],
                               gradient_derivative=abs(h @ v-first[1:]).max())
     if key in ('nle', 'nlelocal'):
-        row['fixed_field_change'] = field_probe(mf)
+        row['nle_source'] = mf.with_solvent.nle_source
+        if row['nle_source'] == 'potential':
+            row['fixed_field_change'] = field_probe(mf)
     if axis is not None:
         row['scan'] = pressure_scan(key, mf, h, gpu, axis)
     return row, h, analysis['dipole_derivative'].reshape(9, 3)
@@ -232,6 +236,7 @@ def main():
     cli.add_argument('--orca', type=Path)
     cli.add_argument('--workers', type=int, default=1)
     cli.add_argument('--gpu', action='store_true')
+    cli.add_argument('--nle-source', choices=('potential', 'mixed'))
     cli.add_argument('--original-thresholds', action='store_true')
     cli.add_argument('--orca-only', action='store_true', help='run and check ORCA only')
     cli.add_argument('--numfreq', action='store_true')
@@ -251,7 +256,7 @@ def main():
         row = dict(case=key, n=len(rows), residual=max(r[1] for r in rows))
         target = None
         if not args.orca_only:
-            row, h, apt = compare(key, rows, args.gpu, args.axis)
+            row, h, apt = compare(key, rows, args.gpu, args.axis, args.nle_source)
             target = h, apt
         if args.numfreq:
             _prepare(args.folder/key/'analytic', deck(key, job='AnFreq', tight=tight), exe)

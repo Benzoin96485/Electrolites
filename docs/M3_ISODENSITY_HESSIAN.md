@@ -154,7 +154,8 @@ include the following terms.
   $W=D\,\mathrm{diag}(A)$. SS(V)PE also differentiates $SW^T$.
 * LPB and NLE differentiate both Coulomb and screened layers and
   the additional linear solves, including the NLE correlation term.
-* DPCM and SLIC need the solute normal field as well as the potential.
+* DPCM, SLIC and [mixed-source NLE](M3_NLE_SOURCE.md) need the solute
+  normal field as well as the potential.
   SLIC differentiates its nonlinear interface law twice. At zero
   dielectric contrast both models give zero derivatives.
 
@@ -525,7 +526,12 @@ at 0.002 bohr. ORCA's `.engrad` files store 12 digits after the
 decimal point in the energy. A second difference magnifies rounding
 and SCF noise as $1/h^2$.
 
-**NLE remains a discrepancy.** The printed dielectric constants
+**NLE with the default source differs from ORCA.** For the
+[explicit mixed-source alternative](M3_NLE_SOURCE.md), the same
+water case gives total energy and gradient differences of
+$9.45\times10^{-11}$ and $1.31\times10^{-9}$ in atomic units.
+The tables on this page retain the original `nle_source='potential'`.
+The printed dielectric constants
 78.355 and 1.776356 and the correlation length 37.794523 bohr
 (20 Å) match the inputs. At both steps the derivative error
 persists. Setting both dielectric constants to 78.355 reduces
@@ -534,9 +540,10 @@ it by more than two orders of magnitude. This agrees with the
 The [MOIST NLE description](https://moist.readthedocs.io/en/latest/models/components/pcm/nonlocal.html)
 distinguishes potential-based Laplace terms from the supplied
 solute normal derivative. Here the code reconstructs a trace from
-the potential throughout. Without a direct comparison of these
-intermediate values, the origin of the difference remains open.
-The analytic derivative follows this project's energy.
+the potential throughout.
+The [three-field controls](M3_NLE_SOURCE.md#separating-the-two-changes)
+also test the reaction flux, which can differ at finite quadrature.
+The analytic derivative follows the selected energy.
 
 The `fixed_field_change` entry of `benchmarks.isodensity_orca`
 contains a separate diagnostic. Let $Y$ denote the screened
@@ -617,7 +624,7 @@ gradient-derivative differences (hartree/bohr²).
 The maximum absolute differences from the ORCA full matrices were
 $6.08\times10^{-7}$ at 0.00125 bohr for C-PCM and
 $5.85\times10^{-8}$ at 0.0003125 bohr for the combination.
-The persistent NLE difference is also present on the device.
+The default-source NLE difference is also present on the device.
 [GPU tests](../tests/test_isodensity_hessian_gpu.py) exercise both
 spins, DF and moving XC grids, repeated driver calls, batched
 density perturbations, pressure and solvent sharing a surface,
