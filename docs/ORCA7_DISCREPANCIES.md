@@ -754,6 +754,15 @@ and its main excitation removes an electron from orbital 0. See
 the [decks, termination checks and STEOM warnings](M3_ADC_CORE_VALENCE.md#orca-700-targeting-diagnostic).
 These unsupported ADC2 inputs cannot validate CVS spectra.
 
+With `DoTriplet true` and the same three selectors, the four ADC2
+electric lines still carry singlet labels. All have strengths above
+0.07. Their leading holes start at orbital 3. STEOM-CCSD with a
+triplet block gives 537.987 eV, $\langle S^2\rangle=2$ and orbital
+0 as the leading hole. A separate triplet CVS-ADC(2) calculation
+gives 537.177800 eV with agreement to adcc within $10^{-9}$ eV.
+[Five original jobs and the spin diagnostics](M3_RADC_TRIPLET_CVS.md#orca-700-core-and-spin-targeting)
+separate an unsupported request from a comparison of matching methods.
+
 ## ADC(2) slopes at the NH₃ double degeneracy
 
 For the [six-singlet comparison](M3_ADC_DEGENERATE.md#six-singlet-nh₃-comparison-with-orca-700)
