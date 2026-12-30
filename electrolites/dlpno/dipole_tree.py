@@ -378,15 +378,15 @@ class MutualTree:
                 matrix, derivative = _interaction_matrices(displacement, self.order, derivatives, coefficients)
                 left = moments[a].transpose(0, 2, 1).reshape(6*size, width)
                 right = moments[b].transpose(0, 2, 1).reshape(6*size, width)
-                left_bar = -8*(matrix@right)
+                left_bar = -4*(matrix@right)
                 energy += float(np.sum(left*left_bar))
                 if derivatives:
-                    right_bar = -8*(matrix.T@left)
+                    right_bar = -4*(matrix.T@left)
                     moment_bar[a] += left_bar.reshape(size, 6, width).transpose(0, 2, 1)
                     moment_bar[b] += right_bar.reshape(size, 6, width).transpose(0, 2, 1)
-                    gradient = np.array([-8*np.sum(left*(entry@right)) for entry in derivative])
+                    gradient = np.array([-4*np.sum(left*(entry@right)) for entry in derivative])
                     centroid_bar[a] += gradient; centroid_bar[b] -= gradient
-                energy_bound += 8*kernel_bound*float(weights[a]@weights[b])
+                energy_bound += 4*kernel_bound*float(weights[a]@weights[b])
             # Adjoint of the upward pass is the downward field pass.
             for k in (range(len(self.cells)-1, -1, -1) if derivatives else ()):
                 cell = self.cells[k]

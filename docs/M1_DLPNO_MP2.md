@@ -27,7 +27,7 @@ g = DLPNO_MP2(mf).nuc_grad_method().kernel()   # RHF or high-spin ROHF/QRO
 |---|---|
 | `lmp2_iter` | the iterative PNO-LMP2 energy of the pairs that are kept |
 | `sc_lmp2` | semicanonical MP2 energy of the pairs dropped at the crude prescreening (`T_CUT_PAIRS_MP2`) |
-| `dipole` | dipole-approximation energy of the distant pairs (`T_CUT_DO_IJ`, `T_CUT_PRE`) |
+| `dipole` | [Distant pairs](DLPNO_DISTANT_PAIRS.md) counted once, screened by DOI and the collinear dipole bound |
 | `pno_trunc` | the semicanonical MP2 energy lost at the MP2 PNO cut (`T_CUT_PNO_MP2`) |
 | `singles` (open shell) | the RMP2 singles `Σ_σ Σ_ia |f_ia|² / (ε_i − ε_a)` in semicanonical orbitals (Knowles et al. 1991). It is computed exactly at O(ov) cost; `singles=False` turns it off. |
 
@@ -50,7 +50,7 @@ below used an A100-80GB.
 | canonical limit, CH3/cc-pVDZ ROHF: doubles vs semicanonical UMP2 doubles; singles vs `Σ t1 f` | doubles +6.1e-13, singles exact, total +9.0e-13 |
 | UHF → QRO | runs. The QRO energy is 4.2e-3 Eh above the UHF and the singles are −2.46e-3. |
 | call path: CCSD, CC PNOs and triples patched to raise | never reached (RHF and ROHF) |
-| water dimer at 9 Å: decomposition | dipole term −1.06e-6, total error vs canonical −4.5e-7 |
+| water dimer at 9 Å, decomposition | dipole term −5.31e-7, total error vs canonical +8.05e-8 |
 | RHF analytic gradient vs central differences (h = 1e-3, 5e-4) | 1.4e-7 and 4.0e-8 Eh/bohr; 1.6 s |
 
 On a symmetric dimer the occupied Boys gradient can vanish with

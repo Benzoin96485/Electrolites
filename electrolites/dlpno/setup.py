@@ -297,7 +297,8 @@ def compute_doi(mol, C_lmo, C_pao, grid=(25, 50), blksize=4096, need_uv=True):
 
 def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
     """Approximate SC-MP2 pair energies of distant pairs from dipole
-    integrals (Pinski EQ 17).  Returns (estimate, bound) matrices.
+    integrals (Pinski EQ 17).  Returns (estimate, bound) matrices. Both hold
+    the complete energy of the unordered pair at [i, j] and at [j, i].
 
     On the device: the dipole PAO domains of all LMOs are orthocanonicalised
     in one batch (pivoted Cholesky selection at S_CUT, as ``orthocanonicalize``)
@@ -335,6 +336,7 @@ def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
     ar = cp.arange(n)
     D = cp.einsum('xbu,buv->bxv', lp[:, ar[:, None], gi] * gm[None], X)      # (n, 3, Pm)
     D = D * valid[:, None, :]
+    norm2 = cp.sum(D * D, axis=1)
     f = cp.asarray(np.diag(orb.F_lmo))
     ev = cp.where(valid, e, 1e6)
     E = np.zeros((n, n))
@@ -344,14 +346,25 @@ def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
         js = cp.arange(i + 1, n)
         Rij = Rd[i][None] - Rd[js]                                         # (m, 3)
         d = cp.linalg.norm(Rij, axis=1)
+        close = d < 1e-12
+        d = cp.where(close, 1., d)
         rh = Rij / d[:, None]
         dot = cp.einsum('xu,jxv->juv', D[i], D[js])                         # (m, P, P)
         ri = cp.einsum('jx,xu->ju', rh, D[i])
         rj = cp.einsum('jx,jxv->jv', rh, D[js])
         den = ev[i][None, :, None] + ev[js][:, None, :] - f[i] - f[js][:, None, None]
+        # Only positive, finite denominators support a conservative estimate.
+        # Padded channels have zero transition strength.
+        bad = (den <= 0) | ~cp.isfinite(den)
+        explicit = close | cp.any(bad & valid[i][None, :, None] & valid[js][:, None, :],
+                                  axis=(1, 2))
+        den = cp.where(bad, 1., den)
         num = (dot - 3 * ri[:, :, None] * rj[:, None, :]) ** 2
         Ei = -4 * d ** -6 * cp.sum(num / den, axis=(1, 2))
-        Bi = -4 * d ** -6 * cp.sum((2 * dot) ** 2 / den, axis=(1, 2))
+        Bi = -16 * d ** -6 * cp.sum(
+            norm2[i][None, :, None] * norm2[js][:, None, :] / den, axis=(1, 2))
+        Ei = cp.where(explicit, 0., Ei)
+        Bi = cp.where(explicit, -cp.inf, Bi)
         E[i, i + 1:] = E[i + 1:, i] = Ei.get()
         B[i, i + 1:] = B[i + 1:, i] = Bi.get()
     return E, B
