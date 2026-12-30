@@ -1,5 +1,6 @@
 """Spin-adapted Jacobian and scalar RHF EOM-CCSD(2) response controls."""
 from dataclasses import replace
+import json
 from unittest.mock import patch
 
 import numpy as np
@@ -8,6 +9,7 @@ import pytest
 from pyscf import ao2mo, df, scf
 
 from benchmarks import eom_ccsd2_grad as bench
+from benchmarks import eom_ccsd2_grad_orca as orca
 from benchmarks.eom_ccsd2_h4 import AUX, explicit_h4, hydrogen, reference
 from benchmarks.eom_degenerate import geometry
 from electrolites import _eom_ccsd2_response as response
@@ -132,3 +134,20 @@ def test_input_boundary():
     with patch.object(grad, '_DENSE_LIMIT', 3):
         with pytest.raises(NotImplementedError, match='iterative solver'):
             grad.kernel(mf, backend='cpu')
+
+
+def test_water_orca_convergence_controls():
+    profiles = json.loads(orca.DATA.read_text())
+    assert profiles['dtol'] == profiles['tight']
+    assert profiles['opt'][0] == profiles['tight'][3]
+    for mode in orca.MODES:
+        for row in profiles[mode]:
+            for sector in orca.SECTORS:
+                requested = 6 if mode in ('n6', 'both') else 3
+                expected = min(requested, 5) if sector == 'IP' else requested
+                data = row[sector]
+                assert data['nroots'] == len(data['rhs']) == expected
+                assert abs(data['energy']-row['mp2']-data['rhs'][0]) < 5.01e-7
+    for s in orca.SECTORS:
+        _, d = orca.differences(profiles['both'], s)
+        assert abs(d[0, 0]-d[1, 0]) < 1.e-8

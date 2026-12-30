@@ -269,8 +269,11 @@ With the same strict SCF reference, changing only `CheckEachRoot`
 from its default to false changed the reported convergence check
 from separate tests to the maximum residual. The IP center energy
 difference fell from $-6.76\times10^{-7}$ to $-2.27\times10^{-8}$
-Eh. Increasing the number of roots to six at the latter setting left
-a difference of $-7.32\times10^{-10}$ Eh. Across all three sectors
+Eh. Requesting six roots at the latter setting left a difference of
+$-7.32\times10^{-10}$ Eh. In both six-root profiles ORCA optimized
+**five** IP roots at each point, equal to the number of occupied
+orbitals. EE and EA returned six each. The archive preserves the
+actual counts and all printed right energies. Across all three sectors
 the `both` center energy errors were below $1.6\times10^{-9}$ Eh.
 These controls isolate sensitivity to the ORCA EOM stopping and
 subspace settings for this molecule. They cannot identify an internal

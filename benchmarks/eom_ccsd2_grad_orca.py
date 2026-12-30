@@ -81,7 +81,8 @@ def extract(folder, mode):
         if not all(flag in text for flag in flags) or 'error termination' in text:
             raise ValueError(f'expected a converged ORCA 7 CCSD(2) solve in {path}')
         w = re.findall(r'^IROOT=\s+(\d+):\s+([-\d.]+) au', text, re.MULTILINE)
-        if [i for i, x in w[:3]] != ['1', '2', '3']:
+        count = int(re.search(r'Number of roots to be optimized\s+\.+\s+(\d+)', text)[1])
+        if count < 3 or [int(i) for i, x in w[:count]] != list(range(1, count+1)):
             raise ValueError(f'missing roots in {path}')
         ref = float(re.search(r'E\(TOT\)\s+\.\.\.\s+(-[\d.]+)', text)[1])
         energy = float(re.search(r'FINAL SINGLE POINT ENERGY\s+(-[\d.]+)', text)[1])
@@ -102,7 +103,7 @@ def extract(folder, mode):
         row = rows.setdefault(h, dict(h=h, mp2=ref, max_delta_density=delta))
         if row['mp2'] != ref or row['max_delta_density'] != delta:
             raise ValueError(f'inconsistent ground-state energy in {path}')
-        row[sector] = dict(energy=energy, rhs=[float(x) for _, x in w[:3]])
+        row[sector] = dict(energy=energy, nroots=count, rhs=[float(x) for _, x in w[:count]])
     return [rows[h] for h in sorted(rows)]
 
 
