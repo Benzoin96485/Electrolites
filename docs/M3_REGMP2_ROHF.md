@@ -2,8 +2,8 @@
 
 `oomp2.MP2` accepts a real highest-weight ROHF reference on the CPU or
 GPU. Regularization and spin scaling affect the doubles only. The spatial
-orbitals remain stationary for **ROHF**. An orbital optimization with
-`OOMP2` requires RHF or UHF.
+orbitals remain stationary for **ROHF**. For [orbital optimization](M3_OOMP2_ROHF.md),
+`OOMP2` optimizes the doubles-only energy in a common spatial basis.
 
 ```python
 from pyscf import gto, scf
@@ -26,6 +26,12 @@ the RI fit of the correlation energy. See the
 limits and treatment of degenerate energy differences.
 
 ## Semicanonical singles
+
+The equations here use the default `rohf_singles=True` of fixed-orbital
+ROHF MP2. Set `rohf_singles=False` to omit the energy and density terms
+from singles while retaining the common spatial response. This is the
+[dedicated RIJK-MP2 convention](M3_OOMP2_ROHF.md#backend-and-singles-controls)
+in the archived high-spin calculations.
 
 Arrange common orbitals into doubly occupied $d$, singly occupied $s$
 and empty $v$. For each spin, diagonalize the Fock matrix independently

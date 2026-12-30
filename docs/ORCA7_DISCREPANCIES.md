@@ -7,6 +7,28 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## High-spin RIJK-OO-MP2 gradients and backend selection
+
+For triplet O₂ at 1.197 Å, `ROHF RIJK-OO-MP2 def2/JK NoFrozenCore`
+with def2-SVP and def2-SVP/C gives a first-atom z gradient of
+0.055489719 Eh/bohr. Native five-point energy differences at 0.004
+and 0.002 bohr give 0.056723493 and 0.056723497 Eh/bohr. With a frozen
+core the discrepancy remains 0.001216 Eh/bohr. [Five native scans and
+ten exported orbital checks](M3_OOMP2_ROHF.md#stationarity-and-nuclear-slopes)
+separate the orbital response from the overlap multiplier. Recomputing
+the reported energies at those orbitals gives errors below 4e−10 Eh.
+A change to the overlap term reproduces every reported Cartesian
+component within 5.8e−9 Eh/bohr. Differentiating the actual orbital
+path instead reproduces both energy stencils within 7.8e−9 Eh/bohr.
+
+The dedicated `RIJK-MP2` and `RIJK-OO-MP2` routes gave identical
+energies with and without regularizers in [72 comparisons](M3_OOMP2_ROHF.md#backend-and-singles-controls).
+In closed-shell water `RI-MP2 RIJK` and `RIJK-MP2` agree without damping.
+At κ = 0.0001 the former changes by 0.202747 Eh and the latter does
+not change to the printed digits. The manual distinguishes the backends.
+This test concerns observed handling of the option in ORCA 7.0.0.
+Regularized gradients are explicitly outside the manual's stated scope.
+
 ## CIM with RI-MP2 gradients
 
 For He₂ and the water dimer, changing only `CIMTHRESH` changes the
