@@ -1693,6 +1693,28 @@ as diagnostics and provide `lower_space='complete'` to check that
 dependence. Neither changing this space nor rescaling the energies
 is justified as a general correction to the ORCA results.
 
+## Selected canonical orbitals in TDA and full TD gradients
+
+[The orbital-window checks](M3_TD_WINDOW_GRAD.md#orca-700-cross-check)
+cover 313 ORCA 7.0.0 jobs. Five core-triplet calculations terminated
+normally and printed a gradient after Davidson reached its iteration
+limit. They are excluded. The replacement six-root series converged.
+
+For bent HCN with `OrbWin[0] = 2,5,8,12`, the printed TDHF triplet
+gradient differs from reoptimized ORCA energies by up to
+0.0159116 Eh/bohr. The printed dipole differs from independent field
+slopes by up to 0.0489561 e bohr. The canonical rotation response gives
+agreement with these energy derivatives to 4.32e−8 and 7.05e−8,
+respectively. The water RHF control including every orbital pair agrees
+within 2.68e−9 Eh/bohr on the tested axis.
+
+The exported HF densities locate the largest change in their
+occupied–virtual block. A [source-term hypothesis](M3_TD_WINDOW_GRAD.md#a-test-of-the-rhf-orbital-equation)
+from water predicts four independent HCN gradient discrepancies to
+1.40e−8 Eh/bohr without adjusting parameters. This is evidence about
+the outputs. It does not establish how the program implements that
+term, and the same simple expression is insufficient for hybrid DFT.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested

@@ -495,7 +495,8 @@ register('phosphorescence', 'phosphorescence',
              'spectra and thermal radiative rates with CPU or GPU quadrature.')
 register('nonradiative', 'nonradiative',
          doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
-             'conversion rates with spin-orbit or nonadiabatic couplings.')
+             'conversion rates with spin-orbit or nonadiabatic couplings and optional '
+             'CUDA vibrational integration.')
 register('chiroptical', 'chiroptical',
          doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
              'and phosphorescence with CPU or GPU spectral integration.')
@@ -589,6 +590,9 @@ register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
 
+register('td_window_grad', 'td_window_grad',
+         doc='[G02, G05, G06, M3] Total gradients and relaxed densities of canonical '
+             'restricted TD and TDA windows with frozen orbitals or selected pairs')
 register('triplet_grad', 'triplet_grad',
          doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
              'from conventional molecular RHF/RKS on CPU or GPU, including '
