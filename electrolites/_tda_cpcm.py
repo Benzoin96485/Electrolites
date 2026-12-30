@@ -263,7 +263,7 @@ class Field:
         dkq = xp.stack([self.hess.get_dS_dot_q(dk, diag, q, range(self.mol.natm), self.slices)
                         for q in self.q]).reshape(dv.shape)
         self.rhs = dv-dkq
-        fixed = dv-.5*dkq
+        fixed = self.fixed_source = dv-.5*dkq
         g = xp.einsum('kg,kug->u', self.weighted, fixed)
         g = g.reshape(-1, 3)
         if not components:

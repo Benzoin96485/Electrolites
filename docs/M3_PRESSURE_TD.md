@@ -6,6 +6,9 @@ state energy with respect to geometry, pressure and a static electric
 field. A second dielectric can act on the transition in LR-C-PCM.
 The electronic pressure contribution changes the response matrix
 itself, in addition to changing the SCF orbitals and gaps.
+For the analytic nuclear Hessian, harmonic IR, static polarizability
+and pressure or dielectric derivatives, see
+[second derivatives of the same pressure roots](M3_PRESSURE_TD_HESSIAN.md).
 
 ## Water at fixed geometry
 
