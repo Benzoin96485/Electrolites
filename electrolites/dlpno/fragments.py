@@ -166,6 +166,8 @@ class FragmentPlan:
         self.subsystem = None
         self.strong_model = 'projected'
         self.weak_only = False
+        self.led_requested = False
+        self.orbital_pairs, self.orbital_triples = {}, {}
         self.no_triples = frozenset(_index(i, n, 'fragment') for i in
                                     (() if no_triples is None else no_triples))
         self.levels = np.full((n, n), opt['PNO'], dtype=object)
@@ -223,6 +225,7 @@ class FragmentPlan:
         solver.de_pno[~active] = 0.
         solver.de_pno_total = solver.de_pno.sum()
         strong = active & solver.strong
+        self._keep('hfld_trunc', self.i[strong], self.j[strong], solver.de_pno[strong])
         self.weak_dispersion += self._matrix(self.i[strong], self.j[strong], solver.de_pno[strong])
         if self.strong_model == 'pair_domain':
             solver.pair_domains = PairDomains.build(solver, strong, self.fixed_weak)
@@ -273,6 +276,7 @@ class FragmentPlan:
                 self.fixed_weak[weak] = mp2
             # A weak pair contributes its fixed MP2 energy exactly once.
             # Do not charge it for disconnected CC singles products.
+            self._keep('hfld_weak', self.i[weak], self.j[weak], mp2)
             self.weak_dispersion = (self.pair_terms['dipole'] + self.pair_terms['sc_lmp2']
                                     + self._matrix(self.i[weak], self.j[weak], mp2))
         elif getattr(solver, 'stop_after', None) == 'mp2':
@@ -304,6 +308,8 @@ class FragmentPlan:
         self.lmo_fragments = f = pop.argmax(axis=0)
         self.exclude_triples = np.isin(f, list(self.no_triples))
         self.pair_terms, self.triple_terms = {}, {}
+        self.orbital_pairs.clear()
+        self.orbital_triples.clear()
         self.mask = np.eye(solver.n, dtype=bool)
 
         def thresholds(key):
@@ -329,6 +335,18 @@ class FragmentPlan:
         if self.subsystem is not None:
             tail[self.subsystem[:, None] == self.subsystem] = 0.
         self.pair_terms['dipole'] = np.triu(tail) + np.tril(tail, -1).T
+
+    def distant_pairs(self, solver):
+        """Stream the same unordered, already spin-weighted tail as in bind."""
+        f = self.lmo_fragments
+        for i, a in enumerate(f):
+            keep = ~self.mask[i] & (self.levels[a] != 'hf')[f]
+            keep[:i+1] = False
+            if self.subsystem is not None:
+                keep &= self.subsystem[a] != self.subsystem[f]
+            j = np.flatnonzero(keep)
+            if len(j):
+                yield np.full_like(j, i), j, solver.dip_e[i, j]
 
     def set_pairs(self, solver, mask, *, crude):
         """Fit each pair in its own domains. Use a superset for CC couplings."""
@@ -387,7 +405,14 @@ class FragmentPlan:
         np.add.at(out, (np.minimum(a, b), np.maximum(a, b)), values)
         return out
 
+    def _keep(self, name, i, j, values):
+        # Only the retained pair lists are sparse. Never duplicate dip_e here.
+        if self.led_requested and (self.subsystem is None or name in
+                                   ('sc_lmp2', 'hfld_weak', 'hfld_trunc')):
+            self.orbital_pairs[name] = (i, j, np.array(values, dtype=float, copy=True))
+
     def _add_pairs(self, name, i, j, values):
+        self._keep(name, i, j, values)
         out = self.pair_terms[name] = self._matrix(i, j, values)
         return float(out.sum())
 
@@ -409,15 +434,23 @@ class FragmentPlan:
 
     def record_cc(self, solver, energies):
         self.pair_terms.pop('lmp2_iter', None)
+        self.orbital_pairs.pop('lmp2_iter', None)
         for key, selected in (('lccsd', solver.strong), ('weak', ~solver.strong)):
             self._add_pairs(key, self.i[selected], self.j[selected], energies[selected])
         self._add_pairs('pno_trunc', self.i, self.j, solver.de_pno)
 
     def record_triples(self, name, triplets, energies):
         terms = self.triple_terms[name] = {}
+        if self.led_requested:
+            # One third per occurrence, including repeated spatial orbitals.
+            # Reduce immediately, before the solver sorts or replaces triplets.
+            shares = self.orbital_triples[name] = np.zeros(len(self.lmo_fragments))
         for triplet, e in zip(triplets, energies, strict=True):
             key = tuple(sorted(int(self.lmo_fragments[i]) for i in triplet))
             terms[key] = terms.get(key, 0.) + float(e)
+            if self.led_requested:
+                for i in triplet:
+                    shares[i] += float(e)/3
 
     def result(self, reference, energies):
         ledger = FragmentEnergies(float(reference), float(energies.get('singles', 0.)),

@@ -8,8 +8,8 @@ from time import perf_counter
 import numpy as np
 from pyscf import gto, scf
 
-from electrolites.dlpno import led
-from electrolites.dlpno.ref_rhf import RefDLPNO
+from electrolites.dlpno import led, setup
+from electrolites.dlpno.reference_cpu import CPUDLPNO
 
 
 DATA = json.loads((Path(__file__).parent / 'data/hfld_orca7.json').read_text())
@@ -42,8 +42,18 @@ def inputs(name):
     return mf, groups, subsystems, options
 
 
-class Probe(RefDLPNO):
+class Probe(CPUDLPNO):
     """Replay one shifted Jacobi step before the actual host solve."""
+
+    def setup(self):
+        # Keep the same checked Boys/Jacobi localization as the GPU control.
+        # CPUDLPNO handles the DOI grid and distant dipoles on the host.
+        if self.c_lmo is None:
+            ncore = setup.count_frozen_core(self.mol) if self.frozen_core else 0
+            occupied = self.mf.mo_coeff[:, ncore:self.mol.nelec[0]]
+            self.c_lmo = setup.localize(self.mol, occupied, self.localizer,
+                                        self.opt['LOCAL_CONVERGENCE'], self.mf)
+        super().setup()
 
     def lccsd_iterations(self):
         # Inspect a semicanonical start in the retained space, even when
