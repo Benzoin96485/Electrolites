@@ -33,6 +33,8 @@ xtb = ["tblite>=0.8"]
 gfn = ["dxtb==0.4.0", "dftd3>=1.2"]
 # Compiled determinant kernels for DFT/MRCI and CCSDTQ
 selected-ci = ["numba"]
+# Composite SCF methods, including the revised Li and Be gCP basis sizes
+composite = ["pyscf-dispersion>=1.7"]
 # Local Skala 1.1 TorchScript checkpoints and two-body D3(BJ)
 skala = ["torch>=2.13", "pyscf-dispersion>=1.5", "tad-dftd3>=0.6.0"]
 # pyscf-properties (no PyPI release): the CPU reference for the NMR / SSC
@@ -56,6 +58,7 @@ include = ["electrolites*"]
 
 [tool.setuptools.package-data]
 electrolites = [
+  "data/basis_3c.json",
   "data/hirshfeld_orca7.json",
   "data/zora_model_density.json",
   "kernels/*.cu",
