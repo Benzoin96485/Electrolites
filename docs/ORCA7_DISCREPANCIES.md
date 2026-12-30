@@ -7,6 +7,18 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## CASSCF nuclear pair output
+
+In [twelve H₃⁺ controls](M6_CASSCF_RAMSEY.md#orca-700-comparison), the
+five RHF requests each give all three isotropic couplings, with absolute
+differences up to 1.45e−5 Hz. For CAS(2,2), ORCA 7.0.0 rejects `ssall`,
+`ssfc`, `sssd` and `sspso` at input validation. With `ssdso`, the total
+energy agrees within 2e−12 Eh and the job lists three pairs and terminates
+normally, but neither the coupling table nor the pair values in the
+property file appear. Adding shielding to the request leaves that outcome
+unchanged. The comparison script checks both outputs. These runs give no
+CASSCF DSO values to compare, including no evidence of zero DSO.
+
 ## Correlation potential in CI-ctPBE
 
 For LiH, the two CI-ctPBE roots differ from ORCA 7.0.0 by −2671.73
