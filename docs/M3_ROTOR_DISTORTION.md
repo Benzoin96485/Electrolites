@@ -5,6 +5,8 @@
 distortion tensor from **one Cartesian Hessian**. It can also reuse an
 existing [VPT2](M3_VPT2.md) or compact
 [vibrational averaging](M3_VIBRATIONAL_AVERAGE.md) force field.
+The tensor and a permanent dipole give
+[low-J rotational lines](M3_ROTOR_LINES.md).
 
 ```python
 from pyscf import gto, scf
