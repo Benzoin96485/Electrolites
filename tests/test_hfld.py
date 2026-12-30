@@ -51,7 +51,7 @@ def test_inactive_pairs_never_contribute_to_distant_or_weak_energy():
                         bf_atom=np.arange(3), n=3, doi_ij=np.zeros((3, 3)),
                         dip_b=np.zeros((3, 3)), dip_e=-np.ones((3, 3)))
     p.bind(s)
-    np.testing.assert_array_equal(p.pair_terms['dipole'], [[0, -2, 0], [0, 0, -2], [0, 0, 0]])
+    np.testing.assert_array_equal(p.pair_terms['dipole'], [[0, -1, 0], [0, 0, -1], [0, 0, 0]])
     p.i, p.j = np.array([0, 1, 0, 2]), np.array([1, 0, 2, 0])
     p.pair_terms['sc_lmp2'] = np.zeros((3, 3))
     p.pair_options = [make_options()]*4
@@ -63,5 +63,5 @@ def test_inactive_pairs_never_contribute_to_distant_or_weak_energy():
     assert p.weak_only
     assert s.e_lmp2 == pytest.approx(-2e-5, abs=1e-14)
     assert s.de_pno_total == pytest.approx(-2e-8, abs=1e-14)
-    assert p.weak_dispersion[0, 1] == pytest.approx(-2.00002002, abs=1e-14)
+    assert p.weak_dispersion[0, 1] == pytest.approx(-1.00002002, abs=1e-14)
     assert p.weak_dispersion[0, 2] == 0.

@@ -41,7 +41,9 @@ def _signature(d):
     ('qro', 1, 't1', CUTS),                   # UHF, DF, two PNO cuts and TNO cuts
     ('rohf', 1, 't0', dict(T_CUT_PAIRS=2e-3, T_CUT_TRIPLES_WEAK=1e-5)),
     ('qro', 1, 'ccsd', dict(T_CUT_PAIRS_MP2=1e-3, T_CUT_PAIRS=1e-3)),
-    ('rohf', 1, 'mp2', dict(T_CUT_DO_IJ=1., T_CUT_PRE=1.)),
+    # Artificially expose one nonzero dipole derivative. For the norm
+    # bound the three absolute pair estimates are 1.27, 7.96 and 4.3e4.
+    ('rohf', 1, 'mp2', dict(T_CUT_DO_IJ=1., T_CUT_PRE=2.)),
 ])
 def test_open_gradient(reference, spin, level, options):
     def solve(dz):
@@ -89,6 +91,9 @@ def test_open_gradient(reference, spin, level, options):
         assert abs(e0['sc_lmp2']) > 1e-6
     if level == 'mp2':
         assert abs(e0['dipole']) > 1e-6
+        tail = np.triu(abs(d.dip_b) <= d.opt['T_CUT_PRE'], 1)
+        assert np.count_nonzero(tail) == 1
+        assert e0['dipole'] == pytest.approx(d.dip_e[tail].item(), abs=1.e-12, rel=0.)
     plus, minus = solve(STEP), solve(-STEP)
     assert _signature(plus) == _signature(d) == _signature(minus)
     fd = (plus.e['tot']-minus.e['tot'])/(2*STEP)

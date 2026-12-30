@@ -501,8 +501,28 @@ R_{IJ}=G_{IJ}+D_{IJ}\odot T_{IJ}
 $$
 
 where $D^{AB}_{IJ}=\epsilon_A+\epsilon_B-f_{II}-f_{JJ}$ and the sums
-follow the energy driver's allowed pairs and Fock cutoff. The standalone
-singles term can be evaluated without differentiating individual
+follow the energy driver's allowed pairs and Fock cutoff.
+
+The virtual Fock matrices are differentiated in a fixed reference
+eigenbasis. The spin blocks can have different sizes. Each receives all
+matrix derivatives, including off-diagonal entries between degenerate
+orbitals. The PNO energy correction and the PNO coefficients use the
+same selected-space derivative. In particular, the energy sums used
+to decide the rank have already been formed when the rank becomes known.
+The gradient applies that decision to both paths. A TNO spectrum shared
+across passes is differentiated separately for each cut.
+
+The iterative triples method classifies strong triplets in decreasing
+order of absolute (T0) contribution until their running total exceeds
+90% of the total. Roundoff can permute equivalent triplets across this
+boundary. Replay follows the parent only for matching counts and ties
+within $10^{-8}$ of the largest absolute energy among the exchanged
+triplets. The usual consistency check remains active otherwise.
+
+[Virtual Fock response](DLPNO_FOCK_RESPONSE.md) records the derivation
+and QRO benchmarks.
+
+The standalone singles term can be evaluated without differentiating individual
 semicanonical eigenvectors. For each spin solve
 $A X-X B=V$ with $A=F_{oo}$ (active), $B=F_{vv}$ and $V=F_{ov}$.
 The stationary expression
@@ -515,7 +535,12 @@ dressed integrals and spin residuals reuse the projection convention of
 `RefUDLPNO2`. A CC source can flow through PNO generation, the weak
 amplitudes and the energy lost at the PNO cuts to the LMP2 adjoint.
 The distant dipole energy and the crude semicanonical energies of
-eliminated pairs also receive their own derivatives.
+eliminated pairs also receive their own derivatives. In the high-spin
+distant term each spatial pair enters once. The common average-Fock
+model weights the closed-shell expression by $n_i n_j/4$ for occupations
+one or two. The dense and tree derivatives keep these occupations fixed.
+The [distant-pair audit](DLPNO_DISTANT_PAIRS.md) describes the omitted
+virtual channels and the separate, unweighted pair screen.
 
 ### Triples and the final contraction
 
@@ -3617,7 +3642,8 @@ bent CO₂⁻, NO₂· in 6-31G and NH₂· in cc-pVDZ.
 * The OH radical with water and quartet CH₂···NH₂ passed within
   1.97e-9 Hartree/bohr.
   At a longer separation, NH₂· with water had 16 dipole pairs and a
-  dipole correction of −1.861e-6 Hartree. Its total gradient agreed
+  dipole correction of −1.861e-6 Hartree in the historical calculation
+  before the distant-pair counting and prescreen fixes. Its total gradient agreed
   with the directional difference within 6.58e-9 Hartree/bohr.
 * Quartet N···H₂O exposed a zero-column PAO domain during local
   transition-dipole construction. `CoefficientMaps.mask` now retains

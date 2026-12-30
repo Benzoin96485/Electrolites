@@ -44,12 +44,12 @@ def test_population_assignment_and_signed_pair_terms():
     c = np.array([[1., 0.], [-.1, 1.], [0., 0.]])
     obj = SimpleNamespace(orb=SimpleNamespace(C_lmo=c, S=s), bf_atom=np.arange(3),
                           n=2, doi_ij=np.zeros((2, 2)), dip_b=np.zeros((2, 2)),
-                          dip_e=np.array([[0., -.3], [-.2, 0.]]), opt=make_options())
+                          dip_e=np.array([[0., -.3], [-.3, 0.]]), opt=make_options())
     p.bind(obj)
     np.testing.assert_allclose(p.populations, [[.96, 0.], [-.03, 1.]])
     np.testing.assert_array_equal(p.lmo_fragments, [0, 1])
     np.testing.assert_array_equal(p.exclude_triples, [False, True])
-    np.testing.assert_allclose(p.pair_terms['dipole'], [[0., -.5], [0., 0.]])
+    np.testing.assert_allclose(p.pair_terms['dipole'], [[0., -.3], [0., 0.]])
     obj.dip_b[0, 1] = obj.dip_b[1, 0] = 5e-7
     p.bind(obj)
     assert p.mask.all()

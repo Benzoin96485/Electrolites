@@ -152,7 +152,10 @@ basis, screening and CC equations.
    Its diagonal enters nondispersive correlation. Triples retain sorted
    occupied fragment keys, including the prescreen and iterative
    correction. The weak-pair and truncation conventions can move energy
-   between channels when comparing codes.
+   between channels when comparing codes. Each unordered distant pair
+   contributes once. The [distant-pair controls](DLPNO_DISTANT_AUDIT.md#separated-fragments)
+   separate this contribution from the strong-pair particle labels and
+   check the sum against the full correlation energy.
 
 `cc.led` contains the complex alone. `x.standard` uses the occupied labels
 to form the upper-triangular reference, CCSD and triples matrices, with

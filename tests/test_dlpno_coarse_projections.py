@@ -47,7 +47,8 @@ def test_ordered_mp2_row_with_shared_neighbors_and_independent_amplitudes():
     g, t, u, v = var(5, 5), var(5, 5), var(7, 7), var(3, 3)
     s, r, w, zero = var(5, 7), var(5, 3), var(), ad.Variable(np.array(0.))
     links = [((3, 1), 0, w), ((0, 2), 1, w), ((3, 1), 0, zero)]
-    state = SimpleNamespace(_sp=lambda _: 0, ea=[a], eb=[b],
+    state = SimpleNamespace(_sp=lambda _: 0, ea=[SimpleNamespace(fock=ad.diag(a))],
+                            eb=[SimpleNamespace(fock=ad.diag(b))],
                             _fdiag=lambda i: (fi, fj)[i], S=lambda _, q: (s, r)[q],
                             _mp2_links=lambda i, j: links, T2={(0, 1): t, (3, 1): u, (0, 2): v})
     ix = np.where(np.triu(np.ones((5, 5), dtype=bool), 2))
@@ -135,13 +136,28 @@ def test_closed_screen_replays_only_discarded_t0_triplets(monkeypatch):
 
     mol = gto.M(atom=WATER, basis='6-31g', verbose=0)
 
+    class WithUnscaledT0(LocalDLPNO):
+        def sort_triplets(self, total):
+            self.unscaled = self.e_ijk.copy()
+            super().sort_triplets(total)
+
+    def ranks(state):
+        # The two lone-pair triplets are mirror images at each displacement.
+        # Roundoff can reverse their order at the 90% strong/weak boundary.
+        # Match exactly this pair by its chosen scale, retaining each rank.
+        assert state.trip[-2:] == [(2, 2, 3), (2, 3, 3)]
+        assert np.ptp(state.unscaled[-2:]) < 1e-14
+        assert np.count_nonzero(state.strong_trip[-2:]) == 1
+        shapes = [(s, x.shape) for s, x in zip(state.tno_scale, state.X_tno)]
+        return [x.shape for x in state.X], shapes[:-2], sorted(shapes[-2:])
+
     def solve(dz):
         mf = scf.RHF(_displace(mol, dz))
         mf.conv_tol, mf.conv_tol_grad = 1.e-13, 1.e-10
         mf.kernel()
         assert mf.converged
-        parent = LocalDLPNO(mf, triples='t1', verbose=0, T_CUT_TRIPLES_WEAK=2.e-5,
-                            **STRESS, **TIGHT)
+        parent = WithUnscaledT0(mf, triples='t1', verbose=0, T_CUT_TRIPLES_WEAK=2.e-5,
+                                **STRESS, **TIGHT)
         parent.kernel()
         return parent
 
@@ -172,6 +188,5 @@ def test_closed_screen_replays_only_discarded_t0_triplets(monkeypatch):
     for other in (plus, minus):
         assert center.trip == other.trip
         np.testing.assert_array_equal(center.strong, other.strong)
-        for name in ('X', 'X_tno'):
-            assert [x.shape for x in getattr(center, name)] == [x.shape for x in getattr(other, name)]
+        assert ranks(center) == ranks(other)
     assert abs(g[1, 2]-(plus.e['tot']-minus.e['tot'])/(2*h)) < 2.e-8

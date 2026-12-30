@@ -12,6 +12,7 @@ import time
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .fock_frame import frame, natural_spectrum, retained_space
 from .parallel_local_gpu import Capture
 
 
@@ -20,6 +21,7 @@ def _transpose(x):
 
 
 def batched_eigh(a):
+    """Full eigensystem primitive for diagnostics outside the TNO cut."""
     w, u = cp.linalg.eigh(ad.primal(a))
     tolerance = 32*max(1, w.shape[-1])*np.finfo(np.float64).eps*cp.max(cp.abs(w), axis=-1)
     gap = w[:, None, :]-w[:, :, None]
@@ -74,20 +76,15 @@ def evaluate_subspace(spec, a):
     density = anti@_transpose(a['t'])+_transpose(anti)@a['t']
     weights = cp.asarray([row['weights'] for row in spec['rows']])
     total = ((_transpose(projected)@density)@projected*weights[:,:,None,None]).sum(axis=1)/3.
-    occ, u, tolerance = batched_eigh(total)
-    occ, u = occ[:,::-1],u[:,:,::-1]
-    occupations = cp.asnumpy(occ.v)
+    occ, u = natural_spectrum(total)
+    occupations = cp.asnumpy(occ)
     ranks = np.maximum(1, np.sum((np.abs(occupations)>=np.array([row['cut'] for row in spec['rows']])[:,None])
                                  |(np.arange(r)[None,:]<spec['minimum']),axis=1))
-    tol = cp.asnumpy(tolerance)
-    for row, k in enumerate(ranks):
-        if k < r and np.min(abs(occupations[row,:k,None]-occupations[row,None,k:])) <= tol[row]:
-            raise ValueError('PNO/TNO selection splits a degenerate eigenvalue block')
     outputs = [None]*(2*b)
     for k in sorted(set(ranks)):
         rows = np.where(ranks==k)[0]
-        selected = u[rows,:,:k]
-        e, rotation, _ = batched_eigh(_transpose(selected)@(a['ep'][rows,:,None]*selected))
+        selected = retained_space(total[rows], occ[rows], u[rows], k)
+        e, rotation = frame(_transpose(selected)@a['ep'][rows]@selected)
         x = (a['xp'][rows]@selected)@rotation
         for j, row in enumerate(rows):
             outputs[2*row],outputs[2*row+1]=x[j],e[j]
@@ -113,7 +110,7 @@ class Batch:
         b = len(spec['rows']);p, r = spec['p'], spec['r']
         q = max(row['q'] for row in spec['rows'])
         v = max(row['v'] for row in spec['rows'])
-        shapes = dict(xp=(b,p,r), ep=(b,r), x=(b,3,q,v), t=(b,3,v,v), s=(b,3,q,p))
+        shapes = dict(xp=(b,p,r), ep=(b,r,r), x=(b,3,q,v), t=(b,3,v,v), s=(b,3,q,p))
         field_offsets, length = {}, 0
         for field, shape in shapes.items():
             count = int(np.prod(shape));field_offsets[field]=(length,length+count);length+=count
@@ -161,7 +158,7 @@ class Batch:
 
 
 def _prepare(state, cut, cache):
-    from .adjoint import orthocanonicalize
+    from .adjoint import canonical_frame
     capture = Capture();rows=[];reads={}
     def read(paos, other):
         key=tuple(map(int,paos)),tuple(map(int,other))
@@ -170,7 +167,7 @@ def _prepare(state, cut, cache):
     for t,(i,j,k) in enumerate(state.trip):
         paos=state.t_paos[t];key=(float(state.opt['S_CUT']),tuple(map(int,paos)))
         if key not in cache:
-            cache[key]=orthocanonicalize(read(paos,paos),state.orb.F_pao[np.ix_(paos,paos)],state.opt['S_CUT'])
+            cache[key]=canonical_frame(read(paos,paos),state.orb.F_pao[np.ix_(paos,paos)],state.opt['S_CUT'])
         xp,ep=cache[key]
         row=dict(t=t,p=xp.shape[0],r=xp.shape[1],xp=capture.value(xp).index,ep=capture.value(ep).index,
                  x=[],tensors=[],s=[],weights=[],q=0,v=0,cut=float(state.tno_scale[t])*cut)
