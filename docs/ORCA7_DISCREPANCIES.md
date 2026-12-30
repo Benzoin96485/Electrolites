@@ -3559,6 +3559,24 @@ ORCA prints aggregate counts and tails, so the exact internal rule is
 undetermined. The default screen, the angular bound and complete RI-FIC
 preserve all eight contributions in the fixed-geometry controls.
 
+## DMRG density termination and the two inactive holes
+
+In the [18 BLOCK controls](M4_DMRG_DENSITY.md#block-and-the-full-density)
+for H₄, H₅ and H₆ the energy and first-order cases finished normally.
+All nine full-density cases stopped with status 11 after `Incorizing
+ADC`. The minimal pair changes only the requested density. Removing
+the request for natural orbitals does not prevent the stop. The matched
+CSFCI calculations completed. The observations establish an input
+dependence, without identifying a cause.
+
+[Two additional CSFCI examples](M4_DMRG_DENSITY.md#a-two-hole-diagnostic)
+on H₇ and H₈ reproduce a different discrepancy in full FIC densities.
+The ordered MPS and spin-string densities agree within 1e−14. Swapping
+only the two class E hole labels reduces the largest dipole difference
+against ORCA from 4.11e−4 to 7.68e−9 e bohr. The first-order and QD
+reference tests require no such change. The swapped expression is
+confined to the diagnostic.
+
 ## FIC-NEVPT2 unrelaxed density depends on the integral transformation
 
 In [47 complete-space RI comparisons](M5_DLPNO_NEVPT2_DENSITY.md#matched-state-selections-with-ri-integral-transformation)

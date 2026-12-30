@@ -326,6 +326,9 @@ register('ct_mcpdft_grad', 'ct_mcpdft_grad',
 register('dmrg', 'dmrg',
          doc='[H02, M4] Spin-adapted DMRG-CI and DMRG-SCF, root tracking, '
              'ordinary and transition densities. Requires an optional block2 interpreter.')
+register('dmrg_density', 'dmrg_density',
+         doc='[H16, M4] Spin-summed unrelaxed DMRG-NEVPT2 densities, natural orbitals, '
+             'transition dipoles and Van Vleck state mixing.')
 register('dmrg_nevpt2', 'dmrg_nevpt2',
          doc='[H02, M4] SC, FIC and quasi-degenerate DMRG-NEVPT2 on CPU or GPU '
              'using dense four-particle densities and checked Hamiltonian action.')
@@ -470,6 +473,9 @@ register('vibrational_average', 'vibrational_average',
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
+register('cas_ramsey', 'cas_ramsey',
+         doc='[I07, M3] Fixed-orbital CAS nuclear spin couplings averaged over an isolated '
+             'multiplet, including transverse response, with explicit or direct CI.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS, closed-shell nuclear couplings and longitudinal UHF spin response.')

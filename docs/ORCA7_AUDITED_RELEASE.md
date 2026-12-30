@@ -44,6 +44,7 @@ and a reproduction of an experiment are separate claims.
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
 | Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
+| CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
 | CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. The separate intersite gauge term is only the one-electron part. |
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
@@ -55,6 +56,7 @@ and a reproduction of an experiment are separate claims.
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
 | Koopmans CASPT2 | [CASPT2-K and plain FIC-CASPT2](M5_CASPT2K.md) on CPU and GPU, using the same convergence checks | Fixed-orbital and determinant controls. The class A denominator in ten of twelve ORCA records is below the bound for the fitted operator used here. Coupled energies can differ. |
 | Restricted active spaces | [ORMAS SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md), [frozen-core diagnosis](M5_FROZEN_CORE.md) and [HF and N₂ curves](M5_FIC_MRCI.md) | One common orthonormal root set for QD. Core repair requires full CI vectors. Published constants depend on the fit window and degree. |
+| MPS one-body properties | [Unrelaxed state densities and transitions](M4_DMRG_DENSITY.md) | Compare revised CAS vectors separately from orthonormalized perturbed states. See the [two-hole test](M4_DMRG_DENSITY.md#a-two-hole-diagnostic) and BLOCK failure controls. |
 | MPS active spaces | [Spin-adapted DMRG-CI, SCF and transition RDMs](M4_DMRG.md) with [SC, FIC and QD-NEVPT2](M4_DMRG_NEVPT2.md) | Optional block2 0.5.4 on CPU, orbitals and external contractions on CPU or GPU. The 16-orbital SCF check uses only lower RDMs. Check the reference bond dimension and the Hamiltonian fit independently. |
 | Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. |
 | FIC-DDCI3 | [Energies and unrelaxed densities](M5_FIC_DDCI3.md) on CPU and GPU | State-specific CI on a common CAS reference. Six ORCA energies, independent density controls, and a separate lowest-root option for dissociation. |
@@ -198,6 +200,8 @@ python -m pytest -q -rs tests/test_ct_mcpdft_gradient.py
 # Install the optional block2 worker to run the MPS cases.
 python -m pytest -q -rs tests/test_dmrg.py tests/test_dmrg_orbitals.py tests/test_dmrg_nevpt2.py
 python -m benchmarks.dmrg_nevpt2
+python -m pytest -q -rs tests/test_dmrg_density.py tests/test_nevpt2_density.py
+python -m benchmarks.dmrg_density
 python -m benchmarks.dmrg_nevpt2 --full-ci
 python -m pytest -q -rs tests/test_selected_ci.py tests/test_sci_nevpt2.py
 python -m pytest -q -rs tests/test_caspt2k.py tests/test_qd_nevpt2_host.py tests/test_fic_nevpt2_host.py
@@ -235,6 +239,8 @@ python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
 python -m benchmarks.mp2_magnetic_noc
 python -m pytest -q -rs tests/test_cc_magnetic*.py
+python -m pytest -q -rs tests/test_cas_ramsey.py tests/test_dlpno_ucc_empty.py
+python -m benchmarks.cas_ramsey --fields
 python -m benchmarks.cc_longitudinal
 python -m benchmarks.cc_magnetic nh-j-631g nh2-j-631g ch2-j-631g
 python -m benchmarks.cc_magnetic_origins --verify
