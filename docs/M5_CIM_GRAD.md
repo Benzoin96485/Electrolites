@@ -147,8 +147,8 @@ different problem and is rejected.
 
 A PySCF reference selects NumPy. GPU4PySCF selects CuPy for cluster
 doubles, projected right-hand sides and multipliers, Fock and integral
-density contractions, RI solves, Schur corrections and integral derivative
-contractions. PySCF/libcint supplies primitive integrals. The initial
+density contractions, RI solves, Schur corrections, batched dipole pairs
+and integral derivative contractions. PySCF/libcint supplies primitive integrals. The initial
 exact pivoted Cholesky, orbital and localization algebra, HF adjoint and
 HF gradient use the host. Returned arrays are NumPy arrays. No device
 fallback or multiple-worker response is used.
@@ -159,6 +159,35 @@ ERIs, the dense Boys rotation Hessian on truncated graphs and one cluster
 spin block of doubles at a time. Memory checks precede the large arrays.
 The response can require more memory than the streaming energy kernel.
 
+The dipole source groups LMOs by virtual rank and batches distinct
+partners of each first orbital. Only one slab of pair amplitudes is live.
+For each endpoint accumulate four adjoints, on the center, occupied Fock
+element, three transition dipoles and virtual Fock matrix. The tensor
+$T=V/D$ contributes $cTT^T$ and $cT^T T$ to the two virtual Fock blocks,
+$-c\|T\|^2$ to each occupied diagonal and $-2cT$ to the dipole interaction
+matrix. Here $c$ includes the spin factor and $|R|^{-6}$. Both $c$ and
+the angular projector contribute to the center adjoints. The resulting
+reverse node stores one set of orbital sources per LMO. See
+`tail_pairs`, `tail_blocks` and `largest_tail_batch` in `r.diagnostics`
+for nonempty tails.
+
+```sh
+python -m pytest -q tests/test_cim_tail.py
+python -m benchmarks.cim_grad_tail --gpu
+```
+
+The independent test uses a Kronecker-sum solve with repeated virtual
+energies, perturbing the four sources separately, including off-diagonal
+virtual Fock entries. A synthetic 48-orbital check with ranks 12 and 13
+and 1,128 pairs requires 93 slabs, at most 24 partners at once. The
+literal scalar tape peaked at 65,004,724 traced host bytes and the batched
+NumPy version at 354,905. The measurement uses `tracemalloc` on the
+isolated dipole calculation and excludes device memory. One untraced run
+took 0.74 s for the literal host tape, 0.63 s for batched NumPy and
+0.19 s for CuPy after warm-up on an A100. These are single-run controls.
+Both batched paths agree with the literal tape to $2.85\times10^{-14}$
+in energy and $3.56\times10^{-15}$ in every source.
+
 ## Independent checks
 
 ```sh
@@ -166,7 +195,9 @@ python -m pytest -q tests/test_cim_grad.py
 python -m benchmarks.cim_grad --gpu --json /scratch/cim_grad.json
 ```
 
-The benchmark displaces and **reconverges** each HF reference, reconstructs
+The [numerical archive](../benchmarks/data/cim_grad_check.json) contains
+both spin models, the canonical response check and the dipole memory
+control. The benchmark displaces and **reconverges** each HF reference, reconstructs
 all domains and runs the ordinary energy kernel. LMO matching uses the
 cross-geometry overlap and a maximum-weight assignment. The test checks
 the domains, AO/auxiliary atoms, PAO pivots and retained exact integral
@@ -179,13 +210,13 @@ same converged determinant on an A100.
 
 | System and model | Virtual ranks | Gradient, Eh/bohr | AO derivative | Dipole, au | GPU–host gradient, Eh/bohr |
 |---|---|---:|---:|---:|---:|
-| He₄, cc-pVDZ, distance 1.95 Å, average, RI | 14,14,16,16 | 9.24e−11 | 2.00e−10 | 8.51e−10 | 2.25e−14 |
-| Same, exact | 14,14,16,16 | 9.83e−11 | 1.89e−10 | 9.03e−10 | 6.83e−14 |
-| H₂O–He, 6-31G, DOI .013, dipole, RI | 9,4 | 2.91e−9 | 8.35e−9 | 3.49e−8 | 3.03e−15 |
-| Same, exact | 9,4 | 2.90e−9 | 8.78e−9 | 3.54e−8 | 2.53e−15 |
-| H₂O–He, DF-HF, distance 1.95 Å, dipole, RI | 9,4 | 2.52e−9 | 1.06e−8 | 1.99e−8 | 7.79e−15 |
+| He₄, cc-pVDZ, distance 1.95 Å, average, RI | 14,14,16,16 | 9.24e−11 | 2.00e−10 | 8.51e−10 | 1.40e−13 |
+| Same, exact | 14,14,16,16 | 9.83e−11 | 1.89e−10 | 9.03e−10 | 4.08e−14 |
+| H₂O–He, 6-31G, DOI .013, dipole, RI | 9,4 | 2.91e−9 | 8.35e−9 | 3.49e−8 | 3.72e−15 |
+| Same, exact | 9,4 | 2.90e−9 | 8.78e−9 | 3.54e−8 | 4.11e−15 |
+| H₂O–He, DF-HF, distance 1.95 Å, dipole, RI | 9,4 | 2.52e−9 | 1.06e−8 | 1.99e−8 | 2.10e−14 |
 
-The largest GPU–host density element difference was $6.20\times10^{-13}$.
+The largest GPU–host density element difference was $6.17\times10^{-13}$.
 All five use `virtual_threshold=.03`. The RI fitting set is cc-pVDZ-RI.
 Other tests cover a nonzero AO cut that removes whole atoms, three distant
 pair occurrences including two merged domains, translation and electron
@@ -268,7 +299,7 @@ zero beta orbitals. H₃ has only alpha electrons.
 | H₃ quartet, exact, dipole | 9.41e−12 | 3.90e−11 | 1.94e−11 | 2.28e−11 |
 
 Maximum A100 versus host discrepancies on the same determinant were
-$4.60\times10^{-14}$ Eh/bohr and $2.28\times10^{-12}$ in the AO densities.
+$9.41\times10^{-13}$ Eh/bohr and $3.15\times10^{-11}$ in the AO densities.
 Separately converged native GPU4PySCF and PySCF UHF determinants for
 the chain, H₂⁺ and NH₂–He (both integral models, 1.95 Å dipole domains,
 `virtual_threshold=.075`) agreed to $4.71\times10^{-8}$ Eh/bohr and

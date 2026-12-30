@@ -144,24 +144,9 @@ class _Orbitals:
         return o @ r @ o, o @ self.f @ o, o @ r @ v, v.T @ self.f @ v
 
 
-def _tail_pair(a, b):
-    """Stationary dipole-pair functional, excluding the spin weight."""
-    ra, fa, da, va = a
-    rb, fb, db, vb = b
-    if not da.size or not db.size:
-        return 0.
-    dr = ra-rb
-    rr = dr @ dr
-    v = da.T @ (np.eye(3)-3*dr[:, None]*dr[None, :]/rr) @ db
-    den = np.diag(va.v)[:, None]+np.diag(vb.v)-fa.v-fb.v
-    if np.any(den <= 0.) or not np.isfinite(den).all() or rr.v < 1e-24:
-        raise RuntimeError('invalid CIM dipole pair on the fixed graph')
-    t = v.v/den
-    return (t*(va @ t+t @ vb-(fa+fb)*t-2*v)).sum()/rr**3
-
-
-def _tail(base, spaces, r):
+def _tail(base, spaces, r, xp, stats):
     """One term per unordered pair outside the near graph."""
+    from ._cim_tail import dipole_tail
     from .dlpno.options import make_options
     if base.distant != 'dipole' or base.near.all():
         return 0.
@@ -170,8 +155,7 @@ def _tail(base, spaces, r):
         spin, k = (0, i) if len(spaces) == 1 else (base.spin[i], i-base.spin[i]*base.nactive[0])
         data[i] = spaces[spin].transition(i, k, r, opts)
     factor = 4 if len(spaces) == 1 else 1
-    return factor*sum(_tail_pair(data[i], data[j])
-                      for i, j in zip(*np.where(np.triu(~base.near, k=1))))
+    return dipole_tail(xp, base.near, data, factor, stats, base.mf.max_memory)
 
 
 def _weights(x, job, result):
@@ -346,7 +330,7 @@ class Response:
                     raise ValueError('CIM response is undefined at an AO selection boundary')
             ranks.append(tuple(a.vir.shape[1] for a in frames))
             total += eri.cluster(job, frames, _weights(x, job, self.result))
-        tail = _tail(base, spaces, r)
+        tail = _tail(base, spaces, r, xp, stats)
         total += tail
         stats.update(virtual_ranks=ranks, replay_energy=float(total.v),
                      replay_error=float(total.v-self.result.e_corr),
