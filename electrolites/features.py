@@ -363,6 +363,9 @@ register('ailft_shells', 'ailft_shells',
          doc='[H14, M4] Two-shell ligand fields and extended active spaces.')
 register('ailft_three_soc', 'ailft_three_soc',
          doc='[H14, M4] Spin-orbit spectra and fits for s, p and d shells.')
+register('ailft_orbital', 'ailft_orbital',
+         doc='[H14, M4] Variational three-shell restricted state averages, '
+             'orbital gradients and projected Hessians with CI response.')
 register('ailft_three', 'ailft_three',
          doc='[H14, M4] Spin-free three-shell s, p and d fits and forward CI '
              'with restricted occupations and rank diagnostics.')
@@ -467,7 +470,7 @@ register('rotor_distortion', 'rotor_distortion',
              'rotor Hamiltonian from a Hessian or harmonic force field. Watson A and S reductions.')
 register('cc_polarizability', 'cc_polarizability',
          doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
-             'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
+             'and damped frequencies, analytic slopes, static orbital relaxation and C6.')
 register('ccsd_mcd', 'ccsd_mcd',
          doc='[E05, I10] Damped orbital CCSD magnetic circular dichroism and '
              'analytic frequency slopes at fixed HF orbitals on CPU and GPU.')
@@ -479,7 +482,7 @@ register('cc2_quadratic', 'cc2_quadratic',
              'derivatives of polarizability and first hyperpolarizability on CPU and GPU.')
 register('ccsd_quadratic', 'ccsd_quadratic',
          doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
-             'and complex input frequencies, CPU and GPU.')
+             'and complex inputs and analytic frequency derivatives on CPU and GPU.')
 register('rotor_profile', 'rotor_profile',
          doc='[I13] Thermal line shapes and finite-bin absorption and transmission '
              'with explicit broadening parameters on CPU and GPU.')
@@ -636,7 +639,7 @@ register('cosx_mp2', 'cosx_mp2',
          doc='[D02, M6] RI-MP2 energy, relaxed density and nuclear gradient '
              'on a CPU RHF or UHF RIJCOSX reference. See dfmp2_grad for GPU.')
 register('composite_3c', 'composite_3c',
-         doc='[A06, M6] HF-3c, PBEh-3c and B3LYP-3c with molecular basis sets, '
+         doc='[A06, M6] HF-3c, PBEh-3c, B3LYP-3c and HSE-3c with molecular basis sets, '
              'energy corrections, nuclear gradients and Hessians.')
 register('mp2_dynamic', 'mp2_dynamic',
          doc='[D04, M3] Relaxed RHF and UHF RI-MP2 polarizabilities at real and '

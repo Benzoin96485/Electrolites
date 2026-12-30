@@ -7,6 +7,23 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## RAS state averaging with complete spin blocks on Ni²⁺
+
+With 16 electrons in nine orbitals, at most one hole in the first
+four, and equal weights within each spin, requesting 30 triplets and
+35 singlets caused ORCA 7.0.0 to skip both CI solves during part of
+the orbital optimization. Recomputing the restricted CI at the end
+changed the energy by −0.80026332 Eh and left an orbital gradient
+norm of 0.06038822 Eh/rad. The job terminated normally.
+
+[Fixed-orbital calculations and five root-count controls](M4_AILFT_CAHF.md)
+identify a complete-space average in the skipped blocks. Requesting
+31 and 36 roots led to the same retained 30 and 35 states, no skipped
+blocks, and a final norm of 1.45e−7 Eh/rad. The change in trace at
+fixed orbitals is large. Subsequent optimization of the restricted
+average lowers its energy by only 0.15507 mEh. These controls apply
+to this RAS-CASSCF input and executable.
+
 ## High-spin RIJK-OO-MP2 gradients and backend selection
 
 For triplet O₂ at 1.197 Å, `ROHF RIJK-OO-MP2 def2/JK NoFrozenCore`

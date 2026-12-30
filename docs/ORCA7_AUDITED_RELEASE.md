@@ -70,6 +70,7 @@ and a reproduction of an experiment are separate claims.
 | CCSD magnetic circular dichroism | [Damped orbital MCD, tensor slopes and independent magnetic fields](M6_CCSD_MCD.md) | Single gauge origin, fixed orbitals and one spin projection. The definition of the plotted ordinate affects the absolute scale. |
 | CC2 magnetic circular dichroism | [Damped orbital MCD and frequency slopes](M6_CC2_MCD.md) on CPU and GPU | One undamped static magnetic field and two electric dipoles. Fixed orbitals and magnetic origin. UHF requires explicit opt-in. No thermal or spin terms. |
 | CC2 quadratic response | [Electric first hyperpolarizability, frequency derivatives of α and β](M6_CC2_QUADRATIC.md) | Fixed real RHF/UHF orbitals, conventional or RI. Includes analytic and independent field controls. Reuse identical orbitals for near-pole comparisons. |
+| CCSD frequency derivatives | [Analytic dipole polarizability and first hyperpolarizability slopes](M6_CCSD_SLOPES.md) | Fixed real HF orbitals. Includes derivatives of both independent input frequencies. Check solve residuals near poles. |
 | CCSD quadratic response | [Electric first hyperpolarizability](M6_CCSD_QUADRATIC.md) from static to damped frequencies | Fixed real HF orbitals, separable complex frequencies with the sum rule. Includes two-electron FCI and water checks. |
 | CCSD electric response | [CCSD and EOM-CCSD](M3_CC_POLARIZABILITY.md) at static, real, imaginary or damped frequencies. C₆ and a static relaxed route. | Real HF determinants, fixed orbitals for dynamic response, one uniform width per frequency. Compare the full tensor near a pole. |
 | CC2 electric response | [Dipole, static and dynamic polarizability and C₆](M3_CC2_RESPONSE.md), folded or Krylov solver on CPU and GPU | Fixed canonical RHF/UHF orbitals. Real, imaginary and damped frequencies. Dense spin-orbital doubles arrays. |
@@ -78,6 +79,7 @@ and a reproduction of an experiment are separate claims.
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
 | RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
+| Molecular HSE-3c | [Screened RKS and UKS, D3, ATM, gCP and analytic forces](M6_HSE_3C.md) | Install `.[composite]`. Reproduces the Table S2 corrections. The benzene SCF energy remains 119 µEh high. No crystal benchmark or complete second derivatives. |
 | Composite SCF | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) on CPU or GPU | Install `.[composite]`. Host D3, gCP and SRB, analytic gradients and differenced correction Hessians. HF-3c lacks Tl–Rn def-ECPs and differs from ORCA for In–Xe. |
 | Raman and static beta of an excited state | [CIS/TDA](M3_TDA_RAMAN.md) and [full TDHF/TDDFT](M3_TD_RAMAN.md) in vacuum and LR-C-PCM | One isolated restricted root. Analytic RHF. RKS uses 12 field-biased solutions and fourth XC derivatives. |
 | Thermal resonance Raman | [Vertical-gradient and two-surface scattering](M3_RRAMAN_THERMAL.md) with state-tracked linear dipole derivatives and optional CUDA spectra | One resonant electronic intermediate. The native ORCA 7.0.0 comparison is limited to 0 K. Thermal sums use independent oscillator controls. |
@@ -138,6 +140,7 @@ and a reproduction of an experiment are separate claims.
 | Solution NMR | [GIAO, orbital and natural shielding, NICS and spin couplings](M3_NMR_CPCM.md) with Gaussian or point solute potentials, CPU and GPU | Real HF and KS references. The unrestricted longitudinal spin response carries the total first-order density into the reaction field. |
 | NMR | [Orbital contributions](M3_NMR.md#division-over-orbitals), [thermal spin response](M3_PNMR.md), [coupled spectra and isotope fractions](M3_NMR_SPECTRUM.md) | One spin-bearing isotope per element and independent labels. Heteronuclear secular approximation. Complete homonuclear spin coupling within each retained cluster. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [scalar-relativistic spin derivatives](M6_MAGNETIC_PC_GRAD.md), [electric and spectral response with picture change](M6_ELECTRIC_PC_GRAD.md), [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), [scalar point potentials](M6_SCALAR_POINT_POTENTIAL.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
+| Three-shell orbital optimization | [State averages and analytic curvature](M4_AILFT_ORBITAL.md) | Supply the parent orbitals, shells, rotations and root set. A negative curvature can signal symmetry breaking. [Native full-block controls](M4_AILFT_CAHF.md) check the trace at fixed orbitals. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md), [three-shell spin-orbit spectra and fits](M4_AILFT_THREE_SOC.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. Some ORCA spin-free jobs stop after the CI roots. See the independent Kramers tests before comparing SOC. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
 | Natural populations and shieldings | [NAO, NPA, NBO, NLMO and deletion](M3_NBO.md) plus [GIAO contributions](M3_NCS.md) | CPU partition of CPU or GPU references. No external NBO binary used. Formaldehyde O xx contributions still differ by 11.0–12.5 ppm from the 1997 example. |
@@ -245,6 +248,7 @@ python -m pytest -q -rs tests/test_cc_triples.py tests/test_projected_triples.py
 python -m benchmarks.projected_triples --gpu
 python -m pytest -q -rs tests/test_cc_pcm.py
 python -m pytest -q -rs tests/test_cc2_response.py
+python -m pytest -q -rs tests/test_ccsd_slopes{,_gpu}.py
 python -m pytest -q -rs tests/test_cc_polarizability{,_gpu}.py
 python -m benchmarks.ccsd_damping
 python -m pytest -q -rs tests/test_{cc2_grad,projected_response,vpt2_restart,rotor_distortion,watson}.py
@@ -272,6 +276,7 @@ python -m benchmarks.adld_vv10 --gpu --level 3
 python -m benchmarks.hfld_nev water_oh_fixed weak normal_loose weakonly --backend gpu
 python -m pytest -q -rs tests/test_eda_dh.py tests/test_solvent_corr.py
 python -m pytest -q -rs tests/test_ailft*.py tests/test_exchange_analysis*.py
+python -m benchmarks.ailft_orbital --gpu --extended
 python -m benchmarks.ailft_three_soc --gpu
 python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py
 python -m pytest -q -rs tests/test_cas_magnetic.py tests/test_fic_nevpt2_host.py tests/test_qd_nevpt2_host.py
@@ -380,7 +385,8 @@ python -m pytest -q -rs tests/test_dlpno_open_ccsd_upload.py tests/test_dlpno_op
 python -m pytest -q -rs tests/test_dlpno_ump2.py
 python -m benchmarks.dlpno_ump2_audit --screen --energies
 python -m pytest -q -rs tests/test_cosx.py tests/test_cosx_variational.py tests/test_cosx_mp2.py tests/test_cosx_orca_diagnostics.py
-python -m pytest -q -rs tests/test_composite_3c.py tests/test_3c_overlap.py
+python -m pytest -q -rs tests/test_composite_3c.py tests/test_3c_overlap.py tests/test_hse_3c.py
+python -m benchmarks.hse_3c --gpu --gradient --benzene 3
 python -m benchmarks.composite_3c_pairs
 python -m benchmarks.composite_3c_gradient
 python -m pytest -q -rs tests/test_vpt2.py tests/test_harmonic_modes.py tests/test_nearir_xtb.py
