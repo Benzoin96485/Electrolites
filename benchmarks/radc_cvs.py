@@ -143,10 +143,11 @@ def degenerate_ip(mf):
     return SimpleNamespace(energy=es.E, strength=p2, x=x2.T, mp2=ref.e_corr), diagnostic
 
 
-def external_ee(mf, core=1, nroots=3, eri=None):
-    """Use adcc's singlet solver, including the independent AO transition operator."""
+def external_states(mf, core=1, nroots=3, eri=None):
+    """Full-moment adcc valence or CVS states at the supplied orbitals."""
     import adcc
     from adcc.backends.pyscf import import_scf
+    adcc.set_n_threads(1)
     provider = import_scf(mf)
     reads = 0
     if eri is not None:
@@ -162,13 +163,22 @@ def external_ee(mf, core=1, nroots=3, eri=None):
             return np.einsum('pqrs,pi,qj,rk,sl->ijkl', eri, *coeff, optimize=True)
 
         provider.eri_builder.compute_mo_eri = transform
-    ad = adcc.cvs_adc2(provider, n_singlets=nroots, core_orbitals=core,
-                       conv_tol=1.e-9, output=None)
+    counts = dict(n_states=nroots) if np.ndim(mf.mo_occ) == 2 else dict(n_singlets=nroots)
+    if core:
+        counts.update(core_orbitals=core)
+    solve = adcc.cvs_adc2 if core else adcc.adc2
+    ad = solve(provider, conv_tol=1.e-9, output=None, **counts)
     if not ad.converged or len(ad.excitation_energy) != nroots:
         raise RuntimeError('adcc failed to converge')
-    x = np.array([sum(mat.to_ndarray() for mat in op.to_ao_basis()) for op in ad.transition_dm])
     if eri is not None and not reads:
         raise RuntimeError('adcc did not read the requested fitted ERIs')
+    return ad
+
+
+def external_ee(mf, core=1, nroots=3, eri=None):
+    """Use adcc's singlet solver, including the independent AO transition operator."""
+    ad = external_states(mf, core, nroots, eri)
+    x = np.array([sum(mat.to_ndarray() for mat in op.to_ao_basis()) for op in ad.transition_dm])
     return SimpleNamespace(energy=ad.excitation_energy, strength=ad.oscillator_strength, x=x)
 
 

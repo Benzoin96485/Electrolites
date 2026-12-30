@@ -1,11 +1,12 @@
 # Resonance Raman spectroscopy
 
 [Roadmap G14 and I13](Electrolites_Next_Development_Plan.md) share a
-zero-temperature resonant Raman calculation. One electronic state contributes
-through a real, coordinate-independent transition dipole (Condon approximation).
-The result includes fundamental Stokes transitions, first overtones and
-two-mode combinations. The [static Raman driver](M3_VIBRATIONS.md) handles
-the nonresonant polarizability derivative separately.
+single-state resonance Raman calculation. The default uses a real constant
+transition dipole at 0 K and includes fundamental Stokes transitions, first
+overtones and two-mode combinations. The [thermal Raman guide](M3_RRAMAN_THERMAL.md)
+covers hot bands, anti-Stokes and difference lines, linear dipoles on both
+vertices and CUDA spectral integration. The [static Raman driver](M3_VIBRATIONS.md)
+handles the nonresonant polarizability derivative separately.
 
 ## Excitation profile of water
 
@@ -33,15 +34,18 @@ The CPU example gives 72773.53 cm⁻¹ for the 0–0 energy, frequencies near
 1750.37, 4148.57 and 4244.71 cm⁻¹, and two traces of 9001 points each.
 Use `mf.to_gpu()` before the SCF calculation to run the electronic response,
 excited-state gradient and ground Hessian with GPU4PySCF. Supply
-`hessian=` to reuse a Cartesian ground Hessian. Normal coordinates, time
-integration and the returned arrays are on the host. The benchmark uses
+`hessian=` to reuse a Cartesian ground Hessian. Set `spectral_backend='gpu'`
+independently to run the subsequent time integration on CUDA. Normal
+coordinates and returned arrays remain on the host. The benchmark uses
 `td.lindep = 1e-18` on GPU with the residual tolerance shown above.
 
 ## Choosing a harmonic model
 
 * `resonance_raman(td, state=1, ...)` uses one converged, isolated,
   one-based TDA or TDHF/TDDFT root of a real, all-electron molecular
-  reference in vacuum. Check state character when changing geometries.
+  reference in vacuum. It defaults to a vertical gradient. Supply
+  `excited_mol`, `excited_hessian` and `adiabatic_energy` together to use
+  two minima. Check state character when changing geometries.
 * `vertical_gradient(mol, hessian, excitation_energy, gradient, transition_dipole, ...)`
   accepts the vertical gap in Hartree, **total excited-state gradient** in
   Hartree/bohr at the ground minimum and electric transition dipole in a.u.
@@ -78,10 +82,10 @@ Cartesian Hessians use Hartree/bohr² in `(atom,atom,xyz,xyz)` or
 | Key | Meaning |
 |---|---|
 | `band`, `frequency` | Zero-based pair of mode indices and Raman shift for each line. Index −1 in column two denotes a fundamental. Equal indices give an overtone. |
-| `polarizability` | Complex tensor in a.u. with axes laser, line, outgoing and incoming polarization |
+| `polarizability` | At 0 K, complex tensor in a.u. with axes laser, line, outgoing and incoming polarization. At positive temperature, use `resolve=True` for individual weighted tensors. |
 | `activity` | Orientational scattering factor in squared atomic polarizability units, by laser and line |
 | `intensity` | Activity times the scattered photon energy in Hartree to the fourth power, zero for closed Stokes channels |
-| `quadrature_points` | Number of time points in the final converged quadrature |
+| `quadrature_points` | Largest number of time points in a converged block |
 
 The resonant term follows the [ORCA 7 ESD theory, §5.6.11.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html).
 The retarded pole convention here is $1/(E_n-E_L-i\gamma)$. For parallel
@@ -111,11 +115,10 @@ the fourth power of the dipole norm.
 `profile(result, grid, gamma=5., sigma=0., intensity=False)` applies
 unit-area Voigt lines to the returned sticks. Its widths set the
 instrumental resolution independently of the electronic damping. Set
-`intensity=True` for relative Stokes intensities. Absolute differential
-cross sections, the antiresonant term, finite-temperature populations,
-Herzberg–Teller derivatives and multistate scattering are outside
-`rraman.spectrum`. For thermal and multistate profiles with
-[linear dipoles](M3_ASA_HT.md), use `asa.profiles`.
+`intensity=True` for relative intensities and `backend='gpu'` for CUDA
+broadening. Absolute differential cross sections, the antiresonant term
+and multistate scattering are outside `rraman.spectrum`. For multistate
+profiles with [linear dipoles](M3_ASA_HT.md), use `asa.profiles`.
 [Thermal absorption and fluorescence](M3_VIBRONIC.md) use the same harmonic
 surfaces and support linear dipole derivatives.
 
@@ -230,7 +233,8 @@ python -m benchmarks.rraman --electronic
 python -m benchmarks.rraman --electronic --native-hessian
 python -m benchmarks.rraman --gpu --fast-jk
 python -m benchmarks.rraman --gpu --fast-jk --native-hessian
-python -m pytest -q tests/test_rraman.py tests/test_rraman_gpu.py
+python -m benchmarks.rraman --spectral-backend gpu
+python -m pytest -q tests/test_rraman*.py
 ```
 
 To regenerate the fixture, give each case its own subdirectory containing

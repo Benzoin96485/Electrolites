@@ -1,0 +1,168 @@
+{
+  "version": "ORCA 7.0.0",
+  "ground": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym Freq\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+  "cases": {
+    "fc-0": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(RR)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%tddft\n nroots 3\n iroot 1\n tda true\nend\n%esd\n temp 0\n GSHESSIAN \"gs.hess\"\n HESSFLAG VGFC\n coordsys cart\n geomstep QN\n lasere 72000,73000,77000,80000\n lines lorentz\n linew 600\n printlevel 3\n npoints 262144\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "requested": 0,
+      "used": 0.0,
+      "warnings": [],
+      "points": 262144,
+      "model": {
+        "mode_frequency": [1750.3664305036111, 4148.56704351673, 4244.710399103408],
+        "displacement": [-0.13919, 1.246098, 8e-06],
+        "e00": 72773.15,
+        "gamma": 600.0,
+        "transition_dipole": [0.324402, 3.87625e-16, 2.24829e-15],
+        "laser": [72000, 73000, 77000, 80000]
+      },
+      "spectra": {
+        "72000": {
+          "sha256": "5e93619af26ff4d7e08e4368a2f53cfd512ed2abf6dd493a82fb0739e3cbe540",
+          "peak_row": [4148.55957, 22.48119, 22.48118, 1.097038e-05],
+          "archived_error": 0.00011833519288630988
+        },
+        "73000": {
+          "sha256": "688baf409bd2ff5a23e6728158bd2d6e760530966025ef8063f0e0ad3f5da8cf",
+          "peak_row": [4148.55957, 66.91372, 66.91367, 4.620493e-05],
+          "archived_error": 7.083252575783241e-05
+        },
+        "77000": {
+          "sha256": "0946ae14e0388af9330f2565980acf11f1ff98bd727eb4dccd19cc6db73162aa",
+          "peak_row": [8297.119141, 39.74769, 9.268748e-06, 39.74768],
+          "archived_error": 7.496730871892116e-05
+        },
+        "80000": {
+          "sha256": "2f37c75184ffb4019d134b16a38d06b9b9d1057cc57ccb1eef7af9afc3a85b61",
+          "peak_row": [4148.55957, 6.488776, 6.488775, 9.923363e-07],
+          "archived_error": 9.925816849263848e-05
+        }
+      }
+    },
+    "fc-600": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(RR)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%tddft\n nroots 3\n iroot 1\n tda true\nend\n%esd\n temp 600\n GSHESSIAN \"gs.hess\"\n HESSFLAG VGFC\n coordsys cart\n geomstep QN\n lasere 72000,73000,77000,80000\n lines lorentz\n linew 600\n printlevel 3\n npoints 262144\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "requested": 600,
+      "used": 0.0,
+      "warnings": [
+        "ORCA_ESD: resonant Raman only implemented for T=OK, reseting temperature!"
+      ],
+      "points": 262144,
+      "model": {
+        "mode_frequency": [1750.3664305036111, 4148.56704351673, 4244.710399103408],
+        "displacement": [-0.13919, 1.246098, 8e-06],
+        "e00": 72773.15,
+        "gamma": 600.0,
+        "transition_dipole": [0.324402, 3.87625e-16, 2.24829e-15],
+        "laser": [72000, 73000, 77000, 80000]
+      },
+      "spectra": {
+        "72000": {
+          "sha256": "5e93619af26ff4d7e08e4368a2f53cfd512ed2abf6dd493a82fb0739e3cbe540",
+          "peak_row": [4148.55957, 22.48119, 22.48118, 1.097038e-05],
+          "archived_error": 0.00011833519288630988
+        },
+        "73000": {
+          "sha256": "688baf409bd2ff5a23e6728158bd2d6e760530966025ef8063f0e0ad3f5da8cf",
+          "peak_row": [4148.55957, 66.91372, 66.91367, 4.620493e-05],
+          "archived_error": 7.083252575783241e-05
+        },
+        "77000": {
+          "sha256": "0946ae14e0388af9330f2565980acf11f1ff98bd727eb4dccd19cc6db73162aa",
+          "peak_row": [8297.119141, 39.74769, 9.268748e-06, 39.74768],
+          "archived_error": 7.496730871892116e-05
+        },
+        "80000": {
+          "sha256": "2f37c75184ffb4019d134b16a38d06b9b9d1057cc57ccb1eef7af9afc3a85b61",
+          "peak_row": [4148.55957, 6.488776, 6.488775, 9.923363e-07],
+          "archived_error": 9.925816849263848e-05
+        }
+      }
+    },
+    "ht-0": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(RR)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%tddft\n nroots 3\n iroot 1\n tda true\nend\n%esd\n temp 0\n GSHESSIAN \"gs.hess\"\n HESSFLAG VGFC\n coordsys cart\n geomstep QN\n lasere 72000,73000,77000,80000\n lines lorentz\n linew 600\n printlevel 3\n doht true\n fastder false\n delq 0.01\n rrtcutder 0.0\n rrtcutj 0.0\n npoints 262144\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "requested": 0,
+      "used": 0.0,
+      "warnings": [],
+      "points": 262144,
+      "model": {
+        "mode_frequency": [1750.3664305036111, 4148.56704351673, 4244.710399103408],
+        "displacement": [-0.13919, 1.246098, 8e-06],
+        "e00": 72773.15,
+        "gamma": 600.0,
+        "transition_dipole": [0.27443, -2.74292e-11, -2.57177e-11],
+        "laser": [72000, 73000, 77000, 80000],
+        "derivative": [
+          [-0.000259, -0.0, -0.0],
+          [-0.005391, -0.0, -0.0],
+          [-0.0, -0.0, -0.0]
+        ]
+      },
+      "spectra": {
+        "72000": {
+          "sha256": "c3b9bd71cbb84569c59aaa7e660562840788697af3b834e49155a7847f09a658",
+          "peak_row": [4148.55957, 11.75016, 11.75015, 7.200077e-06],
+          "archived_error": 0.0001268229738540766
+        },
+        "73000": {
+          "sha256": "ba16d4d4a70b2f60e347b01d80e5819d1e538946fd927cc5e98823aad5a5e6dc",
+          "peak_row": [4148.55957, 39.59064, 39.59061, 3.272379e-05],
+          "archived_error": 6.38999584271453e-05
+        },
+        "77000": {
+          "sha256": "f3eb214e2c5980f636ac1854ea0e3feadb08fe91a0cc300e735a2c56eeab7f02",
+          "peak_row": [8297.119141, 40.20324, 8.395908e-06, 40.20323],
+          "archived_error": 7.635619293496333e-05
+        },
+        "80000": {
+          "sha256": "dbff4e6000490e2b410cf7d9c68cc7a87f6c512da75baf86128d508962a7d733",
+          "peak_row": [4148.55957, 7.706626, 7.706625, 1.255996e-06],
+          "archived_error": 9.564115128587227e-05
+        }
+      }
+    },
+    "ht-600": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(RR)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%tddft\n nroots 3\n iroot 1\n tda true\nend\n%esd\n temp 600\n GSHESSIAN \"gs.hess\"\n HESSFLAG VGFC\n coordsys cart\n geomstep QN\n lasere 72000,73000,77000,80000\n lines lorentz\n linew 600\n printlevel 3\n doht true\n fastder false\n delq 0.01\n rrtcutder 0.0\n rrtcutj 0.0\n npoints 262144\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "requested": 600,
+      "used": 0.0,
+      "warnings": [
+        "ORCA_ESD: resonant Raman only implemented for T=OK, reseting temperature!"
+      ],
+      "points": 262144,
+      "model": {
+        "mode_frequency": [1750.3664305036111, 4148.56704351673, 4244.710399103408],
+        "displacement": [-0.13919, 1.246098, 8e-06],
+        "e00": 72773.15,
+        "gamma": 600.0,
+        "transition_dipole": [0.27443, -2.74292e-11, -2.57177e-11],
+        "laser": [72000, 73000, 77000, 80000],
+        "derivative": [
+          [-0.000259, -0.0, -0.0],
+          [-0.005391, -0.0, -0.0],
+          [-0.0, -0.0, -0.0]
+        ]
+      },
+      "spectra": {
+        "72000": {
+          "sha256": "c3b9bd71cbb84569c59aaa7e660562840788697af3b834e49155a7847f09a658",
+          "peak_row": [4148.55957, 11.75016, 11.75015, 7.200077e-06],
+          "archived_error": 0.0001268229738540766
+        },
+        "73000": {
+          "sha256": "ba16d4d4a70b2f60e347b01d80e5819d1e538946fd927cc5e98823aad5a5e6dc",
+          "peak_row": [4148.55957, 39.59064, 39.59061, 3.272379e-05],
+          "archived_error": 6.38999584271453e-05
+        },
+        "77000": {
+          "sha256": "f3eb214e2c5980f636ac1854ea0e3feadb08fe91a0cc300e735a2c56eeab7f02",
+          "peak_row": [8297.119141, 40.20324, 8.395908e-06, 40.20323],
+          "archived_error": 7.635619293496333e-05
+        },
+        "80000": {
+          "sha256": "dbff4e6000490e2b410cf7d9c68cc7a87f6c512da75baf86128d508962a7d733",
+          "peak_row": [4148.55957, 7.706626, 7.706625, 1.255996e-06],
+          "archived_error": 9.564115128587227e-05
+        }
+      }
+    }
+  }
+}

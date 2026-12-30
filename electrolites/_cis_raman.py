@@ -1,4 +1,4 @@
-"""Static CIS Raman derivatives from first- and second-order field response."""
+"""Static CIS and TDHF Raman derivatives from first- and second-order field response."""
 import numpy as np
 
 from . import _td_reference, _td_response, tda_hessian
@@ -97,6 +97,45 @@ def _excitation(energy, x0, rest, denominators, o, v, foo, fvv, transition):
     return x, p, tp, _norm(err)
 
 
+def _full_excitation(spectrum, o, v, foo, fvv, transition):
+    """Differentiate H u = w eta u twice in the parallel orbital frame."""
+    xp = array_module(o)
+    k = spectrum.rank
+    shape = v.shape[2], o.shape[2]
+    x, y = [_expand(a[:, k].reshape(shape)) for a in (spectrum.x, spectrum.y)]
+    w = xp.zeros((10, 1, 1))
+    w[0] = spectrum.w[k]
+
+    def evaluate():
+        p = _product(v, x, _t(o))+_product(o, _t(y), _t(v))
+        tp = transition(p)
+        rx = _product(fvv, x)-_product(x, foo)+_product(_t(v), tp, o)-_scale(w, x)
+        ry = _product(fvv, y)-_product(y, foo)+_product(_t(v), _t(tp), o)+_scale(w, y)
+        return p, tp, rx, ry
+
+    error = 0.
+    for sl in (slice(1, 4), slice(4, 10)):
+        # The second-order source already includes both products of
+        # first energy and vector derivatives, with opposite Y sign.
+        _, _, rx, ry = evaluate()
+        dx, dy, dw, residual = spectrum.solve(rx[sl], ry[sl])
+        error = max(error, residual)
+        x[sl], y[sl], w[sl, 0, 0] = dx, dy, dw
+
+    def metric(a, b):
+        return xp.einsum('xai,xai->x', a, b)
+
+    # u^T eta u_ij = -u_i^T eta u_j. The signed resolvent has
+    # already supplied the transverse component for all six pairs.
+    longitudinal = metric(y[1+_I], y[1+_J])-metric(x[1+_I], x[1+_J])
+    x[4:] += longitudinal[:, None, None]*x[0]
+    y[4:] += longitudinal[:, None, None]*y[0]
+    p, tp, rx, ry = evaluate()
+    gram = xp.einsum('xii->x', _product(_t(x), x)-_product(_t(y), y))
+    gram[0] -= 1.
+    return x, y, p, tp, max(error, _norm(rx), _norm(ry), _norm(gram))
+
+
 def _scale(s, a):
     out = s*a[0]
     out[1:] += s[0]*a[1:]
@@ -104,12 +143,21 @@ def _scale(s, a):
     return out
 
 
-def _relax(o, v, d, f, foo, fvv, x, p, tp, s, r, charge, solve):
+def _relax(o, v, d, f, foo, fvv, x, p, tp, s, r, charge, solve, y=None):
     """Differentiate the stationary orbital multiplier in the parallel frame."""
     z = _expand(2*v[0].T @ s @ r.difference @ s @ o[0])
-    vx, ox = _product(v, x), _product(o, _t(x))
-    diff = _product(vx, _t(vx))-_product(ox, _t(ox))
-    source = 2*(_product(_t(v), _t(tp), v, x)-_product(x, _t(o), _t(tp), o))
+
+    def channel(amplitude, op):
+        vx, ox = _product(v, amplitude), _product(o, _t(amplitude))
+        diff = _product(vx, _t(vx))-_product(ox, _t(ox))
+        source = 2*(_product(_t(v), op, v, amplitude)-_product(amplitude, _t(o), op, o))
+        return diff, source
+
+    diff, source = channel(x, _t(tp))
+    if y is not None:
+        change, extra = channel(y, tp)
+        diff += change
+        source += extra
 
     def evaluate():
         relax = _product(v, z, _t(o))
@@ -170,8 +218,8 @@ def _nuclear(mf, d, delta, p, w, terms, singlet, solvent, origin):
 
 
 def response(td, state=1, *, origin=None, min_gap=1.e-6, block_size=512,
-             root_tol=1.e-7, max_memory=None, nuclear=True):
-    """CIS static polarizability derivatives from two orders of field response."""
+             root_tol=1.e-7, max_memory=None, nuclear=True, full=False):
+    """CIS or TDHF static polarizability derivatives from two orders of field response."""
     from .tda_response import _field_free
     from .vibrations import _positive
 
@@ -180,9 +228,12 @@ def response(td, state=1, *, origin=None, min_gap=1.e-6, block_size=512,
         raise NotImplementedError('analytic Raman derivatives require RHF')
     origin = _field_free(td, origin)
     bare, amps, solvent, work = _td_reference.prepare(
-        td, state, block_size, root_tol, max_memory, second=True, nfields=10, fixed=not nuclear)
+        td, state, block_size, root_tol, max_memory, second=True, nfields=10, fixed=not nuclear,
+        tda_only=not full)
     mf = bare._scf
-    xp, _, energy, plus, _, _ = amps
+    xp, _, energy, plus, _, tda = amps
+    if full and tda:
+        raise NotImplementedError('requires a full TD root with X and Y amplitudes')
     c, e, occ = mf.mo_coeff, xp.asarray(mf.mo_energy), xp.asarray(mf.mo_occ)
     o, v = c[:, occ > 0], c[:, occ == 0]
     eo, ev = e[occ > 0], e[occ == 0]
@@ -199,29 +250,35 @@ def response(td, state=1, *, origin=None, min_gap=1.e-6, block_size=512,
         return value
 
     a = operator = None
-    if xp is np:
+    if xp is np and not full:
         a, operator = tda_hessian._rhf_matrices(td, o, v, gap)
     if a is None:
         a = tda_hessian._charge_matrix(charge, o, v, gap)
     solve = _solve(a, gap.shape, xp)
     del a
-    if operator is None:
-        action = tda_hessian._bounded_response(td._scf, td.gen_vind()[0])
-        operator, _ = _action_ab(action, gap.size, True, xp)
-    # A tiny Davidson error is amplified twice by small energy gaps. First
-    # validate the supplied root, then use its exact, phase-aligned partner
-    # for the adjoint and both response orders in the same finite space.
-    supplied = plus.T.ravel()
-    residual = _norm(operator @ supplied-energy*supplied)
-    if not residual <= root_tol:
-        raise RuntimeError(f'TD eigenvector residual {residual:.3g} exceeds {root_tol:.3g}')
-    e, vectors, rank, keep, separation = tda_hessian._spectrum(
-        operator, np.sqrt(2.)*supplied, energy, min_gap, root_tol)
-    del operator
-    x0 = vectors[:, rank] * xp.sign(supplied @ vectors[:, rank])
-    x0 = x0.reshape(plus.T.shape).T
-    plus = x0/np.sqrt(2.)
-    refined = xp, amps[1], float(e[rank]), plus, plus, True
+    if full:
+        from . import _td_resolvent
+        spectrum, refined = _td_resolvent.refine(mf, td.singlet, amps, solvent, min_gap, root_tol)
+        rank, separation = spectrum.rank, spectrum.gap
+        residual = spectrum.input_residual
+    else:
+        if operator is None:
+            action = tda_hessian._bounded_response(td._scf, td.gen_vind()[0])
+            operator, _ = _action_ab(action, gap.size, True, xp)
+        # A tiny Davidson error is amplified twice by small energy gaps. First
+        # validate the supplied root, then use its exact, phase-aligned partner
+        # for the adjoint and both response orders in the same finite space.
+        supplied = plus.T.ravel()
+        residual = _norm(operator @ supplied-energy*supplied)
+        if not residual <= root_tol:
+            raise RuntimeError(f'TD eigenvector residual {residual:.3g} exceeds {root_tol:.3g}')
+        e, vectors, rank, keep, separation = tda_hessian._spectrum(
+            operator, np.sqrt(2.)*supplied, energy, min_gap, root_tol)
+        del operator
+        x0 = vectors[:, rank] * xp.sign(supplied @ vectors[:, rank])
+        x0 = x0.reshape(plus.T.shape).T
+        plus = x0/np.sqrt(2.)
+        refined = xp, amps[1], float(e[rank]), plus, plus, True
 
     def adjoint(response, o, v, gap, rhs):
         return solve(rhs[None])[0]
@@ -233,14 +290,19 @@ def response(td, state=1, *, origin=None, min_gap=1.e-6, block_size=512,
         o, v, d, f, cp = _orbitals(o, v, xp.hstack((eo, ev)), s, fields, charge, solve)
         foo = _product(_t(o), f, o)
         fvv = _product(_t(v), f, v)
-        x, p, tp, cptd = _excitation(
-            r.excitation, x0, vectors[:, keep], e[rank]-e[keep], o, v, foo, fvv, transition)
-        del vectors
-        delta, w, cpz = _relax(o, v, d, f, foo, fvv, x, p, tp, s, r, charge, solve)
+        if full:
+            x, y, p, tp, cptd = _full_excitation(spectrum, o, v, foo, fvv, transition)
+            del spectrum
+        else:
+            x, p, tp, cptd = _excitation(
+                r.excitation, x0, vectors[:, keep], e[rank]-e[keep], o, v, foo, fvv, transition)
+            del vectors
+            y = None
+        delta, w, cpz = _relax(o, v, d, f, foo, fvv, x, p, tp, s, r, charge, solve, y)
         diff = _norm(delta[0]-r.difference)
         weighted = _norm(w[0]-r.weighted)
         if not np.isfinite([cp, cptd, cpz, diff, weighted]).all() or max(cp, cptd, cpz, diff, weighted) > 1.e-7:
-            raise RuntimeError(f'inconsistent CIS field response {cp=} {cptd=} {cpz=} {diff=} {weighted=}')
+            raise RuntimeError(f'inconsistent field response {cp=} {cptd=} {cpz=} {diff=} {weighted=}')
         meta = {} if solvent is None else dict(cpcm=solvent.details(td))
         if nuclear:
             derivative, apt = _nuclear(mf, d, delta, p, w, r.exchange, td.singlet, solvent, origin)
@@ -259,11 +321,16 @@ def response(td, state=1, *, origin=None, min_gap=1.e-6, block_size=512,
     alpha = moments[:, 1:4]
     beta = np.empty((3, 3, 3))
     beta[:, _I, _J] = beta[:, _J, _I] = moments[:, 4:]
+    if full:
+        meta.update(cptd_residual=cptd, _refined_x=(refined[3]+refined[4]).T*.5,
+                    _refined_y=(refined[3]-refined[4]).T*.5)
+    else:
+        meta.update(cptda_residual=cptd, _refined_x=plus.T, _refined_y=0)
     return dict(dipole=dipole, dipole_dipole=alpha, hyperpolarizability=beta,
                 origin=origin, method='analytic', field_solves=0,
                 backend='cpu' if xp is np else 'gpu', state=int(state), energy=float(mf.e_tot)+r.excitation,
                 spin='singlet' if td.singlet else 'triplet', excitation=r.excitation,
-                root_number=rank+1, input_root_residual=residual, _refined_x=plus.T,
+                root_number=rank+1, input_root_residual=residual,
                 root_residual=r.root_residual, orbital_residual=r.orbital_residual,
-                separation=separation, cpscf_residual=cp, cptda_residual=cptd,
+                separation=separation, cpscf_residual=cp,
                 adjoint_residual=cpz, workspace_mb=work, **meta)
