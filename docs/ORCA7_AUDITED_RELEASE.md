@@ -56,8 +56,9 @@ and a reproduction of an experiment are separate claims.
 | CC2 gradients | [Gradients, dipoles and AO densities](M6_CC2_GRAD.md), including orbital relaxation on CPU and GPU | Canonical molecular RHF and UHF, exact and fitted integrals. Check the Z-vector threshold when comparing with native data. |
 | Higher-order gradients | [CISDT, CCSDT and CCSDTQ](M6_PROJECTED_GRAD.md) gradients, relaxed densities and dipoles, unrelaxed spin 1- and 2-RDMs | Molecular HF references including high-spin ROHF. Core counts for relaxed derivatives. Check memory and state identity. |
 | Higher-order electric response | [CISDT, CCSDT and CCSDTQ](M3_PROJECTED_RESPONSE.md) on CPU or CUDA | Fixed orbitals. [Iterative solves](M3_PROJECTED_KRYLOV.md) also supply stationary CC adjoints for gradients. Dense spectra reject unstable or poorly conditioned eigenbases for pole extraction. |
-| Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines. Strengths exclude population and nuclear spin factors. |
+| Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines and isolated P/Q/R bands with shared axes. Strengths exclude population and nuclear spin factors. |
 | Vibrational sampling and rotations | [VPT2 restart](M3_VPT2_RESTART.md), [quartic centrifugal distortion](M3_ROTOR_DISTORTION.md) and [Watson A and S reductions](M3_WATSON.md) | Reuse samples for identical stencil settings only. Rotational block algebra runs on the host. |
+| CC2 quadratic response | [Electric first hyperpolarizability, frequency derivatives of α and β](M6_CC2_QUADRATIC.md) | Fixed real RHF/UHF orbitals, conventional or RI. Includes analytic and independent field controls. Reuse identical orbitals for near-pole comparisons. |
 | CCSD quadratic response | [Electric first hyperpolarizability](M6_CCSD_QUADRATIC.md) from static to damped frequencies | Fixed real HF orbitals, separable complex frequencies with the sum rule. Includes two-electron FCI and water checks. |
 | CCSD electric response | [CCSD and EOM-CCSD](M3_CC_POLARIZABILITY.md) at static, real, imaginary or damped frequencies. C₆ and a static relaxed route. | Real HF determinants, fixed orbitals for dynamic response, one uniform width per frequency. Compare the full tensor near a pole. |
 | CC2 electric response | [Dipole, static and dynamic polarizability and C₆](M3_CC2_RESPONSE.md), folded or Krylov solver on CPU and GPU | Fixed canonical RHF/UHF orbitals. Real, imaginary and damped frequencies. Dense spin-orbital doubles arrays. |
@@ -328,6 +329,9 @@ python -m benchmarks.cc_magnetic water-j-all n2-j-all
 python -m pytest -q -rs tests/test_cim.py tests/test_cim_exact.py tests/test_cim_orbitals.py
 python -m pytest -q -rs tests/test_ucim{,_cc}.py
 python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py tests/test_ucim_grad.py
+python -m pytest -q -rs tests/test_cc2_quadratic*.py
+python -m benchmarks.cc2_quadratic --dense h4 water nh2 ch2 --fields --slopes
+python -m benchmarks.rotor_band --vpt2 --gpu
 python -m benchmarks.ccsd_quadratic --determinants
 python -m benchmarks.ccsd_quadratic_water --gpu --yz 1.450286023505892 1.0876697305037901
 python -m benchmarks.ucim_fit

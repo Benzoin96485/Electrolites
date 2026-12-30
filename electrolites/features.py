@@ -446,12 +446,15 @@ register('rotor_distortion', 'rotor_distortion',
 register('cc_polarizability', 'cc_polarizability',
          doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
              'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
+register('cc2_quadratic', 'cc2_quadratic',
+         doc='[E05] CC2 electric quadratic response and analytic frequency '
+             'derivatives of polarizability and first hyperpolarizability on CPU and GPU.')
 register('ccsd_quadratic', 'ccsd_quadratic',
          doc='[E05] Fixed-orbital CCSD electric first hyperpolarizability at real '
              'and complex input frequencies, CPU and GPU.')
 register('rotor_lines', 'rotor_lines',
          doc='[I13] Low-J electric dipole lines and polarization-summed strengths '
-             'for linear and nonlinear molecules.')
+             'for linear and nonlinear molecules. Isolated rovibrational bands.')
 register('cc2_response', 'cc2_response',
          doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
              'response and C6 for RHF and UHF on CPU and GPU.')
