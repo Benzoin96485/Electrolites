@@ -297,7 +297,7 @@ def _checked(matrix, sign, name, tol=1.e-8):
     return .5*(matrix+other)
 
 
-def _integrate(space, x, c0, spins, points, z, r, hamiltonian):
+def _integrate(space, x, c0, spins, points, z, r, hamiltonian, magnetic=None):
     xp = array_module(x)
     ca, cb = space._coeff
     nelec = space._mol.nelec
@@ -322,6 +322,8 @@ def _integrate(space, x, c0, spins, points, z, r, hamiltonian):
         gram += factor*rot.gram
         if hamiltonian:
             h += factor*hamiltonian.kernel(rot)
+        if magnetic is not None:
+            magnetic.accumulate(rot, factor)
         for axis in range(3):
             dip[axis] += factor*rot.one(ad[axis])
             flip = rot.one(au[axis])
@@ -405,8 +407,10 @@ def _expand_operators(roots, energies, windows, reference_spin, dip, same, adjac
 
 def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight_tol=None,
             drop_linear=False, points=None, method='exact', auxbasis='def2-universal-jfit',
-            zeff=None, somf_device='auto', degeneracy_tol=1.e-7):
+            zeff=None, somf_device='auto', degeneracy_tol=1.e-7, magnetic=False):
     """Project generators from a previously solved MultipletSpace."""
+    if not isinstance(magnetic, bool):
+        raise ValueError('magnetic must be a boolean')
     if energy_model not in ('tda', 'projected_hf'):
         raise ValueError("energy_model must be 'tda' or 'projected_hf'")
     hf = energy_model == 'projected_hf'
@@ -431,7 +435,11 @@ def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight
     engine = _Hamiltonian(space) if hf else None
     jk = ('incore' if engine.eri is not None else 'direct') if hf else None
     z, r, device = sm._integrals(space, method, auxbasis, zeff, somf_device)
-    gram, h, dip, same, adjacent = _integrate(space, x, c0, spins, points, z, r, engine)
+    angular = None
+    if magnetic:
+        from .soc_magnetism import _Angular
+        angular = _Angular(space, len(x))
+    gram, h, dip, same, adjacent = _integrate(space, x, c0, spins, points, z, r, engine, angular)
     roots, levels, b, windows, diagnostics = _orthogonalize(
         space, keys, e0, spans, spins, gram, h, weight_tol, drop_linear)
     labels, free, s2, so, mu = _expand_operators(
@@ -442,8 +450,9 @@ def project(space, states=(), *, lower=(), higher=(), energy_model='tda', weight
     info = dict(space.metadata, method=method, somf_device=device, degeneracy_tol=degeneracy_tol,
                 energy_model=energy_model, jk=jk, points=points, minimum_points=minimum, weight_tol=weight_tol,
                 sectors=diagnostics, reference_shift=levels[0], drop_linear=drop_linear)
-    return ProjectedMultiplets(roots, labels, s2, free, so, e, u, mu, u.conj().T @ mu @ u,
-                               info, keys, e0, original, gram, b, h)
+    result = ProjectedMultiplets(roots, labels, s2, free, so, e, u, mu, u.conj().T @ mu @ u,
+                                 info, keys, e0, original, gram, b, h)
+    return angular.attach(result) if magnetic else result
 
 
 def projected_multiplets(mf, states=(), *, lower=(), higher=(), collinear='col', samples=20,
@@ -453,7 +462,9 @@ def projected_multiplets(mf, states=(), *, lower=(), higher=(), collinear='col',
     energy_model='tda' keeps input energies on a symmetrically orthogonalized
     projected basis. 'projected_hf' solves the physical Hamiltonian on the
     projected span for conventional UHF. Only that model supports explicit
-    rank reduction with drop_linear=True. See docs/M3_SOC_PROJECTION.md.
+    rank reduction with drop_linear=True. magnetic=True also projects
+    the orbital Zeeman and momentum operators for magnetic observables.
+    See docs/M3_SOC_PROJECTION.md and docs/M3_SOC_PROJECTED_MAGNETISM.md.
     """
     changes = [k for k, sel in ((0, states), (-1, lower), (1, higher)) if np.size(sel)]
     if not changes:
