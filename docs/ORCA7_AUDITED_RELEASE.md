@@ -38,7 +38,7 @@ and a reproduction of an experiment are separate claims.
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
 | Spin-resolved cluster-in-molecule | [UMP2, UCCSD and UCCSD(T)](M5_UCIM.md), spin-resolved contributions, explicit domains and distant pairs | Real molecular UHF and dense cluster calculations. A small MP2 energy error gives no bound on CCSD fitting error. |
 | CIM with local UHF pair spaces | [DLPNO-UMP2, PNO-UCCSD and semicanonical (T)](M5_UCIM_DLPNO.md) | Independent spin domains. Full cluster CC residual projections, dense triples and no triples natural orbital truncation. |
-| CIM coupled-cluster forces | [CCSD and central triples, with relaxed density and dipole](M5_CIM_CC_GRAD.md) on CPU and GPU | Fixed canonical RHF or UHF domains. See separate checks of native dispatch. |
+| CIM coupled-cluster forces | [CCSD and central triples, with relaxed density and dipole](M5_CIM_CC_GRAD.md) on CPU and GPU | Fixed canonical RHF or UHF domains. See [the native analytic and numerical gradient controls](M5_CIM_CC_GRAD_ORCA.md). |
 | CIM forces | [Analytic MP2 derivatives, relaxed density and dipole](M5_CIM_GRAD.md) | Real RHF or UHF. Freeze discrete domain decisions and differentiate the continuously varying orbitals, integrals and projected equations. |
 | Cluster-in-molecule | [RHF MP2 and coupled cluster](M5_CIM.md) with optional DLPNO and multi-GPU workers | Explicit 5.5 Å or DOI selection. Default full virtual space, environmental pair averaging in distance mode. See 57 ORCA controls including unsuccessful CIM-DLPNO-MP2 runs. |
 | Local correlation | [Local EOM](M3_LOCAL_EOM.md), [multi-level IP/EA](M5_MULTILEVEL_EOM.md), [local STEOM](M3_LOCAL_STEOM.md), [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) | Check pair domains, frozen orbitals, root character and convergence. Full-space and truncated models have different validation tests. |
@@ -353,7 +353,7 @@ python -m pytest -q -rs tests/test_rotor_lte.py tests/test_cc2_mcd*.py
 python -m benchmarks.rotor_lte --water --scf
 python -m pytest -q -rs tests/test_rotor_{profile,transmission}.py
 python -m benchmarks.rotor_profile --gpu --water
-python -m pytest -q -rs tests/test_ccsd_mcd*.py tests/test_cim_{cc,triples}_grad.py
+python -m pytest -q -rs tests/test_ccsd_mcd*.py tests/test_cim_{cc,triples}_grad.py tests/test_cim_cc_grad_orca.py
 python -m benchmarks.ccsd_mcd --finite --poles --verdet
 python -m benchmarks.cc2_mcd --finite --poles
 python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py tests/test_ucim_grad.py

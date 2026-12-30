@@ -215,6 +215,19 @@ optimization at every displacement, electric field and symmetric AO
 probe. Tests also compare energies with a direct spin-orbital sum,
 differentiate each of the three rotation blocks, check invariance to
 redundant rotations and exercise restarts and the closed-shell limit.
+The validation sweep included 162 distinct host and 11 CUDA combinations
+of system, energy model, frozen count, orbital treatment and J/K option.
+These include the commands above and controls on CH₂ and high-spin
+hydrogen. For repeat runs of a system with the same options we count
+one entry. Absolute errors below refer to the displaced energy slopes
+and include the core response. The nuclear values are in Eh/bohr.
+
+| Reference treatment | Count | Nuclear | Dipole (a.u.) | AO probe | Net force |
+|---|---:|---:|---:|---:|---:|
+| Fixed ROHF | 63 | 4.66e−9 | 2.31e−8 | 1.59e−8 | 1.83e−14 |
+| Optimized spatial orbitals | 110 | 2.68e−10 | 8.34e−10 | 2.26e−9 | 5.39e−14 |
+
+
 For the random one-body perturbation of triplet O₂ we polish ROHF and
 reduce the step. In the frozen, fitted, fixed-orbital case the slope
 error decreases from 9.80e−7 at 0.0004 to 5.92e−8 at 0.0002 and

@@ -29,6 +29,26 @@ not change to the printed digits. The manual distinguishes the backends.
 This test concerns observed handling of the option in ORCA 7.0.0.
 Regularized gradients are explicitly outside the manual's stated scope.
 
+## CIM-CCSD and CIM-CCSD(T) gradients
+
+In the [62 He₂ controls](M5_CIM_CC_GRAD_ORCA.md) a change of
+`CIMTHRESH` from 2.51 to 2.49 splits one system into two in the
+native single-point output. Each subsystem contains only two electrons.
+The printed triples correction vanishes. With `ENGRAD` the total
+energy and all six gradient components remain identical with CIM off,
+with one domain and with two domains. Native displaced energies
+and a tight orbital response agree within 2.11e−10 Eh/bohr for
+the first two settings. For the split setting they disagree by
+5.4851e−5 (CCSD) and 5.3611e−5 (CCSD(T)) Eh/bohr.
+
+The [internal numerical driver](M5_CIM_CC_GRAD_ORCA.md#built-in-numerical-gradients)
+also gives the unsplit slope within 3.4e−11 Eh/bohr using the same
+0.005 bohr step, even with 2.49 specified. This comparison uses
+only ORCA energies. The different modules and missing subsystem
+output suggest that the partition was bypassed for both gradient
+routes. An analytic derivative error alone would leave the numerical
+driver unexplained.
+
 ## CIM with RI-MP2 gradients
 
 For He₂ and the water dimer, changing only `CIMTHRESH` changes the
