@@ -124,11 +124,19 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     """Only the electric and mixed blocks are returned under a nuclear bias."""
     if bias_derivative is not None and field_derivative is None:
         raise ValueError('a bias derivative requires a mixed response')
+    data = _prepare(td, state, min_gap, block_size, root_tol, max_memory,
+                    fields is not None and field_derivative is None,
+                    fields.shape[-3] if fields is not None else 0, biased=bias_derivative is not None)
+    return _assemble(td, state, block_size, data, fields=fields, field_derivative=field_derivative,
+                     bias_derivative=bias_derivative)
+
+
+def _assemble(td, state, block_size, data, *, fields=None, field_derivative=None,
+              bias_derivative=None, pressure=None):
+    """Shared unrestricted curvature from an isolated root with a relaxed adjoint."""
     fixed = fields is not None and field_derivative is None
     nf = fields.shape[-3] if fields is not None else 0
-    bare, root, kind, exchange, solvent, work = _prepare(
-        td, state, min_gap, block_size, root_tol, max_memory, fixed, nf,
-        biased=bias_derivative is not None)
+    bare, root, kind, exchange, solvent, work = data
     mf, space = bare._scf, root.space
     mol, xp = mf.mol, space.xp
     if nf:
@@ -157,6 +165,10 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                 s1 = xp.concatenate((s1, xp.zeros_like(fields)))
                 h1 = xp.concatenate((h1, field_ops), axis=1)
                 f1 = xp.concatenate((f1, field_ops), axis=1)
+        if pressure is not None:
+            f1 = f1+pressure.fock1()
+            if not fixed:
+                g += pressure.gradient
         cp = space.differentiate(s1, f1)
         h, trans, trans1 = _stationary(
             mf, root, exchange, h1, explicit, nuclear_second=bias_derivative is None)
@@ -170,6 +182,11 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
             h += env
             trans += v
             trans1 += v1
+        if pressure is not None:
+            hp, vp, vp1 = pressure.second(space.t)
+            h += hp
+            trans += vp
+            trans1 += vp1
         response, cptd = root.excitation(trans, trans1)
         h += response
         if field_derivative is not None:

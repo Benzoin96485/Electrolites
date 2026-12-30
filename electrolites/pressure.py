@@ -34,10 +34,10 @@ def _step(x, lo, hi):
             60.*t*(1.-t)*(1.-2.*t)/h**2)
 
 
-def _reciprocal(f, suppress, *, third=False):
+def _reciprocal(f, suppress, *, third=False, fourth=False):
     """R(f) = S(|f|)/f and its derivatives, optionally zero for f < 0."""
     f = np.asarray(f, dtype=float)
-    s, s1, s2, *extra = drop.smoothstep(abs(f), *TRACE_WINDOW, second=True, third=third)
+    s, s1, s2, *extra = drop.smoothstep(abs(f), *TRACE_WINDOW, second=True, third=third, fourth=fourth)
     active = (f if suppress else abs(f)) > TRACE_WINDOW[0]
     # Differentiate f R(f) = S(|f|). Even f**2 can underflow in far tails.
     safe = np.where(active, f, 1.)
@@ -45,8 +45,10 @@ def _reciprocal(f, suppress, *, third=False):
     r1 = (np.sign(f)*s1-r)/safe
     r2 = (s2-2.*r1)/safe
     derivatives = [r, r1, r2]
-    if third:
+    if third or fourth:
         derivatives.append((np.sign(f)*extra[0]-3.*r2)/safe)
+        if fourth:
+            derivatives.append((extra[1]-4.*derivatives[3])/safe)
     return np.where(active, np.array(derivatives), 0.)
 
 

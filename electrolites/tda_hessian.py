@@ -266,11 +266,19 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
         raise ValueError('use a positive finite min_gap')
+    data = _prepare(td, state, block_size, root_tol, max_memory, second=True,
+                    nfields=0 if fields is None else len(fields),
+                    fixed=fields is not None and field_derivative is None, full=full, min_gap=min_gap)
+    return _assemble(td, state, min_gap, block_size, root_tol, data, fields=fields,
+                     field_derivative=field_derivative, bias_derivative=bias_derivative, full=full)
+
+
+def _assemble(td, state, min_gap, block_size, root_tol, data, *, fields=None,
+              field_derivative=None, bias_derivative=None, full=False, pressure=None):
+    """Shared stationary Hessian and signed excitation response for prepared roots."""
     nfields = 0 if fields is None else len(fields)
     fixed = fields is not None and field_derivative is None
-    g, mf, amps, r, work, solvent, charge, spectrum = _prepare(
-        td, state, block_size, root_tol, max_memory, second=True, nfields=nfields,
-        fixed=fixed, full=full, min_gap=min_gap)
+    g, mf, amps, r, work, solvent, charge, spectrum = data
     mol, energy, kind = mf.mol, r.excitation, r.kind
     xp, _, _, plus, minus, _ = amps
     if full:
@@ -314,9 +322,15 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                 f1 = xp.concatenate((f1, fields))
         operator = None
         reused = charge is not None
-        if xp is np and not full:
+        environment = solvent
+        if pressure is not None:
+            environment, operator = pressure.field, pressure.operator
+            f1 += pressure.fock1()
+            if not fixed:
+                g += pressure.gradient
+        elif xp is np and not full:
             charge, operator = _rhf_matrices(td, o, v, ev[:, None]-eo)
-        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent, charge)
+        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, environment, charge)
         del charge
         t = (o1 @ o.T+v1 @ v.T) @ s
         h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit,
@@ -331,6 +345,11 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
             h += hpcm
             trans += tpcm
             trans1 += tpcm1
+        if pressure is not None:
+            hp, vp, vp1 = pressure.second(t)
+            h += hp
+            trans += vp
+            trans1 += vp1
         # Differentiate Fvv X - X Foo + V^T T(P) O at fixed X. Within
         # each orbital block only the metric changes the MO frame.
         foo = o.T @ f1 @ o - .5*(eo[:, None]+eo)*(o.T @ s1 @ o)
