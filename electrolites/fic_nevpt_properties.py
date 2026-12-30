@@ -119,6 +119,16 @@ class Properties:
             raise ValueError('these properties require FIC-NEVPT order >= 3')
         self._result = result
 
+    def relaxed(self, *, gap_tol=1e-7, metric_tol=1e-10, max_memory=2000):
+        """Analytic CASCI-root response for small systems at fixed orbitals.
+
+        Includes the changing contracted basis and Dyall blocks. This
+        determinant-space implementation estimates scratch memory in MB.
+        See docs/M5_FIC_NEVPT_RELAX.md for limits and gap/rank checks.
+        """
+        from electrolites.fic_nevpt_relax import RelaxedProperties
+        return RelaxedProperties(self._result, gap_tol, metric_tol, max_memory)
+
     @cached_property
     def _coefficients(self):
         return _density_coefficients(self._result)
