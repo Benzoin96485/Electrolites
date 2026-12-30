@@ -388,3 +388,44 @@ were below $10^{-8}$. The corresponding 58-AO water calculation above
 gave maximum differences $1.49\times10^{-10}$ for the LR derivative,
 $1.26\times10^{-10}$ for its EOM counterpart and $1.66\times10^{-8}$
 for the SHG slope.
+
+The narrowest two-electron resonance ($\gamma=0.0002$) gave relative
+errors of $1.18\times10^{-10}$, $1.19\times10^{-10}$ and
+$1.18\times10^{-10}$ on A100 for the LR slope, EOM slope and quadratic
+partials respectively.
+
+The following timings in seconds include the requested value and
+derivative tensors. The small-system $\alpha$ call solves for missing
+multipliers, which the subsequent $\beta$ call reuses. Ground-state
+SCF and CCSD times are excluded. The host comparison uses one thread
+and the device uses three host threads. Jobs shared the node, so these
+times illustrate the cost on these systems and include contention.
+
+| Reference | Integrals | Host $\alpha$ | A100 $\alpha$ | Host $\beta$ | A100 $\beta$ |
+|---|---|---:|---:|---:|---:|
+| RHF | Exact | 1.04 | 7.10 | 2.78 | 37.38 |
+| RHF | Fitted | 0.61 | 7.58 | 2.63 | 39.23 |
+| UHF | Fitted | 2.24 | 8.32 | 11.02 | 40.82 |
+| ROHF → UCCSD | Fitted | 2.35 | 8.21 | 11.90 | 40.38 |
+
+For these small STO-3G jobs the host was faster. On the 58-AO water
+SHG problem at 9400 cm$^{-1}$ both calculations reused the multipliers.
+One host run with nine requested OpenMP threads took 148.0 s. Two A100
+runs took 42.2 and 38.0 s.
+
+The independent host Pockels call gave $P=-15.491504783$ with
+$dP/d\omega=-22.259479944$. Both quantities agreed with the A100
+values above within $5.1\times10^{-9}$ a.u.
+
+The 56 host checks below passed with imports of CuPy, CuPyX and GPU4PySCF
+blocked and the BLAS thread count set to one. The four corresponding
+device files passed 19 tests on A100. Tests include signed shifts, all
+six orderings of a complex frequency triple, the two coordinate
+derivatives, exact poles, collapsed sources, restarts and failure cases.
+
+```bash
+python -m pytest -q tests/test_ccsd_slopes.py tests/test_cc_polarizability.py \
+    tests/test_ccsd_quadratic.py tests/test_ccsd_mcd.py
+python -m pytest -q tests/test_ccsd_slopes_gpu.py tests/test_cc_polarizability_gpu.py \
+    tests/test_ccsd_quadratic_gpu.py tests/test_ccsd_mcd_gpu.py
+```
