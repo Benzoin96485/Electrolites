@@ -144,6 +144,7 @@ drivers = {
     'draco': 'attach',
     'cosmors': 'ln_gamma',
     'moist': 'attach', 'pressure': 'attach',
+    'pressure_td': 'solve', 'xc_threshold': 'density_threshold',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators',
     'dkh_hfc': 'analyze',

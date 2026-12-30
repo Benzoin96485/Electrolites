@@ -577,6 +577,26 @@ This verifies the selected equations independently. The aborted ORCA
 runs provide no numerical value to compare and do not establish
 whether the index restriction is intentional.
 
+## Open-shell full response with DoTrans
+
+In ORCA 7.0.0, `DoTrans All` and `DoTrans true` with `IRoot 1`
+failed in 24 of 24 full-response jobs on NH₂ and CH₂ (UHF, PBE or
+PBE0, def2-SVP). All reached the RPA transition-density step. The
+error at `orca_cis/cis_uv.cpp` line 705 restricts the requested
+excited-to-excited transition densities to RHF. The CIS module
+reported error termination and the parent returned status zero.
+For each of the six references, the same five energies appeared
+to printed precision with or without `DoTrans` and with or without
+the additional optical expansion. All 12 full-response jobs without
+`DoTrans` and 12 TDA jobs with `DoTrans All` completed normally.
+Only TDA supplied excited-to-excited intensities in this comparison.
+
+See the [58 input and grid checks](M3_UTD_ESA.md) and
+[archived records](../benchmarks/data/utd_esa_orca7.json).
+Check module completion and the requested table before consuming an
+intensity. A printed energy or a zero process status is insufficient.
+The unrestricted quadratic intensities are checked independently.
+
 ## Higher triplet gradients in full TDHF and TDDFT
 
 For asymmetric water in vacuum, ORCA gives −0.073204652 Eh/bohr for
