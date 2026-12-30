@@ -9,8 +9,8 @@ import json
 
 import numpy as np
 
-from electrolites import tda_response
-from .tda_cpcm import overlap
+from electrolites import td_response, tda_response
+from . import td_hessian, tda_cpcm
 from .tda_ir import _dipoles, _explicit, _gradient, _move
 from .tda_response import ORIGIN, _energy_matrix, _max, reference
 from .triplet_cpcm import solve
@@ -19,6 +19,10 @@ from .triplet_cpcm import solve
 def differences(td, state, options, result, fd, records=None):
     """Compare d(alpha)/dR and minus d²(gradient)/dF² to one Cartesian tensor."""
     mol = td.mol
+    if options['tda']:
+        response, overlap = tda_response, tda_cpcm.overlap
+    else:
+        response, overlap = td_response, td_hessian.overlap
     deriv = result['derivative'].reshape(-1, 3, 3)
     ops, explicit = _dipoles(mol), _explicit(mol)
     nuclei = mol.atom_charges() @ (mol.atom_coords()-ORIGIN)
@@ -40,7 +44,7 @@ def differences(td, state, options, result, fd, records=None):
                     delta = sign*h*d
                     if kind == 'polar':
                         other = solve(_move(mol, delta), **options)
-                        value = tda_response.polarizability(other, state, origin=ORIGIN)
+                        value = response.polarizability(other, state, origin=ORIGIN)
                     else:
                         op = np.einsum('x,xij->ij', delta, ops)
                         other = solve(mol, perturbation=op, **options)
@@ -94,11 +98,12 @@ def invariants(mol, alpha, d):
     return dict(translation=_max(d.sum(axis=0)), rotation=max(map(rotate, np.eye(3))))
 
 
-def benchmark(case, *, fd=None, records=None, **kwargs):
+def benchmark(case, *, fd=None, records=None, full=False, **kwargs):
     build, state = reference(case, **kwargs)
-    td = build()
-    result = tda_response.raman_derivative(td, state, origin=ORIGIN)
-    ref = tda_response.vibrational(td, state, origin=ORIGIN)
+    td = build(tda=not full)
+    response = td_response if full else tda_response
+    result = response.raman_derivative(td, state, origin=ORIGIN)
+    ref = response.vibrational(td, state, origin=ORIGIN)
     d = result['derivative']
     out = dict(case=case, backend=result['backend'], basis=td.mol.basis, gap=result['separation'],
                energy=result['energy'], gradient=result['gradient'].tolist(), derivative=d.tolist(),
@@ -113,20 +118,26 @@ def benchmark(case, *, fd=None, records=None, **kwargs):
     if 'cpcm' in result:
         out['cpcm'] = result['cpcm']
     if fd:
-        options = dict(build.keywords, method=build.args[1])
+        options = dict(build.keywords, method=build.args[1], tda=not full)
         out.update(differences(td, state, options, result, fd, records))
     return out
 
 
-def primitives(gpu=False):
+def primitives(gpu=False, *, full=False):
     """Check every Cartesian component against the axial, two-s analytic model."""
     from . import cis_single_channel as one
     from .cis_single_channel_reference import electric
 
     for name, z, alpha, radius in one.cases():
-        ref = electric(z, alpha, radius)
+        ref = electric(z, alpha, radius, full=full)
         for spin, td in one.reference(z, alpha, radius, gpu):
-            result = tda_response.raman_derivative(td)
+            if full:
+                from .td_single_channel import _solve
+                if ref[spin] is None:
+                    continue
+                result = td_response.raman_derivative(_solve(td._scf, spin))
+            else:
+                result = tda_response.raman_derivative(td)
             exact = ref[spin]
             axis = np.array([0., 0., 1.])
             line = np.outer(axis, axis)
@@ -144,27 +155,34 @@ def primitives(gpu=False):
                        axial=exact)
 
 
-def orca(gpu=False):
+def orca(gpu=False, *, full=False):
     from .cas_xray import molecule
-    from .cis_raman_orca import CASES, LIH, inputs, archive, estimates, axial_dipoles
-    from . import tda_ir_orca as ir
+    if full:
+        from . import td_hessian_orca as ir
+        from .td_raman_orca import inputs, archive, estimates, mixed as axial_dipoles
+        cases, response = ir.CASES, td_response
+    else:
+        from . import tda_ir_orca as ir
+        from .cis_raman_orca import CASES, inputs, archive, estimates, axial_dipoles
+        cases, response = CASES, tda_response
 
-    for name in CASES:
-        mol = molecule(dict(inputs())[name], 'def2-svp')
-        td = solve(mol, tda=True, singlet=name[-2] == 's', eps=None,
-                   nstates=6 if name in LIH else 4, gpu=gpu)
+    for name in cases:
+        lih = name.startswith('lih')
+        mol = molecule(dict(inputs())[name+'-g0' if full else name], 'def2-svp')
+        td = solve(mol, tda=not full, singlet=name[-2] == 's', eps=None,
+                   nstates=(8 if full else 6) if lih else 4, gpu=gpu)
         state = int(name[-1])
-        if name in LIH:
-            a = tda_response.raman(td, state, mass=ir.archive()[name+'-num1']['mass'])
+        if lih:
+            a = response.raman(td, state, mass=ir.archive()[name+'-num1']['mass'])
         else:
-            a = tda_response.raman_derivative(td, state)
+            a = response.raman_derivative(td, state)
         d = a['derivative'].reshape(-1, 3, 3)
         row = dict(case=name, backend=a['backend'], derivative=d.tolist(), maximum=_max(d),
                    gradient=_max(a['gradient']), errors=[_max(v-d) for v in estimates(archive(), name)],
                    beta=a['hyperpolarizability'].tolist(), beta_symmetry=a['beta_asymmetry'],
                    beta_errors=[_max(v-a['hyperpolarizability']) for v in estimates(archive(), name, 'dipole')],
                    **invariants(mol, a['dipole_dipole'], a['derivative']))
-        if name in LIH:
+        if lih:
             row.update(frequency=float(a['frequency'][0]), activity=float(a['activity'][0]),
                        depolarization=float(a['depolarization'][0]),
                        axial=[float(d[5, 2, 2]-v) for v in axial_dipoles(name)])
@@ -177,6 +195,7 @@ def main():
     parser.add_argument('--fd', choices=('axis', 'all'))
     parser.add_argument('--basis', default='sto-3g')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--full', action='store_true', help='full X/Y response')
     parser.add_argument('--point', action='store_true')
     parser.add_argument('--level', type=int, default=0)
     parser.add_argument('--order', type=int, default=11)
@@ -189,12 +208,12 @@ def main():
         if args.fd or args.cases or args.point or args.records:
             parser.error('these checks use a fixed series')
         run = orca if args.orca else primitives
-        for row in run(args.gpu):
+        for row in run(args.gpu, full=args.full):
             print(json.dumps(row), flush=True)
         return
     for case in args.cases or ['hf-s1-vac']:
         records = [] if args.records else None
-        row = benchmark(case, basis=args.basis, gpu=args.gpu, fd=args.fd,
+        row = benchmark(case, full=args.full, basis=args.basis, gpu=args.gpu, fd=args.fd,
                         point=args.point, level=args.level, order=args.order, records=records)
         if args.records:
             row['records'] = records

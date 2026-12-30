@@ -109,7 +109,7 @@ def _probe(folder, deck, mol, ground, energy, root):
     return state, dict(energy=e, gap=gap, gradient=values[2:], dipole=_moments(folder, deck, mode='RPA'))
 
 
-def audit(path):
+def audit(path, *, jobs=None):
     """Re-read all jobs including same-spin state tracking across displacements."""
     from pyscf import gto
     from electrolites._ic_subspace import _singles
@@ -118,7 +118,7 @@ def audit(path):
     from .vpt2_zpe import _read_hessian
 
     rows = {}
-    for label, deck in inputs():
+    for label, deck in inputs() if jobs is None else jobs:
         _, root, tag = label.split('-', 2)
         index = int(root[-1])-1
         folder = Path(path)/label

@@ -126,21 +126,32 @@ def independent(z, alpha, radius, *, probes=(), direction=None, dps=45):
         return data
 
 
-def electric(z, alpha, radius, *, dps=45):
+def electric(z, alpha, radius, *, dps=45, full=False):
     """Third derivatives of reoptimized energy with an axial electric field."""
     with mp.workdps(dps):
         r = mp.mpf(str(radius))
         a = mp.mpf(str(alpha))
 
-        def energy(length, field):
+        states = ('singlet', 'triplet')
+
+        def energy(length, field, *, reference=False):
             c = _coefficients(length, z, a, field=field)
             theta = _angle(c)
-            return mp.matrix([_energy(c, theta, state) for state in ('singlet', 'triplet')])
+            levels = [_energy(c, theta, state) for state in states]
+            if full:
+                ground = _energy(c, theta, 'rhf')
+                coupling = (levels[0]-levels[1])/2
+                if reference:
+                    return [e-ground > abs(coupling) for e in levels]
+                levels = [ground+mp.sqrt((e-ground)**2-coupling**2) if valid else mp.zero
+                          for e, valid in zip(levels, stable)]
+            return mp.matrix(levels)
 
         point = (r, mp.zero)
+        stable = energy(*point, reference=True) if full else [True, True]
         values = dict(dipole=-mp.diff(energy, point, (0, 1)),
                       polarizability=-mp.diff(energy, point, (0, 2)),
                       beta=-mp.diff(energy, point, (0, 3)),
                       derivative=-mp.diff(energy, point, (1, 2)))
-        return {state: {k: float(x[i]) for k, x in values.items()}
-                for i, state in enumerate(('singlet', 'triplet'))}
+        return {state: {k: float(x[i]) for k, x in values.items()} if stable[i] else None
+                for i, state in enumerate(states)}

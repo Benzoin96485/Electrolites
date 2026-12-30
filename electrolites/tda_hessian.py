@@ -362,8 +362,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         coupling = dict(field_gradient=field_gradient, field_hessian=host(hessian[-nfields:, -nfields:]),
                         mixed_hessian=host(hessian[:-nfields, -nfields:]))
         if bias_derivative is not None:
-            return dict(separation=gap, cpscf_residual=cp, cptda_residual=cptd,
-                        workspace_mb=work, **coupling)
+            coupling['cptd_residual' if full else 'cptda_residual'] = cptd
+            return dict(separation=gap, cpscf_residual=cp, workspace_mb=work, **coupling)
         hessian = hessian[:-nfields, :-nfields]
     if not fixed:
         hessian = hessian.reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
