@@ -173,3 +173,26 @@ def test_full_radius_recovers_t1_gradient_and_small_radius_is_rejected(backend):
     assert info['full_residual_oracle_used']
     with pytest.raises(LocalBoysResidualError):
         orbital_densities(base, complete.orbital_sources, boys_pair_radius=1e-6)
+
+
+def test_stationary_quartet_ch_free_rotation():
+    """Resolve the two curved directions without rotating a free SOMO pair."""
+    from scipy.spatial.transform import Rotation
+    from electrolites.dlpno.reference_cpu import stationary_boys
+
+    mol = gto.M(atom='C 0 0 0; H 0 0 1.10', spin=3, basis='cc-pvdz', verbose=0)
+    mf = scf.ROHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-9)
+    assert mf.converged
+    c = mf.mo_coeff[:, mf.mo_occ == 1]
+    # Diagonalize z within the three SOMOs. The perpendicular pi pair
+    # has identical centers and admits an arbitrary axial rotation.
+    z = mol.intor('int1e_r')[2]
+    d, v = np.linalg.eigh(c.T @ z @ c)
+    assert np.min(np.diff(d)) < 1e-9
+    start = (c @ v) @ Rotation.from_rotvec([1.2e-7, -3.e-8, 2.e-7]).as_matrix()
+    g, h, _ = lo.Boys(mol, start).gen_g_hop(np.eye(3))
+    assert np.max(abs(g)) > 1e-9
+    assert np.min(abs(np.linalg.eigvalsh(np.array(list(map(h, np.eye(3))))))) < 1e-10
+    final = stationary_boys(mol, start)
+    assert np.linalg.norm(final-start) < 1.e-5
+    assert np.max(abs(lo.Boys(mol, final).get_grad(np.eye(3)))) < 2.e-10

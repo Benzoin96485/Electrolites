@@ -10,7 +10,7 @@ import numpy as np
 from pyscf import lo
 from pyscf.dft import numint
 from scipy.linalg import expm
-from scipy.sparse.linalg import LinearOperator, minres, eigsh
+from scipy.sparse.linalg import LinearOperator, minres, eigsh, lsmr
 
 from . import setup as su
 from .ref_rhf import RefDLPNO
@@ -73,8 +73,18 @@ def stationary_boys(mol, coefficients, tol=1e-10):
         if np.max(abs(g)) < tol:
             return c
         h = LinearOperator((len(g), len(g)), matvec=hop, rmatvec=hop, dtype=float)
-        step, status = minres(h, -g, rtol=1e-11, maxiter=1000)
-        if status or np.max(abs(hop(step)+g)) > max(tol*.1, 1e-11):
+        # A symmetry rotation can have zero curvature (e.g. the three
+        # SOMOs of linear quartet CH). Solving to a tiny *relative*
+        # tolerance can turn roundoff in that direction into a finite
+        # orbital rotation. Stop at the required absolute gradient and
+        # use a zero-start least-squares step in the range of the Hessian.
+        target = .1*tol
+        step = lsmr(h, -g, atol=0., btol=target/np.linalg.norm(g), maxiter=1000)[0]
+        if np.max(abs(hop(step)+g)) > target:
+            # The symmetric solve can converge faster for badly scaled
+            # but nonsingular problems. Check the actual residual again.
+            step, _ = minres(h, -g, rtol=1e-11, maxiter=1000)
+        if not np.max(abs(hop(step)+g)) <= target:
             raise _BoysPolishingError('Boys polishing Hessian solve did not converge')
         if np.max(abs(step), initial=0.) > .1:
             raise _BoysPolishingError('Boys polishing is outside the local stationary basin')
