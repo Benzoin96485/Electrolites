@@ -5,6 +5,8 @@ returns the relaxed alpha and beta densities and their atomic charge and
 spin populations. [utd_cpcm](../electrolites/utd_cpcm.py) also computes
 the analytic nuclear derivative of the total solvated state energy
 $E_0+\omega$. Both accept TDA, TDHF and TDDFT solutions on CPU or GPU.
+See [utd_hessian and utd_response](M3_UTD_HESSIAN.md) for second
+nuclear and field derivatives, including spin probes and IR intensities.
 Use [td_cpcm](M3_TD_CPCM.md) for spin-adapted closed-shell states.
 The default uses the native solute integrals. To evaluate the potential
 at the surface centers use [td_point_potential](M3_TD_POINT_POTENTIAL.md).

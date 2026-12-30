@@ -280,6 +280,29 @@ def _variations(mf, kind, size, fixed):
             yield (*_fields(mf, kind, center, coords, 2), w, dw, d2w)
 
 
+def _curvature(h, nuc, w, dw, d2w, z, q, dr, dz, dq, kernels):
+    """Second variation in XC variables, with optional explicit spin axes flattened."""
+    xp = array_module(w)
+    fixed = dw is None
+    exc, v, fc, ft, kc, kp, lpp = kernels
+    uq = xp.einsum('ijg,jg->ig', ft, q)
+    duq = xp.einsum('ijg,xjg->xig', ft, dq)+xp.einsum('ijg,xjg->xig', kp, dr)
+    derivative = w*duq
+    if not fixed:
+        derivative[nuc] += dw[:, None]*uq
+    ur = v+xp.einsum('ijg,jg->ig', fc, z)+xp.einsum('jig,jg->ig', kp, q)
+    if not fixed:
+        val = exc+(v*z+uq*q).sum(axis=0)
+        h[nuc, nuc] += d2w @ val
+    # Curvature in density space. The two cross terms occur twice.
+    rr = fc+xp.einsum('ijkg,kg->ijg', kc, z)+lpp
+    h += _pair(dr, w*xp.einsum('ijg,xjg->xig', rr, dr))
+    h += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', ft, dq))
+    mixed = _pair(dz, w*xp.einsum('ijg,xjg->xig', fc, dr))
+    mixed += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', kp, dr))
+    return uq, derivative, ur, mixed
+
+
 def second(mf, r, p, singlet, t, size, *, fixed=False):
     """Second variation of e_xc + v.r + p.f_t.p along the CP-SCF solution."""
     matrices = (r.ground, r.difference, .5*(p+p.T))
@@ -296,25 +319,12 @@ def second(mf, r, p, singlet, t, size, *, fixed=False):
             b[nuc] += a1
         rho, z, q = [_td_grid._density(a, m, r.kind, xp) for m in matrices]
         dr, dz, dq = [_density1(a, b, m, r.kind) for m in matrices]
-        exc, v, fc, ft, kc, kp, lpp = _kernels(mf, r.kind, rho, q, singlet, slater)
-        uq = xp.einsum('ijg,jg->ig', ft, q)
-        duq = xp.einsum('ijg,xjg->xig', ft, dq)+xp.einsum('ijg,xjg->xig', kp, dr)
-        derivative = w*duq
-        if not fixed:
-            derivative[nuc] += dw[:, None]*uq
+        kernels = _kernels(mf, r.kind, rho, q, singlet, slater)
+        v = kernels[1]
+        uq, derivative, ur, mixed = _curvature(h, nuc, w, dw, d2w, z, q, dr, dz, dq, kernels)
         u0, u1 = _potential(a, a1, w*uq, derivative)
         trans += u0
         trans1 += u1
-        ur = v+xp.einsum('ijg,jg->ig', fc, z)+xp.einsum('jig,jg->ig', kp, q)
-        if not fixed:
-            val = exc+(v*z+uq*q).sum(axis=0)
-            h[nuc, nuc] += d2w @ val
-        # Curvature in density space. The two cross terms occur twice.
-        rr = fc+xp.einsum('ijkg,kg->ijg', kc, z)+lpp
-        h += _pair(dr, w*xp.einsum('ijg,xjg->xig', rr, dr))
-        h += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', ft, dq))
-        mixed = _pair(dz, w*xp.einsum('ijg,xjg->xig', fc, dr))
-        mixed += 2*_pair(dq, w*xp.einsum('ijg,xjg->xig', kp, dr))
         if not fixed:
             grad = xp.zeros_like(a)
         for u, m, change in zip((ur, v, 2*uq), matrices, (dr, dz, dq)):

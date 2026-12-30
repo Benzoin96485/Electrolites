@@ -339,22 +339,32 @@ class Field:
             out += h
         return out
 
-    def second(self, t, *, fixed=False):
-        """Total stationary second variation and transition operator tangents."""
+    def second(self, t, *, fixed=False, spin_dm=None):
+        """Stationary variation, optionally with two independent orbital frames.
+
+        spin_dm contains ground, difference and symmetric transition
+        matrices per spin. Their sum uses the normalization in self.dm.
+        """
         xp = self.xp
         if not fixed:
             m = 3*self.mol.natm
             h = self._second_surface()+self._second_integrals()
             h = h.transpose(0, 2, 1, 3).reshape(m, m)
-        first = t[None] @ self.dm[:, None]
-        dm1 = first+first.swapaxes(-1, -2)
+        if spin_dm is None:
+            frames = t[None]
+            spin_dm = self.dm[None]
+        else:
+            frames = t
+        first = frames[:, None] @ spin_dm[:, :, None]
+        changes = first.sum(axis=0)
+        dm1 = changes+changes.swapaxes(-1, -2)
         rhs = xp.einsum('ijg,kuij->kug', self.b, dm1)
         if not fixed:
             rhs[:, :m] += self.rhs
         dq = self.solve(rhs)
         induced = xp.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
         bw = xp.einsum('ijg,kg->kij', self.b, self.weighted)
-        cross = xp.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
+        cross = xp.einsum('skuij,skvij->uv', first, bw[None, :, None] @ frames[:, None])
         trans = .5*bw[2]
         trans1 = self.weights[2, 2]*xp.einsum('ijg,ug->uij', self.b, dq[2])
         if not fixed:
