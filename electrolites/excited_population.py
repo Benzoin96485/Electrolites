@@ -18,6 +18,11 @@ def _root(td, state):
         raise ValueError('select a positive, one-based state')
     if td.xy is None or state > len(td.xy):
         raise ValueError('compute the requested TD root first')
+    if hasattr(td, '_check_point_reference'):
+        td._check_point_reference()
+    elif (hasattr(getattr(td, '_scf', None), '_point_model') or
+          hasattr(getattr(td, 'with_solvent', None), '_check_point')):
+        raise ValueError('use a matched point-potential SCF and TD solver')
     if any('SpinFlip' in c.__name__ or c.__name__.endswith('_SF')
            for c in type(td).__mro__):
         raise NotImplementedError('spin-flip amplitudes require a separate spin convention')

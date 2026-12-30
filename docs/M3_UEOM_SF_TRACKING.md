@@ -5,6 +5,9 @@ transition of a real UHF or high-spin ROHF reference. It compares both
 ordered one-body transition densities in the changing atomic-orbital
 basis. The first accepted root determines the polarization $\Delta M_s$.
 The selected energy index can change at later geometries.
+The [gradient scanner](M3_UEOM_SF_SCANNER.md) passes the selected pair
+to the [analytic derivative](M3_UEOM_SF_GRAD.md) before committing
+the reference for the next geometry.
 
 The [ORCA 7 AUTOCI manual, §3.13.5.3](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/autoci.html#excited-state-geometry-optimization)
 describes tracking EOM-CCSD roots using both transition directions,

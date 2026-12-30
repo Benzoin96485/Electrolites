@@ -3631,6 +3631,67 @@ support a model and grid effect. They give no reason to replace the
 default Gaussian potential or to classify the difference as an ORCA
 gradient error.
 
+The [point solute potential](M3_TD_POINT_POTENTIAL.md) is now an
+explicit choice before SCF. It does not improve every observable.
+For the same CH₂ PBE0 TDA root at level 3, the total excited-state energy
+discrepancy increases from 1.80e−6 to 5.38e−6 Eh while the gradient
+discrepancy decreases from 1.82e−3 to 1.30e−4 Eh/bohr.
+
+## C-PCM single-ion Born energy and the two Gregersen–York tables
+
+**Assessment.** ORCA 7.0.0 has a measurable finite-grid bias in a
+single-center dielectric energy. The coefficients printed in
+[Gregersen and York, JPCB 109, 536 (2005), Table 1](https://doi.org/10.1021/jp0469968)
+predict the sign and size at all eleven tested grids. The later
+[JCP 122, 194110 (2005), Table II](https://doi.org/10.1063/1.1899146)
+gives different coefficients even after rounding at 590 and 770.
+The data establish the numerical effect. They do not establish a
+coding error or the provenance of the external implementation.
+
+**Evidence.** [Twelve RHF Li⁺ calculations](../benchmarks/data/cpcm_born_orca7.json)
+use two compact `s` functions and a single sphere. The printed potential
+agrees with $1/R$ to $4.2\,10^{-10}$ a.u. and the vacuum energy
+recovered after subtracting the reaction energy is stable to
+$9\,10^{-13}$ Eh. With $f=1-1/80.151$ and the printed radius
+$R=4.127161876$ bohr, the Born energy is $-f/(2R)$. At 770 points
+ORCA reports −0.11964453155410 Eh, more negative than the analytic
+result by $7.41\,10^{-6}$ Eh. An independent Gaussian surface solve
+predicts the relative deviations over all grids within $1.18\,10^{-10}$
+using the earlier constants. With the later constants the unit-sphere
+relative errors stay below $4.10\,10^{-13}$. The surface files of
+a different system, [aqueous FeF₃](../benchmarks/data/cpcm_widths_orca7.json),
+independently recover the earlier table from printed radii, weights
+and widths.
+
+**Scope.** The later coefficients remain the default. The two
+[point-solute drivers](M3_CPCM_WIDTHS.md) allow independent choices
+of widths and surface screening. On optical full TDHF for CH₂ with
+590 directions the concurrent change reduces the gradient difference
+from $2.37\,10^{-6}$ to $1.92\,10^{-8}$ Eh/bohr. Changing only the
+threshold matches the point count but leaves the first error at
+the displayed precision. The improvement is not universal. For the
+PBE0 TDA second root at 302 directions and KS level 5, the Mulliken
+error increases from $7.16\,10^{-5}$ to $7.57\,10^{-5}$ e. See the
+[reproduction commands](M3_CPCM_WIDTHS.md#reproduction).
+
+## C-PCM versus magnetic components in aqueous FeF₃
+
+[Twenty-four water displacements](M6_SCALAR_POINT_POTENTIAL.md#fef₃-in-water-against-orca-700)
+allow the two effects to be tested separately. At 110 angular points per
+sphere a point solute potential with the same Gaussian surface interaction
+reduces the largest energy difference across NR, DKH2 with point or
+finite nuclei, and X2C from 5.76e−5 to 1.24e−8 Eh. The static Fe EFG
+difference drops from 5.33e−5 to 1.16e−8 a.u.
+
+The DKH2 symmetric spin-dipole slope still differs by 8.48e−5 bohr⁻⁴.
+Applying the [printed-component diagnostic](M6_MAGNETIC_PC_SANDHOEFER.md)
+from vacuum to both sets of solvated DKH2 densities reduces the largest
+difference in all six symmetric entries to 1.09e−7 bohr⁻⁴. NR and X2C
+direct spin-dipole differences on this system are below 1.21e−8 bohr⁻⁴.
+This transfers a previous diagnostic to another system and environment.
+The rotation test in vacuum is the stronger evidence of a problem with
+the printed magnetic components. The production tensor stays unchanged.
+
 ## Unrestricted RPA vectors in orca_2json
 
 In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),

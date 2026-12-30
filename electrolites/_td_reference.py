@@ -74,6 +74,8 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     if getattr(mf, 'with_solvent', None) is not None:
         from . import _tda_cpcm
         td, solvent = _tda_cpcm.prepare(td)
+        if second and solvent.point:
+            raise NotImplementedError('point-potential C-PCM supports first derivatives only')
         mf = td._scf
     if xp is not np:
         from . import _tda_gpu

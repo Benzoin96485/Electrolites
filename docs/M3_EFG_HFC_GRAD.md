@@ -9,7 +9,8 @@ nuclei, including both the charge and spin observables of an open shell.
 A `scalar_relativistic` reference selects [electric picture change and
 finite nuclei](M6_ELECTRIC_PC_GRAD.md) for `efg_grad`, [spin picture
 change](M6_MAGNETIC_PC_GRAD.md) for `hfc_grad` and a shared orbital
-response for `gradients`. ZORA supports the magnetic operator only.
+response for `gradients`, including [equilibrium PCM](M6_SCALAR_PCM_GRAD.md).
+ZORA supports the magnetic operator only.
 The point-nucleus derivation below covers the original nonrelativistic path.
 
 ```python

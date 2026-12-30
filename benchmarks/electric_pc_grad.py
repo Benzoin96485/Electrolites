@@ -14,6 +14,7 @@ from benchmarks import magnetic_pc_sandhoefer as audit
 from benchmarks.efg_hfc_grad import TightDIIS
 from benchmarks.mossbauer_grad import _refine
 from electrolites import efg_hfc, mossbauer
+from electrolites._population import host
 from electrolites.scalar_rel import scalar_relativistic
 
 
@@ -146,13 +147,15 @@ def collect(work, orca, save):
     save.write_text(json.dumps(archive, indent=2, allow_nan=False) + '\n')
 
 
-def iron(case, h=0., dm=None, *, basis='sto-3g'):
+def iron(case, h=0., dm=None, *, basis='sto-3g', prepare=None):
     """High-spin FeF3 at a fixed displacement in bohr."""
     method, _, finite = ref._options(case)
     mol = gto.M(atom=list(zip(FE_SYMBOLS, FE_COORDS+h*FE_DIR)),
                 basis=basis, unit='Bohr', spin=5, charge=0, verbose=0,
                 nucmod=gto.mole.dyall_nuc_mod if finite else {})
     mf = scalar_relativistic(scf.UHF(mol), method, light_speed=ref.C_ORCA)
+    if prepare is not None:
+        mf = prepare(mf)
     mf.chkfile = None
     mf.DIIS, mf.diis_space = TightDIIS, 16
     mf.max_cycle = 300
@@ -198,14 +201,18 @@ def spectrum(mf, options, gradient=False):
 
 def _occupied_overlap(x, y):
     s = gto.intor_cross('int1e_ovlp', x.mol, y.mol)
-    return min(np.linalg.svd(cx[:, ox > 0].T @ s @ cy[:, oy > 0],
-                             compute_uv=False)[-1]
-               for cx, ox, cy, oy in zip(x.mo_coeff, x.mo_occ, y.mo_coeff, y.mo_occ)
-               if np.any(ox > 0))
+
+    def occupied(mf):
+        occ = np.atleast_2d(host(mf.mo_occ))
+        coeff = host(mf.mo_coeff).reshape(len(occ), mf.mol.nao, -1)
+        return [c[:, o > 0] for c, o in zip(coeff, occ)]
+
+    return min(np.linalg.svd(cx.T @ s @ cy, compute_uv=False)[-1]
+               for cx, cy in zip(occupied(x), occupied(y)) if cx.shape[1])
 
 
-def slopes(case, *, gpu=False, basis='sto-3g', h=.002):
-    refmf = iron(case, basis=basis)
+def slopes(case, *, gpu=False, basis='sto-3g', h=.002, prepare=None):
+    refmf = iron(case, basis=basis, prepare=prepare)
     opts = dict(spin=FE_SPIN, geometry='model', calibration=standard(refmf))
     analytic = spectrum(refmf.to_gpu() if gpu else refmf, opts, gradient=True)
     if gpu:
@@ -215,7 +222,7 @@ def slopes(case, *, gpu=False, basis='sto-3g', h=.002):
     values = {}
     scores = []
     for i in FE_STEPS:
-        x = iron(case, i*h, refmf.make_rdm1(), basis=basis)
+        x = iron(case, i*h, refmf.make_rdm1(), basis=basis, prepare=prepare)
         scores.append(_occupied_overlap(refmf, x))
         if scores[-1] < .95:
             raise ValueError(f'check the occupied space for {case} at {i*h} bohr')
