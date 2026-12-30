@@ -177,20 +177,83 @@ terms in those contractions are therefore zero.
   stays on one branch.
 * Use a tightly converged, complete, real canonical spherical molecular
   SCF with integer occupations. `canonical_tol` defaults to 1e−6 Eh.
-  No density fitting, solvent, ECP, X2C, dispersion correction, mixed
+  No density fitting, ECP, X2C, dispersion correction, mixed
   quantum/classical charges or periodic reference. HF and semilocal
   XC or its supported hybrid combinations use the existing gradient
   drivers. These require third XC derivatives, no Laplacian dependence
   and no nonlocal correlation. `grid_response=True` moves the atomic
   quadrature by default. False fixes points and weights.
+* For a single electron, PySCF 2.13.0's `scf.UHF(mol)` factory selects
+  `HF1e`. Its core-Hamiltonian virtuals can fail the canonical Fock check
+  (0.638 Eh residual for H₂⁺/6-31G at 1 Å). The explicit conventional
+  `scf.uhf.UHF(mol)` solver defines a different virtual spectrum. For
+  that reference with all pairs the H₂⁺ total bond derivative agrees
+  with a 0.0001 bohr centered difference within 7e−10 Eh/bohr.
 * `max_memory` in MB limits the estimated charges and dense matrices
   in the forward solve. Derivative arrays, grids and SCF workspace are
-  additional. `block_size` bounds configuration tiles on both axes,
+  additional. The static solvent path also checks the surface derivative
+  workspace. `block_size` bounds configuration tiles on both axes,
   `grid_block` bounds XC batches. With a conventional SCF, derivatives
   require integral and orbital response work beyond the monopole solve.
 
 
+## Static solvent polarization
+
+The [SCF-only polarization option](M6_STDA.md#solvent-polarized-orbitals)
+also applies to gradients. With the same molecule as above,
+
+```python
+mf = dft.RKS(mol, xc='pbe0').PCM()
+mf.with_solvent.set(method='C-PCM', eps=80.151, lebedev_order=17)
+mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+r = stda_grad.analyze(mf, state=3, solvent='orbitals', tda=False,
+                      ethresh=12., mo_window=28.8)
+print(r['force'], r['surface']['gradient'])
+```
+
+Use a converged, unfrozen conventional C-PCM or COSMO reference, or the
+Electrolites [point-potential C-PCM](M3_TD_POINT_POTENTIAL.md) driver.
+Both SWIG and ISWIG are supported with stored conductor matrices. The
+static dielectric, atomic radii and discretization settings stay fixed.
+Changing the model requires rebuilding the surface and rerunning SCF.
+The cavity moves with the atoms even under `grid_response=False`, which
+only freezes the XC quadrature. When comparing finite displacements,
+check that no point crosses the numerical exposure cutoff.
+
+Write the surface matrix as $K$, the nuclear and SCF potential as
+$V_0$, and the electronic surface potential from the **spin-summed
+relaxed difference density** as $V_\Delta$. The [dielectric factors, ORCA 7 Eq.
+(2.112)](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html)
+are $f=(\epsilon-1)/\epsilon$ for C-PCM and
+$f=(\epsilon-1)/(\epsilon+1/2)$ for COSMO. The explicit surface
+contribution differentiates
+
+$$
+-\tfrac12 f V_0^T K^{-1} V_0 - f V_\Delta^T K^{-1} V_0
+$$
+
+at fixed AO densities. The SCF response G in the Z-vector equation
+includes the static variation of the potential from the total charge
+density. The `solvent['linear_response']=False` metadata concerns the
+simplified excitation matrix. It has no optical dielectric or
+transition-charge kernel. Neither an excited-state polarization energy
+nor a correction to the monopole interaction is added.
+
+The `surface` dictionary separates `potential_gradient` and
+`matrix_gradient`, whose sum is its `gradient`. Equivalently the two
+terms in the equation give `ground_gradient` and `difference_gradient`
+inside `surface`. Its `transition_gradient` is zero. These are explicit
+surface derivatives at fixed density, already in the total. The
+top-level `ground_gradient` also includes the ordinary SCF integral and
+overlap terms. The exposure scheme, point-potential flag, dielectric
+factor and workspace estimate are returned as `surface['surface_method']`,
+`surface['point_potential']`, `surface['factor']` and
+`surface_workspace_mb`.
+
 ## Validation
+
+Run `python -m pytest -q tests/test_stda*.py` to include the energy
+regressions, CPU checks and optional GPU comparisons.
 
 `tests/test_stda_grad.py` independently forms A and B from literal
 double sums over atoms, applies the selection in a separate loop,
@@ -225,8 +288,8 @@ options](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopypropert
 motivate two separate energy comparisons.
 
 `python -m benchmarks.stda_grad_orca` reads
-`benchmarks/data/stda_grad_orca7.npz`. Its 35 independent ORCA single
-points displace the y coordinate of the final H atom by 0, ±0.002
+`benchmarks/data/stda_grad_orca7.npz`. Its 35 vacuum and 10 water
+single points displace the y coordinate of the final H atom by 0, ±0.002
 and ±0.004 bohr. The archive includes inputs, SCF and printed excitation
 energies, canonical orbitals exported by `orca_2json`, screening counts,
 and the three `EnGrad` outcomes. The script also generates the decks
@@ -254,6 +317,12 @@ Values are excitation derivatives in Eh/bohr.
 | SiH₂ | sTDA S1 | 0.01022551 | 0.01025306 | 0.01008769 | 0.01022550 |
 | HOCl | sTDA S1 | −0.01519109 | −0.01524178 | −0.01514072 | −0.01519123 |
 
+The matching H₂S first-root slopes alone give little information on B.
+On the exported orbitals the vacuum sTD-DFT backward amplitude norm is
+6.67e−9 for S1 and 0.0275 for S3. The vacuum third-root slopes
+distinguish sTDA from the full response. In water the H₂S sTD-DFT
+S3 backward amplitude norm is 0.0258.
+
 The largest absolute differences from the native printed slopes were
 2.40e−4 and 7.31e−4 Eh/bohr at the two steps. The printed and replayed
 energies on the same orbitals differ by up to 5.85e−5 eV. Taking differences
@@ -273,6 +342,45 @@ the benchmark checks the primary, PT-candidate and final counts by
 spin against ORCA and the actual configuration labels across the
 displacements in the replay.
 
+### Static water controls
+
+Ten additional ORCA calculations use PBE0/def2-SVP, water at
+ε = 80.151, 110 Lebedev points per atom before screening and the same
+two displacements. H₂S uses `CPCM(Water)` and PH₂ uses
+`CPCMC(Water)` with `PThresh 1e-3` and no explicit PT limit.
+The [existing matched-cavity procedure](M6_STDA.md#orca-700-solvent-controls)
+reuses the radii from the ORCA cavity file, point electron–surface
+potentials and ISWIG. For PH₂, using C-PCM at
+$(2\epsilon+1)/3$ reproduces the COSMO factor at the specified
+dielectric. All five geometries retain 226 exposed points and 10 pairs
+for H₂S, and 236 points and nine pairs per spin for PH₂.
+
+| System | Mode and root | Analytic | Printed 0.004 | Printed 0.002 | Replay |
+|---|---|---:|---:|---:|---:|
+| H₂S | sTD-DFT S1 | 0.01013244 | 0.01019334 | 0.01007850 | 0.01013297 |
+| H₂S | sTD-DFT S3 | 0.04067263 | 0.04069069 | 0.04068150 | 0.04067310 |
+| PH₂ | sTDA UKS 1 | 0.01473045 | 0.01476863 | 0.01474567 | 0.01473036 |
+
+These are excitation derivatives in Eh/bohr. Maximum absolute errors
+against the printed slopes were 6.10e−5 and 5.40e−5 Eh/bohr. Against
+the extrapolated replay the maximum was 5.36e−7 Eh/bohr, or 9.73e−7
+Eh/bohr for the total including the derivative of the ORCA SCF energy.
+
+`tests/test_stda_grad_solvent.py` also reoptimizes molecular SCF
+solutions independently of ORCA. A separate check rebuilds the SWIG
+surface on each displacement at fixed AO density. The symmetric
+difference of the two quadratic surface energies at $P_0 \pm \Delta P$
+isolates the relaxed cross term. This tests both signs and the
+normalization of the explicit surface derivatives.
+
+In separate GPU convergence probes for UHF H₂O⁺/6-31G, requesting
+1e−13 Eh energy and 8e−9 orbital gradient convergence stalled with
+solvation. The C-PCM and COSMO solutions converged at 1e−12 Eh and
+5e−8. For point potentials the GPU SCF also needed a CPU density as
+an initial guess in that probe. The largest subsequent GPU–CPU total
+gradient difference across these three was 4.09e−8 Eh/bohr. Each
+converged-reference Fock residual was below 4.2e−8 Eh. The gradient
+driver rejects unconverged references and never restarts SCF itself.
 
 ### Synchronized execution times
 
