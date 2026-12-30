@@ -19,6 +19,27 @@ PAIR_CUTS = frozenset({
     'T_CUT_ENERGY_MP2', 'T_CUT_PNO', 'T_CUT_TRACE', 'T_CUT_ENERGY',
 })
 
+# RHF-only DLPNO-MP2 occupation/domain presets (ORCA 7, Table 3.42).
+# This table is separate from the LMP2 stage of the CCSD presets.
+_MP2_CUTS = {'loose': (2e-2, 1e-7), 'normal': (1e-2, 1e-8),
+             'tight': (5e-3, 1e-9), 'very_tight': (2.5e-3, 1e-10)}
+
+
+def level_options(pno, overrides, mp2_convention):
+    """Resolve a preset before applying global and pair-local overrides."""
+    options = make_options(pno, **overrides)
+    if mp2_convention == 'default':
+        return options
+    if mp2_convention != 'gross_unordered':
+        raise ValueError("mp2_convention must be 'default' or 'gross_unordered'")
+    if options['ORCA_COMPAT'] or options['LMP2_MODE'] != 'iterative':
+        raise ValueError('gross_unordered requires iterative LMP2 without ORCA_COMPAT')
+    do, pno_cut = _MP2_CUTS[options['PNO']]
+    defaults = dict(T_CUT_DO=do, T_CUT_PNO_MP2=pno_cut, T_CUT_MKN=1e-3, T_CUT_PRE=1e-6,
+                    T_CUT_PNO_DIAG_SCALE=1., T_CUT_ENERGY_MP2=0., T_CUT_TRACE_MP2=0.,
+                    T_CUT_PAIRS_MP2=0., MIN_PNOS=1)
+    return make_options(pno, **{**defaults, **overrides})
+
 
 def _index(i, n, name):
     if isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < n:
@@ -88,12 +109,16 @@ def auto_fragments(mol, scale=1.2, *, connect=(), disconnect=()):
     return list(groups.values())
 
 
-def make_plan(natm, opt, overrides, fragments, pair_levels, no_triples_fragments):
+def make_plan(natm, opt, overrides, fragments, pair_levels, no_triples_fragments,
+              *, mp2_convention='default'):
     if fragments is None:
+        if mp2_convention != 'default':
+            raise ValueError('gross_unordered requires fragments')
         if pair_levels is not None or no_triples_fragments is not None:
             raise ValueError('fragment rules require fragments')
         return None
-    return FragmentPlan(natm, opt, overrides, fragments, pair_levels, no_triples_fragments)
+    return FragmentPlan(natm, opt, overrides, fragments, pair_levels, no_triples_fragments,
+                        mp2_convention=mp2_convention)
 
 
 @dataclass
@@ -158,7 +183,9 @@ class PairDomains:
 class FragmentPlan:
     """One calculation's atom partition and resolved, symmetric pair rules."""
 
-    def __init__(self, natm, opt, overrides, fragments, levels, no_triples):
+    def __init__(self, natm, opt, overrides, fragments, levels, no_triples, *,
+                 mp2_convention='default'):
+        self.mp2_convention = mp2_convention
         self.nfrag = n = len(fragments)
         if not n:
             raise ValueError('fragments must be a nonempty partition of the atoms')
@@ -198,7 +225,7 @@ class FragmentPlan:
                     raise ValueError('an excluded HF pair has no PNO thresholds')
                 name = 'hf'
             else:
-                cfg = make_options(level, **{**overrides, **custom})
+                cfg = level_options(level, {**overrides, **custom}, mp2_convention)
                 name = f'{i},{j}' if custom else cfg['PNO']
                 self.options[name] = cfg
             self.levels[i, j] = self.levels[j, i] = name
@@ -284,6 +311,9 @@ class FragmentPlan:
 
     def check_method(self, solver, *, open_shell):
         mp2 = getattr(solver, 'stop_after', None) == 'mp2'
+        if self.mp2_convention != 'default' and (not mp2 or open_shell or self.subsystem is not None
+                or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
+            raise NotImplementedError('gross_unordered requires standalone RHF fragment MP2 with standard RI')
         if self.no_triples and (mp2 or not solver.triples):
             raise ValueError('no_triples_fragments requires a triples calculation')
         if 'hf' in self.levels and (open_shell or not mp2):
@@ -302,7 +332,7 @@ class FragmentPlan:
         self.populations = pop = np.zeros((self.nfrag, solver.n))
         gross = c * (solver.orb.S @ c)
         np.add.at(pop, self.atom_fragment[solver.bf_atom], gross)
-        if self.strong_model == 'pair_domain':
+        if self.strong_model == 'pair_domain' or self.mp2_convention == 'gross_unordered':
             solver.mkn = np.zeros((len(self.atom_fragment), solver.n))
             np.add.at(solver.mkn, solver.bf_atom, gross)
         self.lmo_fragments = f = pop.argmax(axis=0)
@@ -386,7 +416,14 @@ class FragmentPlan:
     def pno_cuts(self, p, mp2=True):
         c = self.pair_options[p]
         if mp2:
-            return c['T_CUT_PNO_MP2'], c['T_CUT_TRACE_MP2'], c['T_CUT_ENERGY_MP2']
+            cut = c['T_CUT_PNO_MP2']
+            if self.mp2_convention == 'gross_unordered':
+                # Pinski & Neese (2019), Eqs. 4, 6 and 9. The unordered
+                # density is twice our ordered density even for i == j.
+                # Only the occupation comparison changes. Pair energies
+                # and the truncation correction keep their original weights.
+                cut *= .5
+            return cut, c['T_CUT_TRACE_MP2'], c['T_CUT_ENERGY_MP2']
         cut = c['T_CUT_PNO']
         if self.strong_model == 'pair_domain':
             # Both the diagonal singles space and the unordered doubles
@@ -416,7 +453,15 @@ class FragmentPlan:
         out = self.pair_terms[name] = self._matrix(i, j, values)
         return float(out.sum())
 
+    def needs_crude_energies(self):
+        return (self.mp2_convention == 'default'
+                or any(c['T_CUT_PAIRS_MP2'] != 0. for c in self.active))
+
     def prescreen(self, solver):
+        if not self.needs_crude_energies():
+            empty = np.empty(0, dtype=int)
+            solver.de_lmp2_eliminated = self._add_pairs('sc_lmp2', empty, empty, np.empty(0))
+            return self.mask
         self.set_pairs(solver, self.mask, crude=True)
         crude = solver.sc_mp2_pair_energies() if len(solver.pl) else np.zeros(0)
         keep = self.select(crude, 'T_CUT_PAIRS_MP2')

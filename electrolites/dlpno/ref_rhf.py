@@ -26,8 +26,7 @@ from pyscf import lib, df
 from pyscf.lib import logger
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.options import make_options
-from electrolites.dlpno.fragments import make_plan
+from electrolites.dlpno.fragments import level_options, make_plan
 
 
 
@@ -132,12 +131,14 @@ class RefDLPNO:
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
-                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None,
+                 *, mp2_convention='default', **opts):
         self.mf = mf
         self.mol = mf.mol
-        self.opt = make_options(pno, **opts)
+        self.opt = level_options(pno, opts, mp2_convention)
         self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
-                                       pair_levels, no_triples_fragments)
+                                       pair_levels, no_triples_fragments,
+                                       mp2_convention=mp2_convention)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
@@ -165,7 +166,12 @@ class RefDLPNO:
 
     def nuc_grad_method(self, method='direct', **kwargs):
         if getattr(self, 'fragment_plan', None) is not None:
-            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
+            mp2 = getattr(self, 'stop_after', None) == 'mp2'
+            level = 'mp2' if mp2 else 'ccsd'
+            if ((not mp2 and self.triples) or kwargs.get('level', 'auto') not in (level, 'auto')
+                    or self.fragment_plan.subsystem is not None):
+                raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
+            kwargs['level'] = level
         if method == 'adjoint':
             from .local import LocalGradients
             return LocalGradients(self, **kwargs)
@@ -1113,6 +1119,7 @@ class RefDLPNO:
         opt = self.opt
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
+            self.e = {}
             plan.check_method(self, open_shell=False)
         self.setup()
         t = _screen_pairs(self, plan)
@@ -1148,6 +1155,10 @@ class RefDLPNO:
             self.e['tot'] = self.mf.e_tot + self.e['lmp2']
             return self.e['tot']
         if not semi:
+            if plan is not None and plan.subsystem is None:
+                # The second cutoff overwrites the first set of PNOs.
+                # Keep their dimensions for the response branch check.
+                plan.mp2_ranks = tuple(x.shape[1] for x in self.X)
             self.recompute_pnos()
         if plan is not None and plan.subsystem is not None:
             plan.project_cc(self)

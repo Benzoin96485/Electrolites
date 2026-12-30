@@ -74,11 +74,27 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     plus ``singles`` for open shells (see the module docstring).
     ``fragments`` and ``pair_levels`` apply to RHF and ROHF/QRO doubles.
     The pair level ``'hf'`` excludes an RHF pair, including its dipolar tail.
-    Open-shell singles remain global. Fragment gradients are unavailable.
+    Open-shell singles remain global. Closed-shell fragment gradients
+    are available via direct response or a local adjoint.
+
+    For standalone RHF fragment energies and gradients,
+    ``mp2_convention='gross_unordered'`` uses signed gross Mulliken
+    fitting populations and unordered spin-summed PNO occupations.
+    See docs/DLPNO_FRAGMENT_GRADIENT.md for its separate presets.
     """
 
+    _standalone_mp2 = True
+
     def __init__(self, mf, pno='normal', auxbasis=None, frozen_core=True,
-                 singles=True, **kw):
+                 singles=True, *, mp2_convention='default', **kw):
+        if mp2_convention not in ('default', 'gross_unordered'):
+            raise ValueError("mp2_convention must be 'default' or 'gross_unordered'")
+        if mp2_convention == 'gross_unordered':
+            if kw.get('fragments') is None:
+                raise ValueError('gross_unordered requires fragments')
+            if mf.mol.spin or getattr(mf.mo_occ, 'ndim', 0) == 2:
+                raise NotImplementedError('gross_unordered requires standalone RHF fragment MP2')
+            kw['mp2_convention'] = mp2_convention
         if kw.get('led'):
             raise NotImplementedError('LED requires DLPNO-CCSD or DLPNO-CCSD(T)')
         kw.pop('triples', None)
@@ -96,6 +112,7 @@ class DLPNO_MP2(DLPNO_CCSD_T):
         return hasattr(self.solver, 'e_ref')
 
     def kernel(self):
+        self.e, self.fragment_energies, self.solver = {}, None, None
         self.solver = s = self.build_solver()
         s.kernel()
         self.e = e = dict(s.e)

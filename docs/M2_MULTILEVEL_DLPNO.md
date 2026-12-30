@@ -77,9 +77,11 @@ The equations, localizers and presets are Electrolites' existing
 DLPNO implementation. There is no claim of numerical equivalence to
 ORCA. Pair-specific rules require the standard RI backend with iterative
 LMP2. Uniform RHF CC calculations also support fragment accounting
-with semicanonical PNOs. The local integral backend and fragment
-gradients are rejected. Per-fragment frozen cores, mixing MP2-only
-pairs into CC and unrestricted doubles without QROs remain open.
+with semicanonical PNOs. See [multi-level gradients](DLPNO_FRAGMENT_GRADIENT.md)
+for the analytic RHF response with iterative LMP2. Fragment energies
+require the standard integral backend. Per-fragment frozen cores,
+mixing MP2-only pairs into CC and unrestricted doubles without QROs
+remain open.
 See [fragment thresholds for local IP and EA](M5_MULTILEVEL_EOM.md)
 for assignments in the charged-state Jacobian and the optional
 constrained HF environment.
