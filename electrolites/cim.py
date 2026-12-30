@@ -727,21 +727,21 @@ class CIM:
         return self._result(energies, timings)
 
     def response(self):
-        """Analytic MP2 response on the current graph, rebuilding all domains."""
+        """Analytic canonical response, rebuilding all domains."""
         from .cim_grad import Response
         return Response(self)
 
     def nuc_grad_method(self):
-        """Total analytic MP2 nuclear gradient at fixed discrete selections."""
+        """Total analytic nuclear gradient at fixed discrete selections."""
         from .cim_grad import Gradients
         return Gradients(self)
 
     def make_rdm1(self, *, with_mf=True):
-        """Relaxed MP2 density in the AO basis. Includes HF by default."""
+        """Relaxed density in the AO basis. Includes HF by default."""
         return self.response().make_rdm1(with_mf=with_mf)
 
     def dip_moment(self, *, origin=None, unit='Debye'):
-        """Total MP2 dipole from the relaxed density, origin in bohr."""
+        """Total dipole from the relaxed density, origin in bohr."""
         return self.response().dip_moment(origin=origin, unit=unit)
 
     def _execute(self, workers):

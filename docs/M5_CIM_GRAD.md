@@ -5,7 +5,8 @@ It applies to canonical MP2 and [UMP2](M5_UCIM.md) clusters on real,
 converged, molecular RHF or UHF determinants, with either conventional
 HF or a fully density-fitted HF.
 Both `integrals='ri'` and `integrals='exact'` are available independently
-of the HF choice. CC and DLPNO clusters remain energy-only.
+of the HF choice. For the weighted CC response see
+[CIM-CCSD analytic derivatives](M5_CIM_CC_GRAD.md).
 
 ```python
 from pyscf import gto, scf
