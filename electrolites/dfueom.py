@@ -33,7 +33,6 @@ import types
 
 import numpy
 import cupy as cp
-import cupyx
 
 from pyscf.lib import logger
 
@@ -60,8 +59,8 @@ def _take_2d(a, idx, idy, out=None):
 
 
 def _takebak_2d(out, a, idx, idy, thread_safe=True):
-    cupyx.scatter_add(out, (cp.asarray(idx)[:, None], cp.asarray(idy)),
-                      cp.asarray(a))
+    # Multiple packed entries may contribute to the same matrix element.
+    cp.add.at(out, (cp.asarray(idx)[:, None], cp.asarray(idy)), cp.asarray(a))
     return out
 
 
