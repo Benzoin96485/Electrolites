@@ -70,7 +70,7 @@ pair, [nuclear-spin statistics](M3_ROTOR_SPIN.md) are optional and
 distinguish spin equilibrium from fixed ortho/para composition. A trapped
 population can occupy $J=1$ even at zero temperature. The model excludes
 electronic and hyperfine splittings. Also excluded are orientational
-averaging of the tensor, centrifugal distortion in the level energies,
+averaging of the tensor, [centrifugal distortion](M3_ROTOR_DISTORTION.md) in the level energies,
 rovibrational Coriolis mixing and feedback of rotation into the
 [resonant vibrational populations](M3_VIBRATIONAL_RESONANCE.md). The
 result concerns a free molecule in a fixed body frame. It is unsuitable

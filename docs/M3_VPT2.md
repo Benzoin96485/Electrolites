@@ -193,6 +193,8 @@ require a full field.
 $B_v=B_e-\sum_i\alpha_i(v_i+\tfrac12)$, contain the inertia, Coriolis and cubic
 terms. Coriolis terms between degenerate modes are left out of `alpha`. They
 cancel in $B_0$. `mean_q` holds $\langle q_i\rangle_0$.
+The same field supplies [quartic centrifugal distortion](M3_ROTOR_DISTORTION.md)
+without extra displaced Hessians.
 
 ## Supported range
 
@@ -210,7 +212,6 @@ cancel in $B_0$. `mean_q` holds $\langle q_i\rangle_0$.
 - [Zero-point and thermal property averages](M3_VIBRATIONAL_AVERAGE.md)
   use the same modes. [Mixed-state averages](M3_VIBRATIONAL_RESONANCE.md)
   also reuse the GVPT2 Hamiltonian and require all four-mode quartics.
-  Centrifugal distortion and a restart of partial force fields remain open.
 - The basis has all states up to `quanta` + 3 quanta. The oscillator matrices and
   level diagonalization use host NumPy/SciPy, including for GPU electronic
   references. The largest tested molecule has 9 modes.
