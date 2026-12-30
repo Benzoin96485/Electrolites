@@ -99,8 +99,7 @@ def inputs():
     for name, text in soc_inputs():
         yield name, text
         group, stem = name.split('/')
-        if (group == 'tight' or group == 'more' and '_dkh' in stem
-                or group == 'pmodel' and stem.startswith('z6_')):
+        if group != 'pilot':
             yield 'nucorb/'+stem, text.replace('%eprnmr\n', '%eprnmr\n AvoidSOC0Resp true\n')
 
 
@@ -117,6 +116,23 @@ def property_matrices(path):
     return read('ARaw'), read('orientation')
 
 
+def axial_density(path, route):
+    """One transverse element, independent of printed HFC projections.
+
+    ORCA orders these four functions as pz, px, py, s. A quarter turn
+    maps the x-response zy element to minus the y-response zx element.
+    """
+    data = json.loads((path/'calc.json').read_text())['Molecule']
+    prefix = 'psoc0_el' if route == 'SOC0' else 'pnucorb0_spin'
+    d = np.stack([data['Densities'][f'{prefix}_{k}.tmp'] for k in range(3)])
+    if ([a['ElementLabel'] for a in data['Atoms']] != ['F', 'H'] or d.shape != (3, 4, 4)
+            or not np.isfinite(d).all() or abs(d[0, 0, 2]) < 1.e-8
+            or not np.allclose(d, -d.swapaxes(-1, -2), rtol=1.e-10, atol=1.e-11)
+            or not np.isclose(d[0, 0, 2], -d[1, 0, 1], rtol=1.e-7, atol=0.)):
+        raise ValueError(f'bad axial density in {path}')
+    return float(d[0, 0, 2])
+
+
 def parse(path, expected):
     if (path/'calc.inp').read_text() != expected:
         raise ValueError(f'input mismatch in {path}')
@@ -131,7 +147,7 @@ def parse(path, expected):
         raise ValueError(f'missing or mismatched ORCA output in {path}')
     record = dict(energy=float(energy[0]), residual=float(errors[-1]))
     if 'ORCA TERMINATED NORMALLY' not in text:
-        if (path.name not in ('z4.0_1', 'z4.0_2') or path.parent.name != 'more'
+        if (path.name not in ('z4.0_1', 'z4.0_2') or path.parent.name not in ('more', 'nucorb')
                 or 'Error in Gauss_Jordan!' not in text or 'aborting the run' not in text
                 or ' Total HFC matrix' in text or 'ITERATION 127:' not in text):
             raise ValueError(f'incomplete ORCA run in {path}')
@@ -162,6 +178,8 @@ def parse(path, expected):
             or not np.allclose(precise, raw, atol=5.1e-5, rtol=0.)
             or not np.allclose(principal, total, atol=1.01e-4, rtol=0.)):
         raise ValueError(f'property file disagrees with printed HFC in {path}')
+    if path.name.startswith('z'):
+        record['x_response_zy'] = axial_density(path, route)
     return dict(**record, raw=precise.tolist())
 
 
@@ -182,7 +200,9 @@ def pcheck(data, group, zeta, r):
     mol = gto.M(atom=f'F 0 0 0; H 0 0 {r}', spin=1, charge=9, unit='Bohr', verbose=0,
                 basis={'F': [[1, [zeta, 1.]]], 'H': [[0, [200., 1.]]]})
     mf = scalar_relativistic(scf.UHF(mol), 'dkh2', light_speed=ref.C_ORCA).run()
-    rows = [data[key(group, zeta, i)] for i in (1, 2)]
+    names = [key(group, zeta, i) for i in (1, 2)]
+    rows = [data[name] for name in names]
+    reverse = [data['nucorb/'+name.split('/')[1]] for name in names]
     # The axial field splits p_z from p_x,p_y. The remote H s function
     # breaks the ideal one-shell assumption. Measure its coefficient
     # and evaluate the full four-function calculation separately.
@@ -208,9 +228,28 @@ def pcheck(data, group, zeta, r):
     gap = float(np.diff(mf.mo_energy[0, :2])[0])
     values = dict(exponent=zeta, r=r, gap=gap, mixed=mixed, direct=model, h_coeff=float(occ[3]),
                   orbital=float(result['A_orb'][0, 0, 0]*scale),
-                  energy=max(abs(row['energy']-mf.e_tot) for row in rows))
+                  energy=max(abs(row['energy']-mf.e_tot) for row in rows+reverse),
+                  soc_model=1+dz, noc_model=1+dj, noc_reversed=1-dj)
+
+    def ratio(pair):
+        return pair[1]['x_response_zy']/pair[0]['x_response_zy']
+
+    # Keep the distant s function when comparing the actual density
+    # ratios. In PySCF's xyz order the zy element has indices (2, 1).
+    first, second = [dkh_hfc.operators(mf.with_x2c, 0, picture_change=i) for i in (1, 2)]
+    for name in ('soc', 'noc'):
+        d1, d2 = [response_density(mf, op[name], soc=name == 'soc')[0, 2, 1]
+                  for op in (first, second)]
+        values[name+'_four_ao'] = float(d2/d1)
+
+    if not any('failed' in row for row in reverse):
+        values['noc_ratio'] = ratio(reverse)
     if any('failed' in row for row in rows):
         return dict(**values, failed=True)
+    values['soc_ratio'] = ratio(rows)
+    if 'noc_ratio' in values:
+        values['route_difference_mhz'] = max(
+            float(abs(np.array(a['raw'])-b['raw']).max()) for a, b in zip(rows, reverse))
     # Compare the change in orbital response at the same scalar reference.
     first, second = [x['ORB'][1] for x in rows]
     return dict(**values, dia=rows[1]['DIA'][1], orbital_1=first, orbital_2=second,

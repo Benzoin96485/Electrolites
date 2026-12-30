@@ -3480,13 +3480,13 @@ diagnostic benchmark.
 
 **Scope.** The [one-electron DKH audit](M6_DKH_HFC.md#orca-700-controls)
 uses `aorb` with `SOCFlags 1,0,0,0`, UHF and no one-centre
-approximation. Of [72 ORCA 7.0.0 inputs](../benchmarks/data/dkh_hfc_orca7.json),
-70 completed. Two axial F–H⁹⁺ responses failed at iteration 127.
+approximation. Of [86 ORCA 7.0.0 inputs](../benchmarks/data/dkh_hfc_orca7.json),
+82 completed. Four axial F–H⁹⁺ responses failed at iteration 127.
 The evidence below uses converged tensors.
 
 * Tightening the CP tolerance to 10⁻¹² matters even at first order.
   The two ORCA perturbation orders SOC0 and NucOrb then agree within
-  2.71 × 10⁻⁶ MHz over 20 pairs at the specified artificial prefactors.
+  2.71 × 10⁻⁶ MHz over 32 pairs at the specified artificial prefactors.
   At PC1 the exported SOC0 density contracted with the independent
   nucleus-orbit operator reproduces nine raw tensors within
   1.29 × 10⁻¹⁴ bohr⁻³.
@@ -3502,7 +3502,11 @@ The evidence below uses converged tensors.
   6.5758 × 10⁻⁹ bohr⁻³ with the same half term.
 * In seven converged single-p-shell pairs, reversing the second-order
   NOC correction in the PC2/PC1 orbital ratio reproduces `A(ORB)` within
-  9.07 × 10⁻⁵ MHz at `PPP=10000`. This change leaves appreciable residuals
+  9.07 × 10⁻⁵ MHz at `PPP=10000`. The unrounded response densities give
+  a separate check. At exponent 6 the SOC0 PC2/PC1 ratio agrees to
+  3.87 × 10⁻¹⁴, whereas the NucOrb spin response gives 1.00012466999307
+  against 0.99987533000693. Reversing the NOC correction predicts
+  1.00012466999307. This change leaves appreciable residuals
   for PH₂ and PHF. The sign test has limited scope.
 
 These data isolate a direct-term normalization difference and a separate

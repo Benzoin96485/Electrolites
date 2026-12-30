@@ -167,7 +167,7 @@ undoing this scaling.
 ## ORCA 7.0.0 controls
 
 The [decks and comparisons](../benchmarks/dkh_hfc_orca.py) and
-[reference archive](../benchmarks/data/dkh_hfc_orca7.json) cover 72
+[reference archive](../benchmarks/data/dkh_hfc_orca7.json) cover 86
 calculations. Each requests `aorb` only. The flags `SOCType 3` and
 `SOCFlags 1,0,0,0` select the one-electron contribution. All use UHF
 without RI or COSX. The DKH cases disable the one-centre approximation.
@@ -181,16 +181,19 @@ values do not represent isotopic couplings.
 | `tight` | 12 | Same systems, `Tol 1e-12`, DKH1/PC1, DKH2/PC1 and DKH2/PC2 with point and Gaussian nuclei at PC2 |
 | `more` molecular | 6 | Rotated CLi₃¹⁴⁺, HeH₃⁴⁺ and PHF, DKH2/PC1 and PC2 |
 | `pmodel` and `more` axial | 16 | Eight F–H⁹⁺ shell and distance pairs with each order at fixed DKH2 |
-| `nucorb` | 20 | Repeat the 18 tight molecular cases and one axial pair with `AvoidSOC0Resp true` |
+| `nucorb` | 34 | Repeat all 18 tight molecular and 16 axial inputs with `AvoidSOC0Resp true` |
 
-Seventy jobs terminated normally. Two F–H⁹⁺ runs with exponent 4 and
-distance 2.7 bohr both reported `Error in Gauss_Jordan!` at response
+Eighty-two jobs terminated normally. Four F–H⁹⁺ runs with exponent 4 and
+distance 2.7 bohr failed at both orders and in both perturbation routes.
+They reported `Error in Gauss_Jordan!` at response
 iteration 127, with residual 0.66049 and no tensor. The independently
 computed gap is 0.00952497 Hartree. The archive records these as failures
 and omits them from all tensor comparisons. For completed jobs we check
 the echoed input, version, site, prefactor, response type, flags, printed
 matrix, principal projections and `ARaw` in `calc.property.txt`. The
 archive stores the higher precision `ARaw` and the printed components.
+For the axial controls the collector also reads `calc.json` and keeps
+one transverse density element after checking its symmetry partner.
 
 ### Isolating the electronic response
 
@@ -202,7 +205,7 @@ drops from 8.327 × 10⁻⁶ to 4.823 × 10⁻¹³. The independent value is
 
 * The maximum energy difference over the 18 molecular cases was
   7.00 × 10⁻¹² Hartree. The two ORCA perturbation orders differed by
-  at most 2.71 × 10⁻⁶ MHz over all 20 pairs, including the axial pair.
+  at most 2.71 × 10⁻⁶ MHz over all 32 completed pairs, including the axial cases.
 * For each molecular case we export `scfp`, `scfr`, `psoc0_el_*` and
   `pnucorb0_spin_*`. We verify the overlap and static densities in a
   common AO order and negate the stored antisymmetric response matrices
@@ -271,7 +274,27 @@ Across the seven converged pairs, the first ratio misses by 0.004717 to
 2239.82 MHz. Reversing only the NOC correction in the ratio brings the
 difference below 9.07 × 10⁻⁵ MHz. Half the four-function direct term
 agrees with `A(DIA)` within 4.59 × 10⁻⁵ MHz. Both PC1 and PC2 components
-are rounded to four decimals. The PH₂ and PHF controls above rule out
+are rounded to four decimals.
+
+We can separate the two factors without using the rounded `A(ORB)` at all.
+Read the $p_z,p_y$ element of the x response for both charge and spin
+densities from `orca_2json` and divide each PC2 value by its PC1 value.
+With $\zeta=6$ the results are
+
+| Density ratio | ORCA | Derivative of A5 | Reversing the NOC correction |
+| --- | ---: | ---: | ---: |
+| SOC0 charge | 0.99975056047093 | 0.99975056047090 | unchanged |
+| NucOrb spin | 1.00012466999307 | 0.99987533000693 | 1.00012466999307 |
+
+For all seven pairs, the full four-function SOC0 ratios agree to
+3.87 × 10⁻¹⁴. The NucOrb ratios differ by 8.94 × 10⁻⁵ to 3.53 × 10⁻⁴.
+The isolated-shell prediction $1-d_N$ agrees to 1.53 × 10⁻⁸ over the
+whole set and 3.03 × 10⁻¹⁴ for the four exponents of 3 or larger.
+The largest deviation occurs for the most diffuse shell. Including the
+remote s function and negating the complete second-order NOC correction
+still leaves 2.87 × 10⁻⁸ in that case.
+
+The PH₂ and PHF controls above rule out
 this sign reversal as a general explanation. These observations concern
 the tested ORCA 7.0.0 outputs. They do not establish an error in a
 particular source line. The implementation retains the derivatives of A5.

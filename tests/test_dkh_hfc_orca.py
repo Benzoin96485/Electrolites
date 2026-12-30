@@ -9,9 +9,9 @@ def test_archive():
     data = audit.archive()
     assert data['version'] == 'ORCA 7.0.0'
     records = data['records']
-    assert len(records) == len(list(audit.inputs())) == 72
+    assert len(records) == len(list(audit.inputs())) == 86
     failures = {k for k, row in records.items() if 'failed' in row}
-    assert failures == {'more/z4.0_1', 'more/z4.0_2'}
+    assert failures == {f'{s}/z4.0_{i}' for s in ('more', 'nucorb') for i in (1, 2)}
     for k, row in records.items():
         if k in failures:
             assert 'raw' not in row and row['iterations'] == 128 and row['residual'] > .6
@@ -35,11 +35,14 @@ def test_reverse_response_on_identical_decks():
         forward, = [k for k, t in decks.items()
                     if t == text.replace(' AvoidSOC0Resp true\n', '')]
         a, b = data[forward], data[key]
-        np.testing.assert_allclose(a['raw'], b['raw'], rtol=0., atol=3.e-6)
         assert abs(a['energy']-b['energy']) < 1.e-10
+        if 'failed' in a:
+            assert 'failed' in b
+            continue
+        np.testing.assert_allclose(a['raw'], b['raw'], rtol=0., atol=3.e-6)
         assert max(a['residual'], b['residual']) < 1.e-12
         pairs += 1
-    assert pairs == 20
+    assert pairs == 32
 
 
 def test_reject_bad_inputs(tmp_path):
@@ -64,6 +67,13 @@ def test_p_shell(group, zeta, r):
     if zeta == 4.:
         assert result['failed'] and 'orbital_2' not in result
         return
+    # Check the two operators separately using unrounded AO densities.
+    assert abs(result['soc_ratio']-result['soc_four_ao']) < 2.e-12
+    assert abs(result['noc_ratio']-result['noc_four_ao']) > 8.e-5
+    assert abs(result['noc_ratio']-result['noc_reversed']) < 1.6e-8
+    assert abs(result['noc_ratio']+result['noc_four_ao']-2.) < 3.e-8
+    if zeta >= 3.:
+        assert abs(result['noc_ratio']-result['noc_reversed']) < 1.e-12
     # Both ORB values are printed to four decimal places. Only the
     # diagnostic ratio with the reversed NOC correction fits these pairs.
     assert abs(result['positive']-result['orbital_2']) > .004
