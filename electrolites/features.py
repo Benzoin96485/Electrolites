@@ -562,7 +562,7 @@ register('triplet_grad', 'triplet_grad',
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
-             'frozen cores or explicit occupied and virtual lists on CPU or GPU. '
+             'frozen cores, orbital lists and singles pair masks on CPU or GPU. '
              'Independent SCF and doubles fits, same- and opposite-spin T and U coefficients.')
 
 register('rohf_cis', 'rohf_cis',
@@ -592,7 +592,7 @@ register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU for RKS and UKS, including '
              'independent RI-J or RI-JK parents, spin-component and opposite-spin scaling, '
-             'frozen cores and spin-resolved orbital selections.')
+             'frozen cores, spin-resolved orbital lists and singles pair masks.')
 
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
