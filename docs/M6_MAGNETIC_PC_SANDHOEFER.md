@@ -20,6 +20,10 @@ The results apply to the spin contribution requested by `aiso, adip` with
 for other versions and no conclusion about a complete EPR response including
 orbital and gauge contributions.
 
+The separate [DKH orbital contribution](M6_DKH_HFC.md) covers the
+`aorb` request. It checks B5 against A5, tests B12 by a mixed derivative
+and distinguishes the direct term from the SOC-induced orbital response.
+
 The [neutral-molecule check](M6_MAGNETIC_PC_ORIENTATIONS.md) uses 112
 further ORCA 7.0.0 calculations on sextet FeF₃ and doublet PHF. Six
 permutations separate the component selection effect from the DKH
