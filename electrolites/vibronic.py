@@ -318,6 +318,28 @@ def adiabatic_hessians(mol, hessian, excited_mol, excited_hessian, adiabatic_ene
     return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin, backend)
 
 
+def _electric_model(td, state, hessian, mass, cutoff, dipole_derivative, ht_step, dipole_origin,
+                    **surface):
+    """Build the shared real electronic transition and optionally track its normal derivatives."""
+    _check_origin(dipole_origin)
+    if ht_step is not None:
+        ht_step = _positive(ht_step, 'ht_step')
+        if dipole_derivative is not None:
+            raise ValueError('choose either ht_step or dipole_derivative')
+    elif dipole_origin != 'ground':
+        raise ValueError('a displaced electronic reference requires ht_step')
+    model, info = vib.td_model(td, state, hessian, mass, cutoff, **surface)
+    if ht_step is not None:
+        from ._vibronic_ht import normal_derivative
+        center = model['displacement'] if dipole_origin == 'excited' else None
+        dipole_derivative, tracking = normal_derivative(
+            td, state, model['frequency'], info['modes'], ht_step, center)
+        info.update(tracking)
+        if center is not None:
+            model['transition_dipole'] = info.pop('ht_center_dipole')
+    return model, info, dipole_derivative
+
+
 def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0.,
             temperature=298.15, gamma=50., sigma=0., dipole_derivative=None, ht_step=None,
             dipole_origin='ground', spectral_backend='cpu'):
@@ -331,21 +353,7 @@ def from_td(td, state=1, *, grid, hessian=None, mass=None, cutoff=0.,
     the estimated excited minimum (dipole_origin='excited').
     """
     _check_backend(spectral_backend)
-    _check_origin(dipole_origin)
-    if ht_step is not None:
-        ht_step = _positive(ht_step, 'ht_step')
-        if dipole_derivative is not None:
-            raise ValueError('choose either ht_step or dipole_derivative')
-    elif dipole_origin != 'ground':
-        raise ValueError('a displaced electronic reference requires ht_step')
-    model, info = vib.td_model(td, state, hessian, mass, cutoff)
-    if ht_step is not None:
-        from ._vibronic_ht import normal_derivative
-        center = model['displacement'] if dipole_origin == 'excited' else None
-        dipole_derivative, tracking = normal_derivative(
-            td, state, model['frequency'], info['modes'], ht_step, center)
-        info.update(tracking)
-        if center is not None:
-            model['transition_dipole'] = info.pop('ht_center_dipole')
+    model, info, dipole_derivative = _electric_model(
+        td, state, hessian, mass, cutoff, dipole_derivative, ht_step, dipole_origin)
     return _evaluate(model, info, grid, temperature, gamma, sigma, dipole_derivative, dipole_origin,
                      spectral_backend)
