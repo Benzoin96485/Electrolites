@@ -250,8 +250,11 @@ and printed 0.307088, 0.383169 and 0.384973 Eh. The GPU fit gave
 9.46e−6 Eh, exceeds the rounding of the printed roots. The first three
 printed ORCA energies were unchanged when separately substituting
 `NRoots 10` or adding `DoLanczos true`, `DoRootwise true` or
-`UseCISUpdate false` in the `tight` EE deck. The source of the difference
-is unresolved.
+`UseCISUpdate false` in the `tight` EE deck. The high-precision
+[ordered product diagnostic](M1_ADC_RI_CONTROL.md) predicts the
+9.5111e−6 Eh shift within 7e−10 Eh for root 3. The independent
+Hermitian calculation is retained. See the two-electron control for
+the right-hand amplitude test and the limits of this inference.
 
 All eight IP-ADC2 and EA-ADC2 probes (`simple` with default core
 treatment, `default` all-electron, `tight` including `DoDyson false`,

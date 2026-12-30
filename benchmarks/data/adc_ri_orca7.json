@@ -1,0 +1,3373 @@
+{
+  "version": "7.0.0",
+  "cases": {
+    "adc_orca7/ee_simple": {
+      "input": "6bae98e5c83b9db70bdd5469dac094a11de468637458d8c42cf8a7e93712d633",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.307072,
+        0.383152,
+        0.385024
+      ],
+      "reference": -76.02195233902395,
+      "correlation": -0.1986704748278747,
+      "total": -76.22062281385183,
+      "final": -75.91355056900424,
+      "ev": [
+        8.355860586046303,
+        10.426108247141148,
+        10.477029013572317
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687316
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686235
+          ]
+        ]
+      ]
+    },
+    "adc_orca7/ee_default": {
+      "input": "016b5e99e68866858f46295583700659175ed168e21ac2a793cfa1b6f7b79c1a",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.30709,
+        0.38317,
+        0.384978
+      ],
+      "reference": -76.02195233902471,
+      "correlation": -0.2010840546820093,
+      "total": -76.22303639370672,
+      "final": -75.91594611474721,
+      "ev": [
+        8.356351319180023,
+        10.426576754341836,
+        10.475793600182678
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687313
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686223
+          ]
+        ]
+      ]
+    },
+    "adc_orca7/ee_tight": {
+      "input": "14799266a7d8131c007131c80907a7714ac07a174883782ae6da89336d676e75",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594874119106,
+      "ev": [
+        8.3562798701174,
+        10.42656132327491,
+        10.475649177847874
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "adc_orca7/ee_right": {
+      "input": "f9740dc65118d7f32bbffc5153fb407368cb31fcd469bfda710b2c720ba39aec",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.30709,
+        0.38317,
+        0.384978
+      ],
+      "reference": -76.02195233902471,
+      "correlation": -0.2010840546820093,
+      "total": -76.22303639370672,
+      "final": -75.91594611474721,
+      "ev": [
+        8.356351319180023,
+        10.426576754341836,
+        10.475793600182678
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687313
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686223
+          ]
+        ]
+      ]
+    },
+    "adc_orca7/ip_simple": {
+      "input": "6f461b72e2d55162c24b5624ce60d480544b6a8b88aa8a4ac881be1589a397db",
+      "exit": 11,
+      "sector": "ip",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.407787,
+        0.478078,
+        0.689714
+      ]
+    },
+    "adc_orca7/ip_default": {
+      "input": "b99dd39eebc8748419a81cd69c99576ea081b24f7044ca1dde890f8eba752a57",
+      "exit": 11,
+      "sector": "ip",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.407788,
+        0.47804,
+        0.689699
+      ]
+    },
+    "adc_orca7/ip_tight": {
+      "input": "443ba0fb16476989f252ca0118c9281471ff4a067d59fda76c033082728f741e",
+      "exit": 11,
+      "sector": "ip",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.407788,
+        0.478041,
+        0.689696
+      ]
+    },
+    "adc_orca7/ip_right": {
+      "input": "328b629b6ebee8aa2f51462e0852532cc726fcd2b6292b77e3527237a43f6905",
+      "exit": 11,
+      "sector": "ip",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.407788,
+        0.47804,
+        0.689699
+      ]
+    },
+    "adc_orca7/ea_simple": {
+      "input": "28b3a407d44687f7b5738b6d1b7c856f32464365b3b5cfb349db649b6773bbcb",
+      "exit": 11,
+      "sector": "ea",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.173149,
+        0.243624,
+        0.760389
+      ]
+    },
+    "adc_orca7/ea_default": {
+      "input": "5f3cc3aba79f9bd4e94916b63ffd7b75e720d213b3a53018cc525fe2314da8d8",
+      "exit": 11,
+      "sector": "ea",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.173174,
+        0.243611,
+        0.760387
+      ]
+    },
+    "adc_orca7/ea_tight": {
+      "input": "e25ca2c4df7e5e3ef9b19ad74b363e7a4d9ea3b87889d5e84ebe0ba63b8ee5c5",
+      "exit": 11,
+      "sector": "ea",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.173175,
+        0.243613,
+        0.760371
+      ]
+    },
+    "adc_orca7/ea_right": {
+      "input": "5dcbc75a0be22e2c951976f18b5fae9901349f1d33f621b72b86fb0865293a53",
+      "exit": 11,
+      "sector": "ea",
+      "normal": false,
+      "converged": true,
+      "mdci_error": true,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.173174,
+        0.243611,
+        0.760387
+      ]
+    },
+    "v1/tight": {
+      "input": "14799266a7d8131c007131c80907a7714ac07a174883782ae6da89336d676e75",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594874119106,
+      "ev": [
+        8.3562798701174,
+        10.42656132327491,
+        10.475649177847874
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/default": {
+      "input": "016b5e99e68866858f46295583700659175ed168e21ac2a793cfa1b6f7b79c1a",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.30709,
+        0.38317,
+        0.384978
+      ],
+      "reference": -76.02195233902471,
+      "correlation": -0.2010840546820093,
+      "total": -76.22303639370672,
+      "final": -75.91594611474721,
+      "ev": [
+        8.356351319180023,
+        10.426576754341836,
+        10.475793600182678
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687313
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686223
+          ]
+        ]
+      ]
+    },
+    "v1/mdci": {
+      "input": "c71370e1ab9e92712e2ade1d0308547158ec96548858fef3f9f2fea7674b7a60",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902471,
+      "correlation": -0.2010840546820093,
+      "total": -76.22303639370672,
+      "final": -75.91594878549749,
+      "ev": [
+        8.356278644370455,
+        10.426560111957198,
+        10.47564773339856
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/scf": {
+      "input": "a34837830d8686b7d8c9c8de0b1928c386ef9d94330d65676492335b4827d0aa",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.30709,
+        0.38317,
+        0.384978
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594607044043,
+      "ev": [
+        8.356352544936751,
+        10.42657796564845,
+        10.475795044917753
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687313
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686223
+          ]
+        ]
+      ]
+    },
+    "v1/strict": {
+      "input": "eea2957ae1083e1f5ff05e69a7b05171b9553d513445361bbc1b6fc3462ca008",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594874119106,
+      "ev": [
+        8.3562798701174,
+        10.42656132327491,
+        10.475649177847874
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/scf13": {
+      "input": "8809475be5882dbd506d2cde3a2fa630f9d8d9168b9512f400154c39ecf4a868",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902488,
+      "correlation": -0.20108405542013014,
+      "total": -76.223036394445,
+      "final": -75.9159487411915,
+      "ev": [
+        8.356279870087413,
+        10.426561323253763,
+        10.475649177754011
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/scfstol": {
+      "input": "09f9851a29c40d1648e85313ba2bf4a75df6edb8a17f080a31866457824305b1",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594874119106,
+      "ev": [
+        8.3562798701174,
+        10.42656132327491,
+        10.475649177847874
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/scfdtol": {
+      "input": "430e275c77c1f0fff7588896a81be4ca4a9e09a463613b95eed2c626d7645347",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-05,
+      "rhs": [
+        0.30709,
+        0.38317,
+        0.384978
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594607044043,
+      "ev": [
+        8.356352544936751,
+        10.42657796564845,
+        10.475795044917753
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687313
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684246
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686223
+          ]
+        ]
+      ]
+    },
+    "v1/mix": {
+      "input": "3c755eead851bc7eef58a2b4d3deb405fc7800ab1ee125ccd61d5c9ec41246bd",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902523,
+      "correlation": -0.20108405542159408,
+      "total": -76.22303639444682,
+      "final": -75.91594874118549,
+      "ev": [
+        8.356279870300389,
+        10.426561323462725,
+        10.475649178154796
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/perm": {
+      "input": "ae05f6852c6710749b9db56f1f026b09f138454cbe9971f3b1a51b9bc09832b7",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902522,
+      "correlation": -0.20108405541837338,
+      "total": -76.2230363944436,
+      "final": -75.91594874119868,
+      "ev": [
+        8.356279869853797,
+        10.426561323061083,
+        10.475649177245913
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/swap": {
+      "input": "fe417a4d719596dc75cc6d78cd5533aed50816c527004336e43e544ff20fe727",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902455,
+      "correlation": -0.20108405542092925,
+      "total": -76.22303639444549,
+      "final": -75.91594874118874,
+      "ev": [
+        8.35627987017537,
+        10.426561323328816,
+        10.475649177961564
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.686238
+          ]
+        ]
+      ]
+    },
+    "v1/cc-pvtz": {
+      "input": "6049325659efdf4db56d5986a85af00d0021621035ac428fb1013cac31cb2333",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307687,
+        0.383488,
+        0.385348
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.20108646127960117,
+      "total": -76.22303880030472,
+      "final": -75.91535168209474,
+      "ev": [
+        8.372592140853154,
+        10.435233468031052,
+        10.485839107314025
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687279
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684206
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686221
+          ]
+        ]
+      ]
+    },
+    "v1/cc-pvqz": {
+      "input": "e670511045fc92e003967535c0c2c78d0a5e0ee9236b7351613ceb1b78b48381",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307772,
+        0.383498,
+        0.385388
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.20109552083533314,
+      "total": -76.22304785986046,
+      "final": -75.91527597939744,
+      "ev": [
+        8.37489863901839,
+        10.435498666375645,
+        10.486933324910773
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687264
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684199
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.68622
+          ]
+        ]
+      ]
+    },
+    "v1/def2-svp": {
+      "input": "2cd6aabf82f2508a1915c5538346a990ae8068bb58e6d65e0df562e7d7b2bd5e",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.30765,
+        0.383451,
+        0.385288
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.20103856036178122,
+      "total": -76.2229908993869,
+      "final": -75.91534134496361,
+      "ev": [
+        8.371569978251495,
+        10.43422418705918,
+        10.484232827638468
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687273
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684202
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.68622
+          ]
+        ]
+      ]
+    },
+    "v1/def2-tzvp": {
+      "input": "8d072277772ccf9974f8606f9ae9c8b7dce88a71e88241feddee85dadeb50753",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307663,
+        0.383471,
+        0.385297
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010458881837933,
+      "total": -76.22299822720892,
+      "final": -75.91533502402801,
+      "ev": [
+        8.37194137982795,
+        10.43477776824804,
+        10.484454326381815
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.687276
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684206
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686223
+          ]
+        ]
+      ]
+    },
+    "v1/def2-qzvpp": {
+      "input": "63449f38a34d98033c8e7fe77a44a3622266c4b216288bd7494365174a8e319b",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307782,
+        0.3835,
+        0.38539
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2011015645894677,
+      "total": -76.22305390361458,
+      "final": -75.91527150825524,
+      "ev": [
+        8.375184763893492,
+        10.43556359551462,
+        10.487003754895076
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687262
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.684198
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.68622
+          ]
+        ]
+      ]
+    },
+    "mini/he-a": {
+      "input": "1665648b82d8a548059fa860533e36da7c280ec9c629c8e082c4e026dd23cba8",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        2.327029
+      ],
+      "reference": -2.674998230286958,
+      "correlation": -0.007909304241228717,
+      "total": -2.6829075345281868,
+      "final": -0.3558787253889868,
+      "ev": [
+        63.32167310833219
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.707076
+          ]
+        ]
+      ]
+    },
+    "mini/he-b": {
+      "input": "8d36ba53f34b12d9663caeaadf23efd96b63412d76fc016aaf365cacb2e115f8",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        4.275689
+      ],
+      "reference": -2.469826890212391,
+      "correlation": -0.005985078456890046,
+      "total": -2.4758119686692814,
+      "final": 1.799877484083256,
+      "ev": [
+        116.34742499818547
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.707041
+          ]
+        ]
+      ]
+    },
+    "mini/he-c": {
+      "input": "515a358db848f4f82140d3a5b44abd232502d4e3ef6cb3b7b852db3153795cd0",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        3.692456
+      ],
+      "reference": -2.5033849744500967,
+      "correlation": -0.010060426589323724,
+      "total": -2.5134454010394203,
+      "final": 1.1790103864171764,
+      "ev": [
+        100.47683012003036
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.702799
+          ]
+        ]
+      ],
+      "pair_01": -0.110219
+    },
+    "mini/he-d": {
+      "input": "cc16c4307c6513d5f1550cb9b966dab38bd81f3bf52f7df288171de64a2e2ee9",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.816979
+      ],
+      "reference": -2.686563147156347,
+      "correlation": -0.009298733191286927,
+      "total": -2.695861880347634,
+      "final": -1.878883114041105,
+      "ev": [
+        22.231122439625963
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.698747
+          ]
+        ]
+      ],
+      "pair_01": 0.145847
+    },
+    "mini/he-e": {
+      "input": "7a48f9f2a759276844dacc46706f0c7071548e65db66d79a5f356bf39cfc9189",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119368,
+      "ev": [
+        39.01822690617062
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ]
+      ]
+    },
+    "mini/he-f": {
+      "input": "807057cbd6ee4e7bc4fc91cc97ada5f1c2b673bd85bcad1fb4e14ce1e6fa1f43",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.830638
+      ],
+      "reference": -2.781837704871428,
+      "correlation": -0.012113350764462075,
+      "total": -2.79395105563589,
+      "final": -1.9633127728412663,
+      "ev": [
+        22.602816779842133
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.698137
+          ]
+        ]
+      ],
+      "pair_01": 0.144452
+    },
+    "mini/heh-sto-3g": {
+      "input": "d9006aebc9408bb10e2e13ad5bdbe356e63351c9b075c33cf6ed6d12bb2dbcf5",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.252031
+      ],
+      "reference": -2.7963559496394845,
+      "correlation": -0.007333217806415472,
+      "total": -2.8036891674459,
+      "final": -1.5516581610478948,
+      "ev": [
+        34.069495743783975
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.701521
+          ]
+        ]
+      ],
+      "pair_01": 0.125449
+    },
+    "mini/h2-sto-3g": {
+      "input": "50001c98fedbb5d6aa120504c3b5a4fcbc563b667244e6e8c276964da1ffe5c7",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.850075
+      ],
+      "reference": -1.1025105531173098,
+      "correlation": -0.015926974302602637,
+      "total": -1.1184375274199125,
+      "final": -0.2683628380856212,
+      "ev": [
+        23.13170829011129
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.707107
+          ]
+        ]
+      ]
+    },
+    "mini/water-sto-3g": {
+      "input": "07bd6190eee5d733bb10722e7ea9e0ebfdc90ebaa0c7370875a56380286ed6e8",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.481516,
+        0.590627,
+        0.619883
+      ],
+      "reference": -74.94693451633988,
+      "correlation": -0.03185095867034796,
+      "total": -74.97878547501023,
+      "final": -74.49726981052683,
+      "ev": [
+        13.102707359363391,
+        16.071774302013164,
+        16.867863963015914
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.700411
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.690177
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.702168
+          ]
+        ]
+      ]
+    },
+    "mini/he-6-31g": {
+      "input": "ffe63b0a031b3693a2d402b9d9cac4345778c962637fc1f78e77e92f8a35236d",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.916423
+      ],
+      "reference": -2.8551604261498715,
+      "correlation": -0.011197115847707767,
+      "total": -2.866357541997579,
+      "final": -0.9499341792736979,
+      "ev": [
+        52.148530879796795
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.70675
+          ]
+        ]
+      ]
+    },
+    "mini/heh-6-31g": {
+      "input": "7e265b100b0e00acd44a011ccd60f5d7d6d34b0687e1b6cc9c983c3c7eebace6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.153042
+      ],
+      "reference": -2.8983979410627922,
+      "correlation": -0.016430039001218043,
+      "total": -2.9148279800640102,
+      "final": -1.7617863858610845,
+      "ev": [
+        31.37585689600303
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.696807
+          ]
+        ]
+      ],
+      "pair_01": -0.115968
+    },
+    "mini/h2-6-31g": {
+      "input": "4442e864f53714d06afbba2683974c9f0958ad487a8e71de7a2bfd7e149d84f6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.525774
+      ],
+      "reference": -1.118537101440808,
+      "correlation": -0.018575131151433142,
+      "total": -1.1371122325922411,
+      "final": -0.611337819388809,
+      "ev": [
+        14.307049139588612
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.704711
+          ]
+        ]
+      ]
+    },
+    "mini/water-6-31g": {
+      "input": "33a0129987c8e9211d416f0dc92e514156cc723a467b110451d97c7759d43f8a",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.317082,
+        0.389506,
+        0.40601
+      ],
+      "reference": -75.98184725998834,
+      "correlation": -0.12542440390677287,
+      "total": -76.10727166389512,
+      "final": -75.79018929339765,
+      "ev": [
+        8.628249952987549,
+        10.598997929705886,
+        11.048097913678674
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.69127
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.688893
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.690611
+          ]
+        ]
+      ]
+    },
+    "mini/he-6-31gd": {
+      "input": "abb983418581b97ab8f2299cc7b08668d7864d02d6b276cdcdb39ef2285aa3a3",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.916423
+      ],
+      "reference": -2.8551604261498715,
+      "correlation": -0.011197115847707767,
+      "total": -2.866357541997579,
+      "final": -0.9499341792736979,
+      "ev": [
+        52.148530879796795
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.70675
+          ]
+        ]
+      ]
+    },
+    "mini/heh-6-31gd": {
+      "input": "66f569e4a240f91d8e5237fbdc481bb7454436a7828eef5d2b6c78782740d8f5",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.153042
+      ],
+      "reference": -2.8983979410627922,
+      "correlation": -0.016430039001218043,
+      "total": -2.9148279800640102,
+      "final": -1.7617863858610845,
+      "ev": [
+        31.37585689600303
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.696807
+          ]
+        ]
+      ],
+      "pair_01": -0.115968
+    },
+    "mini/h2-6-31gd": {
+      "input": "6e4df151b2ccf922f0b2f4124173657307af80a8d0bbf7393bd64c4c029e24f6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.525774
+      ],
+      "reference": -1.118537101440808,
+      "correlation": -0.018575131151433142,
+      "total": -1.1371122325922411,
+      "final": -0.611337819388809,
+      "ev": [
+        14.307049139588612
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.704711
+          ]
+        ]
+      ]
+    },
+    "mini/water-6-31gd": {
+      "input": "71edc118b6b2e86dc01dd1657c8185f67def3e51a3c4137054ecc8dbca5518bc",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.327476,
+        0.408941,
+        0.413385
+      ],
+      "reference": -76.00445000824902,
+      "correlation": -0.18331198597954823,
+      "total": -76.18776199422857,
+      "final": -75.86028589837397,
+      "ev": [
+        8.911077598634558,
+        11.127862814154403,
+        11.248773225029955
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.689599
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686985
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.688683
+          ]
+        ]
+      ]
+    },
+    "mini/he-cc-pvdz": {
+      "input": "7a6c465f330581be1b73460405208ade3b3bf6a7c07dfe0162fb321415af0f4f",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.928034
+      ],
+      "reference": -2.8551604772381656,
+      "correlation": -0.025824493494041655,
+      "total": -2.8809849707322073,
+      "final": -0.95295076822975,
+      "ev": [
+        52.464477892607604
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.706687
+          ]
+        ]
+      ]
+    },
+    "mini/heh-cc-pvdz": {
+      "input": "9dc04581169c9118c828b99703ed0b1f3bfbb98ca20964ece8af130714abf098",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.156465
+      ],
+      "reference": -2.9082992330098083,
+      "correlation": -0.028354541575848616,
+      "total": -2.936653774585657,
+      "final": -1.7801891212586562,
+      "ev": [
+        31.469003070229107
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.683241
+          ],
+          [
+            0,
+            2,
+            -0.153385
+          ]
+        ]
+      ],
+      "pair_01": 0.106227
+    },
+    "mini/h2-cc-pvdz": {
+      "input": "e0fa70de6ab3f0f01970329a10ac82822c2a41d0925f371be726a9de575737a6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.479418
+      ],
+      "reference": -1.1226483239718648,
+      "correlation": -0.02733392579725125,
+      "total": -1.1499822497691161,
+      "final": -0.6705639165799697,
+      "ev": [
+        13.045636073398805
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.701971
+          ]
+        ]
+      ]
+    },
+    "mini/water-cc-pvdz": {
+      "input": "14799266a7d8131c007131c80907a7714ac07a174883782ae6da89336d676e75",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.307088,
+        0.383169,
+        0.384973
+      ],
+      "reference": -76.02195233902512,
+      "correlation": -0.2010840554205569,
+      "total": -76.22303639444567,
+      "final": -75.91594874119106,
+      "ev": [
+        8.3562798701174,
+        10.42656132327491,
+        10.475649177847874
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687358
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.684239
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.686238
+          ]
+        ]
+      ]
+    },
+    "heS/exp-00": {
+      "input": "7a48f9f2a759276844dacc46706f0c7071548e65db66d79a5f356bf39cfc9189",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119368,
+      "ev": [
+        39.01822690617062
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ]
+      ]
+    },
+    "heM/exp-00": {
+      "input": "2c225a0303502021d63a2b86098ccc41323df6a2f7cca469bbd13b9e1a26a0ac",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-01": {
+      "input": "cc16c4307c6513d5f1550cb9b966dab38bd81f3bf52f7df288171de64a2e2ee9",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.816979
+      ],
+      "reference": -2.686563147156347,
+      "correlation": -0.009298733191286927,
+      "total": -2.695861880347634,
+      "final": -1.878883114041105,
+      "ev": [
+        22.231122439625963
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.698747
+          ]
+        ]
+      ],
+      "pair_01": 0.145847
+    },
+    "heM/exp-01": {
+      "input": "8b79417ded32167eae0e671b344805712baa7401467e5ec72494db72d63e161b",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-02": {
+      "input": "ed24932edd3984084693e916312b53ef0e23f09df52d1947437dd8f0ed1e7927",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        4.622385
+      ],
+      "reference": -2.585845078247976,
+      "correlation": -0.008253035190744747,
+      "total": -2.594098113438721,
+      "final": 2.0282869502122742,
+      "ev": [
+        125.78149218944063
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.706988
+          ]
+        ]
+      ]
+    },
+    "heM/exp-02": {
+      "input": "7739905bca0d5424c70eaa83005e272105056b0dfc5afe1a784c6db044e665ac",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-03": {
+      "input": "edb0d618321c4e8d8e3fbfa6806aac84c7ff4229354fd3950ef11d1a379bbcd6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.774893
+      ],
+      "reference": -2.686449908029714,
+      "correlation": -0.009147709880166353,
+      "total": -2.6955976179098804,
+      "final": -0.9207047962829016,
+      "ev": [
+        48.29728906319953
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.705302
+          ]
+        ]
+      ]
+    },
+    "heM/exp-03": {
+      "input": "217d07af98c1f4a9ccc380e2df5194dea1479b792cc4e24950e67a4af37b3035",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-04": {
+      "input": "95b812009dc3e13f4913988c32def0f3675c5dfcd2a75788531ac83f77ae0c25",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.761934
+      ],
+      "reference": -1.8426110787500711,
+      "correlation": -0.02245518933636855,
+      "total": -1.8650662680864396,
+      "final": -0.10313254361788848,
+      "ev": [
+        47.9446541019037
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.687809
+          ]
+        ]
+      ],
+      "pair_01": 0.231832
+    },
+    "heM/exp-04": {
+      "input": "e04e1cfbaa36b1d328f6a1438ae4925911d16388d8bc5ba320a7bacad5200df1",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-05": {
+      "input": "bf28a9610f8cce658d382474c9706634c44237aca46fe85c33a5c75cefd7a497",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        3.977389
+      ],
+      "reference": -2.7930797758523678,
+      "correlation": -0.010545727994024602,
+      "total": -2.8036255038463924,
+      "final": 1.1737637357361677,
+      "ev": [
+        108.2302635293155
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.706017
+          ]
+        ]
+      ]
+    },
+    "heM/exp-05": {
+      "input": "ac29c7954f5880f951f9735d6bc81167af76881dda9de1ad5ef4bc7ed09e7e90",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-06": {
+      "input": "db55b7777d1296c9ef6262aadf6473ab4ae6262462ac60a2dce84530cc767b5f",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        8.152026
+      ],
+      "reference": -2.7033128844323886,
+      "correlation": -0.005682662118182587,
+      "total": -2.7089955465505713,
+      "final": 5.44303073374828,
+      "ev": [
+        221.82791260008793
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.705659
+          ]
+        ]
+      ]
+    },
+    "heM/exp-06": {
+      "input": "c42359fccc7f7a12bb7f636fdc719f04e5d334be03942df65a7265405f627980",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-07": {
+      "input": "7f1988a83a7931f7eb94e4f683917de9cbbef19dd50f178b7302fd20afc3d80c",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        15.562355
+      ],
+      "reference": -1.6132853582671431,
+      "correlation": -0.004386223704338628,
+      "total": -1.6176715819714818,
+      "final": 13.94468342353442,
+      "ev": [
+        423.4732086617302
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.706645
+          ]
+        ]
+      ]
+    },
+    "heM/exp-07": {
+      "input": "02ef6dd68cd4755e6b7b0788db60bb013e1876be21e1de73f9ed678f6a4d19a0",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-08": {
+      "input": "712091984fc7e707d27f6e994b18afaa061c86f8adbd2ac82d9a58ed1500d2a8",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.611887
+      ],
+      "reference": -2.2339158347852,
+      "correlation": -0.001406676685961894,
+      "total": -2.235322511471162,
+      "final": -1.6234352963699932,
+      "ev": [
+        16.650297607676173
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.698933
+          ]
+        ]
+      ]
+    },
+    "heM/exp-08": {
+      "input": "4a06df1a5777d9f331950dd8a8326716c6f21b852c0e16c1c66906eafdc2503d",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-09": {
+      "input": "f997d24a7144a28f4f2e762c2dabf7731fee7fde29e333efc7340049e6094fac",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        2.371999
+      ],
+      "reference": -2.755779812419451,
+      "correlation": -0.01133217373494464,
+      "total": -2.7671119861543954,
+      "final": -0.39511344842482155,
+      "ev": [
+        64.5453616343988
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.706817
+          ]
+        ]
+      ]
+    },
+    "heM/exp-09": {
+      "input": "dbcd8549b7903c090abedcb39f05ec44341fd59e4210df8f1b0f934ca09cee7a",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-10": {
+      "input": "c0afbabd7478f4f5ad42b026e38b15953a37954ef3e0f553149256eff472e3a1",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        6.289246
+      ],
+      "reference": -2.603091761097191,
+      "correlation": -0.007296240757938386,
+      "total": -2.6103880018551293,
+      "final": 3.678857708492268,
+      "ev": [
+        171.13907632106836
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.7066
+          ]
+        ]
+      ]
+    },
+    "heM/exp-10": {
+      "input": "0dbbc4e8d46eef941b024bc4e2ddb401bd91758bcc4e0780f2035b48b25dc051",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-11": {
+      "input": "f779e7c97b19c119c7f8c45c9251d4d22ac6a5c74a5b51c2bb66d24f45fe6beb",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.696713
+      ],
+      "reference": -2.598501355860442,
+      "correlation": -0.013092683325595145,
+      "total": -2.6115940391860373,
+      "final": -1.9148805751032327,
+      "ev": [
+        18.958537191099325
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.68453
+          ]
+        ]
+      ],
+      "pair_01": 0.249463
+    },
+    "heM/exp-11": {
+      "input": "817ffb6085f3690b174bd95c03fbfd4da813a4f35d9736824b32000e1d7b5a7b",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-12": {
+      "input": "3d99e6681d4f733f3c06336898c445369c7c01cee14bc5c9d0308fe03b6e277b",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.70451
+      ],
+      "reference": -2.6153265744093668,
+      "correlation": -0.012575624030935314,
+      "total": -2.627902198440302,
+      "final": -1.9233926767779472,
+      "ev": [
+        19.170678702904944
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.699619
+          ]
+        ]
+      ]
+    },
+    "heM/exp-12": {
+      "input": "3d87f6b25beb7e95c2c47b84b02e506750dd7993de485d61d9a7f355707be19d",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-13": {
+      "input": "3049502f0b33a5805f2eff23fdccbf24b1eb593eaa64ca1a55e4e8afeecca356",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        6.828543
+      ],
+      "reference": -2.6158730487008666,
+      "correlation": -0.005100533145323262,
+      "total": -2.6209735818461897,
+      "final": 4.207569577402914,
+      "ev": [
+        185.81410596977463
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.704654
+          ]
+        ]
+      ]
+    },
+    "heM/exp-13": {
+      "input": "5fa160fde9bd723c5ca8200580b989f26a242a14216659571f39d92971edfdcb",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-14": {
+      "input": "cf640e93c6b0f121926b1bd377ba3fe3b0ff9873fb18c8f99d407674e497725d",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        10.41214
+      ],
+      "reference": -1.040839749830933,
+      "correlation": -0.005788926200446481,
+      "total": -1.0466286760313794,
+      "final": 9.365511561980522,
+      "ev": [
+        283.3287400311091
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.707044
+          ]
+        ]
+      ]
+    },
+    "heM/exp-14": {
+      "input": "045daf7e98eaff5b302a6742cee103324635f32f9d808d73a56506c87f3bd75b",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-15": {
+      "input": "f37975e44f39a1acd621f1248b633852e04a0d5eb1f7b0a5a2d55a610e7cd317",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        2.919043
+      ],
+      "reference": -2.751240513973421,
+      "correlation": -0.009939857512328397,
+      "total": -2.7611803714857492,
+      "final": 0.1578621343811175,
+      "ev": [
+        79.43118478804006
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.706899
+          ]
+        ]
+      ]
+    },
+    "heM/exp-15": {
+      "input": "21ebb3e8eda3fd1d8d42b8ecce0cf1dd805fb8a311cc7a72ced49628f3275efc",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-16": {
+      "input": "b6ec6e780a172935d28e0ea65c44efc63bfb0b4832d3ca3924404fdc31d56430",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        2.532747
+      ],
+      "reference": -2.6695372465430327,
+      "correlation": -0.013858167286975183,
+      "total": -2.683395413830008,
+      "final": -0.1506480413822806,
+      "ev": [
+        68.9195598070177
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            -0.706556
+          ]
+        ]
+      ]
+    },
+    "heM/exp-16": {
+      "input": "78bdb4bdc2943da4fca88d458a1b41edfd37b27d753f524943e0a4612410f067",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heS/exp-17": {
+      "input": "dc459ded4657caebfe7dbbd2b5136c3a9612ffe9e1c66d4c16d583e542b64e85",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.900035
+      ],
+      "reference": -2.6798364950417297,
+      "correlation": -0.00940484874395152,
+      "total": -2.6892413437856812,
+      "final": -1.7892059404197145,
+      "ev": [
+        24.49120843456497
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.698853
+          ]
+        ]
+      ],
+      "pair_01": 0.148966
+    },
+    "heM/exp-17": {
+      "input": "5db82d6acef7e1accb386f2b35ca1e8d69e0444a6f5299bd15f0334b89bd20ee",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heM/opts-00": {
+      "input": "7a48f9f2a759276844dacc46706f0c7071548e65db66d79a5f356bf39cfc9189",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119368,
+      "ev": [
+        39.01822690617062
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ]
+      ]
+    },
+    "heM/opts-01": {
+      "input": "2c225a0303502021d63a2b86098ccc41323df6a2f7cca469bbd13b9e1a26a0ac",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heM/opts-02": {
+      "input": "c21e9a742b82cc5fda27d02177e0e9ac93b0dba5795b6150e959da986313ad56",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heM/opts-03": {
+      "input": "371d6f78f3e9af23b275507ce3bee156e95fd3f39015f02b65b193eaa37ae965",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894,
+        7.076913
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119368,
+      "ev": [
+        39.01822690617062,
+        192.57260329867427
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ],
+        [
+          [
+            0,
+            2,
+            0.702006
+          ]
+        ]
+      ]
+    },
+    "heM/opts-04": {
+      "input": "71a2cdf3d1adba0a22c14cbdf11f8177cf3da38510f6e9c5768eb2634b99dbc6",
+      "exit": 0,
+      "sector": "ee",
+      "normal": false,
+      "converged": false,
+      "mdci_error": true,
+      "blas_error": true,
+      "threshold": 1e-08,
+      "rhs": []
+    },
+    "heM/opts-05": {
+      "input": "f5bacf07c552801ca3d13f651e2a0611101bffe26fac34400ea871115c365c51",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119341,
+      "ev": [
+        39.01822690617069
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ]
+      ]
+    },
+    "heM/opts-06": {
+      "input": "9fe40f3f7dc3ca1d588224fdb3769021e2d56153be31cd5ba41f58ff7862d9bf",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        1.433894
+      ],
+      "reference": -2.803115004167796,
+      "correlation": -0.012399533310059104,
+      "total": -2.815514537477855,
+      "final": -1.3816209962119368,
+      "ev": [
+        39.01822690617062
+      ],
+      "singles": [
+        [
+          [
+            0,
+            1,
+            0.703779
+          ]
+        ]
+      ]
+    },
+    "held/bend": {
+      "input": "e61386358278be8860dd5d49d08f31e7adb708ba9c9c76a22050d4bbb74bd7c9",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.260633,
+        0.339924,
+        0.36122
+      ],
+      "reference": -76.0068970276099,
+      "correlation": -0.20977763160143795,
+      "total": -76.21667465921134,
+      "final": -75.95604130543292,
+      "ev": [
+        7.092194116492301,
+        9.249803485222357,
+        9.829285029084083
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.683047
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.679138
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.674244
+          ]
+        ]
+      ]
+    },
+    "held/ammonia": {
+      "input": "d3f87e7c4b1d0464379ac7f041fb3d233052ea07ff18c081f0e5a46c22349f06",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.28716,
+        0.360282,
+        0.382624
+      ],
+      "reference": -56.16795863827803,
+      "correlation": -0.18658528176640796,
+      "total": -56.354543920044435,
+      "final": -56.067384231432065,
+      "ev": [
+        7.814012383855889,
+        9.803783206206685,
+        10.411736352064278
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.687252
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.64714
+          ],
+          [
+            4,
+            7,
+            0.222483
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            0.22403
+          ],
+          [
+            4,
+            7,
+            -0.649678
+          ]
+        ]
+      ]
+    },
+    "held/ammonium": {
+      "input": "af07aeb1b7d2d5a170ab26be028342ba2c525437a6376797190a36065898826a",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.589768,
+        0.622438,
+        0.660229
+      ],
+      "reference": -56.48513764769208,
+      "correlation": -0.11398690068083109,
+      "total": -56.599124548372906,
+      "final": -56.00935627029126,
+      "ev": [
+        16.04841073203746,
+        16.93739155894416,
+        17.96574672984217
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            0.691613
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            0.692032
+          ]
+        ],
+        [
+          [
+            3,
+            6,
+            -0.281754
+          ],
+          [
+            4,
+            6,
+            0.386863
+          ],
+          [
+            4,
+            7,
+            0.498818
+          ]
+        ]
+      ]
+    },
+    "held/methanal": {
+      "input": "40057a0287e311db5b454fe043adda1555f78844c1b0c5efd0956b23a59148bf",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.155751,
+        0.340448,
+        0.358073
+      ],
+      "reference": -113.8635515236245,
+      "correlation": -0.2987589511267553,
+      "total": -114.16231047475125,
+      "final": -114.0065597184225,
+      "ev": [
+        4.238193545301921,
+        9.264051162640827,
+        9.743671008815275
+      ],
+      "singles": [
+        [
+          [
+            4,
+            8,
+            0.102274
+          ],
+          [
+            7,
+            8,
+            -0.675751
+          ]
+        ],
+        [
+          [
+            7,
+            9,
+            -0.663531
+          ]
+        ],
+        [
+          [
+            5,
+            8,
+            0.672779
+          ]
+        ]
+      ]
+    },
+    "held/peroxide": {
+      "input": "0d4d7489f3f47c45b3bcb3e07624178d007daa5e6fdee826c242f6afd046a594",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.23593,
+        0.250028,
+        0.306295
+      ],
+      "reference": -150.70366901023516,
+      "correlation": -0.25908867379120537,
+      "total": -150.96275768402637,
+      "final": -150.72682727473696,
+      "ev": [
+        6.419992822893059,
+        6.803618466370439,
+        8.334719536707032
+      ],
+      "singles": [
+        [
+          [
+            7,
+            9,
+            0.300529
+          ],
+          [
+            7,
+            11,
+            0.144558
+          ],
+          [
+            8,
+            9,
+            -0.534012
+          ],
+          [
+            8,
+            11,
+            -0.266684
+          ]
+        ],
+        [
+          [
+            6,
+            9,
+            -0.211732
+          ],
+          [
+            6,
+            11,
+            -0.11753
+          ],
+          [
+            7,
+            9,
+            -0.510121
+          ],
+          [
+            7,
+            11,
+            -0.240162
+          ],
+          [
+            8,
+            9,
+            -0.276807
+          ],
+          [
+            8,
+            11,
+            -0.136865
+          ]
+        ],
+        [
+          [
+            7,
+            10,
+            0.229454
+          ],
+          [
+            8,
+            10,
+            -0.620503
+          ]
+        ]
+      ]
+    },
+    "held/methyl": {
+      "input": "a07af317d223c663d9ca52e94c30e2ef28ec8bffa5a3fa3fdb97a7f562bc62e7",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.195854,
+        0.266337,
+        0.281837
+      ],
+      "reference": -39.43494398992647,
+      "correlation": -0.09588784359991422,
+      "total": -39.53083183352638,
+      "final": -39.33497789562101,
+      "ev": [
+        5.329456594742704,
+        7.247392047719526,
+        7.669175593909075
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.69453
+          ]
+        ],
+        [
+          [
+            4,
+            6,
+            -0.689888
+          ]
+        ],
+        [
+          [
+            4,
+            7,
+            0.689751
+          ]
+        ]
+      ]
+    },
+    "held/methane": {
+      "input": "9afa9c7fec605d36670085539e351827ed59c4532d98b06f8b278c1ad9e96488",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.468854,
+        0.52073,
+        0.527283
+      ],
+      "reference": -40.1594424068727,
+      "correlation": -0.09741400776300654,
+      "total": -40.256856414635706,
+      "final": -39.78800221281511,
+      "ev": [
+        12.758171444441237,
+        14.169786274371344,
+        14.348111937670257
+      ],
+      "singles": [
+        [
+          [
+            4,
+            5,
+            -0.692482
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.64648
+          ],
+          [
+            4,
+            7,
+            0.221914
+          ]
+        ],
+        [
+          [
+            3,
+            5,
+            -0.226213
+          ],
+          [
+            3,
+            6,
+            0.253772
+          ],
+          [
+            4,
+            6,
+            -0.455208
+          ],
+          [
+            4,
+            7,
+            -0.387619
+          ]
+        ]
+      ]
+    },
+    "held/lithium": {
+      "input": "7960c0e7ff4b70422a25ba924367b9dd016b60bc15d4aabbf1c7b8efbb707d84",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.082508,
+        0.101189,
+        0.148285
+      ],
+      "reference": -8.436376559144923,
+      "correlation": -0.055053928746655496,
+      "total": -8.491430487891579,
+      "final": -8.40892269955461,
+      "ev": [
+        2.2451510619232873,
+        2.753499969489261,
+        4.035032683378322
+      ],
+      "singles": [
+        [
+          [
+            2,
+            3,
+            0.662475
+          ],
+          [
+            2,
+            7,
+            0.151329
+          ]
+        ],
+        [
+          [
+            2,
+            4,
+            -0.671582
+          ],
+          [
+            2,
+            8,
+            0.145655
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            0.550328
+          ],
+          [
+            2,
+            5,
+            -0.384508
+          ]
+        ]
+      ]
+    },
+    "li/auto": {
+      "input": "04e11dfc67f618c3472a11090bcf7aa5a2a6a257cca59193979701b501fa41e9",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.082508,
+        0.101189,
+        0.148285
+      ],
+      "reference": -8.436376559144923,
+      "correlation": -0.055053928746655496,
+      "total": -8.491430487891579,
+      "final": -8.40892269955461,
+      "ev": [
+        2.2451510619232873,
+        2.753499969489261,
+        4.035032683378322
+      ],
+      "singles": [
+        [
+          [
+            2,
+            3,
+            0.662475
+          ],
+          [
+            2,
+            7,
+            0.151329
+          ]
+        ],
+        [
+          [
+            2,
+            4,
+            -0.671582
+          ],
+          [
+            2,
+            8,
+            0.145655
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            0.550328
+          ],
+          [
+            2,
+            5,
+            -0.384508
+          ]
+        ]
+      ],
+      "li_d": 0.1144
+    },
+    "li/ao": {
+      "input": "9d6f37b14858f2d70459e7026b10386a22f532d3ad04ee833c3c10fc68dbe61c",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.082544,
+        0.101076,
+        0.148331
+      ],
+      "reference": -8.435747359425974,
+      "correlation": -0.05503799313479934,
+      "total": -8.490785352560774,
+      "final": -8.408241146675095,
+      "ev": [
+        2.246142033803759,
+        2.7504307859190322,
+        4.036302125832453
+      ],
+      "singles": [
+        [
+          [
+            2,
+            3,
+            -0.662468
+          ],
+          [
+            2,
+            7,
+            0.151582
+          ]
+        ],
+        [
+          [
+            2,
+            4,
+            -0.671667
+          ],
+          [
+            2,
+            8,
+            -0.146186
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            0.326966
+          ],
+          [
+            2,
+            5,
+            0.590278
+          ]
+        ]
+      ],
+      "li_d": 0.1239
+    },
+    "li/aux": {
+      "input": "386621bf467d17cc592cf8bba1749cde5e25b2c61e0c0723902cab7b01c300f8",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.082508,
+        0.101189,
+        0.148285
+      ],
+      "reference": -8.436376559144923,
+      "correlation": -0.055053928746655496,
+      "total": -8.491430487891579,
+      "final": -8.40892269955461,
+      "ev": [
+        2.2451510619232873,
+        2.753499969489261,
+        4.035032683378322
+      ],
+      "singles": [
+        [
+          [
+            2,
+            3,
+            0.662475
+          ],
+          [
+            2,
+            7,
+            0.151329
+          ]
+        ],
+        [
+          [
+            2,
+            4,
+            -0.671582
+          ],
+          [
+            2,
+            8,
+            0.145655
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            0.550328
+          ],
+          [
+            2,
+            5,
+            -0.384508
+          ]
+        ]
+      ],
+      "li_d": 0.1144
+    },
+    "li/both": {
+      "input": "69a831a44ee4133f976d8f9314397facb577456a6cd5029e926a1cf6ac6b917d",
+      "exit": 0,
+      "sector": "ee",
+      "normal": true,
+      "converged": true,
+      "mdci_error": false,
+      "blas_error": false,
+      "threshold": 1e-08,
+      "rhs": [
+        0.082544,
+        0.101076,
+        0.148331
+      ],
+      "reference": -8.435747359425974,
+      "correlation": -0.05503799313479934,
+      "total": -8.490785352560774,
+      "final": -8.408241146675095,
+      "ev": [
+        2.246142033803759,
+        2.7504307859190322,
+        4.036302125832453
+      ],
+      "singles": [
+        [
+          [
+            2,
+            3,
+            -0.662468
+          ],
+          [
+            2,
+            7,
+            0.151582
+          ]
+        ],
+        [
+          [
+            2,
+            4,
+            -0.671667
+          ],
+          [
+            2,
+            8,
+            -0.146186
+          ]
+        ],
+        [
+          [
+            1,
+            3,
+            0.326966
+          ],
+          [
+            2,
+            5,
+            0.590278
+          ]
+        ]
+      ],
+      "li_d": 0.1239
+    }
+  }
+}
