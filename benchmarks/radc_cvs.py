@@ -143,7 +143,11 @@ def degenerate_ip(mf):
     return SimpleNamespace(energy=es.E, strength=p2, x=x2.T, mp2=ref.e_corr), diagnostic
 
 
-def external_states(mf, core=1, nroots=3, eri=None):
+class AdccConvergenceError(RuntimeError):
+    """The external spectrum is incomplete or unconverged."""
+
+
+def external_states(mf, core=1, nroots=3, eri=None, *, residual_min_norm=None):
     """Full-moment adcc valence or CVS states at the supplied orbitals."""
     import adcc
     from adcc.backends.pyscf import import_scf
@@ -166,10 +170,12 @@ def external_states(mf, core=1, nroots=3, eri=None):
     counts = dict(n_states=nroots) if np.ndim(mf.mo_occ) == 2 else dict(n_singlets=nroots)
     if core:
         counts.update(core_orbitals=core)
+    if residual_min_norm is not None:
+        counts.update(residual_min_norm=residual_min_norm)
     solve = adcc.cvs_adc2 if core else adcc.adc2
     ad = solve(provider, conv_tol=1.e-9, output=None, **counts)
     if not ad.converged or len(ad.excitation_energy) != nroots:
-        raise RuntimeError('adcc failed to converge')
+        raise AdccConvergenceError('adcc failed to converge')
     if eri is not None and not reads:
         raise RuntimeError('adcc did not read the requested fitted ERIs')
     return ad
