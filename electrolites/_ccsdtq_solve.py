@@ -103,13 +103,14 @@ def solve(calc, op, t):
     for cycle in range(1, calc.max_cycle + 1):
         energy, norm = float(f[0]), float(xp.linalg.norm(f[1:]))
         if not np.isfinite(energy) or not np.isfinite(norm):
-            raise RuntimeError('nonfinite CCSDTQ energy or residual')
+            raise RuntimeError(f'nonfinite {calc._label} energy or residual')
         converged = norm < calc.conv_tol_residual and abs(energy - previous) < calc.conv_tol
         end = converged or cycle == calc.max_cycle
         newton = calc.newton_after is not None and cycle > calc.newton_after
         mode = 'end' if end else 'newton' if newton else 'diis' if calc.diis_space > 1 else 'jacobi'
         history.append(Iteration(cycle, energy, norm, mode))
-        log.info('CCSDTQ cycle %3d  E_corr = %.13f  |R| = %.4e  %s', cycle, energy, norm, mode)
+        log.info('%s cycle %3d  E_corr = %.13f  |R| = %.4e  %s',
+                 calc._label, cycle, energy, norm, mode)
         if end:
             break
         previous = energy

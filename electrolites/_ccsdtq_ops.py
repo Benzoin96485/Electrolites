@@ -235,3 +235,100 @@ class Projection:
         self.product(x, c, y, 2)
         z = self.transformed(c, y)
         return self.product(x, f, z, 1)
+
+
+class TriplesProjection(Projection):
+    """Rank-three projections. The full CCSDT code is the parent class."""
+
+    def __init__(self, layout, fock, eri, xp, method):
+        super().__init__(layout, fock, eri, xp)
+        self.method = method
+        self.triples = slice(sum(layout.by_rank[:3]), layout.rows)
+        if method == 'ccsdt-3':
+            self.one = [self._normal_fock(s, f) for s, f in enumerate(fock)]
+
+    def _normal_fock(self, spin, fock):
+        """Pack [F, T3] within excitation ranks, including oo/vv rotations."""
+        from scipy.sparse import csr_matrix
+        from ._population import host
+
+        ptr, links = (host(z) for z in self.tables[spin][3:5])
+        if ptr.ndim > 1:  # grouped beta tables on CPU
+            ptr = np.append(ptr[:, 0], np.int32(len(links)))
+        slot, col = links.T
+        data = np.sign(slot)*fock.ravel()[abs(slot)-1]
+        # Sparse canonicalization changes both index arrays in place. The
+        # same pointer tables are still needed by the two-electron action.
+        m = csr_matrix((data, col.copy(), ptr.copy()),
+                       shape=(len(ptr)-1, len(self.strings[spin])))
+        m.sum_duplicates()
+        m.eliminate_zeros()
+        result = []
+        for rank in range(4):
+            lo, hi = self.layout.ptr[spin][rank:rank+2]
+            block = m[lo:hi, lo:hi]
+            if self.xp is not np and block.nnz:
+                from cupyx.scipy.sparse import csr_matrix as gpu_csr
+                block = gpu_csr(block)
+            result.append(block if block.nnz else None)
+        return result
+
+    def _add_fock(self, out, x):
+        for b in self.layout.blocks:
+            if b.rank == 3:
+                u = x[b.start:b.stop].reshape(-1, b.width)
+                target = out[b.start:b.stop].reshape(-1, b.width)
+                a, d = self.one[0][b.alpha], self.one[1][b.beta]
+                if a is not None:
+                    target += a @ u
+                if d is not None:
+                    target += (d @ u.T).T
+
+    def _linear(self, x, ref):
+        c = self.xp.zeros(self.layout.size)
+        c[0] = ref
+        c[1:len(x)] = x[1:]
+        return c
+
+    def _replace(self, f, low, x):
+        """Use the doubles exponential, plus the bare H times triples for -4."""
+        r = self.triples
+        f[r] = low[r]
+        if self.method == 'ccsdt-3':
+            self._add_fock(f, x)
+        elif self.method == 'ccsdt-4':
+            # H_N is normal ordered. T3 H_N |0> has no rank-three part.
+            ket = self.xp.zeros(self.layout.size)
+            ket[r] = x[r]
+            f[r] += self.hamiltonian(ket)[r]
+
+    def evaluate(self, t):
+        if self.method == 'cisdt':
+            c = self._linear(t, 1.)
+            f = self.hamiltonian(c)
+            f[1:] -= f[0]*t[1:]
+            return c, f
+        c, f = super().evaluate(t)
+        if self.method == 'ccsdt':
+            return c, f
+        u = t.copy()
+        u[self.triples] = 0.
+        low, rhs = super().evaluate(u)
+        self._replace(f, rhs, t)
+        return (c, low, rhs), f
+
+    def derivative(self, c, f, x):
+        if self.method == 'cisdt':
+            g = self.hamiltonian(self._linear(x, 0.))
+            g[1:] -= g[0]*c[1:len(x)]+f[0]*x[1:]
+            return g
+        if self.method == 'ccsdt':
+            return super().derivative(c, f, x)
+        full, low, rhs = c
+        # The product with X only reads lower ranks of f. Its modified
+        # rank-three entries cannot contribute to a projected derivative.
+        out = super().derivative(full, f, x)
+        u = x.copy()
+        u[self.triples] = 0.
+        self._replace(out, super().derivative(low, rhs, u), x)
+        return out
