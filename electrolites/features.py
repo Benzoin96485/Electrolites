@@ -439,7 +439,10 @@ register('projected_response', 'projected_response',
              'response, oscillator strengths and C6 for small molecules.')
 register('rotor_distortion', 'rotor_distortion',
          doc='[I13] Quartic centrifugal distortion tensor and body-frame '
-             'rotor Hamiltonian from a Hessian or harmonic force field.')
+             'rotor Hamiltonian from a Hessian or harmonic force field. Watson A and S reductions.')
+register('cc_polarizability', 'cc_polarizability',
+         doc='[E05] CCSD and EOM-CCSD dipole polarizability at real, imaginary '
+             'and damped frequencies on CPU and GPU. Static orbital relaxation and C6.')
 register('cc2_response', 'cc2_response',
          doc='[E05, M3] CC2 dipole, static and dynamic polarizability, damped '
              'response and C6 for RHF and UHF on CPU and GPU.')
@@ -531,6 +534,9 @@ register('vibrations', 'vibrations',
 register('ccsd_f12', 'ccsd_f12',
          doc='[D06] Canonical RHF and UHF CCSD(2)F12 with C or D approximation '
              'and optional conventional triples.')
+register('ucim', 'ucim',
+         doc='[E06] Spin-resolved cluster-in-molecule UMP2, UCCSD and UCCSD(T) '
+             'for molecular UHF on CPU or multiple GPUs.')
 register('cim', 'cim',
          doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF.')
 register('dlpno_f12', 'dlpno_f12',

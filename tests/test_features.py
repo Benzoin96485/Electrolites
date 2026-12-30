@@ -116,7 +116,7 @@ report('cpu_fallback warns and returns PySCF',
 
 drivers = {
     'ccsd_f12': 'CCSDF12',
-    'cim': 'CIM',
+    'cim': 'CIM', 'ucim': 'UCIM',
     'udlpno_f12': 'UDLPNOCCSDF12',
     'dlpno_f12': 'DLPNOF12',
     'vibrational_rotor': 'ensemble', 'ailft_three_soc': 'spectrum',
@@ -128,6 +128,7 @@ drivers = {
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
     'cc2_grad': 'kernel', 'projected_response': 'Response',
     'rotor_distortion': 'tensor',
+    'cc_polarizability': 'polarizability',
     'cc2_response': 'CC2', 'dh_dynamic': 'polarizability',
     'cc_pcm': 'CCSD',
     'cc_magnetic': 'solve',
