@@ -1314,11 +1314,19 @@ class CCSDGPU:
     def kernel(self, verbose=True):
         opt = self.ref.opt
         self.init_state()
+        project = None
+        spaces = getattr(self.ref, 'cc_spaces', None)
+        if spaces is not None:
+            from .cc_spaces import DeviceSpaces
+            project = DeviceSpaces(spaces, self.LT1, self.LP, cp).project
         # DLPNO_CC_AMP=<file on scratch>: the amplitudes are saved after every
         # iteration and, when the file exists, read as the starting point
         # (CC restarts across allocations; the DIIS history is saved next to
         # it, ``<file>.diis``, and continued; DLPNO_CC_DIIS_RESUME=0 restarts it)
         amp = os.environ.get('DLPNO_CC_AMP')
+        if amp and project is not None:
+            # The flat files have no metadata identifying the two subspaces.
+            raise NotImplementedError('Independent singles PNOs cannot use DLPNO_CC_AMP')
         if amp and os.path.exists(amp):
             z = np.load(amp)
             self.T1.set_flat(cp.asarray(z['t1']))
@@ -1342,8 +1350,12 @@ class CCSDGPU:
         for it in range(1, opt['MAXITER'] + 1):
             t0 = time.perf_counter()
             R1, R2 = self.residuals()
+            if project is not None:
+                project(R1, R2)
             rn = _rnorm(R1, R2)
             s1, s2 = R1 / self.D1, R2 / self.D2
+            if project is not None:
+                project(s1, s2)
             self.T1 = self.T1 - s1
             self.T = self.T - s2
             n1 = self.T1.flat().size

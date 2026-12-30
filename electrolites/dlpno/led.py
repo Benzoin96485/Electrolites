@@ -519,8 +519,11 @@ def _bases(s, atoms):
     return _basis(s.mol, atoms), _basis(s.auxmol, atoms), jk
 
 
-def _open_reference(s, spin):
-    """Carry the actual frozen-core convention into an open monomer."""
+def _monomer_options(s, spin):
+    """Carry the actual reference and pair conventions into a monomer."""
+    plan = getattr(s, 'fragment_plan', None)
+    if plan is not None and plan.cc_convention != 'default':
+        return {'cc_convention': plan.cc_convention, 'cc_singles_scale': s.cc_singles_scale}
     if spin and s.reference == 'qro':
         fock = getattr(s, 'qro_fock', 'average')
         if fock != 'average':
@@ -534,7 +537,7 @@ def _method(s, opt, triples, spin):
     ignored = {'PNO', 'MAXITER', 'E_CONVERGENCE', 'R_CONVERGENCE',
                'R_CONVERGENCE_MAX', 'R_NORM', 'DIIS_MAX_VECS', 'LOCAL_CONVERGENCE'}
     cuts = {k: v for k, v in opt.items() if k not in ignored}
-    cuts.update(_open_reference(s, spin))
+    cuts.update(_monomer_options(s, spin))
     localizer = 'boys' if s.localizer in ('fb', 'boys_checked') else s.localizer
     return (s.reference if spin else 'rhf', s.frozen_core, localizer,
             't1' if triples == 't' else triples, cuts)
@@ -543,7 +546,8 @@ def _method(s, opt, triples, spin):
 def monomer(driver):
     """Snapshot a completed isolated DLPNO-CCSD or DLPNO-CCSD(T) calculation."""
     s = driver.solver
-    if s is None or 'ccsd' not in driver.e or driver.e_tot is None or s.fragment_plan is not None:
+    if (s is None or 'ccsd' not in driver.e or driver.e_tot is None
+            or (s.fragment_plan is not None and not s.fragment_plan.isolated)):
         raise ValueError('supply a completed, unfragmented CC monomer')
     _validate(s.mf)
     ref = float(getattr(s, 'e_ref', s.mf.e_tot))
@@ -575,7 +579,7 @@ def _projected_lmos(s, f, mf, tol):
     c = mf.mo_coeff
     if c.ndim == 3:
         from .ref_uhf import qro
-        c, _, _ = qro(mf, **_open_reference(s, mol.spin))
+        c, _, _ = qro(mf, **_monomer_options(s, mol.spin))
     nc = count_frozen_core(mol) if s.frozen_core else 0
     na, nb = mol.nelec
     nd = getattr(s, 'nda', s.n)
@@ -663,7 +667,7 @@ def isolated(driver, charges, *, scf_threads=1):
             continue
         from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
         kw = dict(opt)
-        kw.update(_open_reference(s, spin))
+        kw.update(_monomer_options(s, spin))
         pno = kw.pop('PNO')
         stability = driver.uhf_stability
         if spin and s.reference == 'qro' and stability == 'follow':
