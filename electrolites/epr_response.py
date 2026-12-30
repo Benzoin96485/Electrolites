@@ -666,6 +666,11 @@ def zfs(mf, *, spin_spin='uno', formula='neese', soc='exact',
         for name, w, d in zip(('soc_0', 'soc_-1', 'soc_+1'), prefactors, blocks):
             t = w*np.einsum('apq,bpq->ab', z, d)
             parts[name] = .5*(t + t.T)
+    return _zfs_result(parts, residual)
+
+
+def _zfs_result(parts, residual):
+    """Principal values of the sum of contributions in hartree."""
     parts = {k: v*nist.HARTREE2WAVENUMBER for k, v in parts.items()}
     total = sum(parts.values())
     total = total - np.eye(3)*np.trace(total)/3
