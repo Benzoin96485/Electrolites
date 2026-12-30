@@ -33,8 +33,10 @@ def _check_roots(es, indices):
         raise ValueError('select each ADC index once')
     if any(not np.isrealobj(x) or not np.isfinite(x).all() for x in (es.E, es.P, es.U, es.X)):
         raise ValueError('expected finite real EE eigenpairs and moments')
+    tolerance = getattr(es, 'cvs_group_tol', 1.e-9)
     for i in indices:
-        if np.count_nonzero(abs(es.E-es.E[i]) <= 1e-9) > 1:
+        if (np.count_nonzero(abs(es.E-es.E[i]) <= tolerance) > 1
+                or (i == len(es.E)-1 and getattr(es, 'truncated_multiplet', False))):
             raise ValueError('state populations require isolated EE roots')
     if hasattr(es, 'conv'):
         if not np.atleast_1d(es.conv)[list(indices)].all():
@@ -92,6 +94,7 @@ def solve(adc, indices=(0,)):
     ground = pair(frozen + c @ _reference(es, xp) @ c.T)
     states = []
     mol = es.mol.copy()
+    method = 'CVS-EE-ADC(2)' if hasattr(es, 'cvs_core_orbitals') else 'EE-ADC(2)'
     for i, v in zip(indices, vectors.T):
         one = kernel.make_rdm1_eigenvectors(es, v, v)
         excited = pair(frozen + c @ (.5*one) @ c.T)
@@ -101,5 +104,5 @@ def solve(adc, indices=(0,)):
         omega = float(es.E[i])
         energy = float(adc.scf_energy + es.e_corr) + omega
         states.append(State(mol, int(i), energy, omega, float(es.P[i]), ground, excited,
-                            ground, excited, td, td.swapaxes(1, 2), method='EE-ADC(2)'))
+                            ground, excited, td, td.swapaxes(1, 2), method=method))
     return tuple(states)

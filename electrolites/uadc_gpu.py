@@ -86,15 +86,13 @@ def _blocks(kind, occ, vir):
     return i, j, pairs(i)*a, i*j*b, i*j*a, pairs(j)*b
 
 
-def _eris(adc):
-    """Four unrestricted (om|nn) transforms, plus three ladders for full EE."""
-    if adc.with_df is not None:
-        return _adc_df.build(adc)
+def _device_transform(adc):
+    """Conventional MO integrals with a shared optimizer and no host spill."""
     from gpu4pyscf.scf import int4c2e
     from . import fastmp2
 
     if os.environ.get('FASTMP2_HOST'):
-        raise RuntimeError('UADC requires device integrals, unset FASTMP2_HOST')
+        raise RuntimeError('ADC requires device integrals, unset FASTMP2_HOST')
     if max(adc.mol.bas_angular(i) for i in range(adc.mol.nbas)) > int4c2e.LMAX_ON_GPU:
         raise NotImplementedError('angular momentum exceeds the GPU integral limit')
     opt = int4c2e._VHFOpt(adc.mol, 'int2e').build(1e-13)
@@ -102,12 +100,20 @@ def _eris(adc):
     def transform(*coeff):
         size = 8 * np.prod([c.shape[1] for c in coeff], dtype=np.int64)
         if size >= .45 * fastmp2._avail():
-            raise MemoryError('UADC integral block exceeds device budget')
+            raise MemoryError('ADC integral block exceeds device budget')
         block = fastmp2.get_int4c2e_ovpq(adc.mol, *coeff, vhfopt=opt)
         if not isinstance(block, cp.ndarray):
-            raise MemoryError('UADC requires device-resident integral blocks')
+            raise MemoryError('ADC requires device-resident integral blocks')
         return block
 
+    return transform
+
+
+def _eris(adc):
+    """Four unrestricted (om|nn) transforms, plus three ladders for full EE."""
+    if adc.with_df is not None:
+        return _adc_df.build(adc)
+    transform = _device_transform(adc)
     eris = SimpleNamespace(vvvv_p=None, VVVV_p=None, vVvV_p=None, VvVv_p=None)
     coeff = [cp.asarray(c) for c in adc.mo_coeff]
     for p, q in ((0, 0), (1, 1), (0, 1), (1, 0)):
@@ -179,9 +185,9 @@ def _dense_block(sigma, diag, nroots, nsingles, tolerance):
         unit[i] = 0.
     matrix[:nsingles, nsingles:] = matrix[nsingles:, :nsingles].T
     if not bool(cp.isfinite(matrix).all()) or float(cp.max(abs(matrix-matrix.T))) > 1.e-8:
-        raise ArithmeticError('nonfinite or nonsymmetric UADC matrix')
+        raise ArithmeticError('nonfinite or nonsymmetric ADC matrix')
     if float(cp.max(abs(matrix.diagonal()-diag))) > 1.e-8:
-        raise ArithmeticError('inconsistent UADC diagonal')
+        raise ArithmeticError('inconsistent ADC diagonal')
     w, u = cp.linalg.eigh(.5 * (matrix + matrix.T))
     w, x = w[:nroots].copy(), u[:, :nroots].T.copy()
     residual = cp.stack([cp.linalg.norm(sigma(v.copy()) - e*v) for v, e in zip(x, w)])
@@ -200,10 +206,11 @@ def _seeds(diag, blocks, nroots):
     return cp.unique(cp.concatenate(parts))
 
 
-def _solve_block(adc, sigma, diag, nroots, guess, blocks=()):
+def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None):
     """Lowest roots in one symmetric block. Rows hold trial vectors."""
     if blocks and len(diag) <= _DENSE_LIMIT:
-        nsingles = sum(blocks[:2]) if adc.method_type == 'ee' else blocks[0]
+        if nsingles is None:
+            nsingles = sum(blocks[:2]) if adc.method_type == 'ee' else blocks[0]
         return _dense_block(sigma, diag, nroots, nsingles, adc.tol_residual)
 
     # A converged Ritz vector says nothing about an unrepresented symmetry.
@@ -216,7 +223,7 @@ def _solve_block(adc, sigma, diag, nroots, guess, blocks=()):
     room = int(.4 * free // (16 * len(diag)))
     limit = min(len(diag), max(adc.max_space, 2*nstart), room)
     if limit < min(len(diag), 2*nstart):
-        raise MemoryError('UADC Davidson subspace does not fit on this device')
+        raise MemoryError('ADC Davidson subspace does not fit on this device')
     trial = cp.zeros((len(idx), len(diag)))
     trial[cp.arange(len(idx)), idx] = 1.
     if guess is not None:
@@ -246,7 +253,7 @@ def _solve_block(adc, sigma, diag, nroots, guess, blocks=()):
     for cycle in range(adc.max_cycle):
         sub = trial @ images.T
         if not bool(cp.isfinite(sub).all()) or float(cp.max(abs(sub-sub.T))) > 1.e-8:
-            raise ArithmeticError('nonfinite or nonsymmetric UADC projected matrix')
+            raise ArithmeticError('nonfinite or nonsymmetric ADC projected matrix')
         w, c = cp.linalg.eigh(.5*(sub + sub.T))
         w, c = w[:nwant], c[:, :nwant]
         x = c.T @ trial

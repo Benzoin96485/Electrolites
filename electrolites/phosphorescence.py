@@ -8,7 +8,6 @@ from pyscf.data import nist
 
 from . import _vibronic as vib
 from . import vibronic
-from ._population import host
 from .vibrations import _real
 
 __all__ = ['spectrum', 'adiabatic_hessians', 'from_td', 'run']
@@ -32,17 +31,13 @@ def _populations(energies, temperature, populations):
 
 
 def _moments(x, shape, name):
-    a = np.asarray(host(x), dtype=complex)
-    if a.shape != shape or not np.isfinite(a).all():
-        raise ValueError(f'expected finite {name} with shape {shape}')
-    # Nuclear wavefunctions are real. The real and imaginary dipole matrix
-    # elements contribute separate squares, including their own FC-HT cross term.
-    return a, np.concatenate((a.real, a.imag), axis=-1)
+    a = vibronic._moment(x, shape, name).astype(complex, copy=False)
+    return a, vibronic._pack(a)
 
 
 def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
              temperature=298.15, gamma=50., sigma=0., excited_frequency=None,
-             duschinsky=None, dipole_derivative=None, populations=None, measure='normalized'):
+             duschinsky=None, dipole_derivative=None, populations=None, measure='normalized', backend='cpu'):
     """Return three sublevel spectra and their population-weighted sum.
 
     e00 is a common origin or three positive origins in cm^-1. Supply
@@ -59,8 +54,10 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
     The default includes the normalization Jacobian for projected modes.
     measure='ground' integrates the original oscillators in dQ_g directly
     for comparison with ESD. It can change the integrated strength when
-    the mode transformation is nonorthogonal.
+    the mode transformation is nonorthogonal. backend='gpu' selects
+    CuPy for the spectral integration. Returned arrays are NumPy arrays.
     """
+    vibronic._check_backend(backend)
     if measure not in ('normalized', 'ground'):
         raise ValueError("measure must be 'normalized' or 'ground'")
     ground, excited, k, overlap = vib.harmonic_modes(
@@ -95,7 +92,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
             if energy not in cache:
                 cache[energy] = vibronic._integrate(
                     ground, excited, k, np.ones(1), overlap, None, energy, grid,
-                    vibronic._KT*temperature, gamma, sigma)
+                    vibronic._KT*temperature, gamma, sigma, backend=backend)
             lines, integrals, points[i] = cache[energy]
             scale = norm2
         else:
@@ -104,7 +101,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
                 continue
             lines, integrals, points[i] = vibronic._integrate(
                 ground, excited, k, mu[i]/np.sqrt(scale), overlap, d[i]/np.sqrt(scale),
-                energy, grid, vibronic._KT*temperature, gamma, sigma)
+                energy, grid, vibronic._KT*temperature, gamma, sigma, backend=backend)
             fc[i] = photons*norm2*lines[:, 3]
         density[i] = photons*scale*lines[:, 1]
         rates[i] = scale*integrals[1]
@@ -116,7 +113,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
                   gamma=gamma, sigma=sigma, populations=weights, quadrature_points=points, measure=measure,
                   sublevel_rate_density=density, sublevel_phosphorescence=density*power,
                   sublevel_rates=rates, rate_density=total, phosphorescence=total*power,
-                  radiative_rate=float(weights @ rates))
+                  radiative_rate=float(weights @ rates), spectral_backend=backend)
     if derivative is not None:
         result.update(dipole_derivative=derivative, sublevel_phosphorescence_fc=fc*power,
                       sublevel_phosphorescence_ht=(density-fc)*power,
@@ -126,12 +123,13 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
 
 
 def adiabatic_hessians(mol, hessian, triplet_mol, triplet_hessian, adiabatic_energy,
-                       transition_dipole, *, grid, mass=None, **options):
+                       transition_dipole, *, grid, mass=None, backend='cpu', **options):
     """Use aligned minima and supplied sublevel moments in the ground frame.
 
     Supply one or three electronic gaps in Hartree, excluding zero-point
     energies. The three sublevels share a geometry and a force constant matrix.
     """
+    vibronic._check_backend(backend)
     gaps = _real(adiabatic_energy, 'adiabatic energy')
     if gaps.shape not in ((), (3,)) or np.any(gaps <= 0.):
         raise ValueError('expected one or three positive adiabatic energies')
@@ -139,14 +137,14 @@ def adiabatic_hessians(mol, hessian, triplet_mol, triplet_hessian, adiabatic_ene
                                       float(gaps.flat[0]), transition_dipole, mass, project_excited=True)
     info['adiabatic_energy'] = gaps*vib._WN
     model['e00'] = info['adiabatic_energy']+info['zero_point_shift']
-    return dict(spectrum(**model, grid=grid, **options), **info)
+    return dict(spectrum(**model, grid=grid, backend=backend, **options), **info)
 
 
 def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutoff=0.,
             triplet_mol=None, triplet_hessian=None, adiabatic_energy=None,
             temperature=298.15, gamma=50., sigma=0., populations=None, resolve_splitting=True,
             dipole_derivative=None, ht_step=None, method='exact', somf_device='auto',
-            dipole_model='response', measure='normalized'):
+            dipole_model='response', measure='normalized', spectral_backend='cpu'):
     """Mix the spin-free states and emit from a one-based parent triplet root.
 
     The default surface uses the total spin-free triplet gradient. For two
@@ -156,14 +154,17 @@ def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutof
     is false. Boltzmann weights always include the mixed level splittings.
     Set ht_step to a positive normal-coordinate increment to differentiate
     the mixed moments numerically at the ground minimum.
+    spectral_backend selects the integrator independently of the SCF backend.
     """
+    vibronic._check_backend(spectral_backend)
     model, info = _td_model(singlets, triplets, state, hessian=hessian, mass=mass, cutoff=cutoff,
                             triplet_mol=triplet_mol, triplet_hessian=triplet_hessian,
                             adiabatic_energy=adiabatic_energy, temperature=temperature,
                             populations=populations, resolve_splitting=resolve_splitting,
                             dipole_derivative=dipole_derivative, ht_step=ht_step, method=method,
                             somf_device=somf_device, dipole_model=dipole_model)
-    return dict(spectrum(**model, grid=grid, gamma=gamma, sigma=sigma, measure=measure), **info)
+    return dict(spectrum(**model, grid=grid, gamma=gamma, sigma=sigma, measure=measure,
+                         backend=spectral_backend), **info)
 
 
 def _td_model(singlets, triplets, state, *, hessian=None, mass=None, cutoff=0.,
@@ -221,14 +222,16 @@ def _td_model(singlets, triplets, state, *, hessian=None, mass=None, cutoff=0.,
 
 
 def run(mf, nroots=4, *, grid, state=1, tda=True, solver='auto', conv_tol=1e-9,
-        max_cycle=200, lindep=None, **options):
+        max_cycle=200, lindep=None, spectral_backend='cpu', **options):
     """Solve both restricted spin channels on a converged SCF reference.
 
-    nroots is per channel. Remaining options go to from_td.
+    nroots is per channel. spectral_backend selects the profile integrator.
+    Remaining options go to from_td.
     """
     from . import soc_td
 
+    vibronic._check_backend(spectral_backend)
     channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep)
-    result = from_td(*channels, state, grid=grid, **options)
+    result = from_td(*channels, state, grid=grid, spectral_backend=spectral_backend, **options)
     result['soc'].metadata.update(meta)
     return result

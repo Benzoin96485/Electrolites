@@ -426,6 +426,9 @@ register('uadc_tracking', 'uadc_tracking',
 register('uadc_population', 'uadc_population',
          doc='[G15] Spin-resolved fixed-orbital UADC(2) state populations, '
              'EE transition orbitals and charged-state Dyson analysis')
+register('radc_cvs', 'radc_cvs',
+         doc='[G06, G12] Spin-adapted molecular RHF CVS-IP and CVS-EE ADC(2) '
+             'for doublet XPS and singlet XAS on one GPU (CVSIP, CVSEE).')
 register('uadc_cvs', 'uadc_cvs',
          doc='[G12] Molecular CVS-IP-UADC(2), Dyson orbitals and spin-resolved '
              'XPS for UHF references (uadc_cvs.CVSIP)')
@@ -483,16 +486,16 @@ register('rraman', 'rraman',
              'or supplied harmonic surfaces with Duschinsky mixing.')
 register('vibronic', 'vibronic',
          doc='[roadmap G14] Thermal absorption, fluorescence and radiative rates '
-             'with Duschinsky mixing and optional linear transition dipole derivatives.')
+             'with Duschinsky mixing, linear dipole derivatives and CPU or GPU quadrature.')
 register('phosphorescence', 'phosphorescence',
          doc='[roadmap G14] Spin-orbit mixed triplet emission, resolved sublevel '
-             'spectra and thermal radiative rates from restricted TDA or TDHF/TDDFT.')
+             'spectra and thermal radiative rates with CPU or GPU quadrature.')
 register('nonradiative', 'nonradiative',
          doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
              'conversion rates with spin-orbit or nonadiabatic couplings.')
 register('chiroptical', 'chiroptical',
          doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
-             'and phosphorescence with electric and magnetic transition moments.')
+             'and phosphorescence with CPU or GPU spectral integration.')
 register('asa', 'asa',
          doc='[roadmap G14] Absorption band fitting and joint absorption and resonance '
              'Raman excitation profile fitting with optional GPU quadrature.')

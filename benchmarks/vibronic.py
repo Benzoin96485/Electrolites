@@ -121,7 +121,7 @@ def cases(path=DATA):
     return {name: dict(row, model=surfaces[row['surface']]) for name, row in rows.items()}
 
 
-def run(row, *, electronic=False, gpu=False, native=False):
+def run(row, *, electronic=False, gpu=False, native=False, spectral_backend='cpu'):
     """Evaluate the two ORCA windows with one electronic reference."""
     model = row['model']
     options = {key: row[key] for key in ('temperature', 'gamma', 'sigma')}
@@ -148,17 +148,17 @@ def run(row, *, electronic=False, gpu=False, native=False):
                 if key in model:
                     kw[key] = model[key]
             r = vibronic.spectrum(freq, model['displacement'], model['e00'],
-                                  target.get('dipole', model['transition_dipole']), **kw)
+                                  target.get('dipole', model['transition_dipole']), backend=spectral_backend, **kw)
         elif 'es' in model:
             r = vibronic.adiabatic_hessians(mol, h, excited, he, model['adiabatic_cm']/nist.HARTREE2WAVENUMBER,
-                                             model['transition_dipole'], mass=mass, **kw)
+                                             model['transition_dipole'], mass=mass, backend=spectral_backend, **kw)
         elif not results or ht:
             r = vibronic.from_td(td, model['state'], mass=mass, hessian=None if native else h,
-                                  ht_step=.01 if ht else None, **kw)
+                                  ht_step=.01 if ht else None, spectral_backend=spectral_backend, **kw)
         else:
             ref = results['fluorescence']
             r = vibronic.spectrum(ref['mode_frequency'], ref['displacement'], ref['e00'],
-                                  ref['transition_dipole'], **kw)
+                                  ref['transition_dipole'], backend=spectral_backend, **kw)
         results[channel] = r
     return results
 
@@ -193,7 +193,9 @@ def main():
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--case', action='append')
     parser.add_argument('--electronic', action='store_true')
-    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--gpu', action='store_true', help='use GPU electronic structure')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='select the profile integrator independently of the electronic driver')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     args = parser.parse_args()
@@ -209,8 +211,9 @@ def main():
     for name in args.case or rows:
         row = rows[name]
         results = run(row, electronic=args.electronic or args.gpu or args.native_hessian,
-                      gpu=args.gpu, native=args.native_hessian)
+                      gpu=args.gpu, native=args.native_hessian, spectral_backend=args.spectral_backend)
         print(json.dumps(dict(case=name, backend=results['fluorescence'].get('backend', 'modes'),
+                              spectral_backend=results['fluorescence']['spectral_backend'],
                               **compare(row, results))), flush=True)
 
 

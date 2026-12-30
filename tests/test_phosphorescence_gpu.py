@@ -24,7 +24,9 @@ def test_triplet_emission(name):
     row = CASES[name]
     options = dict(electronic=True, native=name in ('cf2', 'h2o-pbe0'), resolve_splitting=True)
     cpu = run(row, **options)
-    gpu = run(row, gpu=True, **options)
+    backend = 'gpu' if name in ('water-ht', 'tdhf-ht', 'cf2') else 'cpu'
+    gpu = run(row, gpu=True, spectral_backend=backend, **options)
+    assert gpu['spectral_backend'] == backend
     assert gpu['backend'] == 'gpu'
     assert gpu['soc'].metadata['response_backend'] == 'gpu'
     np.testing.assert_array_equal(gpu['soc_indices'], cpu['soc_indices'])
@@ -43,7 +45,7 @@ def test_triplet_emission(name):
 def test_device_moments():
     mu = cp.eye(3)*1j
     r = ph.spectrum(cp.asarray([500.]), cp.asarray([-.4]), cp.asarray([21000., 21001., 21002.]), mu,
-                    grid=cp.linspace(18000., 22000., 250), dipole_derivative=mu[:, None]*.05)
+                    grid=cp.linspace(18000., 22000., 250), dipole_derivative=mu[:, None]*.05, backend='gpu')
     assert isinstance(r['sublevel_rates'], np.ndarray)
     np.testing.assert_array_equal(r['transition_dipole'], mu.get())
     assert r['radiative_rate'] > 0.

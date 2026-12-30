@@ -127,7 +127,8 @@ def _complex(x):
     return x[..., 0]+1j*x[..., 1]
 
 
-def run(row, *, electronic=False, gpu=False, native=False, measure='ground', resolve_splitting=False):
+def run(row, *, electronic=False, gpu=False, native=False, measure='ground', resolve_splitting=False,
+        spectral_backend='cpu'):
     """Replay printed modes or recompute the electronic state interaction."""
     options = {k: row[k] for k in ('temperature', 'gamma', 'sigma')}
     options.update(grid=np.linspace(*row['grid']), measure=measure)
@@ -139,7 +140,8 @@ def run(row, *, electronic=False, gpu=False, native=False, measure='ground', res
             tri, he, _ = inputs(row['triplet'])
             options.update(triplet_mol=tri, triplet_hessian=he, adiabatic_energy=row['adiabatic_cm']/_WN)
         return ph.run(mf, row['nroots'], state=row['state'], tda=row['tda'], hessian=None if native else h,
-                      mass=mass, ht_step=.01 if ht else None, resolve_splitting=resolve_splitting, **options)
+                      mass=mass, ht_step=.01 if ht else None, resolve_splitting=resolve_splitting,
+                      spectral_backend=spectral_backend, **options)
 
     # ORCA prints Q_t = J Q_g + K for emission. Invert that relation
     # including both frequency factors before calling the ground-frame API.
@@ -155,7 +157,7 @@ def run(row, *, electronic=False, gpu=False, native=False, measure='ground', res
         options['dipole_derivative'] = d*np.sqrt(_WN/freq[:, None])
     mu = _complex(np.array([v['dipole'] for v in row['levels']]))
     options['temperature'] = row['vibrational_temperature']
-    return ph.spectrum(freq, -k, row['e00'], mu, populations=_weights(row), **options)
+    return ph.spectrum(freq, -k, row['e00'], mu, populations=_weights(row), backend=spectral_backend, **options)
 
 
 def compare(row, result):
@@ -193,7 +195,9 @@ def main():
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--case', action='append')
     parser.add_argument('--electronic', action='store_true')
-    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--gpu', action='store_true', help='use GPU electronic structure')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='select the profile integrator independently of the electronic driver')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     parser.add_argument('--measure', choices=('normalized', 'ground'), default='ground')
@@ -212,8 +216,9 @@ def main():
     for name in args.case or rows:
         row = rows[name]
         r = run(row, electronic=electronic, gpu=args.gpu, native=args.native_hessian,
-                measure=args.measure, resolve_splitting=args.resolve_splitting)
-        print(json.dumps(dict(case=name, backend=r.get('backend', 'modes'), **compare(row, r))), flush=True)
+                measure=args.measure, resolve_splitting=args.resolve_splitting, spectral_backend=args.spectral_backend)
+        print(json.dumps(dict(case=name, backend=r.get('backend', 'modes'), spectral_backend=r['spectral_backend'],
+                              **compare(row, r))), flush=True)
 
 
 if __name__ == '__main__':

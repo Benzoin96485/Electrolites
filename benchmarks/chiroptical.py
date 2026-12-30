@@ -141,7 +141,7 @@ def extract(fine, coarse, *, full_grid=False):
     return dict(version='ORCA 7.0.0', cases=cases)
 
 
-def run(row, *, gpu=False, native=False, include_spin=False):
+def run(row, *, gpu=False, native=False, include_spin=False, spectral_backend='cpu'):
     """Recompute both moments, energy, gradient and optional Hessian independently."""
     mol, h, mass = inputs(row)
     mf = scf_driver(row, mol, gpu=gpu, level=7)
@@ -151,10 +151,10 @@ def run(row, *, gpu=False, native=False, include_spin=False):
     else:
         options.update(dipole_origin=row['dipole_origin'])
     return chiroptical.run(mf, row['nroots'], grid=np.linspace(*row['grid']), mass=mass,
-                           hessian=None if native else h, **options)
+                           hessian=None if native else h, spectral_backend=spectral_backend, **options)
 
 
-def replay_ht(row, *, align=False):
+def replay_ht(row, *, align=False, spectral_backend='cpu'):
     """Replay printed displaced moments with raw or common-phase differences.
 
     This checks the sensitivity of the reference. The electronic driver
@@ -181,7 +181,8 @@ def replay_ht(row, *, align=False):
     return chiroptical.spectrum(row['frequency'][-len(k):], k, row['e00'], mu[..., :3], mu[..., 3:],
                                 dipole_derivative=deriv[..., :3], magnetic_derivative=deriv[..., 3:],
                                 dipole_origin=row['dipole_origin'], grid=np.linspace(*row['grid']),
-                                gamma=row['gamma'], sigma=row['sigma'], temperature=row['temperature'])
+                                gamma=row['gamma'], sigma=row['sigma'], temperature=row['temperature'],
+                                backend=spectral_backend)
 
 
 def compare_moments(row, result, *, align=False):
@@ -306,7 +307,9 @@ def main():
     parser.add_argument('--full-grid', action='store_true')
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--case', action='append')
-    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--gpu', action='store_true', help='use GPU electronic structure')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='select the profile integrator independently of the electronic driver')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     parser.add_argument('--include-spin', action='store_true')
@@ -334,10 +337,12 @@ def main():
                 parser.error(f'{name} has no printed displaced moments')
             continue
         if args.replay_ht:
-            result = replay_ht(row, align=args.replay_ht == 'aligned')
+            result = replay_ht(row, align=args.replay_ht == 'aligned', spectral_backend=args.spectral_backend)
         else:
-            result = run(row, gpu=args.gpu, native=args.native_hessian, include_spin=args.include_spin)
-        report = dict(case=name, e00=np.asarray(result['e00']).tolist(),
+            result = run(row, gpu=args.gpu, native=args.native_hessian, include_spin=args.include_spin,
+                         spectral_backend=args.spectral_backend)
+        report = dict(case=name, backend=result.get('backend', 'modes'),
+                      spectral_backend=result['spectral_backend'], e00=np.asarray(result['e00']).tolist(),
                       metrics=compare(row, result, diagnose_ht=args.diagnose_ht))
         if args.compare_moments:
             report['moment_phase'] = args.compare_moments
