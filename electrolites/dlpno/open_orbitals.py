@@ -228,10 +228,12 @@ def _quasi_restricted(c0, s, densities, n):
     return frame + c0 @ (k-k.T)
 
 
-def _freeze(c, f, nc, nd):
+def _freeze(c, f, nc, nd, *, qro_fock='average'):
     if not nc or nc == nd:
         return c
-    matrix = c.T @ ((f[0]+f[1])*.5) @ c
+    # Use the same UHF operator that separated core and valence in qro().
+    fock = f[1] if qro_fock == 'spin_blocks' else (f[0]+f[1])*.5
+    matrix = c.T @ fock @ c
     core, active = slice(0, nc), slice(nc, nd)
     k = ad.Numpy().zeros(matrix.shape)
     k[active, core] = _separate_blocks(matrix, active, core, tolerance=1e-9,
@@ -328,7 +330,7 @@ class OrbitalInputs:
         else:
             c = _rohf(c0, s, mu, fixed, self.n, diagnostics)
             canonical = _fock(mu, fixed, [_density(c, no) for no in self.n])
-        self.c = c = _freeze(c, canonical, base.ncore, nb)
+        self.c = c = _freeze(c, canonical, base.ncore, nb, qro_fock=base.qro_fock)
         dm = [_density(c, no) for no in self.n]
         self.f = _fock(mu, fixed, dm)
         # E_ref is the QRO determinant energy, generally nonstationary
