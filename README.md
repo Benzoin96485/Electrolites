@@ -451,7 +451,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
 | [Cavities, cavitation and dispersion](docs/M3_CAVITY_TERMS.md) | `drop`, `isodensity`, `nonelectrostatic.solvation` [E] | SvdW-DROP and self-consistent density contours. Accessible-area terms for H, C, N and O with explicit nonaqueous number densities |
-| [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies and gradients. Retain negative amplitudes by default or set `suppress_negative=True` |
+| [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies, gradients and [analytic Hessians](docs/M3_PRESSURE_HESSIAN.md) on CPU and GPU. Retain negative amplitudes by default or set `suppress_negative=True` |
 | [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |

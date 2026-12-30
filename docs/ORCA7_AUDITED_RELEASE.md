@@ -25,7 +25,7 @@ and a reproduction of an experiment are separate claims.
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
 | Liquid thermodynamics | [openCOSMO-RS 24a](M6_COSMORS.md), [partial enthalpies](M6_COSMORS_RESPONSE.md) and [conformer equilibrium](M6_COSMORS_CONFORMERS.md) | Neutral mixtures. Single conformers and 298.15 K for pure-solvent ΔG. Published parameters and centroid volumes by default. ORCA parameter and volume choices are explicit. |
-| Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md) | Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
+| Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md), [analytic pressure Hessians](M3_PRESSURE_HESSIAN.md) and [GPU response controls](M3_PRESSURE_GPU_RESPONSE.md) | Static pressure and fixed radii. Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ is an energy solver for small systems. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
@@ -89,6 +89,10 @@ controls. Some tests require an actual CUDA device.
 ```bash
 export PYTHONPATH="$PWD"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q -rs tests/test_pressure*.py tests/test_cavity_terms.py tests/test_moist*.py
+python -m benchmarks.pressure_hessian --case water_rhf_pv --surface DROP
+python -m benchmarks.pressure_shift --gpu --check-denominator
+python -m benchmarks.pressure_grid_control
 python -m pytest -q -rs tests/test_dlpno_fragment*.py tests/test_fic_nevpt*.py
 python -m benchmarks.dlpno_fragment_gradient gross
 python -m benchmarks.dlpno_fragment_gradient ccsd

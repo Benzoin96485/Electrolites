@@ -370,7 +370,7 @@ register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
-         doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies and gradients.')
+         doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')
