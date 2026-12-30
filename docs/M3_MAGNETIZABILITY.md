@@ -179,20 +179,21 @@ drops both potential derivatives but retains the solution orbitals.
 | Molecule and method | Potential | Complete | Orbitals only |
 |---|---|---:|---:|
 | H₄ RHF | Gaussian | 7.41e-7 | 0.2364 |
-| H₃ UHF | Point | 7.50e-8 | 0.0350 |
-| H₃ TPSS | Gaussian | 8.30e-8 | 0.0394 |
-| H₄ CAM-B3LYP | Point | 8.14e-7 | 0.2193 |
+| H₃ UHF | Point | 7.98e-8 | 0.0350 |
+| H₃ TPSS | Gaussian | 8.29e-8 | 0.0394 |
+| H₄ CAM-B3LYP | Point | 8.15e-7 | 0.2193 |
 
 `python -m benchmarks.magnetizability_pcm` replays 24 ORCA 7.0.0
 C-PCM water controls on two Lebedev grids (110 and 590 per atom).
 `--write-inputs DIR` and `--collect DIR` regenerate the archive, including
 the grid count read from each `calc.cpcm`. The comparison uses the point
 option above. Across both grids the largest tensor element deviations
-were 3.60e-6 a.u. for HF and UHF, 3.50e-5 for the GGA and global
-hybrids and 1.84e-5 for TPSS and TPSSh. The largest CPU/GPU differences
-in isotropic magnetizability were 1.76e-6 over all 24 cases and 1.56e-8
+were 5.26e-6 a.u. for HF and UHF, 3.47e-5 for the GGA and global
+hybrids and 1.80e-5 for TPSS and TPSSh. The largest CPU/GPU differences
+in isotropic magnetizability were 9.78e-7 over all 24 cases and 8.48e-8
 over the six meta-GGA cases. The corresponding SCF energies on the two
-backends agree to 9.3e-12 hartree. For DFT the SCF and native grids differ.
+backends agree to 9.3e-12 hartree. Both use a vacuum density for HO₂.
+For DFT the SCF and native grids differ.
 
 The four CAM-B3LYP runs retain the [translation discrepancy](ORCA7_DISCREPANCIES.md#cam-b3lyp-magnetizability-in-c-pcm).
 Use `--diagnose` to change only the explicit exchange contribution.
