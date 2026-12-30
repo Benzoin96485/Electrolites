@@ -130,6 +130,14 @@ its trace equal to the Fermi contact and the EFG is traceless to
 within 2.3e−13 a.u. The [native zero-cut comparison](DLPNO_HFC_ORCA7.md)
 is a separate check.
 
+A fresh run of the public rank-77 command below reached 25.608 GiB
+and reproduced the exact device table sizes. Relative to the archived
+rank-77 run the largest differences were 1.14e−13 Eh, 8.31e−10 MHz
+in the HFC tensor and 8.19e−12 a.u. in the EFG tensor. Its differences
+from CPU UCCSD were 3.55e−12 Eh, 3.79e−8 MHz and 7.25e−11 a.u.,
+respectively. The archived values are examples of numerical agreement.
+Do not expect bitwise reproducibility of parallel sums.
+
 ## Reproduction and checks
 
 [The benchmark](../benchmarks/dlpno_hfc.py) reports the process peak
