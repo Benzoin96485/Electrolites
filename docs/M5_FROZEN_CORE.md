@@ -40,7 +40,7 @@ Error of the frozen-core MRCI energy for HF, 6-31G, CAS(8,5):
 | the same, rotated by 0.1 | 6.8e-3 | 2.4 |
 
 The check is part of `mrci`, `fic_mrci`, `fic_nevpt`, `dcdcas`, `ac0`, `caspt2_gpu`,
-`fic_nevpt2_gpu`, `sci_nevpt2` and `mrpt2_multistate`.
+[`caspt2k`](M5_CASPT2K.md), `fic_nevpt2_gpu`, `sci_nevpt2` and `mrpt2_multistate`.
 
 ## Choosing the core orbitals
 
@@ -72,5 +72,6 @@ The result is a CASCI for the new orbitals, not a new CASSCF minimum.
 
 ## Tests
 
-`tests/test_frozen_core.py`: detection and repair for six methods, the measure for two levels, the
+`tests/test_frozen_core.py` checks detection and repair for seven methods, including
+both CASPT2 models on CPU and GPU. It also tests the measure for two levels, the
 dissociation limit of HF against the CISD energy of the atoms, state averaging and input checks.

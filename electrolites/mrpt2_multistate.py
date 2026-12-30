@@ -151,6 +151,7 @@ class _MultiState(lib.StreamObject):
         self.verbose = mc.verbose
         self.stdout = mc.stdout
         self.states = states
+        self.converged = False
         self.nfrozen = nfrozen
         # the off-diagonal <I|H|Psi_J^(1)> are linear in the error of the
         # first-order functions (the diagonal is a Hylleraas functional):
@@ -181,6 +182,7 @@ class _MultiState(lib.StreamObject):
         self.e_single = np.diag(heff).copy()
         e, si = np.linalg.eigh(heff)
         self.e_tot, self.si = e, si
+        self.converged = bool(all(p.converged for p in self.pts) and np.isfinite(e).all())
         for k, ek in enumerate(e):
             log.note('%s state %d  E = %.12f  (single state %.12f)', label,
                      k, ek, self.e_single[k])
@@ -255,10 +257,20 @@ class MSCASPT2(_MultiState):
     """MS-CASPT2 (default), XMS-CASPT2 (``xms=True``) or XDW-CASPT2
     (``zeta`` in Eh^-2, e.g. 50; ``zeta=inf`` is RMS-CASPT2).  After
     ``kernel`` also ``u_xms`` (rotation, columns) and, for XDW,
-    ``xdw_weights``."""
+    ``xdw_weights``.
+
+    ``h0='koopmans'`` takes every state's first-order function from its
+    own CASPT2-K (``caspt2k.CASPT2K``), MS-CASPT2 only: XMS, XDW and the
+    MS-MR contraction need Koopmans matrices of averaged or rotated
+    states, which the CASPT2-K article does not define.
+    ``backend='cpu'`` (an option of the single states) is supported
+    without the MS-MR contraction."""
 
     def __init__(self, mc, states=None, nfrozen=0, xms=False, zeta=None,
-                 msmr=False, **options):
+                 msmr=False, h0='fock', **options):
+        if h0 not in ('fock', 'koopmans'):
+            raise ValueError("h0 must be 'fock' or 'koopmans'")
+        self.h0 = h0
         _MultiState.__init__(self, mc, states, nfrozen, **options)
         self.xms = xms
         self.zeta = zeta
@@ -270,6 +282,8 @@ class MSCASPT2(_MultiState):
             return 'RMS-CASPT2' if np.isinf(self.zeta) else 'XDW-CASPT2'
         if self.msmr:
             return 'XMS-CASPT2 (MS-MR)'
+        if self.h0 == 'koopmans':
+            return 'MS-CASPT2-K'
         return 'XMS-CASPT2' if self.xms else 'MS-CASPT2'
 
     def _rotate(self, cis, e_cas):
@@ -281,6 +295,7 @@ class MSCASPT2(_MultiState):
         dm1 /= len(cis)
         dm_ao = ca @ dm1 @ ca.T
         pt = C.CASPT2(mc, nfrozen=self.nfrozen)
+        pt.backend = self.options.get('backend', 'gpu')
         pt.fock_dm_ao = dm_ao
         f, _ = pt._fock(np.asarray(mc.mo_coeff), cis[0])
         fa = f[ncore:ncore + n, ncore:ncore + n]
@@ -298,11 +313,18 @@ class MSCASPT2(_MultiState):
         return dm_ao, rot, u.T @ np.diag(e_cas) @ u
 
     def kernel(self):
+        self.converged = False
         log = logger.new_logger(self)
         roots, cis, e_cas = _states(self.mc, self.states)
         cis = self._project(cis)
         m = len(roots)
+        if self.h0 == 'koopmans' and (self.xms or self.msmr or
+                                      self.zeta is not None):
+            raise ValueError('CASPT2-K is defined for MS-CASPT2 only, not '
+                             'for XMS, XDW or the MS-MR contraction')
         if self.msmr:
+            if self.options.get('backend', 'gpu') != 'gpu':
+                raise ValueError('the MS-MR contraction runs on the GPU only')
             if self.zeta is not None or not self.xms:
                 raise ValueError('the MS-MR contraction is for XMS-CASPT2 '
                                  '(xms=True, no zeta)')
@@ -334,7 +356,10 @@ class MSCASPT2(_MultiState):
                    for c in cis]
         else:
             h0 = np.diag(e_cas)
-            pts = [self._single(C.CASPT2, root=r) for r in roots]
+            cls = C.CASPT2
+            if self.h0 == 'koopmans':
+                from electrolites.caspt2k import CASPT2K as cls
+            pts = [self._single(cls, root=r) for r in roots]
         self.pts = pts
         heff = h0.copy()
         for j, pt in enumerate(pts):
@@ -404,6 +429,8 @@ class _MSMR(C.CASPT2):
         return [(a0, min(a0 + ca, nv)) for a0 in range(0, nv, ca)]
 
     def kernel(self, cis):
+        self.converged = False
+        self.cycles, self.residual_norm = 0, None
         log = logger.new_logger(self)
         if self.ipea:
             log.warn('IPEA shift with the MS-MR contraction: own definition '
@@ -492,6 +519,8 @@ class _MSMR(C.CASPT2):
         if self.coupled:
             x = [-v / d for v, d in zip(vr, den)]
             x = self._pcg_ms(subs, vr, den, x, log)
+        else:
+            self.converged = True
         e_cl = self._energies_ms(subs, vt, x, dn)
         norm = cp.asnumpy(self._dot(x, x))
         b = cp.asnumpy(cp.einsum('mrk,nrk->mn', vt[0], x[0])) if subs \
@@ -529,6 +558,7 @@ class _MSMR(C.CASPT2):
         self.e_corr_ms = np.array(e2)
         self.norm_ms = norm
         self.b = b
+        self.converged = bool(self.converged and np.isfinite(b).all())
         tm['total'] = time.perf_counter() - t0
         for nn in range(m):
             log.info('MS-MR state %d  E2 = %.12f  (CASPT2-D %.12f)', nn,
@@ -724,14 +754,22 @@ class _MSMR(C.CASPT2):
         rz = cp.asnumpy(self._dot(r, z))
         bnorm = np.sqrt(cp.asnumpy(self._dot(vt, vt)))
         tol = MS_CONV_TOL if self.conv_tol is None else self.conv_tol
-        for it in range(self.max_cycle):
+        C._check_pcg(self.max_cycle, tol)
+        self.converged = False
+        for it in range(self.max_cycle + 1):
             rn = np.sqrt(cp.asnumpy(self._dot(r, r)))
             log.debug('  PCG %3d  |r| = %s', it, rn)
-            if np.all(rn < tol * np.maximum(bnorm, 1e-30)):
+            active = rn >= tol * np.maximum(bnorm, 1e-30)
+            if np.isfinite(rn).all() and not np.any(active):
+                self.converged = True
+                log.info('MS-MR CASPT2 PCG converged in %d iterations', it)
+                break
+            if it == self.max_cycle or not np.isfinite(rn).all():
+                log.warn('MS-MR CASPT2 PCG not converged: |r| = %s', rn)
                 break
             ap = apply(p)
             pap = cp.asnumpy(self._dot(p, ap))
-            alpha = col(np.where(pap > 0, rz / np.where(pap > 0, pap, 1),
+            alpha = col(np.where(active & (pap > 0), rz / np.where(pap > 0, pap, 1),
                                  0.))
             x = [xi + alpha * pi for xi, pi in zip(x, p)]
             r = [ri - alpha * a for ri, a in zip(r, ap)]
@@ -741,10 +779,8 @@ class _MSMR(C.CASPT2):
                                 0.))
             p = [zi + beta * pi for zi, pi in zip(z, p)]
             rz = rz_new
-        else:
-            log.warn('MS-MR CASPT2 PCG not converged: |r| = %s', rn)
         self.cycles = it
-        log.info('MS-MR CASPT2 PCG converged in %d iterations', it)
+        self.residual_norm = rn.copy()
         return x
 
     # ------------------------------------------------ the H class by blocks
@@ -828,6 +864,7 @@ class QDNEVPT2(_MultiState):
         self.contraction = contraction
 
     def kernel(self):
+        self.converged = False
         log = logger.new_logger(self)
         roots, cis, e_cas = _states(self.mc, self.states)
         cis = self._project(cis)

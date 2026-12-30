@@ -106,6 +106,66 @@ grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
 It leaves a 0.0615 TightPNO difference. The latter is unresolved.
 The comparison does not establish an error in the native quantities.
 
+## Translating a COSMO-RS solute
+
+In [two ORCA 7.0.0 controls](M6_COSMORS.md#controlled-differences),
+translating the solute by (8, 6, −4) Å changed its computed solvation
+free energy in water by −0.013933 kcal/mol for acetone and +0.004006
+kcal/mol for methanol. The gas and conductor energies were stable within
+1e−10 Eh. The area-weighted normal sum predicted the volume change before
+the translated runs. Replacing only the volume in the original surface
+file reproduced the shifted free energies to within 9.54e−7 kcal/mol.
+The default volume integral here uses coordinates relative to the atomic
+centroid. The file and laboratory-origin conventions remain available.
+
+A separate acetone discrepancy with independently generated surfaces
+dropped from 0.00930 to 0.0000122 kcal/mol on tightening the SCF in the
+native single points. Refining only the grid gave 0.00929 kcal/mol.
+This sensitivity does not account for the whole methanol discrepancy.
+The same report also separates the ring count in the generated benzene
+and THF inputs from its energetic contribution.
+
+## Class A denominators in CASPT2-K
+
+Re-solve CASCI on the inactive and active orbitals from 11 ORCA 7.0.0
+checkpoints. For the 12 states, both packed coefficient spectra agree to
+5.05e−7, and classes B through H agree within 6.3e−10 Eh on the diagonal.
+For N₂ at 1.12 Å the class A one-body lower bound is +1.038466 Eh, while
+the reported ITUV minimum is −756.4397 Eh. Ten reported values fall below
+the [conditional bound](M5_CASPT2K.md#a-conditional-bound-on-class-a).
+At 2.2 Å the N₂ coupled correction differs by −0.01865 Eh.
+
+The bound assumes identical fitted operators, offsets, retained metric
+and unshifted denominators. Agreement of the spectra alone cannot establish
+these assumptions. The [checkpoint replay](../benchmarks/caspt2k_reference.py),
+ordinary CASPT2 controls and determinant sums motivate keeping the
+symmetrized Eq. 19 implementation. The precise cause remains open.
+
+## Magnetic tensors in RI-MP2 and double-hybrid calculations
+
+Three controls on ORCA 7.0.0 give different signatures.
+
+- For [RI-MP2 at a common origin](M3_MP2_MAGNETIC.md#common-magnetic-origin-in-orca-700),
+  the printed `STot` adds `SPSO` and `SDSO` in their stored orientations.
+  On six NH₂ and H₂CO inputs the largest discrepancy drops from 27.30
+  to 0.00049 ppm when only `SDSO` is transposed. Independent mixed energy
+  derivatives and direct quadrature support the `[B,m]` orientation used
+  here. A transpose leaves the isotropic trace unchanged.
+- [GIAO shielding in double hybrids](M3_MP2_MAGNETIC_DH.md#translation-of-giao-shielding)
+  changes by 0.190783 ppm after translating H₂CO with B2PLYP. The analytic
+  response changes by 0.0000087 ppm. Halving the explicit derivative of
+  the XC response gives 0.190817 ppm. This diagnostic explains several
+  GGA results but leaves a residual for Pr²SCAN50. The implementation
+  retains the full derivative selected by finite fields and translation.
+- For [orbital HFC on NH₂](M3_MP2_MAGNETIC_DH.md#dependence-of-orbital-hfc-on-the-property-list),
+  the nitrogen RSX-QIDH projection changes from 0.3360 to 0.3102 MHz on
+  adding other magnetic properties. Four range-separated hybrids show
+  this effect. The two global hybrids are stable. The archived axes and
+  site permutations distinguish this from a rotation of the tensor.
+
+These are observations on the archived inputs. The comparisons do not
+identify which internal ORCA routine is responsible.
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)

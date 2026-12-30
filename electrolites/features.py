@@ -291,9 +291,12 @@ register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
+register('caspt2k', 'caspt2k',
+         doc='[H04] Koopmans FIC-CASPT2 energies on CPU and GPU, with '
+             'regularization, per-class denominators and convergence checks.')
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
-             'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+             'CPU and GPU (caspt2_gpu.CASPT2), ORCA-validated')
 register('ailft', 'ailft',
          doc='[H14, M4] Single d or f shell ligand fields from CASSCF and NEVPT2.')
 register('ailft_shells', 'ailft_shells',
@@ -351,6 +354,9 @@ register('nonelectrostatic', 'nonelectrostatic',
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and numerical CEH response with optional external data.')
+register('cosmors', 'cosmors',
+         doc='[C01] Neutral single-conformer openCOSMO-RS 24a surfaces, '
+             'activities and solvation free energies on CPU and GPU.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
@@ -440,6 +446,9 @@ register('dlpno_f12', 'dlpno_f12',
 register('vibrational_average', 'vibrational_average',
          doc='[I13] Zero-point and thermal averages of fixed-frame properties '
              'from cubic force constants and displaced electronic derivatives.')
+register('mp2_magnetic', 'mp2_magnetic',
+         doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
+             'hyperfine tensors for canonical orbitals on CPU and GPU.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')

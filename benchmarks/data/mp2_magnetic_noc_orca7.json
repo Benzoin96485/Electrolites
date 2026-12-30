@@ -1,0 +1,1800 @@
+{
+  "rsxqidh-all": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0821239,
+            0.0631669,
+            -0.9946183
+          ],
+          [
+            -0.0147193,
+            0.9979574,
+            0.0621636
+          ],
+          [
+            0.9965134,
+            0.0095349,
+            0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0655,
+          0.301,
+          -0.0042
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.082172,
+            0.0631043,
+            0.9946183
+          ],
+          [
+            0.0139586,
+            0.9979684,
+            -0.0621636
+          ],
+          [
+            -0.9965204,
+            0.0087754,
+            -0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0523,
+          0.336,
+          -0.0033
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028677,
+            0.9946256,
+            -0.1034977
+          ],
+          [
+            0.8152274,
+            -0.0622648,
+            -0.5757841
+          ],
+          [
+            -0.5791338,
+            -0.082723,
+            -0.8110246
+          ]
+        ],
+        "orbital": [
+          0.2419,
+          -0.001,
+          0.0771
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985496,
+            0.9946376,
+            -0.0313695
+          ],
+          [
+            0.8114287,
+            -0.0620685,
+            0.5811463
+          ],
+          [
+            0.5760829,
+            -0.0827258,
+            -0.8131943
+          ]
+        ],
+        "orbital": [
+          0.2399,
+          -0.001,
+          0.0764
+        ]
+      }
+    ]
+  },
+  "rsxqidh-g": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n gtensor true\n gtensor_1el2el true\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0821239,
+            0.0631669,
+            -0.9946183
+          ],
+          [
+            -0.0147193,
+            0.9979574,
+            0.0621636
+          ],
+          [
+            0.9965134,
+            0.0095349,
+            0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0655,
+          0.301,
+          -0.0042
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821645,
+            0.063114,
+            0.9946183
+          ],
+          [
+            0.0140768,
+            0.9979667,
+            -0.0621636
+          ],
+          [
+            -0.9965194,
+            0.0088934,
+            -0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0598,
+          0.3102,
+          -0.0035
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028677,
+            0.9946256,
+            -0.1034977
+          ],
+          [
+            0.8152274,
+            -0.0622648,
+            -0.5757841
+          ],
+          [
+            -0.5791338,
+            -0.082723,
+            -0.8110246
+          ]
+        ],
+        "orbital": [
+          0.2419,
+          -0.001,
+          0.0771
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985496,
+            0.9946376,
+            -0.0313695
+          ],
+          [
+            0.8114287,
+            -0.0620685,
+            0.5811463
+          ],
+          [
+            0.5760829,
+            -0.0827258,
+            -0.8131943
+          ]
+        ],
+        "orbital": [
+          0.2399,
+          -0.001,
+          0.0764
+        ]
+      }
+    ]
+  },
+  "rsxqidh-shift": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { shift, aiso, adip, aorb, fgrad }\n Nuclei = all H { shift, aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0821239,
+            0.0631669,
+            -0.9946183
+          ],
+          [
+            -0.0147193,
+            0.9979574,
+            0.0621636
+          ],
+          [
+            0.9965134,
+            0.0095349,
+            0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0655,
+          0.301,
+          -0.0042
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821645,
+            0.063114,
+            0.9946183
+          ],
+          [
+            0.0140768,
+            0.9979667,
+            -0.0621636
+          ],
+          [
+            -0.9965194,
+            0.0088934,
+            -0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0598,
+          0.3102,
+          -0.0035
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028677,
+            0.9946256,
+            -0.1034977
+          ],
+          [
+            0.8152274,
+            -0.0622648,
+            -0.5757841
+          ],
+          [
+            -0.5791338,
+            -0.082723,
+            -0.8110246
+          ]
+        ],
+        "orbital": [
+          0.2419,
+          -0.001,
+          0.0771
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985496,
+            0.9946376,
+            -0.0313695
+          ],
+          [
+            0.8114287,
+            -0.0620685,
+            0.5811463
+          ],
+          [
+            0.5760829,
+            -0.0827258,
+            -0.8131943
+          ]
+        ],
+        "orbital": [
+          0.2399,
+          -0.001,
+          0.0764
+        ]
+      }
+    ]
+  },
+  "rsxqidh-H": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028783,
+            0.9946259,
+            -0.1034942
+          ],
+          [
+            0.8152406,
+            -0.0622695,
+            -0.5757649
+          ],
+          [
+            -0.5791152,
+            -0.0827154,
+            -0.8110387
+          ]
+        ],
+        "orbital": [
+          0.2551,
+          -0.001,
+          0.0774
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985496,
+            0.9946376,
+            -0.0313695
+          ],
+          [
+            0.8114287,
+            -0.0620685,
+            0.5811463
+          ],
+          [
+            0.5760829,
+            -0.0827258,
+            -0.8131943
+          ]
+        ],
+        "orbital": [
+          0.2399,
+          -0.001,
+          0.0764
+        ]
+      }
+    ]
+  },
+  "rsxqidh-H-swap": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.188972613 1.511780904 1.133835678\nH 0.0 -1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0985409,
+            0.9946385,
+            -0.0313683
+          ],
+          [
+            0.8114428,
+            -0.0620641,
+            0.5811271
+          ],
+          [
+            0.5760645,
+            -0.0827183,
+            -0.8132081
+          ]
+        ],
+        "orbital": [
+          0.2529,
+          -0.0011,
+          0.0768
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0028677,
+            0.9946256,
+            -0.1034977
+          ],
+          [
+            0.8152274,
+            -0.0622648,
+            -0.5757841
+          ],
+          [
+            -0.5791338,
+            -0.082723,
+            -0.8110246
+          ]
+        ],
+        "orbital": [
+          0.2419,
+          -0.001,
+          0.0771
+        ]
+      }
+    ]
+  },
+  "rsxqidh-N": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0821239,
+            0.0631669,
+            -0.9946183
+          ],
+          [
+            -0.0147193,
+            0.9979574,
+            0.0621636
+          ],
+          [
+            0.9965134,
+            0.0095349,
+            0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0655,
+          0.301,
+          -0.0042
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.082172,
+            0.0631043,
+            0.9946183
+          ],
+          [
+            0.0139586,
+            0.9979684,
+            -0.0621636
+          ],
+          [
+            -0.9965204,
+            0.0087754,
+            -0.0828859
+          ]
+        ],
+        "orbital": [
+          -0.0523,
+          0.336,
+          -0.0033
+        ]
+      }
+    ]
+  },
+  "rsxqidh-H1": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = 2 { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029071,
+            0.9946258,
+            -0.1034944
+          ],
+          [
+            0.8155518,
+            -0.0622485,
+            -0.5753264
+          ],
+          [
+            -0.5786768,
+            -0.0827325,
+            -0.8113498
+          ]
+        ],
+        "orbital": [
+          0.2375,
+          -0.0009,
+          0.0774
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028783,
+            0.9946259,
+            -0.1034942
+          ],
+          [
+            0.8152406,
+            -0.0622695,
+            -0.5757649
+          ],
+          [
+            -0.5791152,
+            -0.0827154,
+            -0.8110387
+          ]
+        ],
+        "orbital": [
+          0.2551,
+          -0.001,
+          0.0774
+        ]
+      }
+    ]
+  },
+  "rsxqidh-H2": {
+    "input": "! UKS RSX-QIDH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = 3 { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985501,
+            0.9946359,
+            -0.0314223
+          ],
+          [
+            0.811749,
+            -0.0620841,
+            0.5806971
+          ],
+          [
+            0.5756314,
+            -0.0827347,
+            -0.8135131
+          ]
+        ],
+        "orbital": [
+          0.2356,
+          -0.001,
+          0.0768
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985409,
+            0.9946385,
+            -0.0313683
+          ],
+          [
+            0.8114428,
+            -0.0620641,
+            0.5811271
+          ],
+          [
+            0.5760645,
+            -0.0827183,
+            -0.8132081
+          ]
+        ],
+        "orbital": [
+          0.2529,
+          -0.0011,
+          0.0768
+        ]
+      }
+    ]
+  },
+  "rsx0dh-all": {
+    "input": "! UKS RSX-0DH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821535,
+            0.0631256,
+            0.9946185
+          ],
+          [
+            0.0142173,
+            0.9979647,
+            -0.0621637
+          ],
+          [
+            -0.9965183,
+            0.0090339,
+            -0.0828837
+          ]
+        ],
+        "orbital": [
+          -0.0564,
+          0.3304,
+          -0.0039
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0029015,
+            0.9946261,
+            -0.1034914
+          ],
+          [
+            0.815382,
+            -0.0622665,
+            -0.575565
+          ],
+          [
+            -0.578916,
+            -0.082715,
+            -0.8111809
+          ]
+        ],
+        "orbital": [
+          0.253,
+          -0.0008,
+          0.0768
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985356,
+            0.9946383,
+            -0.0313896
+          ],
+          [
+            0.8115812,
+            -0.0620672,
+            0.5809334
+          ],
+          [
+            0.5758704,
+            -0.0827178,
+            -0.8133456
+          ]
+        ],
+        "orbital": [
+          0.2509,
+          -0.0009,
+          0.0762
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821643,
+            0.0631115,
+            0.9946185
+          ],
+          [
+            0.0140463,
+            0.9979671,
+            -0.0621637
+          ],
+          [
+            -0.9965198,
+            0.0088631,
+            -0.0828837
+          ]
+        ],
+        "orbital": [
+          -0.0513,
+          0.3444,
+          -0.0036
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028844,
+            0.994626,
+            -0.1034931
+          ],
+          [
+            0.8152437,
+            -0.0622734,
+            -0.5757602
+          ],
+          [
+            -0.5791109,
+            -0.0827114,
+            -0.8110422
+          ]
+        ],
+        "orbital": [
+          0.2536,
+          -0.0008,
+          0.0767
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985357,
+            0.994639,
+            -0.0313674
+          ],
+          [
+            0.8114444,
+            -0.0620606,
+            0.5811251
+          ],
+          [
+            0.576063,
+            -0.0827145,
+            -0.8132095
+          ]
+        ],
+        "orbital": [
+          0.2514,
+          -0.0009,
+          0.0761
+        ]
+      }
+    ]
+  },
+  "wb2plyp-all": {
+    "input": "! UKS WB2PLYP DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821053,
+            0.0631897,
+            0.9946184
+          ],
+          [
+            0.0149967,
+            0.9979533,
+            -0.0621636
+          ],
+          [
+            -0.9965108,
+            0.009812,
+            -0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.061,
+          0.3459,
+          -0.0042
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.002785,
+            0.9946263,
+            -0.1034931
+          ],
+          [
+            0.8147112,
+            -0.0622688,
+            -0.5765139
+          ],
+          [
+            -0.5798602,
+            -0.0827114,
+            -0.8105066
+          ]
+        ],
+        "orbital": [
+          0.2607,
+          -0.0009,
+          0.0806
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985683,
+            0.9946388,
+            -0.0312734
+          ],
+          [
+            0.8109053,
+            -0.062065,
+            0.5818768
+          ],
+          [
+            0.5768162,
+            -0.0827144,
+            -0.8126755
+          ]
+        ],
+        "orbital": [
+          0.2585,
+          -0.001,
+          0.08
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821372,
+            0.0631482,
+            0.9946184
+          ],
+          [
+            0.0144919,
+            0.9979608,
+            -0.0621636
+          ],
+          [
+            -0.9965157,
+            0.0093079,
+            -0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.0495,
+          0.3782,
+          -0.0035
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0027553,
+            0.9946259,
+            -0.1034972
+          ],
+          [
+            0.8144307,
+            -0.0622871,
+            -0.5769081
+          ],
+          [
+            -0.5802543,
+            -0.0827018,
+            -0.8102255
+          ]
+        ],
+        "orbital": [
+          0.2619,
+          -0.0009,
+          0.0803
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985639,
+            0.9946406,
+            -0.0312292
+          ],
+          [
+            0.8106285,
+            -0.0620476,
+            0.5822641
+          ],
+          [
+            0.5772058,
+            -0.0827055,
+            -0.8123997
+          ]
+        ],
+        "orbital": [
+          0.2597,
+          -0.001,
+          0.0797
+        ]
+      }
+    ]
+  },
+  "wb2gpplyp-all": {
+    "input": "! UKS WB2GP-PLYP DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n ScalMP2C 0.36\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0820978,
+            0.0631994,
+            -0.9946184
+          ],
+          [
+            -0.0151144,
+            0.9979515,
+            0.0621636
+          ],
+          [
+            0.9965097,
+            0.0099296,
+            0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.066,
+          0.3271,
+          -0.0043
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028043,
+            0.9946262,
+            -0.1034932
+          ],
+          [
+            0.8149062,
+            -0.0622566,
+            -0.5762395
+          ],
+          [
+            -0.579586,
+            -0.0827213,
+            -0.8107017
+          ]
+        ],
+        "orbital": [
+          0.2508,
+          -0.0009,
+          0.0803
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985727,
+            0.9946373,
+            -0.0313076
+          ],
+          [
+            0.8110998,
+            -0.0620766,
+            0.5816044
+          ],
+          [
+            0.5765419,
+            -0.0827239,
+            -0.8128691
+          ]
+        ],
+        "orbital": [
+          0.2488,
+          -0.001,
+          0.0797
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821537,
+            0.0631268,
+            0.9946184
+          ],
+          [
+            0.0142321,
+            0.9979645,
+            -0.0621636
+          ],
+          [
+            -0.9965181,
+            0.0090485,
+            -0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.051,
+          0.3684,
+          -0.0033
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0027665,
+            0.9946259,
+            -0.1034976
+          ],
+          [
+            0.8145569,
+            -0.0622784,
+            -0.5767308
+          ],
+          [
+            -0.580077,
+            -0.0827092,
+            -0.8103517
+          ]
+        ],
+        "orbital": [
+          0.2547,
+          -0.001,
+          0.0799
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985678,
+            0.9946395,
+            -0.0312518
+          ],
+          [
+            0.8107552,
+            -0.0620558,
+            0.5820869
+          ],
+          [
+            0.5770272,
+            -0.0827126,
+            -0.8125258
+          ]
+        ],
+        "orbital": [
+          0.2526,
+          -0.0011,
+          0.0793
+        ]
+      }
+    ]
+  },
+  "wb2gpplyp-native-all": {
+    "input": "! UKS WB2GP-PLYP DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0820978,
+            0.0631994,
+            -0.9946184
+          ],
+          [
+            -0.0151144,
+            0.9979515,
+            0.0621636
+          ],
+          [
+            0.9965097,
+            0.0099296,
+            0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.066,
+          0.3271,
+          -0.0043
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0028043,
+            0.9946262,
+            -0.1034932
+          ],
+          [
+            0.8149062,
+            -0.0622566,
+            -0.5762395
+          ],
+          [
+            -0.579586,
+            -0.0827213,
+            -0.8107017
+          ]
+        ],
+        "orbital": [
+          0.2508,
+          -0.0009,
+          0.0803
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985727,
+            0.9946373,
+            -0.0313076
+          ],
+          [
+            0.8110998,
+            -0.0620766,
+            0.5816044
+          ],
+          [
+            0.5765419,
+            -0.0827239,
+            -0.8128691
+          ]
+        ],
+        "orbital": [
+          0.2488,
+          -0.001,
+          0.0797
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.082338,
+            0.0628862,
+            0.9946184
+          ],
+          [
+            0.0113123,
+            0.9980019,
+            -0.0621636
+          ],
+          [
+            -0.9965403,
+            0.006133,
+            -0.0828849
+          ]
+        ],
+        "orbital": [
+          -0.0245,
+          0.4418,
+          -0.0015
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0027489,
+            0.9946248,
+            -0.1035081
+          ],
+          [
+            0.8138936,
+            -0.0623648,
+            -0.5776573
+          ],
+          [
+            -0.5810075,
+            -0.0826567,
+            -0.8096902
+          ]
+        ],
+        "orbital": [
+          0.2616,
+          -0.0012,
+          0.0792
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985084,
+            0.9946486,
+            -0.0311487
+          ],
+          [
+            0.8101069,
+            -0.0619744,
+            0.5829974
+          ],
+          [
+            0.5779472,
+            -0.0826639,
+            -0.8118767
+          ]
+        ],
+        "orbital": [
+          0.2594,
+          -0.0013,
+          0.0786
+        ]
+      }
+    ]
+  },
+  "b2plyp-all": {
+    "input": "! UKS LibXC(B2PLYP) DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.0821537,
+            0.0631267,
+            -0.9946184
+          ],
+          [
+            -0.0142308,
+            0.9979645,
+            0.0621636
+          ],
+          [
+            0.9965181,
+            0.0090472,
+            0.0828848
+          ]
+        ],
+        "orbital": [
+          -0.0655,
+          0.2899,
+          -0.0039
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0027722,
+            0.9946252,
+            -0.103504
+          ],
+          [
+            0.8147971,
+            -0.0622524,
+            -0.5763942
+          ],
+          [
+            -0.5797396,
+            -0.0827369,
+            -0.8105903
+          ]
+        ],
+        "orbital": [
+          0.2298,
+          -0.0008,
+          0.0819
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985906,
+            0.9946357,
+            -0.0313
+          ],
+          [
+            0.8109928,
+            -0.0620804,
+            0.5817531
+          ],
+          [
+            0.5766893,
+            -0.0827395,
+            -0.8127629
+          ]
+        ],
+        "orbital": [
+          0.228,
+          -0.0009,
+          0.0813
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0821897,
+            0.0630797,
+            0.9946184
+          ],
+          [
+            0.0136604,
+            0.9979725,
+            -0.0621636
+          ],
+          [
+            -0.9965231,
+            0.0084776,
+            -0.0828848
+          ]
+        ],
+        "orbital": [
+          -0.0525,
+          0.3205,
+          -0.0032
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.0027449,
+            0.9946251,
+            -0.1035051
+          ],
+          [
+            0.8144903,
+            -0.0622748,
+            -0.5768253
+          ],
+          [
+            -0.5801707,
+            -0.0827206,
+            -0.8102835
+          ]
+        ],
+        "orbital": [
+          0.2448,
+          -0.0009,
+          0.0821
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985807,
+            0.9946383,
+            -0.0312482
+          ],
+          [
+            0.8106908,
+            -0.0620592,
+            0.5821762
+          ],
+          [
+            0.5771155,
+            -0.082724,
+            -0.812462
+          ]
+        ],
+        "orbital": [
+          0.2428,
+          -0.001,
+          0.0815
+        ]
+      }
+    ]
+  },
+  "pbe0dh-all": {
+    "input": "! UKS PBE0-DH DefGrid3 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 3000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end\n%method\n Z_Tol 1e-10\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n* xyz 0 2\nN 0.0 0.0 0.0\nH 0.0 -1.511780904 1.133835678\nH 0.188972613 1.511780904 1.133835678\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n GIAO_2el giao_2el_analytic\n Tol 1e-10\n Nuclei = all N { aiso, adip, aorb, fgrad }\n Nuclei = all H { aiso, adip, aorb, fgrad }\nend\n",
+    "scf": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            0.082206,
+            0.0630589,
+            -0.9946184
+          ],
+          [
+            -0.0134072,
+            0.9979759,
+            0.0621636
+          ],
+          [
+            0.9965252,
+            0.0082249,
+            0.082885
+          ]
+        ],
+        "orbital": [
+          -0.0613,
+          0.2774,
+          -0.0035
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.002891,
+            0.9946249,
+            -0.1035036
+          ],
+          [
+            0.8154673,
+            -0.0622528,
+            -0.5754456
+          ],
+          [
+            -0.5787959,
+            -0.0827402,
+            -0.811264
+          ]
+        ],
+        "orbital": [
+          0.2239,
+          -0.0008,
+          0.0791
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985556,
+            0.9946355,
+            -0.0314177
+          ],
+          [
+            0.811669,
+            -0.0620799,
+            0.5808093
+          ],
+          [
+            0.5757431,
+            -0.0827428,
+            -0.8134331
+          ]
+        ],
+        "orbital": [
+          0.2222,
+          -0.0009,
+          0.0785
+        ]
+      }
+    ],
+    "mp2": [
+      {
+        "atom": 0,
+        "axes": [
+          [
+            -0.0822177,
+            0.0630436,
+            0.9946184
+          ],
+          [
+            0.0132219,
+            0.9979784,
+            -0.0621636
+          ],
+          [
+            -0.9965267,
+            0.0080398,
+            -0.082885
+          ]
+        ],
+        "orbital": [
+          -0.0554,
+          0.291,
+          -0.0031
+        ]
+      },
+      {
+        "atom": 1,
+        "axes": [
+          [
+            0.002874,
+            0.9946249,
+            -0.1035041
+          ],
+          [
+            0.8153106,
+            -0.0622618,
+            -0.5756666
+          ],
+          [
+            -0.5790167,
+            -0.0827335,
+            -0.8111071
+          ]
+        ],
+        "orbital": [
+          0.2307,
+          -0.0008,
+          0.0792
+        ]
+      },
+      {
+        "atom": 2,
+        "axes": [
+          [
+            0.0985534,
+            0.9946365,
+            -0.0313911
+          ],
+          [
+            0.8115145,
+            -0.0620714,
+            0.5810262
+          ],
+          [
+            0.5759614,
+            -0.0827364,
+            -0.8132793
+          ]
+        ],
+        "orbital": [
+          0.2288,
+          -0.0009,
+          0.0785
+        ]
+      }
+    ]
+  }
+}
