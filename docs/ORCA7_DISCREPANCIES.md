@@ -414,6 +414,41 @@ the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
 
+## Left and right ADC(2) rotatory strengths
+
+The [ORCA OPS notes](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
+limit the documented ADC2 output to length dipoles. On H₂O₂/cc-pVDZ
+with explicit velocity and full semiclassical requests, ORCA 7.0.0
+produces both tables. On the first line, the velocity and unexpanded
+rotatory strengths in units of 10⁻⁴⁰ cgs are −17.86341 and −17.86369
+for RIGHT, −19.85461 and −19.85491 for LEFT, and **−18.83587 and
+−9.50036** for LEFT-RIGHT. Reflection reverses the signs. Increasing
+the root count from three to six leaves the mixed pair at −18.83776
+and −9.50129. Even with `DoLeft true` the program labels the left
+states approximate.
+
+The [same-input CIS check and five ORCA runs](M3_ADC_OPS.md#orca-700-comparison)
+isolate the large long-wavelength difference to the mixed ADC table
+among these controls. Its origin is unknown. Electrolites uses a
+Hermitian intermediate-state representation for ADC(2). Its results
+do not establish the values of individual EOM-like left or right moments.
+
+## CIS(D) energy slopes and the parent eigenvector threshold
+
+In the [water and formaldehyde controls](M3_CIS_D_GRAD.md#why-the-davidson-settings-matter),
+finite differences of ORCA 7.0.0 energies at `RTol 1e-10` and
+`ETol 1e-12` differ from the matched analytic derivatives by up
+to 1.07e−4 Eh/bohr and 1.07e−3 e bohr. Tightening both tolerances
+to 1e−16 and 1e−15 reduces these maxima to 7.50e−8 and 7.34e−7.
+At one formaldehyde center, the reconstructed residual norm of
+9.984e−6 has square 9.968e−11, consistent with the reported
+1.00e−10. Reusing the exported orbitals and CIS vectors recovers
+432 corrected excitations within 6.55e−11 Eh. Replacing only the
+CIS vectors by the exact eigenvectors explains the large change
+in slopes. Check the measured residual as well as the actual stopping
+criterion before using a doubles-corrected energy as a derivative
+reference.
+
 ## ADC(2) energies and charged-state completion
 
 For RHF water, cc-pVDZ and cc-pVDZ/C, see the [inputs, solver

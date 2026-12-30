@@ -9,6 +9,8 @@ For a closed-shell RHF reference, [CVS-EE-RADC(2)](M1_RADC_CVS.md)
 solves directly in the singlet space.
 
 This extends [GPU UADC](M1_UADC_GPU.md).
+Use [`adc_ops.analyze`](M3_ADC_OPS.md) after the full-moment solve
+for velocity and length spectra, ECD and full plane waves.
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes closed-shell ADC2 with density fitting and EOM-like
 transition moments and excludes core targeting for ADC2. This extension

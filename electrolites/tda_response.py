@@ -154,28 +154,28 @@ def _symmetric(a, axes, tolerance):
     return sum(views)/len(views), error
 
 
-def _third(td, state, nuclear, origin, step, opts, *, need_hessian=False):
+def _third(td, state, nuclear, origin, step, opts, *, need_hessian=False, full=False):
     from .vibrations import _positive
 
     origin = _field_free(td, origin)
     if step is None and not hasattr(td._scf, 'xc'):
         from . import _cis_raman
-        result = _cis_raman.response(td, state, origin=origin, nuclear=nuclear, **opts)
-        x = result.pop('_refined_x')
+        result = _cis_raman.response(td, state, origin=origin, nuclear=nuclear, full=full, **opts)
+        x, y = result.pop('_refined_x'), result.pop('_refined_y')
         if need_hessian:
             # Reuse the same physical root for the curvature and the Raman
             # tensors without overwriting any of the input Davidson vectors.
             other = td.copy()
             other.e = array_module(x).asarray([result['excitation']])
-            other.xy = [(x, 0)]
+            other.xy = [(x, y)]
             other.nstates = 1
             other.converged = np.array([True])
-            result['hessian'] = tda_hessian.kernel(other, 1, **opts)
+            result['hessian'] = tda_hessian._second(other, 1, full=full, **opts)['hessian']
         tol = 1.e-7
     else:
         from . import _tda_field
         step = .0005 if step is None else _positive(step, 'step')
-        result = _tda_field.response(td, state, origin, nuclear, step, **opts)
+        result = _tda_field.response(td, state, origin, nuclear, step, full=full, **opts)
         tol = 1.e-5
     beta = result['hyperpolarizability']
     result['hyperpolarizability'], result['beta_asymmetry'] = _symmetric(beta, 3, tol)
@@ -232,9 +232,13 @@ def raman(td, state=1, *, hessian=None, mass=None, laser_nm=None, temperature=29
     (cm^-1, Å⁴/amu, depolarization, optional relative Stokes weights).
     Laser wavelength in nm only affects the Stokes weights.
     """
-    from .vibrations import raman_modes
     opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
-    result = _third(td, state, True, origin, step, opts, need_hessian=hessian is None)
+    return _raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts, full=False)
+
+
+def _raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts, *, full):
+    from .vibrations import raman_modes
+    result = _third(td, state, True, origin, step, opts, need_hessian=hessian is None, full=full)
     if hessian is not None:
         result['hessian'] = host(hessian)
     result.update(raman_modes(td._scf.mol, result['hessian'], result['derivative'],

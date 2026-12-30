@@ -10,6 +10,7 @@ from scipy.spatial.transform import Rotation
 from scipy.special import wofz
 from scipy.stats import poisson
 
+from _esd_backend import spectral_backend_fixture  # noqa: F401
 from benchmarks.rraman import DATA, compare, inputs, run
 from electrolites import rraman as rr
 
@@ -44,12 +45,12 @@ def _poles(frequency, k, laser, gamma, sigma):
 
 
 @pytest.mark.parametrize('gamma,sigma', [(70., 0.), (0., 122.), (80., 190.)])
-def test_direct_poles(gamma, sigma):
+def test_direct_poles(gamma, sigma, spectral_backend):
     f = np.array([781., 1420.])
     k = np.array([.36, -1.31])
     laser = np.array([21000., 23842., 25420., 33800.])
     mu = np.array([-.5, .8, .4])
-    r = rr.spectrum(f, k, 24000., mu, laser=laser, gamma=gamma, sigma=sigma)
+    r = rr.spectrum(f, k, 24000., mu, laser=laser, gamma=gamma, sigma=sigma, backend=spectral_backend)
     propagator = _poles(f, k, laser-24000., gamma, sigma)
     alpha = propagator[:, :, None, None]*np.outer(mu, mu)
     np.testing.assert_allclose(r['polarizability'], alpha, atol=1e-9, rtol=1e-10)
@@ -208,9 +209,9 @@ def test_line_broadening_is_independent_of_electronic_width():
 
 
 @pytest.mark.parametrize('name', sorted(CASES))
-def test_orca_modes(name):
+def test_orca_modes(name, spectral_backend):
     case = CASES[name]
-    error = compare(case, run(case))
+    error = compare(case, run(case, spectral_backend=spectral_backend))
     assert error['shape'] < (.012 if case['warning'] else .007)
     assert error['excitation'] < (.012 if case['warning'] else .005)
     if 'scale' in error:
