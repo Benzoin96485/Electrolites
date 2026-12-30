@@ -57,15 +57,20 @@ def test_energy_derivatives(case, fit, jfit):
     assert abs(dh[-1]-np.sum(r.dm1*a)) < 2.e-9
 
 
-@pytest.mark.parametrize('case,fit,jfit', [('water', None, False), ('water', bench.AUX, True),
-                                            ('nh2', None, True), ('nh2', bench.AUX, False)])
-def test_device(case, fit, jfit):
+def _cupy():
     cp = pytest.importorskip('cupy')
     try:
         if not cp.cuda.runtime.getDeviceCount():
             pytest.skip('needs CUDA')
     except cp.cuda.runtime.CUDARuntimeError:
         pytest.skip('needs CUDA')
+    return cp
+
+
+@pytest.mark.parametrize('case,fit,jfit', [('water', None, False), ('water', bench.AUX, True),
+                                            ('nh2', None, True), ('nh2', bench.AUX, False)])
+def test_device(case, fit, jfit):
+    cp = _cupy()
     mol = bench.molecule(case)
     mf = bench.reference(mol, jfit=jfit)
     opt = dict(frozen=bench.CASES[case][3], auxbasis=fit)
@@ -87,6 +92,24 @@ def test_device(case, fit, jfit):
         dm = cp.asarray(bench.probe(mol))
         expected = mf.gen_response(hermi=1)(cp.asnumpy(dm))
         assert_allclose(cp.asnumpy(kernel(dm*1.e-11))/1.e-11, expected, atol=1.e-9, rtol=0)
+
+
+@pytest.mark.parametrize('fit,jfit', [(None, True), (bench.AUX, False)])
+def test_one_electron_device(fit, jfit):
+    _cupy()
+    mol = gto.M(atom='H 0 0 0; H 0 0 2', charge=1, spin=1, unit='Bohr',
+                basis='6-31g', verbose=0)
+    special = scf.UHF(mol)
+    if jfit:
+        special = special.density_fit(auxbasis=bench.JKFIT)
+    special.run()
+    old, energy = special.mo_coeff.copy(), special.mo_energy.copy()
+    one = grad.kernel(special, device='gpu', auxbasis=fit)
+    assert one.backend == 'gpu' and abs(one.e_corr) < 1.e-12
+    assert np.array_equal(old, special.mo_coeff)
+    assert np.array_equal(energy, special.mo_energy)
+    assert_allclose(one.dm1, special.make_rdm1(), atol=1.e-11, rtol=0)
+    assert_allclose(one.de, special.nuc_grad_method().kernel(), atol=2.e-10, rtol=0)
 
 
 def _lagrangian(c, f, b):
