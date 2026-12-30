@@ -259,8 +259,9 @@ example has 900 determinants at $M=0$. The complete space at the same
 N has 7,056 and exceeds the default. Memory grows quadratically with
 sector size. This implementation covers all-electron nonrelativistic
 molecular references with real spherical orbitals and no point-group
-symmetry. Ligand shells, dynamical correlation and transition properties
-remain open.
+symmetry. Ligand shells and dynamical correlation remain open.
+[Electric absorption](M4_AILFT_INTENSITIES.md) compares E1 and E2
+strengths before and after the fit in a single coupled block.
 
 ## Reproduction
 
