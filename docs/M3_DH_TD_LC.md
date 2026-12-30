@@ -12,7 +12,9 @@ virtual orbitals for each spin. An additional [pair mask](M3_TD_PAIR_MASK.md)
 restricts the singles in these lists. Build the GPU parent before the SCF to
 keep the device and host range parameters consistent.
 The correction changes the excitation energies in the original root
-order. It does not provide corrected transition moments or gradients.
+order. [Analytic gradients and permanent dipoles](M3_DH_TD_GRAD.md)
+are available for conventional RKS parents with either doubles operator.
+Corrected transition moments remain outside the validated scope.
 
 ## Which calculation to run
 

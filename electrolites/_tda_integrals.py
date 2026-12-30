@@ -1,4 +1,4 @@
-"""Direct Cartesian integral derivatives for the restricted TDA Lagrangian."""
+"""Direct Cartesian integral derivatives for the restricted and unrestricted TD Lagrangians."""
 import numpy as np
 from pyscf.hessian import rhf
 from pyscf.scf import jk
@@ -47,25 +47,51 @@ def _eri_first(mol, channels):
                 target[rows] -= k*(b+parity*b.transpose(0, 2, 1))
 
 
+def _derivatives(mol, core, d, r, p, exchange, singlet, contract):
+    """One pass per operator with the correct Coulomb and exchange weights.
+
+    For UHF, use charge and spin differences. The SCF exchange
+    coefficient in each channel is -K/2. The two transition channels
+    have the same normalizations as restricted singlets and triplets.
+    """
+    from ._population import array_module
+    xp = array_module(core)
+    results = []
+    if d.ndim == 3:
+        channels = [(d[0]+s*d[1], r[0]+s*r[1], (p[0]+s*p[1])/np.sqrt(2.), s == 1)
+                    for s in (1, -1)]
+    else:
+        channels = [(d, r, p, singlet)]
+    for i in range(len(channels)):
+        results.append((xp.zeros_like(core) if i else core, xp.zeros_like(core), xp.zeros_like(core)))
+    for omega, j, k in _operators(exchange):
+        terms = []
+        for i, ((di, ri, pi, charge), (f, z, t)) in enumerate(zip(channels, results)):
+            hartree = 0. if i else j
+            even, odd = .5*(pi+pi.T), .5*(pi-pi.T)
+            terms.extend(((di, f, hartree, -.5*k, 1), (ri, z, hartree, -.5*k, 1),
+                          (even, t, 2*charge*hartree, -k, 1), (odd, t, 0., -k, -1)))
+        with mol.with_range_coulomb(omega):
+            contract(mol, terms)
+    if len(results) == 1:
+        return results[0]
+    return tuple(xp.stack((a+b, a-b))/factor
+                 for a, b, factor in zip(*results, (1., 1., np.sqrt(2.))))
+
+
 def first(mf, ground, diff, p, exchange, singlet):
     """Explicit first derivatives at fixed densities, in atom-major order."""
     mol = mf.mol
     core = mf.nuc_grad_method().hcore_generator(mol)
     ds = -mol.intor('int1e_ipovlp', comp=3)
     shape = (3*mol.natm, mol.nao, mol.nao)
-    overlap, fock, relax, trans = [np.zeros(shape) for _ in range(4)]
+    overlap, fock = np.zeros(shape), np.zeros(shape)
     for atom, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):
         rows = slice(3*atom, 3*atom+3)
         fock[rows] = core(atom)
         overlap[rows, lo:hi] = ds[:, lo:hi]
     overlap += overlap.transpose(0, 2, 1).copy()
-    even, odd = .5*(p+p.T), .5*(p-p.T)
-    for omega, j, k in _operators(exchange):
-        channels = ((ground, fock, j, -.5*k, 1), (diff, relax, j, -.5*k, 1),
-                    (even, trans, 2*singlet*j, -k, 1), (odd, trans, 0., -k, -1))
-        with mol.with_range_coulomb(omega):
-            _eri_first(mol, channels)
-    return overlap, fock, relax, trans
+    return (overlap, *_derivatives(mol, fock, ground, diff, p, exchange, singlet, _eri_first))
 
 
 def _products(d, r, p, j, k, singlet):
@@ -74,6 +100,11 @@ def _products(d, r, p, j, k, singlet):
     Each (A, B, u, v) adds u A_ij B_kl + v (A_ik B_jl + A_il B_jk).
     The transition contributes both its symmetric and skew parts to K.
     """
+    if d.ndim == 3:
+        terms = _products(d[0]+d[1], r[0]+r[1], (p[0]+p[1])/np.sqrt(2.), j, k, True)
+        if k:
+            terms += _products(d[0]-d[1], r[0]-r[1], (p[0]-p[1])/np.sqrt(2.), 0., k, False)
+        return terms
     z, even, odd = .5*d+r, .5*(p+p.T), .5*(p-p.T)
     return ((z, d, .5*j, -.125*k), (d, z, .5*j, -.125*k),
             (even, even, 2*singlet*j, -.5*k), (odd, odd, 0., -.5*k))
@@ -134,6 +165,7 @@ def second(mf, d, r, p, w, exchange, singlet):
     rows = [slice(i, j) for i, j in mol.aoslice_by_atom()[:, 2:]]
     centers = np.repeat(np.arange(mol.natm), [s.stop-s.start for s in rows])
     h = hess.hess_nuc(mol)
+    total = d+r if d.ndim == 2 else (d+r).sum(axis=0)
     for omega, coulomb, k in _operators(exchange):
         products = _products(d, r, p, coulomb, k, singlet)
         with mol.with_range_coulomb(omega):
@@ -141,6 +173,6 @@ def second(mf, d, r, p, w, exchange, singlet):
     for a, i in enumerate(rows):
         h[a, a] -= 2*np.einsum('xyij,ij->xy', aa[:, :, i], w[i])
         for b, j in enumerate(rows):
-            h[a, b] += np.einsum('xyij,ij->xy', core(a, b), d+r)
+            h[a, b] += np.einsum('xyij,ij->xy', core(a, b), total)
             h[a, b] -= 2*np.einsum('xyij,ij->xy', ab[:, :, i, j], w[i, j])
     return h.transpose(0, 2, 1, 3).reshape(3*mol.natm, -1)

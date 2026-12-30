@@ -90,8 +90,9 @@ Its [`pair_mask`](M3_TD_PAIR_MASK.md) selects individual transitions
 in both X and Y while preserving the two orbital lists in the doubles sums.
 Choose `jfit` for fitted J with exact exchange or `jkfit` for fitting
 both J and K. The separate `auxbasis` in `analyze` controls the doubles
-fit. Corrections to transition moments and excited-state gradients of
-these double hybrids remain outside the validated scope.
+fit. [Analytic total gradients and permanent dipoles](M3_DH_TD_GRAD.md)
+are available for conventional RKS references with RI correlation.
+Corrected transition moments remain outside the validated scope.
 
 ## Full response projection
 
