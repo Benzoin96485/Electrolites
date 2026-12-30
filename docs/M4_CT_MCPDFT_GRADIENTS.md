@@ -364,6 +364,18 @@ in the symmetrically orthogonalized AO basis distinguishes them.
 The two H 1s weights were (0.981, 0.007), (0.007, 0.981) and
 (0.493, 0.507), respectively. All three met the convergence thresholds.
 
+This distinction also affects the internal gradient regression.
+At grid level 1 the largest absolute difference between the exchange
+and spin-free ctPBE0 gradients is 0.000199970 Eh/bohr for the
+shorter-bond solution, 0.000197409 for the longer bond, and
+0.000029660 for the third solution. The last value reproduces an
+intermittent failure even though the analytic derivatives passed
+the finite differences. The [internal benchmark](../benchmarks/ct_mcpdft_gradient.py)
+starts from the reflected [pair guess](../benchmarks/_ct_nh2.py) to select the shorter
+bond. A separate regression starts near the third solution and checks
+both its active populations and the smaller gradient difference. No
+production orbital solver uses these geometry-specific guesses.
+
 The [comparison script](../benchmarks/ct_mcpdft_gradient_orca.py)
 now orthogonalizes a rounded PySCF initial guess for the longer bond.
 It fully reoptimizes the orbitals and CI at every geometry and requires

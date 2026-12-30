@@ -7,6 +7,7 @@ import numpy as np
 from pyscf import dft
 from pyscf.grad import rks
 
+from benchmarks._ct_nh2 import short_bond
 from benchmarks.dcdcas_gradient import CASES as _CASES, finite_difference, reference
 from electrolites import ct_mcpdft
 from electrolites.ct_mcpdft_grad import ci_response, response
@@ -14,6 +15,9 @@ from electrolites.ct_mcpdft_grad import ci_response, response
 # Root energies are not stationary in CASSCF parameters. Tighten the
 # orbital solve at both the center and every displaced point.
 CASES = {name: dict(value, refine=True) for name, value in _CASES.items()}
+# The internal derivative table uses the shorter-bond solution.
+# The native scan separately uses the longer bond at the same geometry.
+CASES['nh2']['initial_mo'] = short_bond()
 CASES.update({
     'h2': dict(atom='H 0 0 0; H 0 0 1.6', basis='6-31g', ncas=1, nelecas=2, refine=True),
     'ion': dict(atom='H 0 0 0; H 0 0 2.1', basis='6-31g', ncas=1, nelecas=1,

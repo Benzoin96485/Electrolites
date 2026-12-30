@@ -225,6 +225,29 @@ def test_high_precision_partials():
         assert errors.max() < 5.e-12
 
 
+def test_nh2_internal_and_competing_solutions():
+    # The same geometry also has a stationary solution with both H 1s
+    # populations close to one half. Keep it as a distinct control.
+    case = bench.CASES['nh2']
+    mc = bench.reference(**case)
+    np.testing.assert_allclose(orca._pair_weights(mc), [.007137, .980550], atol=2.e-5)
+    assert abs(mc.e_tot + 54.85232225153) < 1.e-9
+    guess = [
+        [1., -.2, .1, 0., 0., 0., .2],
+        [0.,  .8, -.6, 0., 0., 0., -1.],
+        [0.,  0., 0., 0., 1., 0., 0.],
+        [0.,  0., 0., -.5, 0., 1.1, 0.],
+        [0.,  .2, .8, 0., 0., 0., -.8],
+        [0.,  .2, .3, -.5, 0., -.8, .9],
+        [0.,  .2, .3, .5, 0., .8, .9],
+    ]
+    other = bench.reference(**dict(case, initial_mo=guess))
+    np.testing.assert_allclose(orca._pair_weights(other), [.492701, .507287], atol=2.e-5)
+    grid = bench.mesh(other.mol, 1, build=True)
+    a, b = [response(other, grids=grid, **bench.MODELS[x]).gradient() for x in ('ex', 'sf')]
+    assert abs(abs(a-b).max() - 2.9659812e-5) < 1.e-9
+
+
 def test_nh2_active_bond(monkeypatch):
     # Converged solutions can differ by the identity of the active bond.
     center = orca._reference('nh2')

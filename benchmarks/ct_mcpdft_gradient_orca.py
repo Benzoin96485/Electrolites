@@ -8,6 +8,8 @@ import subprocess
 
 import numpy as np
 
+from benchmarks._ct_nh2 import LONG_BOND as _NH2_PAIR, pair_weights as _pair_weights
+
 DATA = Path(__file__).with_name('data') / 'ct_mcpdft_gradient_orca7.json'
 STEP = .01
 SCANS = {
@@ -132,27 +134,6 @@ def differences(points, state, step=STEP):
     e = [p['roots'][state] for p in points]
     d, h = (e[4]-e[0])/(4*step), (e[3]-e[1])/(2*step)
     return np.array([d, h, (4*h-d)/3])
-
-
-# Rounded PySCF CASSCF orbitals for the longer N-H bond of this STO-3G
-# geometry. A fresh unconstrained solve follows symmetric S-orthogonalization.
-_NH2_PAIR = [
-    [1., -.2,  .1, -.1, 0., -.1,  .1],
-    [0.,  .8, -.6,  .1, 0.,  .7, -.7],
-    [0.,  0.,  0.,  0., 1.,  0.,  0.],
-    [0., -.3, -.3,  .4, 0.,  .7,  .8],
-    [0.,  0.,  .7,  .5, 0.,  .6, -.5],
-    [0., -.1,  0.,  .6, 0., -1.2, -.1],
-    [0.,  .3,  .4, -.1, 0., -.1, 1.2],
-]
-
-
-def _pair_weights(mc):
-    """Active projector populations on the two hydrogen 1s functions."""
-    lam, u = np.linalg.eigh(mc._scf.get_ovlp())
-    basis = (u * np.sqrt(lam)) @ u.T
-    act = mc.mo_coeff[:, mc.ncore:mc.ncore+mc.ncas]
-    return np.sum((basis[-2:] @ act)**2, axis=1)
 
 
 def _reference(case, k=0, previous=None):
