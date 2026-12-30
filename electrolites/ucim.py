@@ -1,0 +1,427 @@
+"""Spin-resolved cluster-in-molecule energies of a molecular UHF reference.
+
+    from electrolites.ucim import UCIM
+    r = UCIM(mf, 'ump2', distance=5.5).kernel()
+    print(r.e_corr, r.by_spin, r.e_occ)
+
+Alpha and beta have independent localized occupied and virtual spaces.
+The central spin orbital, not a spatial orbital, owns each ordered share.
+See docs/M5_UCIM.md for definitions, controls and the scope of the model.
+"""
+from dataclasses import dataclass
+from numbers import Integral
+
+import numpy as np
+from pyscf.lib import param
+
+from . import cim
+from ._population import array_module, host, real_array
+
+__all__ = ['METHODS', 'UCIM', 'Job', 'Result', 'solve']
+METHODS = ('ump2',)
+
+
+@dataclass
+class Result(cim.Result):
+    """Energies in Eh. The first index of ``pairs`` labels the central spin
+    orbital. Each unordered outside energy is divided equally between its
+    endpoints. Indices run over active alpha, then active beta orbitals.
+    """
+    spin: np.ndarray = None
+    pairs: np.ndarray = None
+
+    @property
+    def by_spin(self):
+        """Pair energies including both orderings and the outside corrections."""
+        s = self.spin
+        return {k: float(self.pairs[s[:, None]+s == n].sum())
+                for n, k in enumerate(('aa', 'ab', 'bb'))}
+
+    @property
+    def e_ss(self):
+        return float(self.pairs[self.spin[:, None] == self.spin].sum())
+
+    @property
+    def e_os(self):
+        return float(self.pairs[self.spin[:, None] != self.spin].sum())
+
+    @property
+    def e_occ(self):
+        return self.pairs.sum(axis=1)
+
+
+@dataclass
+class Job:
+    """Independent spin-resolved cluster in quasi-canonical orbitals."""
+    method: str
+    mol: object
+    gpu: bool
+    integrals: str
+    auxbasis: object
+    ao_atoms: np.ndarray
+    aux_atoms: np.ndarray
+    c: tuple
+    eps: tuple
+    rotation: tuple
+    central: np.ndarray
+    environment: tuple
+    max_memory: float
+
+    @property
+    def nocc(self):
+        return tuple(map(len, self.rotation))
+
+    @property
+    def cost(self):
+        no, nv = sum(self.nocc), sum(map(len, self.eps))-sum(self.nocc)
+        return float(no**2*nv**2*(no+nv))
+
+    def solve(self):
+        return solve(self)
+
+
+def _pair_block(xp, ov, eo, ev, rot, s, u):
+    """One ordered share per LMO pair. Stream slabs of the first virtual.
+
+    Like spins use 1/4 <ij||ab> t_ij^ab. For unlike spins the swapped
+    virtual order contributes equally, giving 1/2 (ia|jb) t_ij^ab.
+    """
+    left, right = ov[s], ov[u]
+    ni, nj, na, nb = len(eo[s]), len(eo[u]), len(ev[s]), len(ev[u])
+    pairs = xp.zeros((ni, nj))
+    if not ni*nj*na*nb or (s == u and (ni < 2 or na < 2)):
+        return host(pairs)
+    block = max(1, (64 << 20)//(8*ni*nj*nb))
+
+    def rotate(z):
+        # Rotate p -> i, then q -> j with a batched GEMM for each i.
+        return rot[u] @ (rot[s] @ z.reshape(ni, -1)).reshape(ni, nj, -1)
+
+    right = right.reshape(nj*nb, -1)
+    for start in range(0, na, block):
+        a = slice(start, start+block)
+        g = left[:, a].reshape(-1, left.shape[-1]) @ right.T
+        g = g.reshape(ni, -1, nj, nb).transpose(0, 2, 1, 3)
+        if s == u:
+            g = g-g.swapaxes(0, 1)       # (ib|ja) = (ja|ib) within this slab
+        t = g/(eo[s][:, None, None, None]+eo[u][:, None, None]-ev[s][a, None]-ev[u])
+        pairs += (rotate(g)*rotate(t)).sum(axis=-1)
+    p = host(pairs)*(.25 if s == u else .5)
+    if s == u:
+        np.fill_diagonal(p, 0.)
+    return p
+
+
+def _pairs(xp, job, ov):
+    eps, u = ([xp.asarray(x) for x in z] for z in (job.eps, job.rotation))
+    eo = [e[:n] for e, n in zip(eps, job.nocc)]
+    ev = [e[n:] for e, n in zip(eps, job.nocc)]
+
+    def block(s, v):
+        return _pair_block(xp, ov, eo, ev, u, s, v)
+
+    ab = block(0, 1)
+    return np.block([[block(0, 0), ab], [ab.T, block(1, 1)]])
+
+
+def _has_doubles(job):
+    na, nb = job.nocc
+    va, vb = (len(e)-n for e, n in zip(job.eps, job.nocc))
+    return bool(na*nb*va*vb or min(na, va) >= 2 or min(nb, vb) >= 2)
+
+
+def _solve(job, xp):
+    no = job.nocc
+    rank = None
+    if not _has_doubles(job):
+        p = np.zeros((sum(no),)*2)
+    else:
+        if job.integrals == 'exact':
+            from .cc_triples import _three_index
+            b = _three_index(job, job.c, None, xp, cim._CD_TOL, job.max_memory)
+            rank = b[0].shape[2]
+            ov = [x[:n, n:] for x, n in zip(b, no)]
+        else:
+            # Omit empty transformations. A domain can contain just one spin.
+            blocks = [(x[:, :n], x[:, n:]) for x, n in zip(job.c, no)]
+            fitted = iter(cim._fit_blocks(job, [(a, b) for a, b in blocks if a.size*b.size]))
+            ov = [next(fitted) if a.size*b.size else None for a, b in blocks]
+        p = _pairs(xp, job, ov)
+    if not np.isfinite(p).all():
+        raise FloatingPointError('nonfinite UCIM cluster energy')
+    out = {'mp2': p[job.central].sum(axis=1), 'pairs': p[job.central]}
+    if rank is not None:
+        out['eri_rank'] = rank
+    if job.environment is not None:
+        i, j = job.environment
+        out['environment'] = p[i, j]+p[j, i]
+    return out
+
+
+def solve(job):
+    """Calculate the ordered central shares and any environmental samples."""
+    if not job.gpu:
+        return _solve(job, np)
+    import cupy
+    import gpu4pyscf  # noqa: F401 (allocator)
+    from .dlpno.devmem import pooled
+    with pooled():
+        return _solve(job, cupy)
+
+
+@dataclass
+class _Space:
+    lmo: np.ndarray
+    fock: np.ndarray
+    vir: np.ndarray
+    ev: np.ndarray
+    pao: np.ndarray
+
+    def virtual(self, cols, cut=cim._S_CUT):
+        """Project into the actual virtual MO span of this spin. Zero PAOs
+        are absent even for an exactly occupied minimal-basis shell."""
+        from .dlpno.setup import orthocanonicalize
+        if len(cols) == self.vir.shape[0]:
+            return self.vir, self.ev
+        p = self.pao[:, cols]
+        p = p[:, np.any(p != 0., axis=0)]
+        if not p.shape[1]:
+            return self.vir[:, :0], self.ev[:0]
+        u, ev = orthocanonicalize(p.T @ p, (p.T*self.ev) @ p, cut)
+        return self.vir @ (p @ u), ev
+
+
+def _space(s, r, c, e, n, core, localized):
+    from ._localize import _joint_diagonalize
+    c, e = host(c), host(e)
+    if not np.isfinite(e).all() or (0 < n < len(e) and e[n:].min() <= e[:n].max()):
+        raise ValueError('UCIM requires finite energies and a positive gap for each spin')
+    if np.max(abs(c.T @ s @ c-np.eye(len(e))), initial=0.) > 1e-7:
+        raise ValueError('nonorthonormal UHF orbitals')
+    occ, vir = c[:, core:n], c[:, n:]
+    if localized is None:
+        u = _joint_diagonalize(occ.T @ r @ occ, 1e-14, 500, 'Foster-Boys')
+        lmo = occ @ u
+    else:
+        lmo = host(localized)
+        if np.iscomplexobj(lmo) or not np.isfinite(lmo).all() or lmo.shape != occ.shape:
+            raise ValueError('c_lmo must contain two finite real active occupied blocks')
+        u = occ.T @ s @ lmo
+        if (np.max(abs(u.T @ u-np.eye(n-core)), initial=0.) > 1e-8
+                or np.max(abs(occ @ u-lmo), initial=0.) > 1e-7):
+            raise ValueError('c_lmo must span the orthonormal active occupied space per spin')
+    # PAOs are represented in the orthonormal virtual frame.
+    p = vir.T @ s
+    norm = np.linalg.norm(p, axis=0)
+    p = np.divide(p, norm, where=norm > 1e-10, out=np.zeros_like(p))
+    return _Space(lmo, (u.T*e[core:n]) @ u, vir, e[n:], p)
+
+
+def _reference(mf):
+    """Semicanonical UHF data for a stationary determinant. In particular
+    a PySCF one-electron HF may store the core eigenvectors for both spins,
+    even when its virtual Fock blocks are not diagonal."""
+    if (not mf.istype('UHF') or mf.istype('KohnShamDFT')
+            or hasattr(mf.mol, 'lattice_vectors') or getattr(mf, 'with_solvent', None) is not None):
+        raise NotImplementedError('UCIM requires a molecular UHF reference in vacuum')
+    if not mf.converged or not np.isfinite(float(mf.e_tot)):
+        raise ValueError('converge the UHF reference first')
+    xp = array_module(mf.mo_coeff[0])
+    occ = host(mf.mo_occ)
+    if occ.ndim != 2 or len(occ) != 2 or not np.isin(occ, (0., 1.)).all():
+        raise ValueError('UCIM requires two blocks of integer occupations')
+    no = tuple(map(int, occ.sum(axis=1)))
+    if sum(no) != mf.mol.nelectron:
+        raise ValueError('UHF occupations do not conserve electron count')
+    fock = mf.get_fock(dm=mf.make_rdm1())
+    c, eps = [], []
+    for z, n in enumerate(no):
+        y = real_array(xp, mf.mo_coeff[z], 'UHF orbitals')
+        f = real_array(xp, fock[z], 'UHF Fock matrix')
+        order = np.argsort(-occ[z], kind='stable')
+        y = y[:, xp.asarray(order)]
+        h = host(y.T @ f @ y)
+        if (np.max(abs(h[:n, n:]), initial=0.) > 1e-5
+                or np.max(abs(h-h.T), initial=0.) > 1e-7):
+            raise ValueError('nonstationary UHF determinant, converge the SCF further')
+        y = host(y)
+        diag = []
+        for sl in (slice(None, n), slice(n, None)):
+            block = h[sl, sl]
+            e = block.diagonal()
+            if np.max(abs(block-np.diag(e)), initial=0.) > 1e-9:
+                e, u = np.linalg.eigh(block)
+                y[:, sl] = y[:, sl] @ u
+            else:
+                idx = np.argsort(np.round(e, 7), kind='stable')
+                e, y[:, sl] = e[idx], y[:, sl][:, idx]
+            diag.append(e)
+        c.append(y)
+        eps.append(np.concatenate(diag))
+    return xp, c, eps, no
+
+
+def _dipoles(x, r):
+    """Direct spin-pair dipole energies for the non-neighbours only."""
+    from .dlpno.options import make_options
+    from .dlpno_ump2 import dipole_energy
+    xp = np
+    if x.gpu:
+        import cupy as xp
+    opts = make_options()
+    centers = x.centroids/param.BOHR
+    data = {}
+    for i in np.flatnonzero((~x.near).any(axis=1)):
+        spin, k = x.spin[i], i-x.spin[i]*x.nactive[0]
+        space = x.orb[spin]
+        atoms = np.unique(x.ao_atom[x.doi_virtual[i] > opts['T_CUT_DO_PRE']])
+        v, e = space.virtual(np.flatnonzero(np.isin(x.ao_atom, atoms)), opts['S_CUT'])
+        d = space.lmo[:, k] @ r @ v
+        data[i] = xp.asarray(d), xp.asarray(e), space.fock[k, k]
+    for i, j in zip(*np.where(np.triu(~x.near, k=1))):
+        rij = centers[i]-centers[j]
+        if np.linalg.norm(rij) < 1e-12 or min(data[i][1].size, data[j][1].size) == 0:
+            x.near[i, j] = x.near[j, i] = True
+            continue
+        energy, _, gaps = dipole_energy(*data[i], *data[j], xp.asarray(rij))
+        if not bool(xp.isfinite(energy)) or float(gaps.min()) <= 0.:
+            x.near[i, j] = x.near[j, i] = True
+            continue
+        x.dipole[i, j] = x.dipole[j, i] = float(energy)
+
+
+class UCIM(cim.CIM):
+    """Spin-orbital CIM on a converged molecular UHF in vacuum.
+
+    ``distance`` (angstrom), ``doi_threshold``, ``distant``, ``virtual_threshold``,
+    ``ao_cut``, ``merge`` and ``integrals`` follow CIM. ``frozen`` is a common
+    count per spin or a pair of counts. ``c_lmo`` can supply a basis for
+    each active occupied spin space. ``domains`` accepts an explicit symmetric
+    boolean neighbourhood matrix with a true diagonal, in active alpha then
+    active beta order. ``dipole_min_distance`` (angstrom) can force close
+    pairs into the explicit space. A GPU4PySCF UHF selects GPU execution.
+    """
+
+    def __init__(self, mf, method='ump2', *, distance=None, doi_threshold=None, threshold=None,
+                 distant=None, virtual_threshold=None, frozen=None, auxbasis=None, c_lmo=None,
+                 ao_cut=0., merge=True, integrals='ri', domains=None, dipole_min_distance=0.):
+        method = str(method).lower().replace(' ', '')
+        if not method.startswith('u'):
+            method = 'u'+method
+        if method not in METHODS:
+            raise ValueError(f'method must be one of {METHODS}')
+        if domains is not None:
+            if any(x is not None for x in (distance, doi_threshold, threshold)):
+                raise ValueError('domains replaces the distance or DOI criterion')
+            if distant is None:
+                distant = 'none'
+        super().__init__(mf, method[1:], distance=distance, doi_threshold=doi_threshold,
+                         threshold=threshold, distant=distant, virtual_threshold=virtual_threshold,
+                         frozen=frozen, auxbasis=auxbasis, c_lmo=c_lmo, ao_cut=ao_cut,
+                         merge=merge, integrals=integrals)
+        self.method, self.domains = method, domains
+        self.dipole_min_distance = cim._positive(dipole_min_distance, 'dipole_min_distance')
+        if self.dipole_min_distance and self.distant != 'dipole':
+            raise ValueError("dipole_min_distance requires distant='dipole'")
+        if self.domains is not None:
+            self.distance = None
+
+    def build(self):
+        """Localize separately by spin and construct the spin-orbital graph."""
+        from pyscf import df
+        from .dlpno import setup as su
+        self.clusters = None
+        mf, mol = self.mf, self.mf.mol
+        xp, c, eps, nocc = _reference(mf)
+        self.gpu = xp is not np
+        core = su.count_frozen_core(mol) if self.frozen is None else self.frozen
+        if not isinstance(core, (list, tuple)):
+            core = (core, core)
+        if len(core) != 2 or any(isinstance(k, bool) or not isinstance(k, Integral)
+                                 or not 0 <= k <= n for k, n in zip(core, nocc)):
+            raise ValueError('frozen must be an occupied orbital count or two spin counts')
+        self.nocc, self.ncore = nocc, tuple(map(int, core))
+        self.nactive = tuple(n-k for n, k in zip(nocc, self.ncore))
+        if not sum(self.nactive):
+            raise ValueError('no correlated electrons left')
+        self.spin = np.repeat([0, 1], self.nactive)
+        self.aux = (None if self.integrals == 'exact' else
+                    self.auxbasis or df.make_auxbasis(mol, mp2fit=True))
+        if self.c_lmo is not None and (np.isscalar(self.c_lmo) or len(self.c_lmo) != 2
+                                       or any(z is None for z in self.c_lmo)):
+            raise ValueError('c_lmo must contain both spin blocks')
+        s = host(mf.get_ovlp())
+        with mol.with_common_orig(mol.atom_coords().mean(axis=0)):
+            r = mol.intor_symmetric('int1e_r', comp=3)
+        self.orb = [_space(s, r, c[z], eps[z], nocc[z], self.ncore[z],
+                           None if self.c_lmo is None else self.c_lmo[z]) for z in (0, 1)]
+        lmo = np.hstack([space.lmo for space in self.orb])
+        self.centroids = np.einsum('mi,xmn,ni->ix', lmo, r, lmo, optimize=True)*param.BOHR
+        ao = mol.aoslice_by_atom()[:, 2:]
+        self.ao_atom = np.repeat(np.arange(mol.natm), ao[:, 1]-ao[:, 0])
+        self.doi = self.doi_virtual = None
+        if self.doi_threshold is not None or self.virtual_threshold or self.distant == 'dipole':
+            if self.gpu:
+                from .dlpno.setup import compute_doi
+            else:
+                from .dlpno.reference_cpu import compute_doi
+            pao = np.hstack([space.vir @ space.pao for space in self.orb])
+            self.doi, all_uv, _ = compute_doi(mol, lmo, pao, self.doi_grid, need_uv=False)
+            self.doi = .5*(self.doi+self.doi.T)
+            self.doi_virtual = np.vstack((all_uv[:self.nactive[0], :mol.nao],
+                                          all_uv[self.nactive[0]:, mol.nao:]))
+        if self.domains is not None:
+            m = host(self.domains)
+            if (m.shape != (len(self.spin),)*2 or m.dtype.kind != 'b'
+                    or not np.array_equal(m, m.T) or not m.diagonal().all()):
+                raise ValueError('domains must be symmetric boolean with a true diagonal')
+            self.near = m.copy()
+        elif self.distance is not None:
+            from scipy.spatial.distance import cdist
+            self.near = cdist(self.centroids, self.centroids) <= self.distance
+        else:
+            self.near = (self.doi > self.doi_threshold) | (self.doi_threshold == 0)
+            np.fill_diagonal(self.near, True)
+        self.dipole = np.zeros(self.near.shape)
+        if self.dipole_min_distance:
+            from scipy.spatial.distance import cdist
+            self.near |= cdist(self.centroids, self.centroids) < self.dipole_min_distance
+        if self.distant == 'dipole' and not self.near.all():
+            _dipoles(self, r)
+        self.clusters = self._clusters()
+        return self
+
+    def _job(self, x):
+        c, eps, u = [], [], []
+        cols = np.flatnonzero(np.isin(self.ao_atom, x.atoms))
+        if not len(cols):
+            raise ValueError('UCIM: empty virtual domain, lower virtual_threshold')
+        for z, space in enumerate(self.orb):
+            nodes = x.orbitals[self.spin[x.orbitals] == z]-z*self.nactive[0]
+            eo, rot = np.linalg.eigh(space.fock[np.ix_(nodes, nodes)])
+            v, ev = space.virtual(cols)
+            if len(eo) and len(space.ev) and (not len(ev) or not np.isfinite(ev).all()
+                                               or ev.min() <= eo.max()):
+                raise ValueError('UCIM: invalid virtual domain, lower virtual_threshold')
+            c.append(np.hstack((space.lmo[:, nodes] @ rot, v)))
+            eps.append(np.concatenate((eo, ev)))
+            u.append(rot)
+        atoms = np.unique(self.ao_atom[np.max(abs(np.hstack(c)), axis=1) >= self.ao_cut])
+        if not len(atoms):
+            raise ValueError('UCIM: ao_cut removed all atoms')
+        return Job(self.method, self.mf.mol, self.gpu, self.integrals, self.aux, atoms, x.atoms,
+                   tuple(y[np.isin(self.ao_atom, atoms)] for y in c), tuple(eps), tuple(u),
+                   np.isin(x.orbitals, x.central), self._environment(x), self.mf.max_memory)
+
+    def _result(self, energies, timings):
+        pairs = np.zeros_like(self.dipole)
+        for x, e in zip(self.clusters, energies, strict=True):
+            pairs[np.ix_(x.central, x.orbitals)] = e.pop('pairs')
+        r = super()._result(energies, timings)
+        for (i, j), (val, _) in r.outside_pairs.items():
+            pairs[i, j] = pairs[j, i] = .5*val
+        pairs += .5*self.dipole
+        result = Result(**vars(r), spin=self.spin.copy(), pairs=pairs)
+        if not np.isclose(result.e_occ.sum(), r.e_corr, atol=1e-11, rtol=1e-11):
+            raise RuntimeError('UCIM orbital shares do not reconstruct the correlation energy')
+        return result

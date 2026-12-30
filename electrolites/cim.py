@@ -73,6 +73,10 @@ class Job:
     max_memory: float = 4000
     integrals: str = 'ri'
 
+    def solve(self):
+        """Run this job, including in a spawned CIM worker."""
+        return solve(self)
+
     @property
     def cost(self):
         """Relative cost, used only to distribute the clusters."""
@@ -114,17 +118,25 @@ def _restrict(mol, atoms):
 
 def _fit(job, left, right):
     """(p, q, P) fitted factors of two orbital blocks."""
+    return _fit_blocks(job, [(left, right)])[0]
+
+
+def _fit_blocks(job, blocks):
+    """Use one and the same auxiliary metric and basis for all spin blocks."""
     from pyscf import df, lib
     aux = _restrict(df.make_auxmol(job.mol, job.auxbasis), job.aux_atoms)
     mol = _restrict(job.mol, job.ao_atoms)
     if job.gpu:
         from .dfmp2_grad import _RI
         ri = _RI(mol, aux)
-        return ri.fit(ri.raw(left, right))[0]
+        return [ri.fit(ri.raw(left, right))[0] for left, right in blocks]
     eri = df.incore.cholesky_eri(mol, auxmol=aux, max_memory=job.max_memory)
-    b = np.empty((left.shape[1], right.shape[1], len(eri)))
+    b = [np.empty((left.shape[1], right.shape[1], len(eri))) for left, right in blocks]
     for p0, p1 in lib.prange(0, len(eri), max(1, int(2e8/max(1, 8*mol.nao**2)))):
-        b[:, :, p0:p1] = (left.T @ lib.unpack_tril(eri[p0:p1]) @ right).transpose(1, 2, 0)
+        ao = lib.unpack_tril(eri[p0:p1])
+        for buf, (left, right) in zip(b, blocks):
+            buf[:, :, p0:p1] = (left.T @ ao @ right).transpose(1, 2, 0)
+        del ao
     return b
 
 
@@ -440,12 +452,12 @@ def _run_workers(jobs, workers, gpu):
 
 
 def _main(source, target):
-    # Run the importable module, which owns the pickled classes.
-    from electrolites.cim import solve as run
+    # Jobs own their solver, so restricted and unrestricted batches can
+    # share the same process isolation and device selection.
     with open(source, 'rb') as f:
         jobs = pickle.load(f)
     with open(target, 'wb') as f:
-        pickle.dump([run(j) for j in jobs], f)
+        pickle.dump([j.solve() for j in jobs], f)
 
 
 # -------------------------------------------------------------------- driver
@@ -711,6 +723,10 @@ class CIM:
         """``workers``: None runs the clusters one after the other here. A list
         of device numbers starts one process per GPU. For a host reference,
         a number starts that many processes."""
+        energies, timings = self._execute(workers)
+        return self._result(energies, timings)
+
+    def _execute(self, workers):
         if self.clusters is None:
             self.build()
         if workers is not None:
@@ -733,11 +749,13 @@ class CIM:
             energies, seconds = [], []
             for x in self.clusters:
                 t = time.perf_counter()
-                energies.append(solve(self._job(x)))
+                energies.append(self._job(x).solve())
                 seconds.append(time.perf_counter()-t)
         else:
             energies, seconds = _run_workers(self.jobs(), workers, self.gpu), None
-        total = time.perf_counter()-t0
+        return energies, {'clusters': time.perf_counter()-t0, 'each': seconds}
+
+    def _result(self, energies, timings):
         outside_pairs = self._averages(energies)
         ranks = [e.pop('eri_rank') for e in energies if 'eri_rank' in e]
         energies = [{k: float(v.sum()) for k, v in e.items()} for e in energies]
@@ -746,7 +764,7 @@ class CIM:
         parts['average'] = sum((v for v, _ in outside_pairs.values()), 0.)
         e = parts['dipole']+parts['average']+parts.get('ccsd', parts.get('mp2'))+parts.get('t', 0.)
         r = Result(self.method, float(self.mf.e_tot), e, parts, self.clusters, energies,
-                   {'clusters': total, 'each': seconds}, outside_pairs, ranks)
+                   timings, outside_pairs, ranks)
         logger.new_logger(self.mf).note('CIM-%s  E_corr = %.10f  %d clusters', self.method.upper(),
                                         e, len(self.clusters))
         return r
