@@ -25,7 +25,6 @@ import numpy as np
 import cupy as cp
 from electrolites.dlpno.gather import blocks as gather_blocks, xtbx
 from electrolites.dlpno.linalg import chol_inv_batched
-import cupyx
 
 from electrolites.dlpno.ragged import padded
 from electrolites.dlpno.linalg import eigh_batched, orthonormal_domain
@@ -1177,7 +1176,7 @@ class UTriplesGPU:
                     A2 = cp.matmul(A1.reshape(c_, t0 * a1, a2), S2.transpose(0, 2, 1)).reshape(c_, t0, a1, t2)
                     A3 = cp.matmul(S1[:, None], A2)
                     prof('scatter')
-                    cupyx.scatter_add(Rs, g['st'], -g['w'][:, None, None, None] * A3)
+                    cp.add.at(Rs, g['st'], -g['w'][:, None, None, None] * A3)
                     del Au, A1, A2, A3
                 prof('update')
                 T[s] += Rs / Ds

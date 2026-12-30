@@ -15,7 +15,6 @@ import cupy as cp
 from electrolites.dlpno import setup as su
 from electrolites.dlpno.gather import blocks as gather_blocks, xtbx
 from electrolites.dlpno.linalg import chol_inv_batched
-import cupyx
 
 from electrolites.dlpno.ragged import padded, Layout, Ragged
 from electrolites.dlpno.linalg import eigh_batched, orthonormal_domain
@@ -620,7 +619,7 @@ class TriplesGPU:
                 A = cp.matmul(S, A.reshape(c_, vu, vu * vu)).reshape(c_, vt, vu, vu)
                 A = cp.matmul(A.reshape(c_, vt * vu, vu), S.transpose(0, 2, 1)).reshape(c_, vt, vu, vt)
                 A = cp.matmul(S[:, None], A).reshape(c_, vt, vt, vt)
-                cupyx.scatter_add(R[vt], g['st'], -g['w'][:, None, None, None] * A)
+                cp.add.at(R[vt], g['st'], -g['w'][:, None, None, None] * A)
             rms = 0.
             # every triplet is updated every sweep: Psi4 freezes triplets whose
             # energy changed by less than T_CUT_ITER, which saves nothing in a

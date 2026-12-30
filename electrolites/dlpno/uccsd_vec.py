@@ -20,7 +20,6 @@ import os
 
 import numpy as np
 import cupy as cp
-import cupyx
 
 from electrolites.dlpno.ragged import Layout, Ragged, padded, op
 from electrolites.dlpno.vbatch import VChainPlan, VDotPlan
@@ -281,7 +280,7 @@ class _K3:
         vals = res[ix['slot'], ix['rank']] * P['w'][:, None, None]
         for gd, q, ds in ix['dsts']:
             pr, pc = dst.layout.shapes[gd]
-            cupyx.scatter_add(dst.data[gd], ds, vals[q][:, :pr, :pc])
+            cp.add.at(dst.data[gd], ds, vals[q][:, :pr, :pc])
 
 
 def _drop_ptr_caches(plan):
@@ -1683,7 +1682,7 @@ class UCCSDGPUv(UCCSDGPU):
             Fpp[sel] += ent(col)
         if self.p_fp.n:
             dots = self.p_fp.dots(st, self.p_fp.n)
-            cupyx.scatter_add(Fpp, self.fp_f, dots * self.fp.fd('w'))
+            cp.add.at(Fpp, self.fp_f, dots * self.fp.fd('w'))
         # R2 projection terms
         prof('e1rg')
         if self.p_e1.n:
