@@ -1,0 +1,2700 @@
+[
+  {
+    "method": "CCSD",
+    "cimthresh": "off",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065322457,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065323034,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443002012,
+          -0.0,
+          -0.0,
+          -0.000443002012
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.236e-07,
+        "z_residuals": [
+          8.0534e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000442999944,
+          -0.0,
+          -0.0,
+          -0.000442999944
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443031873,
+          -0.0,
+          -0.0,
+          -0.000443031873
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07,
+          2.4928e-10,
+          2.4559e-12
+        ]
+      },
+      "sp_with_autoci": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI",
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CISD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11,
+          1e-10
+        ],
+        "final": -5.774602254446,
+        "engrad_file": false
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775067084302,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775063539977,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775066205946,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.77506443381,
+        "engrad_file": false
+      },
+      "0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7073e-14,
+        "scf_max_density": 1.5673e-10,
+        "scf_rms_density": 4.0572e-11,
+        "scf_error": 2.1193e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775067521563,
+        "engrad_file": false
+      },
+      "-0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.2403e-14,
+        "scf_max_density": 1.5774e-10,
+        "scf_rms_density": 4.0694e-11,
+        "scf_error": 2.1326e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775063091107,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.0004430406249644747,
+      -0.00044303399993061987
+    ],
+    "sp_extrapolated_z": -0.0004430317915860016,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "threshold": 0.0
+      },
+      "domains": 1,
+      "ranks": [
+        [
+          8
+        ]
+      ],
+      "energy": -5.775065322456787,
+      "z": -0.0004430319026956556,
+      "fd": [
+        -0.00044304070789813466,
+        -0.00044303410340340577
+      ],
+      "extrapolated": -0.0004430319019051628
+    }
+  },
+  {
+    "method": "CCSD",
+    "cimthresh": "2.51",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065322458,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065323034,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443002012,
+          -0.0,
+          -0.0,
+          -0.000443002012
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.236e-07,
+        "z_residuals": [
+          8.0534e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000442999944,
+          -0.0,
+          -0.0,
+          -0.000442999944
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443031873,
+          -0.0,
+          -0.0,
+          -0.000443031873
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07,
+          2.4928e-10,
+          2.4559e-12
+        ]
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775067084303,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775063539977,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775066205947,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.77506443381,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.0004430407499755873,
+      -0.000443034249952845
+    ],
+    "sp_extrapolated_z": -0.0004430320832785976,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "distance": 2.51
+      },
+      "domains": 1,
+      "ranks": [
+        [
+          8
+        ]
+      ],
+      "energy": -5.775065322456787,
+      "z": -0.0004430319026956556,
+      "fd": [
+        -0.00044304070789813466,
+        -0.00044303410340340577
+      ],
+      "extrapolated": -0.0004430319019051628
+    }
+  },
+  {
+    "method": "CCSD",
+    "cimthresh": "2.49",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074120068,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065323034,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443002012,
+          -0.0,
+          -0.0,
+          -0.000443002012
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.236e-07,
+        "z_residuals": [
+          8.0534e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000442999944,
+          -0.0,
+          -0.0,
+          -0.000442999944
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.775065322458,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000443031873,
+          -0.0,
+          -0.0,
+          -0.000443031873
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 7.5882e-11,
+        "z_residuals": [
+          8.3519e-07,
+          2.4928e-10,
+          2.4559e-12
+        ]
+      },
+      "num": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": false,
+        "scf_energy_change": 1.1458e-13,
+        "scf_max_density": 1.7346e-11,
+        "scf_rms_density": 4.1942e-12,
+        "scf_error": 2.3372e-11,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074120068,
+        "engrad_file": false
+      },
+      "numgrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": false,
+        "scf_energy_change": 1.1458e-13,
+        "scf_max_density": 1.7346e-11,
+        "scf_rms_density": 4.1942e-12,
+        "scf_error": 2.3372e-11,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065322457,
+        "engrad_file": true,
+        "gradient": [
+          -1e-12,
+          0.0,
+          0.000443045634,
+          1e-12,
+          -0.0,
+          -0.000443045634
+        ],
+        "num_step": 0.005,
+        "ndisp": 6,
+        "numerical": true
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775075663896,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775072558391,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074894202,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775073341472,
+        "engrad_file": false
+      },
+      "0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7073e-14,
+        "scf_max_density": 1.5673e-10,
+        "scf_rms_density": 4.0572e-11,
+        "scf_error": 2.1193e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775076047085,
+        "engrad_file": false
+      },
+      "-0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "OFF",
+          "OFF"
+        ],
+        "triples_energy": [],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.2403e-14,
+        "scf_max_density": 1.5774e-10,
+        "scf_rms_density": 4.0694e-11,
+        "scf_error": 2.1326e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775072165161,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.0003881881249778729,
+      -0.00038818249992189635
+    ],
+    "sp_extrapolated_z": -0.0003881806249032375,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "distance": 2.49
+      },
+      "domains": 2,
+      "ranks": [
+        [
+          5
+        ],
+        [
+          5
+        ]
+      ],
+      "energy": -5.775039368351205,
+      "z": -0.0004874312608336165,
+      "fd": [
+        -0.00048744062208783134,
+        -0.00048743360170355743
+      ],
+      "extrapolated": -0.0004874312615754661
+    }
+  },
+  {
+    "method": "CCSD(T)",
+    "cimthresh": "off",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.72e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065894759,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065895297,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441823283,
+          -0.0,
+          -0.0,
+          -0.000441823283
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.8923e-07,
+        "z_residuals": [
+          8.2338e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441820617,
+          -0.0,
+          -0.0,
+          -0.000441820617
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441791949,
+          -0.0,
+          -0.0,
+          -0.000441791949
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07,
+          4.266e-10,
+          4.8045e-12
+        ]
+      },
+      "sp_with_autoci": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI",
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CISD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.72e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11,
+          1e-10
+        ],
+        "final": -5.774602254446,
+        "engrad_file": false
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.67e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775067651664,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.77e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775064117258,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.7e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775066775773,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.75e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065008596,
+        "engrad_file": false
+      },
+      "0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.66e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7073e-14,
+        "scf_max_density": 1.5673e-10,
+        "scf_rms_density": 4.0572e-11,
+        "scf_error": 2.1193e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775068087696,
+        "engrad_file": false
+      },
+      "-0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.79e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.2403e-14,
+        "scf_max_density": 1.5774e-10,
+        "scf_rms_density": 4.0694e-11,
+        "scf_error": 2.1326e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775063669639,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.00044180074998401153,
+      -0.00044179425007229156
+    ],
+    "sp_extrapolated_z": -0.00044179208343505155,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "threshold": 0.0
+      },
+      "domains": 1,
+      "ranks": [
+        [
+          8
+        ]
+      ],
+      "energy": -5.775065894758369,
+      "z": -0.00044179197913907985,
+      "fd": [
+        -0.00044180077307665044,
+        -0.00044179417701961654
+      ],
+      "extrapolated": -0.0004417919783339386
+    }
+  },
+  {
+    "method": "CCSD(T)",
+    "cimthresh": "2.51",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.72e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065894759,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065895297,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441823283,
+          -0.0,
+          -0.0,
+          -0.000441823283
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.8923e-07,
+        "z_residuals": [
+          8.2338e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441820617,
+          -0.0,
+          -0.0,
+          -0.000441820617
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441791949,
+          -0.0,
+          -0.0,
+          -0.000441791949
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07,
+          4.266e-10,
+          4.8045e-12
+        ]
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.67e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775067651664,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.77e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775064117258,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.7e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775066775773,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 1,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.75e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065008597,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.00044180074998401153,
+      -0.0004417940000500664
+    ],
+    "sp_extrapolated_z": -0.0004417917500720847,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "distance": 2.51
+      },
+      "domains": 1,
+      "ranks": [
+        [
+          8
+        ]
+      ],
+      "energy": -5.775065894758369,
+      "z": -0.00044179197913907985,
+      "fd": [
+        -0.00044180077307665044,
+        -0.00044179417701961654
+      ],
+      "extrapolated": -0.0004417919783339386
+    }
+  },
+  {
+    "method": "CCSD(T)",
+    "cimthresh": "2.49",
+    "points": {
+      "sp": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074120068,
+        "engrad_file": false
+      },
+      "engrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-06
+        ],
+        "final": -5.775065895297,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441823283,
+          -0.0,
+          -0.0,
+          -0.000441823283
+        ],
+        "lambda": true,
+        "cc_energy_change": -9.40325e-08,
+        "cc_residual": 7.49545e-07,
+        "lambda_residual": 4.8923e-07,
+        "z_residuals": [
+          8.2338e-07
+        ]
+      },
+      "tight": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441820617,
+          -0.0,
+          -0.0,
+          -0.000441820617
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07
+        ]
+      },
+      "z": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "AUTOCI"
+        ],
+        "treatments": [
+          "CCSD(T)"
+        ],
+        "triples": [],
+        "triples_energy": [],
+        "ao": [],
+        "virtual": [],
+        "correlated": [],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5724e-10,
+        "scf_rms_density": 4.0633e-11,
+        "scf_error": 2.126e-10,
+        "tolerances": [
+          1e-10
+        ],
+        "final": -5.77506589476,
+        "engrad_file": true,
+        "gradient": [
+          0.0,
+          0.0,
+          0.000441791949,
+          -0.0,
+          -0.0,
+          -0.000441791949
+        ],
+        "lambda": true,
+        "cc_energy_change": 5.07527e-12,
+        "cc_residual": 8.17552e-12,
+        "lambda_residual": 1.264e-11,
+        "z_residuals": [
+          8.0419e-07,
+          4.266e-10,
+          4.8045e-12
+        ]
+      },
+      "num": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": false,
+        "scf_energy_change": 1.1458e-13,
+        "scf_max_density": 1.7346e-11,
+        "scf_rms_density": 4.1942e-12,
+        "scf_error": 2.3372e-11,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074120068,
+        "engrad_file": false
+      },
+      "numgrad": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": null,
+        "modules": [
+          "CI"
+        ],
+        "treatments": [
+          "CCSD"
+        ],
+        "triples": [
+          "ON"
+        ],
+        "triples_energy": [
+          -5.72e-07
+        ],
+        "ao": [
+          10
+        ],
+        "virtual": [
+          8
+        ],
+        "correlated": [
+          4
+        ],
+        "reasonable": false,
+        "scf_energy_change": 1.1458e-13,
+        "scf_max_density": 1.7346e-11,
+        "scf_rms_density": 4.1942e-12,
+        "scf_error": 2.3372e-11,
+        "tolerances": [
+          1e-11
+        ],
+        "final": -5.775065894759,
+        "engrad_file": true,
+        "gradient": [
+          -1e-12,
+          0.0,
+          0.000441805693,
+          1e-12,
+          -0.0,
+          -0.000441805693
+        ],
+        "num_step": 0.005,
+        "ndisp": 6,
+        "numerical": true
+      },
+      "0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.885e-14,
+        "scf_max_density": 1.5683e-10,
+        "scf_rms_density": 4.0584e-11,
+        "scf_error": 2.1206e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775075663896,
+        "engrad_file": false
+      },
+      "-0.004": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.0626e-14,
+        "scf_max_density": 1.5764e-10,
+        "scf_rms_density": 4.0682e-11,
+        "scf_error": 2.1313e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775072558391,
+        "engrad_file": false
+      },
+      "0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7962e-14,
+        "scf_max_density": 1.5703e-10,
+        "scf_rms_density": 4.0608e-11,
+        "scf_error": 2.1233e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775074894202,
+        "engrad_file": false
+      },
+      "-0.002": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.9738e-14,
+        "scf_max_density": 1.5743e-10,
+        "scf_rms_density": 4.0657e-11,
+        "scf_error": 2.1286e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775073341472,
+        "engrad_file": false
+      },
+      "0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 4.7073e-14,
+        "scf_max_density": 1.5673e-10,
+        "scf_rms_density": 4.0572e-11,
+        "scf_error": 2.1193e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775076047085,
+        "engrad_file": false
+      },
+      "-0.005": {
+        "version": "7.0.0",
+        "returncode": 0,
+        "normal": true,
+        "subsystems": 2,
+        "modules": [
+          "CI",
+          "CI"
+        ],
+        "treatments": [
+          "CCSD",
+          "CCSD"
+        ],
+        "triples": [
+          "ON",
+          "ON"
+        ],
+        "triples_energy": [
+          0.0,
+          0.0
+        ],
+        "ao": [
+          5,
+          5
+        ],
+        "virtual": [
+          4,
+          4
+        ],
+        "correlated": [
+          2,
+          2
+        ],
+        "reasonable": true,
+        "scf_energy_change": 5.2403e-14,
+        "scf_max_density": 1.5774e-10,
+        "scf_rms_density": 4.0694e-11,
+        "scf_error": 2.1326e-10,
+        "tolerances": [
+          1e-11,
+          1e-11
+        ],
+        "final": -5.775072165161,
+        "engrad_file": false
+      }
+    },
+    "fd_z": [
+      -0.0003881881249778729,
+      -0.00038818249992189635
+    ],
+    "sp_extrapolated_z": -0.0003881806249032375,
+    "electrolites": {
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "frozen": 0,
+        "distance": 2.49
+      },
+      "domains": 2,
+      "ranks": [
+        [
+          5
+        ],
+        [
+          5
+        ]
+      ],
+      "energy": -5.775039368351205,
+      "z": -0.0004874312608336165,
+      "fd": [
+        -0.00048744062208783134,
+        -0.00048743360170355743
+      ],
+      "extrapolated": -0.0004874312615754661
+    }
+  }
+]

@@ -363,3 +363,8 @@ converged PySCF determinants the total energies, gradients and relaxed
 densities differed by at most $5.48\times10^{-11}$ Eh,
 $4.67\times10^{-8}$ Eh/bohr and $1.54\times10^{-7}$, respectively.
 These figures include reference differences as well as backend errors.
+
+The [ORCA 7.0.0 He₂ control](M5_CIM_CC_GRAD_ORCA.md) compares analytic
+and built-in numerical gradients with independently displaced ORCA
+single points. Check that each route actually uses the requested
+subsystems before comparing derivatives.
