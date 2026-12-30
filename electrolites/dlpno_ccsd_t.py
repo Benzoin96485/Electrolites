@@ -27,6 +27,8 @@ For CCSD with at least two fragments, ``led=True`` also resolves the
 reference and strong-pair excitation types in ``.led`` (docs/M2_LED.md).
 For RHF, cc_convention='gross_unordered' applies gross atomic populations,
 spin-summed PNO occupations and unordered pair screening to the CC driver.
+For real doublets, cc_convention='nev_doublet' uses spin-free NEV-PNOs
+with a semilocal UMP2 correction and independent singles spaces.
 
 For high-spin ROHF and UHF/QRO, ``.nuc_grad_method().kernel()`` uses
 the host adjoint by default. The local high-spin driver uses host
@@ -53,7 +55,8 @@ class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, integral_backend='dense', uhf_stability='check',
                  fragments=None, pair_levels=None, no_triples_fragments=None, led=False,
-                 led_localizer='boys', *, cc_convention='default', cc_singles_scale=None, **opts):
+                 led_localizer='boys', *, cc_convention='default', cc_singles_scale=None,
+                 nev_somo='paper', **opts):
         if uhf_stability not in ('check', 'follow', None):
             raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
         self.uhf_stability = uhf_stability
@@ -63,13 +66,23 @@ class DLPNO_CCSD_T:
         if integral_backend not in ('dense', 'local'):
             raise ValueError("integral_backend must be 'dense' or 'local'")
         self.integral_backend = integral_backend
-        if cc_singles_scale is not None:
+        if cc_convention == 'nev_doublet':
+            if self._standalone_mp2 or integral_backend != 'dense':
+                raise NotImplementedError('nev_doublet requires doublet CC with standard RI')
+            from electrolites.dlpno.nev_spaces import check_somo, singles_scale, validate
+            validate(mf, frozen_core)
+            check_somo(nev_somo)
+            opts.update(cc_convention=cc_convention, cc_singles_scale=singles_scale(cc_singles_scale),
+                        nev_somo=nev_somo)
+        elif nev_somo != 'paper':
+            raise ValueError("nev_somo requires cc_convention='nev_doublet'")
+        elif cc_singles_scale is not None:
             if cc_convention != 'gross_unordered':
                 raise ValueError("cc_singles_scale requires cc_convention='gross_unordered'")
             opts['cc_singles_scale'] = cc_singles_scale
-        if cc_convention != 'default':
+        if cc_convention not in ('default', 'nev_doublet'):
             if cc_convention != 'gross_unordered':
-                raise ValueError("cc_convention must be 'default' or 'gross_unordered'")
+                raise ValueError("cc_convention must be 'default', 'gross_unordered' or 'nev_doublet'")
             if (self._standalone_mp2 or integral_backend != 'dense' or mf.mol.spin
                     or getattr(mf.mo_occ, 'ndim', 0) == 2):
                 raise NotImplementedError('cc_convention requires ordinary RHF CC with standard RI')

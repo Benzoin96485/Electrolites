@@ -1436,10 +1436,16 @@ class UCCSDGPU:
     def _iterate(self, T, T1, diis, amp, saver, e_prev, opt, verbose):
         from electrolites.dlpno.devmem import Prof
         sprof = Prof('ULCCSD step')
+        project = None
+        spaces = getattr(self.u, 'nev_spaces', None)
+        if spaces is not None:
+            project = spaces.device(self.sidx, self.LT, cp)
         for it in range(1, opt['MAXITER'] + 1):
             t0 = time.perf_counter()
             sprof('residual')
             R1, R = self.residuals(T, T1)
+            if project is not None:
+                project(R)
             sprof('update')
             rn = _rnorm(R1, R)
             # the update makes several amplitude-sized temporaries: the pool's
@@ -1452,6 +1458,8 @@ class UCCSDGPU:
                 print('   r1 top:', [(int(I), self.so[I], bool(self.u.is_somo[self.so[I][0]]), f'{rr[I]:.2e}',
                                      f'D1min {float(cp.min(cp.abs(_get(self.D1, I)))):.3f}') for I in top], flush=True)
             s1, s2 = R1 / self.D1, R / self.D2
+            if project is not None:
+                project(s2)
             T1 = T1 - s1
             T = T - s2
             T = self._symmetrize(T)

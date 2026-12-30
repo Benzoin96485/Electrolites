@@ -78,7 +78,11 @@ def deck(name, tag):
 
 def native(folder, name, tag, *, orca=None, exporter=None):
     """Pair ranks and CC energies are read independently of the LED block."""
-    inp = deck(name, tag)
+    return parse(native_record(folder, deck(name, tag), orca=orca, exporter=exporter))
+
+
+def native_record(folder, inp, *, orca=None, exporter=None):
+    """Run a fresh native control or validate a saved control and its input."""
     _run(folder, orca, inp)
     if (folder/'test.inp').read_text() != inp:
         raise ValueError(f'Native input mismatch in {folder}')
@@ -94,7 +98,7 @@ def native(folder, name, tag, *, orca=None, exporter=None):
         with (folder/'loc.out').open('w') as f:
             subprocess.run([exporter, 'loc.gbw'], cwd=folder, stdout=f,
                            stderr=subprocess.STDOUT, check=True)
-    return parse(text)
+    return text
 
 
 def parse(text):

@@ -236,6 +236,7 @@ def test_projection_respects_the_open_shell_frozen_core():
     plan = SimpleNamespace(lmo_fragments=np.zeros(n, dtype=int), cc_convention='default')
     s = SimpleNamespace(fragment_plan=plan, mol=mol, n=n, nda=nd-1, reference='qro',
                         frozen_core=True, localizer='boys_checked', qro_fock='spin_blocks',
+                        cc_singles_scale=None, nev_somo='paper',
                         orb=SimpleNamespace(C_lmo=occ))
     projected = led._projected_lmos(s, 0, mf, 1e-11)
     close(projected @ projected.T, occ @ occ.T)
@@ -245,3 +246,12 @@ def test_projection_respects_the_open_shell_frozen_core():
     other = led._projected_lmos(s, 0, mf, 1e-11)
     assert np.linalg.norm(other @ other.T - occ @ occ.T) > 1.e-5
     assert led._method(s, {}, None, 1)[-1] == {}
+    plan.cc_convention = 'nev_doublet'
+    s.qro_fock, s.nev_somo, s.cc_singles_scale = 'spin_blocks', 'removal', .03
+    projected = led._projected_lmos(s, 0, mf, 1e-11)
+    close(projected @ projected.T, occ @ occ.T)
+    assert led._method(s, {}, None, 1)[-1] == {
+        'cc_convention': 'nev_doublet', 'cc_singles_scale': .03,
+        'qro_fock': 'spin_blocks', 'nev_somo': 'removal'}
+    assert led._method(s, {}, None, 0)[-1] == {
+        'cc_convention': 'gross_unordered', 'cc_singles_scale': .03, 'LMP2_MODE': 'iterative'}
