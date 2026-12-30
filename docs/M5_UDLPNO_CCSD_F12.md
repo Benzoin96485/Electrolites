@@ -346,6 +346,27 @@ in the host calculation. The latter and its A100 counterpart agree
 to $1.5\times10^{-11}$ Eh. The residual in the triples energy is
 separate from the F12 approximation.
 
+### Orbital stationarity in quartet CH
+
+For linear CH there is a continuous family of Boys rotations in the
+three-dimensional singly occupied space. The axial rotation has zero
+curvature. A relative residual test in MINRES could rotate this
+direction by more than 0.1 radian in an attempt to cancel a
+$10^{-15}$-scale component of the orbital gradient. The original
+stationarity guard then correctly rejected the large step.
+
+[The host polishing step](../electrolites/dlpno/reference_cpu.py)
+now starts LSMR at zero and requests an absolute residual one tenth of
+the orbital gradient tolerance. It checks the actual residual, the
+step size and the final orbital gradient. In six repeats with five
+initial frames each, for 1, 2 and 4 threads, the number of failures
+fell from 12, 10 and 11 to zero in all three groups. The held-out CH
+energy comparison above passed separately with all three thread counts.
+[The regression](../tests/test_dlpno_local_boys.py) requires a small
+correction as well as a stationary result. A stationary point can still
+be a saddle, and the degenerate rotation can need extra constraints
+in a derivative of a truncated energy.
+
 ### Native one-beta failure
 
 In this sample every open-shell-code control with **one total beta

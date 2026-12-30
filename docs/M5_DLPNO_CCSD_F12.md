@@ -16,6 +16,9 @@ f = DLPNOF12(cc, cabs='cc-pvdz-f12-optri', gamma=.9, approximation='D').run()
 print(f.e_dlpno, f.e_f12, f.e_cabs, f.e_t, f.e_tot)
 ```
 
+See [the spin-resolved implementation](M5_UDLPNO_CCSD_F12.md) for
+ROHF and quasi-restricted high-spin orbitals.
+
 ## Equations and scope
 
 The [2017 paper](https://doi.org/10.1063/1.4979993) was checked via the
