@@ -119,6 +119,10 @@ def with_field(mf, qfield=None, *, efield=None, origin=None):
     return obj
 
 
+def _moment_blocks(m):
+    return dict(dipole=m[:3], quadrupole=m[3:], traceless_quadrupole=1.5*_PROJECT@m[3:])
+
+
 def moments(mf, *, origin=None, dm=None):
     """Total dipole and raw and traceless quadrupoles at the selected origin."""
     _check(mf)
@@ -127,8 +131,7 @@ def moments(mf, *, origin=None, dm=None):
     ops = xp.asarray(_operators(mf.mol, origin))
     electronic = host(xp.einsum('xij,ji->x', ops, pair.sum(axis=0)))
     m = _nuclear(mf.mol, origin)-electronic
-    return dict(dipole=m[:3], quadrupole=m[3:], traceless_quadrupole=1.5*_PROJECT@m[3:],
-                origin=origin, backend='cpu' if xp is np else 'gpu')
+    return dict(**_moment_blocks(m), origin=origin, backend='cpu' if xp is np else 'gpu')
 
 
 def _reference(mf, tol, max_cycle, *, allow_single=False):
@@ -186,6 +189,14 @@ def velocity_polarizability(mf, freq=0., *, origin=None, tol=1e-10, max_cycle=80
                 **_velocity(mf, freq, dipole, xp, tol, max_cycle))
 
 
+def _response_blocks(a):
+    dq, qq = a[:3, 3:], a[3:, 3:]
+    return dict(dipole_dipole=a[:3, :3], dipole_quadrupole=dq,
+                quadrupole_dipole=a[3:, :3], quadrupole_quadrupole=qq,
+                traceless_dipole_quadrupole=1.5*dq@_PROJECT,
+                traceless_quadrupole_quadrupole=.75*_PROJECT@qq@_PROJECT)
+
+
 def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cycle=80):
     """Return Cartesian dipole and quadrupole response tensors on the host.
 
@@ -205,13 +216,9 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cy
     ops = xp.asarray(_operators(mf.mol, origin))
     a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq)
     a = host(a)
-    dq, qq = a[:3, 3:], a[3:, 3:]
     result = dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
-                  dipole_dipole=a[:3, :3], dipole_quadrupole=dq,
-                  quadrupole_dipole=a[3:, :3], quadrupole_quadrupole=qq,
-                  traceless_dipole_quadrupole=1.5*dq@_PROJECT,
-                  traceless_quadrupole_quadrupole=.75*_PROJECT@qq@_PROJECT,
-                  residual=residual, reciprocity_error=float(abs(a-a.T).max()))
+                  residual=residual, reciprocity_error=float(abs(a-a.T).max()),
+                  **_response_blocks(a))
     if velocity:
         result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle))
     elif velocity is None and freq == 0:
