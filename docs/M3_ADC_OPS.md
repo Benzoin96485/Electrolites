@@ -6,7 +6,10 @@ It returns length and velocity strengths, multipolar absorption and
 signed electronic circular dichroism (ECD). The optional full
 plane-wave model gives both absorption and natural ECD.
 For transitions **between** computed excited states use
-[`adc_ops.transient`](M3_ADC_ESA.md). Both APIs number ADC roots from zero.
+[`adc_ops.transient`](M3_ADC_ESA.md) within a single solve or
+[`adc_ops.core_valence`](M3_ADC_CORE_VALENCE.md) for matched neutral
+core and valence solves. These APIs number ADC roots from zero.
+The table gives the parent solvers for ground-state absorption.
 
 | Parent solver | CPU | One GPU |
 |---|---|---|
