@@ -162,7 +162,7 @@ def test_errors():
     mf, nf = fixed.system('h4')
     with pytest.raises(TypeError):
         grad.kernel(mf)
-    with pytest.raises(ValueError, match='supported methods'):
+    with pytest.raises(ValueError, match='converge'):
         grad.kernel(fixed.solver(mf, nf, 'cc3'))
     calc = fixed.solver(mf, nf, 'cisdt')
     with pytest.raises(ValueError, match='converge'):

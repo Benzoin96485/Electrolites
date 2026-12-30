@@ -440,8 +440,9 @@ register('cc2_grad', 'cc2_grad',
          doc='[E04] Analytic CC2 nuclear gradients, orbital-relaxed dipoles and '
              'AO densities for RHF and UHF on CPU and GPU.')
 register('projected_grad', 'projected_grad',
-         doc='[E04] Analytic CISDT, CCSDT and CCSDTQ gradients, spin 1- and 2-RDMs '
-             'and orbital-relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and GPU.')
+         doc='[E04] Analytic CISDT, CC3, CCSDT-n, CCSDT and CCSDTQ gradients and '
+             'orbital-relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and GPU. '
+             'Spin 1- and 2-RDMs for CISDT, CCSDT and CCSDTQ.')
 register('projected_response', 'projected_response',
          doc='[E05] CISDT, CCSDT and CCSDTQ dipoles, dense and Krylov frequency '
              'response, oscillator strengths and C6 for small molecules.')

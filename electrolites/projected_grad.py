@@ -1,8 +1,9 @@
-"""Ground-state CISDT, CCSDT and CCSDTQ densities and analytic gradients.
+"""Ground-state projected triples and CCSDTQ densities and analytic gradients.
 
-make_rdm12s gives the stationary, fixed-orbital Lagrangian densities of
-a converged calculation. kernel includes the response of a canonical
-RHF, UHF or high-spin ROHF determinant. See docs/M6_PROJECTED_GRAD.md.
+make_rdm12s gives stationary densities for the full projections.
+integral_derivatives also supports CC3 and CCSDT-n. kernel includes the
+response of a canonical RHF, UHF or high-spin ROHF determinant. See
+docs/M6_PROJECTED_GRAD.md and docs/M6_APPROX_GRAD.md.
 """
 from dataclasses import dataclass
 from numbers import Real, Integral
@@ -15,7 +16,14 @@ from . import _cc_gradient as grad
 from ._population import host
 from .projected_response import _Ground, _IterativeGround, _method
 
-__all__ = ['Result', 'make_rdm12s', 'kernel']
+__all__ = ['Result', 'make_rdm12s', 'integral_derivatives', 'kernel', 'estimate_krylov']
+
+
+def estimate_krylov(calc, *, max_space=32):
+    """Extra working MB for the iterative adjoint, excluding density arrays."""
+    from ._projected_krylov import plan
+    _method(calc, derivatives=True)
+    return plan(calc, max_space, fields=False)
 
 
 @dataclass
@@ -107,10 +115,11 @@ def _intermediates(op, left, right):
     return a, b, one
 
 
-def _normal(ground):
-    """First derivatives with respect to the Fock and bare fluctuation integrals."""
-    op, xp = ground.op, ground.xp
-    a, b, one = _intermediates(op, ground.left, ground.right)
+def _normal_pair(op, left, right):
+    """Normal-ordered derivatives for one (possibly unnormalized) pair."""
+    xp = op.xp
+    a, b, one = _intermediates(op, left, right)
+    overlap = left @ right[:len(left)]
     g = []
     for s, t in ((0, 0), (0, 1), (1, 1)):
         ns, nt = op.layout.nmo[s], op.layout.nmo[t]
@@ -121,10 +130,28 @@ def _normal(ground):
             p = xp.eye(ns)
             p[op.layout.nocc[s]:] = 0.
             v = xp.eye(ns)-p
-            z -= v[None, :, :, None]*((one[s]+p)[:, None, None, :])
+            z -= v[None, :, :, None]*(one[s]+overlap*p)[:, None, None, :]
             z += p[:, None, None, :]*one[s].T[None, :, :, None]
         g.append(_sym_pair(z, s == t))
     return [grad._sym(x) for x in one], g
+
+
+def _normal(ground):
+    """Accumulate derivatives of the Fock and bare fluctuation integrals."""
+    if not hasattr(ground, 'pairs'):
+        return _normal_pair(ground.op, ground.left, ground.right)
+    # The first term is the Hamiltonian in the energy, singles and doubles.
+    _, left, right = ground.pairs[0]
+    one, two = _normal_pair(ground.op, left, right)
+    for kind, left, right in ground.pairs[1:]:
+        a, b = _normal_pair(ground.op, left, right)
+        if kind != 'V':
+            for total, x in zip(one, a):
+                total += x
+        if kind != 'F':
+            for total, y in zip(two, b):
+                total += y
+    return one, two
 
 
 def _embed(calc, gamma, cumulants, with_frozen, xp):
@@ -164,32 +191,64 @@ def _embed(calc, gamma, cumulants, with_frozen, xp):
 
 def _densities(calc, tol, ground_tol, memory, with_frozen, solver, max_space, max_cycle):
     opts = dict(tol=tol, ground_tol=ground_tol, max_memory=memory)
-    if solver == 'dense':
+    approximate = _method(calc, derivatives=True) not in ('ccsdt', 'ccsdtq', 'cisdt')
+    if solver == 'auto':
+        solver = 'krylov' if approximate else 'dense'
+    if approximate:
+        if solver != 'krylov':
+            raise ValueError('approximate triples require the Krylov solver')
+        from ._projected_approx import Ground
+        q = Ground(calc, **opts, max_space=max_space, max_cycle=max_cycle)
+    elif solver == 'dense':
         q = _Ground(calc, **opts)
     elif solver == 'krylov':
         q = _IterativeGround(calc, **opts, max_space=max_space, max_cycle=max_cycle)
     else:
-        raise ValueError("solver must be 'dense' or 'krylov'")
+        raise ValueError("solver must be 'auto', 'dense' or 'krylov'")
     _budget(calc, q.op, memory, with_frozen)
     one, two = _normal(q)
     return q, one, two
 
 
 def make_rdm12s(calc, *, with_frozen=True, tol=1.e-9, ground_tol=1.e-7, max_memory=None,
-                solver='dense', max_space=32, max_cycle=160):
+                solver='auto', max_space=32, max_cycle=160):
     """Return ((Da, Db), (Gaa, Gab, Gbb)) in the parent molecular orbitals.
 
     D[p,q] = <p+ q> and G[p,q,r,s] = <p+ r+ s q>, Hermitian parts.
     The default includes the frozen orbitals and retains original indices.
     Set with_frozen=False to use calc.active_indices in each spin channel.
-    Use solver='krylov' to solve the CC adjoint by restarted GMRES.
+    Use solver='krylov' for restarted GMRES. This density interface
+    is limited to CISDT, CCSDT and CCSDTQ.
     """
     if not isinstance(with_frozen, bool):
         raise ValueError('with_frozen must be boolean')
-    _method(calc)
+    if _method(calc, derivatives=True) not in ('cisdt', 'ccsdt', 'ccsdtq'):
+        raise ValueError('CC3 and CCSDT-n provide integral_derivatives, not full spin RDMs')
     memory = calc.max_memory if max_memory is None else max_memory
     q, a, b = _densities(calc, tol, ground_tol, memory, with_frozen,
                           solver, max_space, max_cycle)
+    return _embed(calc, a, b, with_frozen, q.xp)
+
+
+def integral_derivatives(calc, *, with_frozen=True, tol=1.e-9, ground_tol=1.e-7,
+                         max_memory=None, solver='auto', max_space=32, max_cycle=160):
+    """Fixed-orbital one- and two-electron energy derivatives in MO order.
+
+    For real spin-conserving perturbations the energy change is
+    sum_s D_s : dh_s + (G_aa : dv_aa + G_bb : dv_bb)/2 + G_ab : dv_ab.
+    The arrays use chemists' index order and include the reference.
+    For CC3 and CCSDT-n treat them as integral derivatives only.
+    In particular, contracting G need not reproduce the particle-number
+    multiple of D. Use kernel for the response of the reference orbitals.
+    """
+    if not isinstance(with_frozen, bool):
+        raise ValueError('with_frozen must be boolean')
+    _method(calc, derivatives=True)
+    memory = calc.max_memory if max_memory is None else max_memory
+    q, a, b = _densities(calc, tol, ground_tol, memory, with_frozen,
+                          solver, max_space, max_cycle)
+    if calc.coupling != 1.:
+        b = [calc.coupling*x for x in b]
     return _embed(calc, a, b, with_frozen, q.xp)
 
 
@@ -315,14 +374,15 @@ def _rohf_relax(mf, density, c, nocc, nf, x, tol, max_cycle, f, spin):
 
 
 def kernel(calc, *, gradient=True, tol=1.e-9, ground_tol=1.e-7, z_tol=1.e-10,
-           max_cycle=100, max_memory=None, solver='dense', max_space=32):
+           max_cycle=100, max_memory=None, solver='auto', max_space=32):
     """Relax the converged projected ground-state density and optionally differentiate.
 
     RHF/UHF or high-spin ROHF with a count of doubly occupied frozen orbitals.
     The reference orbital response uses the parent's correlation backend.
     With solver='krylov', max_cycle also limits CC adjoint iterations.
+    CC3 and CCSDT-n use this solver automatically.
     """
-    _method(calc)
+    _method(calc, derivatives=True)
     nf = 0 if calc.frozen is None else calc.frozen
     if isinstance(nf, bool) or not isinstance(nf, Integral):
         raise NotImplementedError('orbital relaxation needs a doubly frozen core count')

@@ -58,6 +58,11 @@ def plan(calc, space, fields=True):
     live = 36*h+(120 if fields else 80)*splits+256*k
     if fields:
         live += 56*f
+    elif getattr(calc, 'method', 'ccsdtq') not in ('cisdt', 'ccsdt', 'ccsdtq'):
+        # Base and up to two similarity transforms in the triples source.
+        # Include the normal-ordered Fock and signed masks.
+        prep += 28*f
+        live += 168*splits+40*f+240*k
     work = live+krylov
     return dict(amplitudes=m-1, ket_size=k, splits=splits, h_links=h, field_links=f,
                 host_mb=(max(prep, krylov*.05) if cuda else prep+work)*1.e-6,
@@ -158,7 +163,7 @@ def _csr(xp, values, columns, ptr, m, k, linear):
     return csr_matrix(a)
 
 
-def assemble(calc, op, ao, profile, linear):
+def assemble(calc, op, ao, profile, linear, *, fock=None):
     """Build one sparse two-body matrix and optional Cartesian operators."""
     layout, xp = op.layout, op.xp
     m, k = layout.rows, layout.size
@@ -172,11 +177,13 @@ def assemble(calc, op, ao, profile, linear):
     h = _csr(xp, val, col, ptr, m, k, linear)
     del ptr, col, val
     fields = []
-    if ao is not None:
+    if ao is not None or fock is not None:
+        matrices = (_fields(calc, ao) if fock is None else
+                    [x.reshape(1, -1) for x in fock])
         ptr = np.empty(m+1, np.int32)
         col = np.empty(profile['field_links'], np.int32)
-        val = np.empty((len(ao), len(col)))
-        _ocsr(*args, ptr, col, val, *_fields(calc, ao))
+        val = np.empty((len(matrices[0]), len(col)))
+        _ocsr(*args, ptr, col, val, *matrices)
         # Duplicate consolidation modifies both index arrays.
         fields = [_csr(xp, v, col.copy(), ptr.copy(), m, k, linear) for v in val]
     if linear:
