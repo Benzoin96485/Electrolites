@@ -1784,10 +1784,12 @@ class RefUDLPNO:
         t = _screen_pairs(self, plan)
         self.lmp2_pnos()
         t = self._tick('lmp2_pnos', t)
-        if plan is not None and getattr(self, 'stop_after', None) == 'mp2' and not self.sop:
+        if (plan is not None and not self.sop and
+                (getattr(self, 'stop_after', None) == 'mp2' or
+                 (plan.subsystem is None and not self.triples))):
             # A high-spin fragment mask can leave only SOMO diagonals.
-            # They carry no doubles. Preserve the dipolar and discarded
-            # pair energies without constructing an empty DIIS vector.
+            # Skip only the empty MP2 amplitude solve. CC must still
+            # build the SOMO singles spaces and solve the T1 equations.
             e_ij = np.zeros(len(self.pl))
             self.e_lmp2 = 0.
         else:

@@ -2067,6 +2067,13 @@ class UCCSDGPUv(UCCSDGPU):
 
     # ------------------------------------------------------------------
     def energy(self, T, T1):
+        if not self.sop:
+            # A fragment screen can remove every physical double. The
+            # projected T1 products belong to doubles and have no rows.
+            ef = T1.vdot_items(self.F1)
+            if getattr(self.u, 'fragment_plan', None) is not None:
+                self.fragment_singles, self.fragment_doubles = ef, cp.zeros(0)
+            return float(ef.sum()), 0.
         st = self.stores(T, T1)
         Pt = self.p_pt.run(Ragged(self.LPt), st)
         ef = T1.vdot_items(self.F1)
