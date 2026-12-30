@@ -152,13 +152,13 @@ def check(label, *, gpu=False, field=False, step=.001, directional=False):
                 fine=base._max(fine-exact), **spin)
 
 
-def oh_rotation():
+def oh_rotation(*, refined=False):
     """Test an observed degeneracy without fitting an arbitrary 3D rotation."""
     raw = json.loads(Path(__file__).with_name('data').joinpath(
         'x2c_mean_field_oh.json').read_text())
     d = np.array(raw['axis'])
     d /= np.linalg.norm(d)
-    rows = raw['data']
+    rows = raw['refined' if refined else 'data']
     a, b, af, bf = (np.array(row['hfc']) for row in rows)
     frames, eigs = [], []
     for t in (a, b):
@@ -186,7 +186,9 @@ def main():
         parser.add_argument('--'+key, action='store_true')
     args = parser.parse_args()
     if args.oh_rotation:
-        print(json.dumps(oh_rotation(), allow_nan=False))
+        for refined in (False, True):
+            print(json.dumps(dict(refined=refined, **oh_rotation(refined=refined)),
+                             allow_nan=False))
     elif args.label:
         info = check(args.label, gpu=args.gpu, field=args.field, directional=args.directional)
         print(json.dumps(info, allow_nan=False), flush=True)

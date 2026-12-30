@@ -153,6 +153,9 @@ def test_measured_oh_degenerate_subspace():
     assert row['raw'] > 3. and row['field'] < 2.e-7
     assert abs(row['angle_deg']-117.25412) < 1.e-5
     assert max(row['principal_error'], row['rotated']) < 5.e-10
+    refined = bench.oh_rotation(refined=True)
+    assert refined['raw'] > 3. and refined['field'] < 2.e-9
+    assert max(refined['principal_error'], refined['rotated']) < 2.e-12
 
 
 def test_wide_kinetic_spectrum():

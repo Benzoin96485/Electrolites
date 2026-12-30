@@ -55,3 +55,13 @@ def test_dense_device(device):
 def test_high_charge_device(device):
     report = bench.atom('Xe', 52, 0, finite=True, gpu=True)
     assert report['error'] < 1.e-9 and np.isfinite(report['gap'])
+
+
+def test_degenerate_pi_with_common_orbitals(device):
+    # The field-free real pi pair admits an arbitrary rotation about OH.
+    # Prepare both backends in the same self-consistent orientation.
+    mol = grad.system('oh')
+    a = mm.solve(mol, conv_tol=1.e-12, conv_tol_grad=2.e-9)
+    b = mm.solve(mol, dm0=a.density, gpu=True, conv_tol=1.e-12, conv_tol_grad=2.e-9)
+    assert_allclose(a.hfc([0])[0]['A'], b.hfc([0])[0]['A'], atol=5.e-5, rtol=1.e-7)
+    assert_allclose(a.rkb_density, b.rkb_density.get(), atol=5.e-8, rtol=0.)
