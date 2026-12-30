@@ -118,16 +118,9 @@ def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None, a=None):
     return o1, v1, f1, float(error)
 
 
-def _excitation(td, energy, x, rhs, min_gap, root_tol, a=None):
-    """Reduced resolvent in the complete TDA space, including unsolved roots."""
-    xp = array_module(x)
-    rhs = rhs.transpose(0, 2, 1).reshape(len(rhs), -1)
-    x = x.T.ravel()
-    # Form the exact response in batches. A full identity action also
-    # materializes one AO transition density per occupied-virtual pair.
-    if a is None:
-        action = _bounded_response(td._scf, td.gen_vind()[0])
-        a, _ = _action_ab(action, x.size, True, xp)
+def _spectrum(a, x, energy, min_gap, root_tol):
+    """Locate a unit-norm reference in the complete, ordered TDA spectrum."""
+    xp = array_module(a)
     if not xp.allclose(a, a.T, rtol=0., atol=1e-8):
         raise ValueError('a real symmetric TDA operator is required')
     e, u = xp.linalg.eigh(.5*(a+a.T))
@@ -138,14 +131,29 @@ def _excitation(td, energy, x, rhs, min_gap, root_tol, a=None):
         raise ValueError('degenerate or insufficiently isolated TDA root')
     if abs(e[k]-energy) > root_tol or abs(x @ u[:, k]) < 1.-1e-7:
         raise ValueError('TDA root inconsistent with the complete response operator')
+    return e, u, k, keep, gap
+
+
+def _excitation(td, energy, x, rhs, min_gap, root_tol, a=None, *, return_index=False):
+    """Reduced resolvent in the complete TDA space, including unsolved roots."""
+    xp = array_module(x)
+    rhs = rhs.transpose(0, 2, 1).reshape(len(rhs), -1)
+    x = x.T.ravel()
+    # Form the exact response in batches. A full identity action also
+    # materializes one AO transition density per occupied-virtual pair.
+    if a is None:
+        action = _bounded_response(td._scf, td.gen_vind()[0])
+        a, _ = _action_ab(action, x.size, True, xp)
+    e, u, k, keep, gap = _spectrum(a, x, energy, min_gap, root_tol)
     # Differentiate the normalized eigenvector in its orthogonal complement.
     projected = rhs @ u[:, keep]
     dx = (projected/(e[k]-e[keep])) @ u[:, keep].T
     residual = dx @ a-e[k]*dx+rhs-xp.outer(rhs @ u[:, k], u[:, k])
-    return 2*rhs @ dx.T, gap, float(abs(residual).max())
+    result = (2*rhs @ dx.T, gap, float(abs(residual).max()))
+    return (*result, k) if return_index else result
 
 
-def _stationary(mf, r, p, singlet, t, explicit):
+def _stationary(mf, r, p, singlet, t, explicit, *, nuclear_second=True):
     """Integral curvature and transition potential at fixed TDA vector."""
     d, z, w = r.ground, r.difference, r.weighted
     s1, h1, z1, p1 = explicit
@@ -169,7 +177,8 @@ def _stationary(mf, r, p, singlet, t, explicit):
     h += 2*_product(q1, tq)
     h += mixed+mixed.T
     if s1 is not None:
-        h[:len(s1), :len(s1)] += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
+        if nuclear_second:
+            h[:len(s1), :len(s1)] += _integrals(d).second(mf, d, z, p, w, r.exchange, singlet)
         tq[:len(s1)] += p1
     return h, tp, tq
 
@@ -191,16 +200,22 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0, 
     solver = solve_adjoint if second and xp is not np else None
     r = _td_response.quadratic(td, amps, block_size=block_size, root_tol=root_tol,
                                tol=1e-12, solvent=solvent, orbital_solver=solver)
+    g = _reference_gradient(td, r, block_size, solvent, fixed)
+    return g, mf, plus, r, work, solvent, charge
+
+
+def _reference_gradient(td, r, block_size, solvent, fixed):
+    """Prepare the stationary gradient and the solvent charges at this root."""
     if fixed:
         if solvent is not None:
             solvent.potentials(r.ground, r.difference, np.sqrt(2.)*r.plus)
-        return None, mf, plus, r, work, solvent, charge
+        return None
     g = triplet_grad._contract(td, r, block_size)[0]
     if solvent is not None:
         g += host(solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus))
         if not np.isfinite(g).all():
             raise RuntimeError('nonfinite C-PCM gradient')
-    return g, mf, plus, r, work, solvent, charge
+    return g
 
 
 def gradient(td, state=1, *, block_size=512, root_tol=1.e-7, max_memory=None):
@@ -229,13 +244,17 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
 
 
 def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None,
-            field_derivative=None):
+            field_derivative=None, bias_derivative=None):
     """Nuclei, linear fields, or both in a single CP-SCF and CP-TDA batch.
 
     With both present, field_derivative contracts the explicit operator
     derivatives with the total relaxed density. Only the electronic
-    coupling is included in the field blocks returned here.
+    coupling is included in the field blocks returned here. At finite
+    bias the core includes a fixed electric field. Supply its nuclear
+    derivative for the mixed block. Only field blocks are valid then.
     """
+    if bias_derivative is not None and field_derivative is None:
+        raise ValueError('the bias derivative requires a mixed response')
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
         raise ValueError('use a positive finite min_gap')
@@ -266,6 +285,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         else:
             explicit = _integrals(p).first(mf, r.ground, r.difference, p, r.exchange, td.singlet)
             s1, f1 = explicit[:2]
+            if bias_derivative is not None:
+                f1 += bias_derivative(mol)
             f1 = f1.copy()
             if kind:
                 f1 += _tda_grid.first(mf, kind, r.ground, block_size)
@@ -282,7 +303,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent, charge)
         del charge
         t = (o1 @ o.T+v1 @ v.T) @ s
-        h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit)
+        h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit,
+                                        nuclear_second=bias_derivative is None)
         if kind:
             hxc, txc, txc1 = _tda_grid.second(mf, r, p, td.singlet, t, block_size, fixed=fixed)
             h += hxc
@@ -298,7 +320,8 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         foo = o.T @ f1 @ o - .5*(eo[:, None]+eo)*(o.T @ s1 @ o)
         fvv = v.T @ f1 @ v - .5*(ev[:, None]+ev)*(v.T @ s1 @ v)
         rhs = fvv @ x-x @ foo+v.T @ trans1 @ o+v.T @ trans @ o1+v1.transpose(0, 2, 1) @ trans @ o
-        response, gap, cptd = _excitation(td, energy, x, rhs, min_gap, root_tol, operator)
+        response, gap, cptd, rank = _excitation(
+            td, energy, x, rhs, min_gap, root_tol, operator, return_index=True)
     h += response
     if field_derivative is not None:
         cross = field_derivative(mol, r.ground+r.difference)
@@ -313,12 +336,16 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     if field_derivative is not None:
         coupling = dict(field_gradient=field_gradient, field_hessian=host(hessian[-nfields:, -nfields:]),
                         mixed_hessian=host(hessian[:-nfields, -nfields:]))
+        if bias_derivative is not None:
+            return dict(separation=gap, cpscf_residual=cp, cptda_residual=cptd,
+                        workspace_mb=work, **coupling)
         hessian = hessian[:-nfields, :-nfields]
     if not fixed:
         hessian = hessian.reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
     result = dict(hessian=host(hessian), gradient=g, energy=float(mf.e_tot)+energy, excitation=energy,
                   backend='cpu' if xp is np else 'gpu',
-                  state=int(state), spin='singlet' if td.singlet else 'triplet', separation=gap,
+                  state=int(state), root_number=rank+1,
+                  spin='singlet' if td.singlet else 'triplet', separation=gap,
                   root_residual=r.root_residual, orbital_residual=r.orbital_residual,
                   cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work,
                   **coupling)

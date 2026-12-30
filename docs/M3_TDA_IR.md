@@ -5,7 +5,9 @@ on a closed-shell RHF/RKS reference. The calculation returns the
 total energy gradient, Cartesian Hessian, relaxed dipole, static
 polarizability, atomic polar tensor and normal-mode intensities.
 It uses the same stationary functional as the [nuclear Hessian](M3_TDA_HESSIAN.md)
-and the [static field response](M3_TDA_RESPONSE.md).
+and the [static field response](M3_TDA_RESPONSE.md). At the same
+geometry, [Raman activities](M3_TDA_RAMAN.md) use the polarizability
+derivative and can reuse the returned Hessian.
 
 ## LiH example
 

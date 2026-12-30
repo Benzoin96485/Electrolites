@@ -680,8 +680,8 @@ register('tda_hessian', 'tda_hessian',
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
              'Gaussian or point solute potentials')
 register('tda_response', 'tda_response',
-         doc='[G01, I11, I13, M3] Static electric response, dipole derivatives and harmonic IR '
-             'of isolated restricted CIS/TDA states, including LR-C-PCM')
+         doc='[G01, I11–I13, M3] Static electric response, first hyperpolarizability, '
+             'IR and Raman of isolated restricted CIS/TDA states, including LR-C-PCM')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')
