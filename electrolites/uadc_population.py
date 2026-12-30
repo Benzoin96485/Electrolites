@@ -212,9 +212,13 @@ def _backend(adc):
     if not adc._scf.converged:
         raise RuntimeError('converge the UHF reference first')
     if (not isinstance(adc._scf, scf.uhf.UHF) or adc._scf.istype('KohnShamDFT')
-            or hasattr(es.mol, 'lattice_vectors') or getattr(adc, 'with_df', None) is not None
-            or getattr(adc._scf, 'with_df', None) is not None):
-        raise NotImplementedError('use a molecular UHF reference with conventional integrals')
+            or hasattr(es.mol, 'lattice_vectors')):
+        raise NotImplementedError('use a molecular UHF reference')
+    # The device solver retains residuals in the solved Hamiltonian. A
+    # CPU residual check below must not rebuild a different fit.
+    if xp is np and (getattr(adc, 'with_df', None) is not None
+                     or getattr(adc._scf, 'with_df', None) is not None):
+        raise NotImplementedError('CPU UADC populations require conventional integrals')
     kind = es.method_type
     if (es.method != 'adc(2)' or kind not in modules or str(adc.method).lower() != es.method
             or str(adc.method_type).lower() != kind):

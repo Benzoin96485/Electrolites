@@ -135,7 +135,7 @@ def test_bad_band_input(kw):
 
 
 @pytest.mark.parametrize('kw', [
-    dict(order=True), dict(order=3), dict(gamma=0., sigma=180.), dict(sigma=-1.),
+    dict(backend='cuda'), dict(order=True), dict(order=3), dict(gamma=0., sigma=180.), dict(sigma=-1.),
     dict(laser=[100., 99.]), dict(laser=[-1.]), dict(car=-.1), dict(order=0, laser=[19000.]),
 ])
 def test_bad_profile_input(kw):

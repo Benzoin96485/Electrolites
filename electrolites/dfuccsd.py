@@ -54,8 +54,8 @@ _ein = cp.einsum
 
 
 def _avail():
-    from electrolites.fastccsd import _avail as a
-    return a()
+    # Also used by ADC. Importing fastccsd would patch GPU4PySCF's CCSD.
+    return dfmp2_grad._free()
 
 
 def _tic(name, t):
@@ -67,23 +67,26 @@ def _tic(name, t):
 
 # ----------------------------------------------------------- integrals
 class _UInts:
-    """Fitted MO three-index integrals of one UCCSD run: B[s][x+y] =
+    """Fitted MO three-index integrals of one CC or ADC run: B[s][x+y] =
     B^P_pq for spin s (0 alpha, 1 beta) and orbital classes x, y in 'o',
-    'v', each (n_x, n_y, naux) and C-contiguous."""
+    'v', each (n_x, n_y, naux) and C-contiguous. Restricted ADC passes
+    one spatial coefficient matrix. IP without full moments skips vv."""
 
-    def __init__(self, mol, auxmol, C, nocc):
+    def __init__(self, mol, auxmol, C, nocc, *, with_vv=True):
         self.mol, self.auxmol = mol, auxmol
         self.ri = dfmp2_grad._RI(mol, auxmol)
         self.nocc = tuple(nocc)
         self.nmo = tuple(c.shape[1] for c in C)
         self.B = []
-        for s in (0, 1):
-            b = self.ri.fit(self.ri.raw(C[s], C[s]))[0]
+        for s, coeff in enumerate(C):
             no = nocc[s]
             o, v = slice(0, no), slice(no, None)
+            left = coeff if with_vv else coeff[:, o]
+            b = self.ri.fit(self.ri.raw(left, coeff))[0]
             self.B.append({'oo': cp.ascontiguousarray(b[o, o]),
-                           'ov': cp.ascontiguousarray(b[o, v]),
-                           'vv': cp.ascontiguousarray(b[v, v])})
+                           'ov': cp.ascontiguousarray(b[o, v])})
+            if with_vv:
+                self.B[-1]['vv'] = cp.ascontiguousarray(b[v, v])
             b = None
         self.naux = self.B[0]['ov'].shape[-1]
 
@@ -113,12 +116,12 @@ class _UInts:
     def ladder(self, tau, s1, s2):
         """sum_ef tau[i, j, e, f] (a e|b f), a, e of spin s1 and b, f of s2.
 
-        Same spin (s1 == s2): tau is antisymmetric in (i, j) and in
+        Unrestricted same spin: tau is antisymmetric in (i, j) and in
         (e, f), and so is the result in (i, j) and (a, b). Only i > j
         and, per block of a, b < a1 are formed."""
         no1, no2, nv1, nv2 = tau.shape
         naux = self.naux
-        same = s1 == s2
+        same = len(self.B) == 2 and s1 == s2
         if same:
             ii, jj = np.tril_indices(no1, -1)
             ii, jj = cp.asarray(ii), cp.asarray(jj)

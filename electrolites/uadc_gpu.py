@@ -18,8 +18,9 @@ from types import SimpleNamespace
 
 import cupy as cp
 import numpy as np
-from pyscf import lib, scf
+from pyscf import df, lib, scf
 from pyscf.lib import logger
+from . import _adc_df
 
 __all__ = ['UADC']
 
@@ -35,7 +36,7 @@ def _equations():
         count_nonzero = staticmethod(np.count_nonzero)
 
     opts = dict(uadc_ao2mo=_A2M, _create_t2_h5cache=_DictH5, np=Arrays())
-    amp = _transplant(uadc_amplitudes, opts)
+    amp = _transplant(uadc_amplitudes, dict(opts, contract_ladder=_adc_df.contract_ladder))
     opts['uadc_amplitudes'] = amp
     return amp, {k: _transplant(m, opts) for k, m in
                  (('ip', uadc_ip), ('ea', uadc_ea), ('ee', uadc_ee))}
@@ -87,6 +88,8 @@ def _blocks(kind, occ, vir):
 
 def _eris(adc):
     """Four unrestricted (om|nn) transforms, plus three ladders for full EE."""
+    if adc.with_df is not None:
+        return _adc_df.build(adc)
     from gpu4pyscf.scf import int4c2e
     from . import fastmp2
 
@@ -400,7 +403,8 @@ class UADC(lib.StreamObject):
     can also freeze selected virtual orbitals. Properties are opt-in.
     IP/EA roots carry one spin component. Their pole strengths have no
     restricted factor of two. EE conserves M_s and includes both bright
-    and dark states. Only conventional two-electron integrals are supported.
+    and dark states. Call density_fit(auxbasis) to fit just the correlation
+    integrals. The HF reference may independently use exact or fitted J/K.
     """
 
     device = 'gpu'
@@ -409,6 +413,7 @@ class UADC(lib.StreamObject):
     max_cycle = 60
     conv_tol = 1.e-9
     tol_residual = 1.e-7
+    density_fit = _adc_df.density_fit
 
     def __init__(self, mf, frozen=None, method_type='ee', method='adc(2)',
                  compute_properties=False, approx_trans_moments=False):
@@ -418,8 +423,9 @@ class UADC(lib.StreamObject):
             mf = mf.to_cpu()
         if not isinstance(mf, scf.uhf.UHF) or mf.istype('KohnShamDFT'):
             raise TypeError('UADC requires a molecular UHF reference')
-        if hasattr(mf.mol, 'lattice_vectors') or getattr(mf, 'with_df', None) is not None:
-            raise NotImplementedError('UADC requires molecular UHF with exact integrals')
+        if hasattr(mf.mol, 'lattice_vectors') or not isinstance(
+                getattr(mf, 'with_df', None), (type(None), df.DF)):
+            raise NotImplementedError('UADC requires a molecular UHF or DF-UHF reference')
         if not mf.converged:
             raise RuntimeError('converge the UHF reference before UADC')
         self._scf, self.mol = mf, mf.mol
@@ -478,8 +484,7 @@ class UADC(lib.StreamObject):
     def _options(self):
         if str(self.method).lower() != 'adc(2)' or str(self.method_type).lower() not in ('ip', 'ea', 'ee'):
             raise NotImplementedError('UADC supports adc(2) for ip, ea and ee')
-        if self.with_df is not None:
-            raise NotImplementedError('density fitting is unavailable for GPU UADC')
+        _adc_df.check_fit(self)
         if not isinstance(self.compute_properties, (bool, np.bool_)) or (
                 self.approx_trans_moments is not None
                 and not isinstance(self.approx_trans_moments, (bool, np.bool_))):
@@ -535,7 +540,7 @@ class UADC(lib.StreamObject):
         amp, modules = _equations()
         dev = SimpleNamespace(
             mol=self.mol, _scf=self._scf, stdout=self.stdout, verbose=self.verbose,
-            method='adc(2)', method_type=kind, f_ov=None,
+            method='adc(2)', method_type=kind, f_ov=None, with_df=self.with_df,
             approx_trans_moments=not self.compute_properties or bool(self.approx_trans_moments),
             _nocc=self._nocc, _nvir=self._nvir, _nmo=self._nmo,
             nocc_a=self._nocc[0], nocc_b=self._nocc[1], nvir_a=self._nvir[0],

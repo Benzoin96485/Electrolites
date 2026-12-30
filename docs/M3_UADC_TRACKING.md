@@ -10,8 +10,10 @@ spin-resolved transition moments in the actual two-geometry AO metric.
 | Molecular PySCF UADC(2) | yes | yes | yes | yes | — |
 | [Electrolites UADC](M1_UADC_GPU.md) | yes | yes | yes | [CVSIP](M1_UADC_CVS.md) | [CVSEE](M1_UADC_XAS.md) |
 
-Use conventional integrals, real UHF orbitals and full moments
-(`compute_properties=True`, `approx_trans_moments=False`). Pass the parent
+Use real UHF orbitals and full moments
+(`compute_properties=True`, `approx_trans_moments=False`). The Electrolites
+backend also accepts [fitted ADC integrals](M1_ADC_DF.md). Keep the same
+correlation model and auxiliary basis throughout a scan. Pass the parent
 solver after `kernel`. The tracker leaves the solver and root order intact.
 Tracking is an Electrolites extension. The [ORCA ADC2 method
 comparison](M3_UADC_POPULATION.md) concerns a different reference and

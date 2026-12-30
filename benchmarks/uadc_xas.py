@@ -69,7 +69,7 @@ def _density(left, right, spin, roots):
 
 
 def determinants(mf, cores, nroots=4, *, correlate_core=False,
-                 include_double_core=False, frozen=((), ())):
+                 include_double_core=False, frozen=((), ()), ao_eri=None):
     """Strict ADC(2) on tiny molecules using explicit Fock-space states.
 
     For a first-order doubles generator T, the singles space couples to
@@ -86,7 +86,9 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     nocc = int(nocc)
     core = {p for p, (s, i) in enumerate(orbitals) if i in cores[s]}
     ref = (1 << nocc) - 1
-    g = np.einsum('pqrs,pi,rj,qk,sl->ijkl', mf.mol.intor('int2e', aosym='s1'),
+    if ao_eri is None:
+        ao_eri = mf.mol.intor('int2e', aosym='s1')
+    g = np.einsum('pqrs,pi,rj,qk,sl->ijkl', ao_eri,
                   c, c, c, c, optimize=True)
     delta = spin[:, None] == spin[None, :]
     g *= delta[:, None, :, None] & delta[None, :, None, :]

@@ -86,13 +86,13 @@ def _rel(y, ref, select=slice(None)):
     return float(abs(y-ref)[select].max()/abs(ref).max())
 
 
-def compare(row):
+def compare(row, *, backend='cpu'):
     kw = parameters(row['input'])
     if row['kind'] == 'failure':
         return dict(returncode=row['returncode'], error=row['error'])
     x = np.linspace(*row['grid'])
     a = np.array(row['absorption'])
-    result = asa.profiles(**kw, grid=x)
+    result = asa.profiles(**kw, grid=x, backend=backend)
     errors = dict(absorption=_rel(result['absorption'], a))
     if 'raman' in row:
         r = np.array(row['raman']).T
@@ -101,7 +101,7 @@ def compare(row):
         if row['kind'] == 'diagnostic':
             # Diagnostic hypothesis only. Broaden the diagonal and leave
             # the inter-state term at its homogeneous value, including its sign.
-            raw = asa.profiles(**dict(kw, car=None, sigma=0.), grid=x)
+            raw = asa.profiles(**dict(kw, car=None, sigma=0.), grid=x, backend=backend)
             diag = result['raman_diagonal']/result['raman_scale']
             hybrid = diag+raw['raman_interference']
             hybrid *= kw['car']*result['absorption'].max()/hybrid.max()
@@ -121,7 +121,7 @@ def compare(row):
             errors['physical_at_minimum'] = float(result['raman'][index])
             errors['physical_minimum'] = float(result['raman'].min())
             if np.ptp(kw['sigma']) == 0.:
-                shared = asa.profiles(**kw, grid=x, disorder='shared')
+                shared = asa.profiles(**kw, grid=x, disorder='shared', backend=backend)
                 errors['shared'] = _rel(shared['raman'], r)
     if row['kind'] not in ('joint', 'absorption'):
         return errors
@@ -134,7 +134,7 @@ def compare(row):
         guess['excited_frequency'] = kw['excited_frequency']*1.015
     if 'raman' in row:
         guess.update(raman=r, raman_weights=weight[:, None])
-    fit = asa.fit_profiles(grid=x, absorption=a, weights=weight, **guess)
+    fit = asa.fit_profiles(grid=x, absorption=a, weights=weight, backend=backend, **guess)
     errors.update(fit_absorption=_rel(fit['absorption'], a, withheld),
                   withheld=int(withheld.sum()), rank=fit['rank'], nvar=len(fit['variables']),
                   nfev=fit['nfev'], cost=fit['cost'], converged=fit['converged'])
@@ -149,6 +149,7 @@ def compare(row):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--backend', choices=('cpu', 'gpu'), default='cpu')
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--write-inputs', type=Path)
     parser.add_argument('--extract', type=Path)
@@ -167,6 +168,7 @@ if __name__ == '__main__':
                 (folder/'asa.inp').write_text(row['input'])
                 groups[name] = row['kind']
             else:
-                print(json.dumps(dict(case=name, kind=row['kind'], **compare(row)), allow_nan=False))
+                result = compare(row, backend=args.backend)
+                print(json.dumps(dict(case=name, kind=row['kind'], **result), allow_nan=False))
         if groups:
             (args.write_inputs/'groups.json').write_text(json.dumps(groups, indent=2)+'\n')
