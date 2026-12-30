@@ -140,21 +140,24 @@ def compare(reference, test, ui, uf):
     return errors
 
 
-def check(name, gpu=False, fd=False, level=1):
+def check(name, gpu=False, fd=False, level=1, spectral_backend='cpu'):
     if fd and level != 1:
         raise ValueError('the displaced gradient controls use grid level 1')
     td = solve(name, level=level)
     initial, final = groups(name)
-    r = nr.ic_subspace_from_td(td, initial, final, **OPTIONS)
-    out = dict(case=name, level=level, rate=r['rate'], e00=r['e00'], electronic_gap=r['coupling_gap'].tolist(),
-               separation=r['separation'], residual=r['response_residual'],
+    r = nr.ic_subspace_from_td(td, initial, final, spectral_backend='cpu' if gpu else spectral_backend,
+                                **OPTIONS)
+    out = dict(case=name, level=level, spectral_backend=r['spectral_backend'], rate=r['rate'],
+               e00=r['e00'], electronic_gap=r['coupling_gap'].tolist(), separation=r['separation'],
+               residual=r['response_residual'],
                initial_width=float(np.ptp(r['initial_energies'])), final_width=float(np.ptp(r['final_energies'])),
                rms=[float(r[k+'_slope_rms'].max()) for k in ('initial', 'final')],
                translation=float(abs(r['cartesian_nac'].sum(axis=2)).max()))
     if gpu:
         device = solve(name, gpu=True, level=level)
         tr = nr.ic_transport(td, device, initial, final)
-        other = nr.ic_subspace_from_td(device, initial, final, **OPTIONS)
+        other = nr.ic_subspace_from_td(device, initial, final, spectral_backend=spectral_backend, **OPTIONS)
+        out['gpu_spectral_backend'] = other['spectral_backend']
         if other['backend'] != 'gpu':
             raise RuntimeError('GPU reference required')
         out['gpu'] = compare(r, other, tr['initial_rotation'], tr['final_rotation'])
@@ -165,7 +168,7 @@ def check(name, gpu=False, fd=False, level=1):
     if max(out['initial_width'], out['final_width']) < 1e-7:
         ui, uf = np.array([[.6, -.8], [.8, .6]]), np.array([[.8, .6], [.6, -.8]])
         moved = rotate(rotate(td, initial, ui), final, uf)
-        other = nr.ic_subspace_from_td(moved, initial, final, **OPTIONS)
+        other = nr.ic_subspace_from_td(moved, initial, final, spectral_backend=spectral_backend, **OPTIONS)
         out['rotation'] = compare(r, other, ui.T, uf.T)
     if fd:
         out['derivatives'] = derivatives(name, td)
@@ -185,10 +188,11 @@ def grid_scan(name):
                        initial=float(np.ptp(e[np.asarray(i)-1])), final=float(np.ptp(e[np.asarray(f)-1])))
 
 
-def vibronic_scan(name, levels=(8, 12, 16, 20, 24, 28, 32), max_dimension=2048, level=1):
+def vibronic_scan(name, levels=(8, 12, 16, 20, 24, 28, 32), max_dimension=2048, level=1,
+                  spectral_backend='cpu'):
     """Compare the same two-mode projection with and without traceless slopes."""
     td = solve(name, level=level)
-    r = nr.ic_subspace_from_td(td, *groups(name), **OPTIONS)
+    r = nr.ic_subspace_from_td(td, *groups(name), spectral_backend=spectral_backend, **OPTIONS)
     select = [1, 2] if CASES[name][0] == 'nh3' else [0, 1]
     f, d = r['frequency'][select], r['nac'][:, :, select]
     gi, gf = r['initial_slopes'][:, :, select], r['final_slopes'][:, :, select]
@@ -198,13 +202,14 @@ def vibronic_scan(name, levels=(8, 12, 16, 20, 24, 28, 32), max_dimension=2048, 
     opts = {key: OPTIONS[key] for key in ('temperature', 'gamma', 'sigma')}
     centroid = nr.ic_subspace(f, (b-a)/f, gap, d, initial_offsets=np.diag(ei-ei.mean()),
                               final_offsets=np.diag(ef-ef.mean()),
-                              electronic_temperature=opts['temperature'], **opts)
+                              electronic_temperature=opts['temperature'], backend=spectral_backend, **opts)
     for size in levels:
         v = nr.ic_vibronic(f, d, levels=size, initial_hamiltonian=np.diag(ei),
                             final_hamiltonian=np.diag(ef), initial_slopes=gi, final_slopes=gf,
-                            max_dimension=max_dimension, **opts)
-        yield dict(case=name, level=level, modes=select, levels=size, frequency=f.tolist(),
-                   centroid=centroid['rate'], rate=v['rate'], ratio=v['rate']/centroid['rate'],
+                            max_dimension=max_dimension, backend=spectral_backend, **opts)
+        yield dict(case=name, level=level, spectral_backend=v['spectral_backend'], modes=select,
+                   levels=size, frequency=f.tolist(), centroid=centroid['rate'],
+                   rate=v['rate'], ratio=v['rate']/centroid['rate'],
                    edge=v['boundary_population'].tolist())
 
 
@@ -212,7 +217,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=['all', *CASES])
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--gpu', action='store_true')
+    mode.add_argument('--gpu', action='store_true', help='compare electronic response backends')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='rate integration or oscillator basis, unused by --grid-scan')
     mode.add_argument('--fd', action='store_true')
     mode.add_argument('--grid-scan', action='store_true')
     mode.add_argument('--vibronic', action='store_true')
@@ -223,8 +230,9 @@ if __name__ == '__main__':
     for case in CASES if args.case == 'all' else [args.case]:
         if args.grid_scan or args.vibronic:
             scan = (grid_scan(case) if args.grid_scan else
-                    vibronic_scan(case, args.levels, args.max_dimension, args.level))
+                    vibronic_scan(case, args.levels, args.max_dimension, args.level, args.spectral_backend))
             for row in scan:
                 print(json.dumps(row, allow_nan=False), flush=True)
         else:
-            print(json.dumps(check(case, args.gpu, args.fd, args.level), allow_nan=False), flush=True)
+            row = check(case, args.gpu, args.fd, args.level, args.spectral_backend)
+            print(json.dumps(row, allow_nan=False), flush=True)

@@ -39,7 +39,7 @@ def minimum(state, step=.002):
                 curvature_change=abs(fine-coarse))
 
 
-def lih_pair(surfaces, gpu=False):
+def lih_pair(surfaces, gpu=False, spectral_backend='cpu'):
     """The exact Cartesian Hessian at a stationary diatomic has only a stretch."""
     def stretch(k):
         z = np.array([0., 0., -1., 0., 0., 1.])
@@ -52,7 +52,7 @@ def lih_pair(surfaces, gpu=False):
     return nr.ic_from_td(td, i['state'], final=f['state'], hessian=stretch(f['curvature']),
                          initial_mol=moved, initial_hessian=stretch(i['curvature']),
                          adiabatic_energy=i['hartree']-f['hartree'], gamma=100., sigma=60.,
-                         temperature=400.)
+                         temperature=400., spectral_backend=spectral_backend)
 
 
 def _integrals(n, scale, k):
@@ -198,22 +198,23 @@ def check_derivatives(name, td, result, step=8e-4):
 
 
 def _summary(r):
-    return dict(rate=r['rate'], backend=r['backend'], gap=r['coupling_gap'], e00=r['e00'],
+    return dict(rate=r['rate'], backend=r['backend'], spectral_backend=r['spectral_backend'],
+                gap=r['coupling_gap'], e00=r['e00'],
                 frequency=r['frequency'].tolist(), displacement=r['displacement'].tolist(),
                 nac=r['nac'].tolist(), cartesian=r['cartesian_nac'].tolist(),
                 translation=float(abs(r['cartesian_nac'].sum(axis=0)).max()),
                 residual=r['response_residual'])
 
 
-def check(name, gpu=False, finite_difference=True):
+def check(name, gpu=False, finite_difference=True, spectral_backend='cpu'):
     if name == 'lih':
         surfaces = [minimum(i) for i in (1, 4)]
-        result = lih_pair(surfaces, gpu)
+        result = lih_pair(surfaces, gpu, spectral_backend)
         return dict(name=name, **_summary(result), surfaces=surfaces,
                     thermal=[oscillator_sum(result, n) for n in (48, 72)])
     td = water(name, gpu)
     state = 2 if td.singlet else 3
-    options = dict(state=state, final=1, gamma=100., sigma=60., temperature=400.)
+    options = dict(state=state, final=1, gamma=100., sigma=60., temperature=400., spectral_backend=spectral_backend)
     result = nr.ic_from_td(td, **options)
     # Hold the CPU Hessian fixed to separate projection from electronic errors.
     mf = (water(name) if gpu else td)._scf.copy()
@@ -243,11 +244,12 @@ def check(name, gpu=False, finite_difference=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', choices=[*CASES, 'lih', 'all'])
-    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--gpu', action='store_true', help='use GPU electronic response')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu')
     parser.add_argument('--no-fd', action='store_true')
     args = parser.parse_args()
     for name in [*CASES, 'lih'] if args.case == 'all' else [args.case]:
-        print(json.dumps(check(name, args.gpu, not args.no_fd), allow_nan=False), flush=True)
+        print(json.dumps(check(name, args.gpu, not args.no_fd, args.spectral_backend), allow_nan=False), flush=True)
 
 
 if __name__ == '__main__':

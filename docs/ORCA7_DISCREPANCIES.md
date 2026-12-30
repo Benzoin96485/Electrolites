@@ -1729,6 +1729,28 @@ as diagnostics and provide `lower_space='complete'` to check that
 dependence. Neither changing this space nor rescaling the energies
 is justified as a general correction to the ORCA results.
 
+## Selected canonical orbitals in TDA and full TD gradients
+
+[The orbital-window checks](M3_TD_WINDOW_GRAD.md#orca-700-cross-check)
+cover 313 ORCA 7.0.0 jobs. Five core-triplet calculations terminated
+normally and printed a gradient after Davidson reached its iteration
+limit. They are excluded. The replacement six-root series converged.
+
+For bent HCN with `OrbWin[0] = 2,5,8,12`, the printed TDHF triplet
+gradient differs from reoptimized ORCA energies by up to
+0.0159116 Eh/bohr. The printed dipole differs from independent field
+slopes by up to 0.0489561 e bohr. The canonical rotation response gives
+agreement with these energy derivatives to 4.32e−8 and 7.05e−8,
+respectively. The water RHF control including every orbital pair agrees
+within 2.68e−9 Eh/bohr on the tested axis.
+
+The exported HF densities locate the largest change in their
+occupied–virtual block. A [source-term hypothesis](M3_TD_WINDOW_GRAD.md#a-test-of-the-rhf-orbital-equation)
+from water predicts four independent HCN gradient discrepancies to
+1.40e−8 Eh/bohr without adjusting parameters. This is evidence about
+the outputs. It does not establish how the program implements that
+term, and the same simple expression is insufficient for hybrid DFT.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested
@@ -1937,6 +1959,24 @@ closer to the **same** ground-state block for all three roots. The
 selected-state field derivatives differ from it by up to 6.88 atomic
 units. Use explicitly selected relaxed dipoles or gradients under fields
 to check IR intensities independently of a Hessian comparison.
+
+### Full TDHF with numerical frequencies
+
+The [102-job full TDHF check](M3_TD_HESSIAN.md#orca-700-controls)
+uses two stationary LiH geometries and three states of water, all
+with def2-SVP and no orbital truncation. In ORCA 7.0.0, extrapolating
+the two `NumFreq` steps reproduces the analytic Hessians to
+8.39 × 10⁻⁸ Eh/bohr². Yet the numerical dipole derivatives at
+0.001 bohr differ from the ground-state `Freq` derivatives by at most
+1.27 × 10⁻⁷ a.u. The largest discrepancy against the selected excited
+state is 7.02 a.u.
+
+For LiH S₁ and S₄, the printed IR intensities are 254.40 and
+255.37 km/mol. Independently requested relaxed dipoles at displaced
+geometries, selected-state forces under electric fields and mixed
+energy differences all support 414.90 and 5.52 km/mol using the same
+masses. This identifies a specific output inconsistency. The internal
+source of the numerical frequency dipole block is unknown.
 
 ## Singlet CIS and TDA Hessians
 
@@ -3511,6 +3551,45 @@ at most 2.15e−17 Eh to 0.00920–0.0567 Eh. This points to an inconsistency
 in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
+
+## Orbital and direct terms in DKH hyperfine response
+
+**Scope.** The [one-electron DKH audit](M6_DKH_HFC.md#orca-700-controls)
+uses `aorb` with `SOCFlags 1,0,0,0`, UHF and no one-centre
+approximation. Of [86 ORCA 7.0.0 inputs](../benchmarks/data/dkh_hfc_orca7.json),
+82 completed. Four axial F–H⁹⁺ responses failed at iteration 127.
+The evidence below uses converged tensors.
+
+* Tightening the CP tolerance to 10⁻¹² matters even at first order.
+  The two ORCA perturbation orders SOC0 and NucOrb then agree within
+  2.71 × 10⁻⁶ MHz over 32 pairs at the specified artificial prefactors.
+  At PC1 the exported SOC0 density contracted with the independent
+  nucleus-orbit operator reproduces nine raw tensors within
+  1.29 × 10⁻¹⁴ bohr⁻³.
+* With DKH2 and PC2, the three `A(DIA)` projections in each of nine
+  molecular cases agree with half the explicit mixed derivative of
+  Sandhoefer et al. [Eq. A5](https://doi.org/10.1063/1.4792362)
+  to the precision printed. The full derivative also follows from
+  independent signed differences of the negative-energy sum.
+* On PH₂ the maximum Cartesian discrepancy using the exported SOC0 and
+  spin densities is 0.0057881 bohr⁻³. Halving the explicit derivative
+  leaves 6.9241 × 10⁻⁵ bohr⁻³. The reverse contraction using the exported
+  NucOrb density and the independently derived SOC matrix leaves
+  6.5758 × 10⁻⁹ bohr⁻³ with the same half term.
+* In seven converged single-p-shell pairs, reversing the second-order
+  NOC correction in the PC2/PC1 orbital ratio reproduces `A(ORB)` within
+  9.07 × 10⁻⁵ MHz at `PPP=10000`. The unrounded response densities give
+  a separate check. At exponent 6 the SOC0 PC2/PC1 ratio agrees to
+  3.87 × 10⁻¹⁴, whereas the NucOrb spin response gives 1.00012466999307
+  against 0.99987533000693. Reversing the NOC correction predicts
+  1.00012466999307. This change leaves appreciable residuals
+  for PH₂ and PHF. The sign test has limited scope.
+
+These data isolate a direct-term normalization difference and a separate
+NOC discrepancy. The origin inside ORCA is unknown. Electrolites keeps
+the parent Hamiltonian derivatives. Run `python -m benchmarks.dkh_hfc_orca`
+for the stored comparisons and see the [reproduction steps](M6_DKH_HFC.md#reproduction)
+for both response density exports.
 
 ## DKH hyperfine spin-dipole term for two radial functions
 

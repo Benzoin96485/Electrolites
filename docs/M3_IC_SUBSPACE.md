@@ -65,8 +65,10 @@ all-electron basis with conventional integrals, as for
 TDA or full TD. The latter uses the $X,Y$ metric approximation described
 there and omits quadratic-response terms. See the
 [review of NAC-TDDFT formulations](https://doi.org/10.1021/acs.accounts.1c00312).
-The electronic gradient and Hessian paths support CPU and GPU. Results,
-overlap alignment and vibrational calculations use host arrays.
+The electronic gradient and Hessian paths support CPU and GPU. Results
+and overlap alignment use host arrays. Select [CUDA integration](M3_NONRADIATIVE_GPU.md)
+with `spectral_backend='gpu'` in electronic rate drivers or `backend='gpu'`
+in `ic_subspace` and `ic_vibronic`. The default is CPU.
 
 * Each selected group is tested against every computed root outside it,
   including the other group. The minimum separation must be at least

@@ -42,30 +42,39 @@ def _adj(m):
     return m.conj().swapaxes(-1, -2)
 
 
-def _dkh(tr, order):
-    """Free-particle transformation and the part linear in A of 1/2[W,O]."""
-    xp, c = tr.xp, tr.c
-    p = xp.sqrt(2 * tr.t)
-    e = c * xp.sqrt(p**2 + c**2)
-    a = xp.sqrt(.5 + .5 * c**2 / e)
-    b = a * c / (e + c**2)
-    if order == 2:
-        gap = e[:, None] + e
-        ov = b[:, None] * tr.w * (a / p) - a[:, None] * tr.v * (p * b)
-        yv = ov / gap
+class _DKH:
+    """Free-particle blocks shared by magnetic and spin-orbit derivatives."""
 
-    def project(m):
-        # m is the UL coefficient in units of mu_B. The lower basis is
-        # sigma.p / |p|, hence D'_LS = 2c m / |p| in these units.
-        h = a[:, None] * m * (2 * c * b)
+    def __init__(self, tr, order):
+        xp, self.c = tr.xp, tr.c
+        self.order = order
+        self.p = xp.sqrt(2 * tr.t)
+        e = self.c * xp.sqrt(self.p**2 + self.c**2)
+        self.a = xp.sqrt(.5 + .5 * self.c**2 / e)
+        self.b = self.a * self.c / (e + self.c**2)
         if order == 2:
-            ma = m * (2 * c / p)
-            pb = p * b
-            oa = a[:, None] * ma * a - pb[:, None] * _adj(ma) * pb
-            h += .5 * (yv @ _adj(oa) + (oa / gap) @ ov.T)
+            self.gap = e[:, None] + e
+            self.ov = (self.b[:, None] * tr.w * (self.a / self.p)
+                       - self.a[:, None] * tr.v * (self.p * self.b))
+
+    def pair(self, u, v):
+        """Mixed derivative of the Hermitian DKH2 virtual-pair sum."""
+        h = .5 * ((u / self.gap) @ _adj(v) + (v / self.gap) @ _adj(u))
         return h + _adj(h)
 
-    return project
+    def odd(self, m):
+        # m is the UL coefficient in units of mu_B. The lower basis is
+        # sigma.p / |p|, hence D'_LS = 2c m / |p| in these units.
+        ma = m * (2 * self.c / self.p)
+        pb = self.p * self.b
+        return self.a[:, None] * ma * self.a - pb[:, None] * _adj(ma) * pb
+
+    def __call__(self, m):
+        h = self.a[:, None] * m * (2 * self.c * self.b)
+        h = h + _adj(h)
+        if self.order == 2:
+            h += self.pair(self.ov, self.odd(m))
+        return h
 
 
 def _x2c(tr, order):
@@ -147,7 +156,7 @@ class _Magnetic:
             tr = parts[0][1] if helper.one_centre else parts
             if tr.method != method or helper.light_speed != tr.c:
                 raise ValueError('scalar settings changed since building the Hamiltonian')
-            self.project = (_x2c if method == 'x2c' else _dkh)(tr, order)
+            self.project = (_x2c if method == 'x2c' else _DKH)(tr, order)
             self.b, self.back = tr.b, tr.binv @ self.contr
 
     def _transform(self, m):
@@ -156,11 +165,11 @@ class _Magnetic:
         a = self.project(self.b.T @ m @ self.b)
         return self.back.T @ a @ self.back
 
-    def site(self, atom, magnetization, *, spin_dm=None):
+    def _field(self, atom, magnetization, spin_dm):
         if not (isinstance(atom, (int, np.integer)) and 0 <= atom < self.mol.natm
                 and self.mol.atom_charge(atom) > 0):
             raise ValueError('expected the index of a real nucleus')
-        xp, n = self.xp, self.helper.mol.nao
+        xp, rho = self.xp, None
         zeta = _zeta(self.mol, atom, magnetization)
         f = xp.asarray(_field_derivative(self.mol, atom, zeta))
         trace = f[0, 0] + f[1, 1] + f[2, 2]
@@ -173,14 +182,21 @@ class _Magnetic:
             trace = f[0, 0] + f[1, 1] + f[2, 2]
         for u in range(3):
             f[u, u] -= trace
+        return f, rho, zeta
+
+    def _noc(self, f):
+        # F x p in the nonrelativistic limit. The factor 1/2 removes the
+        # doubling from the two off-diagonal blocks for the NOC convention.
+        return -.5j * self.xp.stack([f[i, j] - f[j, i] for i, j in ((1, 2), (2, 0), (0, 1))])
+
+    def site(self, atom, magnetization, *, spin_dm=None):
+        xp, n = self.xp, self.helper.mol.nao
+        f, rho, zeta = self._field(atom, magnetization, spin_dm)
         spin = self._transform(f.reshape(9, self.mol.nao, self.mol.nao))
         if spin_dm is not None:
             a = xp.einsum('kij,ji->k', spin, spin_dm)
             return host(a).reshape(3, 3), float(rho), zeta
-        # F x p in the nonrelativistic limit. The factor 1/2 removes the
-        # doubling from the two off-diagonal blocks for the NOC convention.
-        noc = -.5j * xp.stack([f[i, j] - f[j, i] for i, j in ((1, 2), (2, 0), (0, 1))])
-        return spin.reshape(3, 3, n, n), self._transform(noc)
+        return spin.reshape(3, 3, n, n), self._transform(self._noc(f))
 
 
 def magnetic_operators(helper, atom, *, picture_change=None, magnetization='charge'):

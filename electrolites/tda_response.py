@@ -23,6 +23,10 @@ def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.
     spin. Controls, residuals, memory units (MB) and dense response limits
     follow tda_hessian.analyze. See docs/M3_TDA_RESPONSE.md.
     """
+    return _operators(td, fields, state, min_gap, block_size, root_tol, max_memory, full=False)
+
+
+def _operators(td, fields, state, min_gap, block_size, root_tol, max_memory, *, full):
     xp = array_module(td._scf.mo_coeff)
     h = host(fields) if xp is np else xp.asarray(fields)
     if h.dtype.kind not in 'iufc':
@@ -33,7 +37,7 @@ def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.
         raise ValueError('expected a nonempty (npert, nao, nao) array of field operators')
     if not xp.allclose(h, h.swapaxes(1, 2), atol=1.e-12, rtol=0.):
         raise ValueError('expected symmetric AO field operators')
-    return tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory, fields=h)
+    return tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory, fields=h, full=full)
 
 
 def analyze(td, state=1, *, origin=None, **kwargs):
@@ -45,9 +49,13 @@ def analyze(td, state=1, *, origin=None, **kwargs):
     field. Includes nuclei. For LR-C-PCM, the field couples to the solute
     and the reaction potential responds through the changing densities.
     """
+    return _multipoles(operators, td, state, origin, **kwargs)
+
+
+def _multipoles(solve, td, state, origin, **kwargs):
     mf = td._scf
     origin = multipole._origin(mf, origin)
-    result = operators(td, multipole._operators(mf.mol, origin), state, **kwargs)
+    result = solve(td, multipole._operators(mf.mol, origin), state, **kwargs)
     nuclei = multipole._nuclear(mf.mol, origin)
     result['gradient'] -= nuclei
     result['ground_gradient'] -= nuclei
@@ -58,10 +66,14 @@ def analyze(td, state=1, *, origin=None, **kwargs):
 
 def polarizability(td, state=1, *, origin=None, **kwargs):
     """Return the excited state's total static dipole polarizability (3, 3)."""
+    return _polarizability(operators, td, state, origin, **kwargs)
+
+
+def _polarizability(solve, td, state, origin, **kwargs):
     mol = td._scf.mol
     with mol.with_common_orig(multipole._origin(td._scf, origin)):
         dipole = mol.intor_symmetric('int1e_r', comp=3)
-    return -operators(td, dipole, state, **kwargs)['hessian']
+    return -solve(td, dipole, state, **kwargs)['hessian']
 
 
 def _field_free(td, origin):
@@ -96,6 +108,11 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
     projection alone does not check stationarity. The origin is fixed in
     bohr. For LR-C-PCM the electric dipole refers to the relaxed solute.
     """
+    return _vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol, max_memory,
+                        full=False)
+
+
+def _vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol, max_memory, *, full):
     from .vibrations import ir_modes
     mf = td._scf
     origin = _field_free(td, origin)
@@ -110,7 +127,7 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
         return _electronic_derivative(mol, dm, origin)
 
     result = tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory,
-                                 fields=fields, field_derivative=derivative)
+                                 fields=fields, field_derivative=derivative, full=full)
     charge = mol.atom_charges()
     dipole = charge @ (mol.atom_coords()-origin)-result.pop('field_gradient')
     apt = charge[:, None, None]*np.eye(3)-result.pop('mixed_hessian').reshape(-1, 3, 3)
