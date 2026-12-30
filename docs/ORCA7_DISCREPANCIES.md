@@ -24,6 +24,25 @@ For nonempty pair sets, the controls separate [response tolerances](DLPNO_FRAGME
 from [population and density conventions](DLPNO_FRAGMENT_GRADIENT.md#separating-the-conventions).
 Neither numerical effect explains an absent gradient file.
 
+## NICS probes and the C-PCM cavity
+
+For benzene with one H ghost at the center the ORCA 7.0.0 calculation
+retains 698 surface points. A second ghost 1 Å out of plane gives 711.
+Keeping both ghosts and their basis functions, reducing their
+`AtomRadii` values to 0.01 restores 698. The largest difference
+between ORCA and a coordinate-only probe for the **nuclear** shielding
+components falls from 0.13419 to 0.00275 ppm with PBE0 and from
+0.12253 to 0.00139 ppm with CAM-B3LYP. Changing only the small radii
+from 0.01 to 0.0001 changes each shielding part by less than
+0.000002 ppm. The zero-based atom indices are 12 and 13.
+
+This control isolates the influence of probe spheres on the reaction
+field. The default ghost and a probe without a sphere specify different
+cavities. No implementation defect is inferred. See the
+[inputs, tensors and reproduction steps](M3_NMR_CPCM.md#the-cavity-changes-when-nics-probes-have-radii)
+and the [archive](../benchmarks/data/nmr_pcm_orca7.json).
+
+
 ## CAM-B3LYP magnetizability in C-PCM
 
 The [magnetizability controls](M3_MAGNETIZABILITY.md#independent-finite-fields-and-native-results)
@@ -2767,7 +2786,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [QD-NEVPT2 hyperfine](M5_CAS_MAGNETIC.md#h₂cn-hyperfine-control) | H₂CN has a reproducible carbon discrepancy of 0.10 MHz. | Invariant to swapping H, reorienting and changing the field step. Equivalent representations of the scalar Hamiltonian agree here. A deliberately inconsistent operator rotation is a diagnostic only. |
 | [Zero-field susceptibility](M5_CAS_MAGNETIC.md#h₂cn-susceptibility-control) | The spread of H₂CN χT across four orientations or orders drops from 6.97e−4 to 6.73e−8 cm³ K/mol. | Increasing the field step from 100 to 10000 G is consistent with less cancellation in a second derivative. The hyperfine discrepancy remains. |
 | [Coupled NMR spectra](M3_NMR_SPECTRUM.md#orca-700) | In 34 resolved AB controls ORCA prints four equal intensities. | Halving the transverse coupling reproduces positions within 0.00484 ppm. The isotropic two-spin solution predicts stronger inner peaks. The implementation inside ORCA is unknown. |
-| [FC–SD cross term](M3_NMR.md#orca-700) | ORCA prints −½ times our tensor in 18 of 18 cases. | A finite FC+SD field and quadrature confirm ours. Isotropic couplings agree. |
+| [FC–SD cross term](M3_NMR.md#orca-700) | ORCA prints −½ times our tensor in 18 vacuum cases. [18 equilibrium C-PCM controls](M3_NMR_CPCM.md#nuclear-spin-coupling) retain this scale within rounding and quadrature differences. | A finite FC+SD field and quadrature confirm ours. Isotropic couplings agree. |
 | [Contact couplings](M3_NMR.md#orca-700) | `IntAcc 7.5` leaves errors of about 1% for range-separated hybrids. | They vanish with `IntAcc 11`. |
 | [GOSTSHYP amplitudes](M3_PRESSURE.md#validation) | Water at 1 GPa with small radii has five negative contributions. ORCA 7 retains these, whereas the author manuscript excludes them. | Matching by surface point gives a maximum energy difference of 4.96e−14 Eh with retention. Both conventions pass independent displacement checks. |
 | [Nonlocal electrostatics](M3_MOIST.md#nonlocal-sphere-controls) | On Na⁺ at 1202 points, the relaxed NLE model energies differ by 3.42 μEh. | Discretization and replacing a point charge with a distributed source partly cancel. The analytic sphere alone cannot discriminate between solvers. |

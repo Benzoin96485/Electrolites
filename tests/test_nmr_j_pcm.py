@@ -85,6 +85,8 @@ def test_limit_and_batch(spin, point):
     mf.with_solvent.frozen = True
     with pytest.raises(NotImplementedError):
         nmr.spin_spin(mf, [(0, 1)])
+
+
 def test_native_pairs_and_induced_potential():
     native = json.loads(nmr_j_pcm.DATA.read_text())['cases']
     other = json.loads(nmr_pcm.DATA.read_text())['cases']
