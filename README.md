@@ -167,6 +167,13 @@ enable [separate singles spaces](docs/DLPNO_CC_RANKS.md). Use shared
 singles for fragment gradients. These options leave the HFLD and
 standalone MP2 drivers unchanged.
 
+For a single alpha SOMO, `cc_convention="nev_doublet"` with
+`cc_singles_scale=.03` uses [spin-free NEV spaces](docs/DLPNO_NEV_DOUBLET.md)
+for CCSD or T0 energies and LED. The
+[auxiliary pair denominator](docs/DLPNO_SOMO_SIGN.md) follows the
+published convention by default. `nev_somo="removal"` reproduces
+the measured ORCA 7 retained fractions in the tested doublets.
+
 For [Hartree–Fock plus London dispersion](docs/M3_HFLD.md), review
 the detected fragments or supply your own. The driver projects out
 intra-subsystem doubles during CC iterations. Its strong-pair energies

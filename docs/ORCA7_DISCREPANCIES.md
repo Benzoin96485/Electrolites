@@ -7,6 +7,20 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Sign of the doublet auxiliary pair denominator
+
+[Five systems and 18 inputs](DLPNO_SOMO_SIGN.md) distinguish two
+interpretations of the diagonal singly occupied pair in Eq. (104)
+of [Saitow et al.](https://doi.org/10.1063/1.4981521). The printed
+fractions of retained density for this pair and its singles agree
+within 5.7e−13 with the removal-energy sign. The direct Fock-energy
+sign gives differences up to 1.134e−4. The former prediction also
+holds for Li···He and He···NH₂, chosen after the original comparison.
+The physical occupied pairs share the same untruncated spin energies
+under either choice. These data identify the effective denominator for
+the measured fractions. They cannot establish how ORCA computes it or
+which convention gives a better total energy.
+
 ## The MP2 guess printed during DLPNO-CCSD
 
 In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the
