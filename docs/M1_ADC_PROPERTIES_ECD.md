@@ -7,6 +7,9 @@ For EE-ADC(2) singlets with full transition moments, see also
 [state densities and natural orbitals](M3_EOM_POPULATION.md).
 For both spin references, [ADC optical spectra](M3_ADC_OPS.md) cover
 velocity-gauge absorption, ECD and full plane waves in EE and CVS-EE.
+The [spin-adapted low-root solver](M1_RADC_LOWEST.md) supersedes the
+earlier valence Davidson used for historical timings here. It also
+provides an independent count of levels below a chosen energy.
 For closed-shell core ionization or absorption, use the
 [spin-adapted CVS-IP and CVS-EE solvers](M1_RADC_CVS.md).
 

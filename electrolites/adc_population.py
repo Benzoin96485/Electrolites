@@ -44,6 +44,17 @@ def _isolated_ee(es, indices):
 def _check_roots(es, indices):
     if not np.isfinite(es.tol_residual) or es.tol_residual <= 0.:
         raise ValueError('use a finite positive ADC residual tolerance')
+    if es.method_type == 'ee':
+        # PySCF stores a redundant ijab block. A vector outside the
+        # simultaneous (i,a) <-> (j,b) symmetry can satisfy the redundant
+        # equation exactly at a doubles pole, yet give spurious moments.
+        o, v = es._nocc, es._nvir
+        if es.U.shape[0] != o*v+(o*v)**2:
+            raise ValueError('inconsistent restricted EE vector dimension')
+        for i in indices:
+            doubles = es.U[o*v:, i].reshape(o, o, v, v)
+            if np.max(abs(doubles-doubles.transpose(1, 0, 3, 2))) > 1.e-7:
+                raise ValueError(f'EE root {i} violates simultaneous pair symmetry')
     if hasattr(es, 'conv'):
         if not np.atleast_1d(es.conv)[list(indices)].all():
             raise RuntimeError('requested ADC roots did not converge')

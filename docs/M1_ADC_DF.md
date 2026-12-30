@@ -107,8 +107,8 @@ three-center integrals on the device. MO transformations, metric solves,
 integral products, amplitudes and sigma contractions use double-precision
 device arrays. The CPU sets up basis and SCF metadata, evaluates one-electron
 overlap and dipoles, schedules work and receives the requested results.
-Valence RADC diagonalizes the small projected Davidson matrix on the CPU.
-UADC and restricted CVS diagonalize their projected matrices on the GPU.
+Valence [RADC](M1_RADC_LOWEST.md), UADC and restricted CVS
+diagonalize their projected matrices on the GPU.
 
 - The builder stores the active pair factors and forms the needed
   `oooo`, `ovoo`, `ovvo` and `oovv` spin blocks by matrix products.
