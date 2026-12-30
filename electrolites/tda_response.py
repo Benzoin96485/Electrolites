@@ -27,6 +27,11 @@ def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.
 
 
 def _operators(td, fields, state, min_gap, block_size, root_tol, max_memory, *, full):
+    h = _check_fields(td, fields)
+    return tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory, fields=h, full=full)
+
+
+def _check_fields(td, fields):
     xp = array_module(td._scf.mo_coeff)
     h = host(fields) if xp is np else xp.asarray(fields)
     if h.dtype.kind not in 'iufc':
@@ -37,7 +42,7 @@ def _operators(td, fields, state, min_gap, block_size, root_tol, max_memory, *, 
         raise ValueError('expected a nonempty (npert, nao, nao) array of field operators')
     if not xp.allclose(h, h.swapaxes(1, 2), atol=1.e-12, rtol=0.):
         raise ValueError('expected symmetric AO field operators')
-    return tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory, fields=h, full=full)
+    return h
 
 
 def analyze(td, state=1, *, origin=None, **kwargs):
@@ -112,7 +117,8 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
                         full=False)
 
 
-def _vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol, max_memory, *, full):
+def _vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol, max_memory,
+                 *, full=None, solver=None):
     from .vibrations import ir_modes
     mf = td._scf
     origin = _field_free(td, origin)
@@ -126,8 +132,11 @@ def _vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol,
     def derivative(mol, dm):
         return _electronic_derivative(mol, dm, origin)
 
-    result = tda_hessian._second(td, state, min_gap, block_size, root_tol, max_memory,
-                                 fields=fields, field_derivative=derivative, full=full)
+    if solver is None:
+        from functools import partial
+        solver = partial(tda_hessian._second, full=full)
+    result = solver(td, state, min_gap, block_size, root_tol, max_memory,
+                    fields=fields, field_derivative=derivative)
     charge = mol.atom_charges()
     dipole = charge @ (mol.atom_coords()-origin)-result.pop('field_gradient')
     apt = charge[:, None, None]*np.eye(3)-result.pop('mixed_hessian').reshape(-1, 3, 3)

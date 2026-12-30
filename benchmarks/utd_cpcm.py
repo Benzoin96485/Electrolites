@@ -79,8 +79,10 @@ def _perturb(mf, probe):
             if vhf is None:
                 vhf = mf.get_veff(mf.mol, dm)
             e2 = vhf.ecoul+vhf.exc
-            mf.scf_summary['e_solvent'] = float(vhf.e_solvent)
-            return float((h*dm).sum()+e2+vhf.e_solvent), float(e2)
+            solvent = getattr(vhf, 'e_solvent', 0.)
+            if hasattr(vhf, 'e_solvent'):
+                mf.scf_summary['e_solvent'] = float(solvent)
+            return float((h*dm).sum()+e2+solvent), float(e2)
         mf.energy_elec = energy_elec
 
 
@@ -103,7 +105,10 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
         mf.small_rho_cutoff = 0
     if not point and (width_table != 'jcp2005' or switch_cutoff is not None):
         raise ValueError('custom width or cutoff requires the point solute model')
-    if point:
+    if eps is None:
+        if point or equilibrium:
+            raise ValueError('point and equilibrium fields require a dielectric')
+    elif point:
         from electrolites import td_point_potential
         mf = td_point_potential.attach(mf, eps=eps, lebedev_order=order,
                                        surface_discretization_method=surface,
@@ -117,7 +122,16 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
     if not mf.converged:
         raise RuntimeError('SCF not converged')
     _polish(mf, tol=2.e-12)
-    if (gpu or action) and not (tda or hf or iterative):
+    if eps is None:
+        if not (tda or hf or iterative):
+            if gpu:
+                from gpu4pyscf.tdscf.uks import TDDFT
+            else:
+                from pyscf.tdscf.uks import TDDFT
+            td = TDDFT(mf)
+        else:
+            td = (mf.TDA if tda else mf.TDHF if hf else mf.TDDFT)()
+    elif (gpu or action) and not (tda or hf or iterative):
         # Keep the full action on pure KS instead of the squared Casida action.
         if gpu:
             from gpu4pyscf.solvent.tdscf.pcm import make_tdscf_object as wrap
@@ -133,7 +147,7 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
         td = driver(equilibrium_solvation=equilibrium)
     td.frozen = frozen
     td.nstates = roots
-    if not equilibrium:
+    if eps is not None and not equilibrium:
         td.with_solvent.eps = optical
         td.with_solvent.build()
     if iterative:
@@ -141,7 +155,7 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
         if len(td.e) != roots or not host(td.converged).all():
             raise RuntimeError('TD roots not converged')
         return td
-    return _dense(td, tda, gpu or action)
+    return _dense(td, tda, eps is None or gpu or action)
 
 
 def _plus(td, state):

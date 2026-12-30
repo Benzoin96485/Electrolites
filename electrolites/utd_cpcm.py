@@ -67,6 +67,15 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
     grid_response=False holds only the KS quadrature fixed. The surface
     remains attached to the nuclei. See docs/M3_UTD_CPCM.md for scope.
     """
+    if getattr(td._scf, 'with_solvent', None) is None:
+        raise NotImplementedError('supply an unrestricted LR-C-PCM reference')
+    return _analyze(td, state, grid_response=grid_response, block_size=block_size, tol=tol,
+                    max_cycle=max_cycle, root_tol=root_tol)
+
+
+def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
+             max_cycle=80, root_tol=1.e-6):
+    """First-order iterative reference, including the vacuum limit."""
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     if (any(isinstance(i, bool) or not isinstance(i, Integral) or i < 1
@@ -74,8 +83,6 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
             or any(isinstance(x, bool) or not isinstance(x, Real) or not np.isfinite(x) or x <= 0
                    for x in (tol, root_tol))):
         raise ValueError('use positive integer counts and positive finite tolerances')
-    if getattr(td._scf, 'with_solvent', None) is None:
-        raise NotImplementedError('supply an unrestricted LR-C-PCM reference')
     fixed, c, occ, keep, amps, tda = excited_population._fixed(td, state)
     if len(c) != 2:
         raise NotImplementedError('use spin-conserving unrestricted TDA or TD')
@@ -103,9 +110,12 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
         grad += host(xc)+grid
     # Field.first uses the restricted normalization convention for its
     # third row. The unrestricted total transition is sum_s sym(T_s).
-    parts = solvent.first(ground.sum(axis=0), diff.sum(axis=0), t.sum(axis=0)/np.sqrt(2.),
-                          components=True, split=True)
-    grad += parts['gradient']
+    details = None
+    if solvent is not None:
+        parts = solvent.first(ground.sum(axis=0), diff.sum(axis=0), t.sum(axis=0)/np.sqrt(2.),
+                              components=True, split=True)
+        grad += parts['gradient']
+        details = {**solvent.details(td), **parts}
     if not np.isfinite(grad).all():
         raise RuntimeError('nonfinite unrestricted LR-C-PCM gradient')
     excitation = float(td.e[state-1])
@@ -113,7 +123,7 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
                 orbital_response=z, orbital_residual=residual, root_residual=err,
                 state=int(state), tda=tda, backend=fixed['backend'], excitation=excitation,
                 energy=float(td._scf.e_tot)+excitation, workspace_mb=work,
-                cpcm={**solvent.details(td), **parts})
+                cpcm=details)
 
 
 def kernel(td, state=1, **kwargs):

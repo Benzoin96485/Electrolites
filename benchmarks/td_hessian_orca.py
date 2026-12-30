@@ -147,12 +147,12 @@ def archive():
     return json.loads(DATA.read_text())
 
 
-def derivatives(rows, name, step):
+def derivatives(rows, name, step, *, increment=.001, center=None, mixed=None):
     """One column from independent ORCA energies, gradients and dipoles."""
-    dr, df = step*.001, step*.0001
+    dr, df = step*increment, step*.0001
     nuclear = [rows[f'{name}-g{i}'] for i in (step, -step)]
     field = [rows[f'{name}-f{i}-g0'] for i in (step, -step)]
-    energy = rows[name+'-g0']['energy']
+    energy = rows[(center or name)+'-g0']['energy']
 
     def first(pair, key, h):
         return (np.array(pair[0][key])-pair[1][key])/(2*h)
@@ -163,7 +163,7 @@ def derivatives(rows, name, step):
     result = dict(rr=first(nuclear, 'gradient', dr), rf=first(nuclear, 'dipole', dr),
                   fr=-first(field, 'gradient', df), ff=first(field, 'dipole', df),
                   k=second(nuclear, dr), alpha=-second(field, df))
-    if name.startswith('lih'):
+    if mixed or (mixed is None and name.startswith('lih')):
         result['mixed'] = -sum(i*j*rows[f'{name}-f{i*step}-g{j*step}']['energy']
                                for i in (1, -1) for j in (1, -1))/(4*dr*df)
     return result
