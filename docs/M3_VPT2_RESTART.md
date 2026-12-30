@@ -122,6 +122,15 @@ The stress test below uses separate inputs and a fresh native baseline.
 |---|---:|---:|---:|---:|
 | H₂O RHF CPU | 1.91e−6 | 1.21e−6 | 7.92e−8 | 7.76e−4 |
 | NH₂ UHF CPU | 3.81e−6 | 1.34e−7 | 9.79e−7 | 9.56e−4 |
+| H₂O RHF A100 | 1.68e−7 | 1.86e−8 | 1.54e−8 | 7.22e−4 |
+| NH₂ UHF A100 | 1.07e−7 | 4.83e−10 | 9.92e−9 | 8.95e−4 |
+
+The GPU runs used an NVIDIA A100-SXM4-40GB. Both molecules completed
+the 4 + 3 + 0 sequence in separate processes with exactly seven reused
+samples on the third call. Replaying within the verification process gave
+zero change in every quantity tested. These observations quantify numerical
+repeatability for these examples. They are independent of the cross-backend
+accuracy checks in [the VPT2 tests](../tests/test_vpt2.py).
 
 ## ORCA 7.0.0 displacement-step control
 
