@@ -6,6 +6,9 @@ orbitals are supplied by the caller. The fit includes all allowed spherical
 two-electron transfers. A restricted space can hide some of them entirely.
 The default remains spin-free. For optional spin-orbit matrices, fitted
 constants and mixed levels see [three-shell SOC](M4_AILFT_THREE_SOC.md).
+For prior [state-averaged orbital optimization](M4_AILFT_ORBITAL.md)
+and its [ORCA 7.0.0 RAS controls](M4_AILFT_CAHF.md) see the separate
+`ailft_orbital` entry point.
 
 The [ORCA 7 CASSCF manual](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/CASSCF.html)
 §§3.15.16–17 describes one- and two-shell fits and the reduction of an
@@ -256,8 +259,8 @@ example has 900 determinants at $M=0$. The complete space at the same
 N has 7,056 and exceeds the default. Memory grows quadratically with
 sector size. This implementation covers all-electron nonrelativistic
 molecular references with real spherical orbitals and no point-group
-symmetry. Three-shell orbital optimization, ligand shells, dynamical
-correlation and transition properties remain open.
+symmetry. Ligand shells, dynamical correlation and transition properties
+remain open.
 
 ## Reproduction
 
