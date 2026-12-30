@@ -472,6 +472,66 @@ three-shell energies within 1.36e−9 eV. Electrolites retains the full term.
 These ORCA jobs stopped at the later dipole step. This comparison only
 covers the printed CI levels and leaves the internal cause open.
 
+## Pressure and excited states
+
+ORCA 7.0.0 rejected 36/36 TDA or full TD inputs with `%moist`
+(including four using only C-PCM within MOIST). It also rejected 16/16
+simple pressure keyword inputs and 12/12 with `LRCPCM 0`. These cover
+single points and `EnGrad`. All failures identify `moist_input.cpp` line
+1235, exit 55. All 14 corresponding SCF controls, 12 vacuum TD controls
+and 12 ordinary `CPCM(water)` TD controls completed. This is a
+driver limit. It supplies no reference for a high-pressure vertical
+transition. See the [independent energy checks](M3_PRESSURE_TD.md#validation).
+
+At HF/def2-SVP on the distorted water geometry the default
+`CPCM(water)` run changes from optical response in a single point
+to equilibrium in a gradient. The first excitation changes by
+−0.001263114 Eh in TDA and −0.001368048 Eh in TDHF. With explicit
+`LRCPCM 1` and the same `CPCMEq` in both inputs, all five roots
+agree within 2e-8 Eh for either setting.
+
+### Vacuum gradient convergence
+
+For the same geometry, `ExtremeSCF NoSOSCF NoFrozenCore NoSym`,
+compare the first-state analytical total gradient to 72 independent
+single points of this executable (nine coordinates, ±0.0002 and
+±0.0001 Å, two drivers, Richardson extrapolation). The table gives
+maximum Cartesian errors in Eh/bohr. The first row uses the default
+Z-vector settings. Every other row uses `Z_Tol 1e-12`.
+
+| ETol | RTol | TDA | TDHF |
+| ---: | ---: | ---: | ---: |
+| 1e-11 | 1e-9 | 1.055e-6 | 8.30e-8 |
+| 1e-11 | 1e-9 | 1.080e-6 | 1.09e-7 |
+| 1e-11 | 1e-16 | 1.080e-6 | 5.42e-9 |
+| 1e-16 | 1e-9 | 1.080e-6 | 1.09e-7 |
+| 1e-14 | 1e-16 | 5.10e-8 | 5.42e-9 |
+
+With only a density-independent pV term, subtracting the cavity gradient
+from [pressure_td](M3_PRESSURE_TD.md) agrees with the same native energy
+differences within 5e-9 Eh/bohr. For TDA, reconstruct A independently
+using PySCF and `orca_2json` orbitals, then read the five vectors in
+`calc.cis`. The first residual norm ‖Ax−ωx‖ is 1.383e-6 in the first
+row and 1.005e-7 in the last. In the first row the largest **squared**
+norm is 1.558e-11, consistent with the printed “Maximum residual norm”
+of 1.6e-11. Thus a small reported value alone can be misleading when
+selecting tolerances for derivatives. No identical residual convention
+is assumed for TDHF. The results support sensitivity to convergence
+and give no evidence here for a wrong derivative formula. Setting
+both thresholds to 1e-16 led to explicit TDA nonconvergence even
+though the process exited with status zero.
+
+Reproduce with `ORCA_PATH` pointing at the 7.0.0 installation and a
+new scratch directory. Omit `--execute` to audit existing outputs.
+
+```sh
+python -m benchmarks.pressure_td_orca "$SCRATCH/new-td-pressure" --execute --write records.json
+```
+
+The [driver](../benchmarks/pressure_td_orca.py) regenerates exact decks
+and checks their hashes, terminations, state labels and orbital layout
+against the [216 compact records](../benchmarks/data/pressure_td_orca7.json).
+
 ## Solvent energy shifts after disabling LR-C-PCM
 
 The [ORCA 7 manual, section 5.7.7](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#including-solvation-effects-via-lr-cpcm-theory)

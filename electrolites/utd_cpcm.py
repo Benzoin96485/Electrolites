@@ -94,20 +94,7 @@ def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
     ground = fixed['ground']
     diff = fixed['difference']+z
     t = fixed['transition']
-    plus, minus = t+t.swapaxes(1, 2), t.swapaxes(1, 2)-t
-    mf = bare._scf
-    xp = array_module(c)
-    kind, exchange = _td_response._functional(mf)
-    with _origin(mf.mol):
-        if xp is np:
-            grad = _cpu_integrals(mf, ground, diff, plus, minus, w, exchange)
-        else:
-            grad = _gpu_integrals(bare, ground, diff, plus, minus, w, exchange)
-    grid = np.zeros_like(grad)
-    if kind:
-        xc, move = _td_grid.gradient(mf, kind, ground, diff, .5*plus, xp, block_size, grid_response, None)
-        grid = host(move)
-        grad += host(xc)+grid
+    grad, grid = _contract(bare, ground, diff, t, w, block_size, grid_response)
     # Field.first uses the restricted normalization convention for its
     # third row. The unrestricted total transition is sum_s sym(T_s).
     details = None
@@ -124,6 +111,25 @@ def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
                 state=int(state), tda=tda, backend=fixed['backend'], excitation=excitation,
                 energy=float(td._scf.e_tot)+excitation, workspace_mb=work,
                 cpcm=details)
+
+
+def _contract(bare, ground, diff, t, w, block_size, grid_response):
+    """Explicit electronic, nuclear and quadrature terms before external fields."""
+    plus, minus = t+t.swapaxes(1, 2), t.swapaxes(1, 2)-t
+    mf = bare._scf
+    xp = array_module(ground)
+    kind, exchange = _td_response._functional(mf)
+    with _origin(mf.mol):
+        if xp is np:
+            grad = _cpu_integrals(mf, ground, diff, plus, minus, w, exchange)
+        else:
+            grad = _gpu_integrals(bare, ground, diff, plus, minus, w, exchange)
+    grid = np.zeros_like(grad)
+    if kind:
+        xc, move = _td_grid.gradient(mf, kind, ground, diff, .5*plus, xp, block_size, grid_response, None)
+        grid = host(move)
+        grad += host(xc)+grid
+    return grad, grid
 
 
 def kernel(td, state=1, **kwargs):
