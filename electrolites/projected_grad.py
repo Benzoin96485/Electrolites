@@ -13,7 +13,7 @@ from pyscf.data import nist
 
 from . import _cc_gradient as grad
 from ._population import host
-from .projected_response import _Ground, _method
+from .projected_response import _Ground, _IterativeGround, _method
 
 __all__ = ['Result', 'make_rdm12s', 'kernel']
 
@@ -162,25 +162,34 @@ def _embed(calc, gamma, cumulants, with_frozen, xp):
     return tuple(map(host, d)), tuple(two)
 
 
-def _densities(calc, tol, ground_tol, memory, with_frozen):
-    q = _Ground(calc, tol=tol, ground_tol=ground_tol, max_memory=memory)
+def _densities(calc, tol, ground_tol, memory, with_frozen, solver, max_space, max_cycle):
+    opts = dict(tol=tol, ground_tol=ground_tol, max_memory=memory)
+    if solver == 'dense':
+        q = _Ground(calc, **opts)
+    elif solver == 'krylov':
+        q = _IterativeGround(calc, **opts, max_space=max_space, max_cycle=max_cycle)
+    else:
+        raise ValueError("solver must be 'dense' or 'krylov'")
     _budget(calc, q.op, memory, with_frozen)
     one, two = _normal(q)
     return q, one, two
 
 
-def make_rdm12s(calc, *, with_frozen=True, tol=1.e-9, ground_tol=1.e-7, max_memory=None):
+def make_rdm12s(calc, *, with_frozen=True, tol=1.e-9, ground_tol=1.e-7, max_memory=None,
+                solver='dense', max_space=32, max_cycle=160):
     """Return ((Da, Db), (Gaa, Gab, Gbb)) in the parent molecular orbitals.
 
     D[p,q] = <p+ q> and G[p,q,r,s] = <p+ r+ s q>, Hermitian parts.
     The default includes the frozen orbitals and retains original indices.
     Set with_frozen=False to use calc.active_indices in each spin channel.
+    Use solver='krylov' to solve the CC adjoint by restarted GMRES.
     """
     if not isinstance(with_frozen, bool):
         raise ValueError('with_frozen must be boolean')
     _method(calc)
     memory = calc.max_memory if max_memory is None else max_memory
-    q, a, b = _densities(calc, tol, ground_tol, memory, with_frozen)
+    q, a, b = _densities(calc, tol, ground_tol, memory, with_frozen,
+                          solver, max_space, max_cycle)
     return _embed(calc, a, b, with_frozen, q.xp)
 
 
@@ -306,11 +315,12 @@ def _rohf_relax(mf, density, c, nocc, nf, x, tol, max_cycle, f, spin):
 
 
 def kernel(calc, *, gradient=True, tol=1.e-9, ground_tol=1.e-7, z_tol=1.e-10,
-           max_cycle=100, max_memory=None):
+           max_cycle=100, max_memory=None, solver='dense', max_space=32):
     """Relax the converged projected ground-state density and optionally differentiate.
 
     RHF/UHF or high-spin ROHF with a count of doubly occupied frozen orbitals.
     The reference orbital response uses the parent's correlation backend.
+    With solver='krylov', max_cycle also limits CC adjoint iterations.
     """
     _method(calc)
     nf = 0 if calc.frozen is None else calc.frozen
@@ -323,7 +333,8 @@ def kernel(calc, *, gradient=True, tol=1.e-9, ground_tol=1.e-7, z_tol=1.e-10,
     if not isinstance(gradient, bool):
         raise ValueError('gradient must be boolean')
     memory = calc.max_memory if max_memory is None else max_memory
-    q, one, two = _densities(calc, tol, ground_tol, memory, False)
+    q, one, two = _densities(calc, tol, ground_tol, memory, False,
+                             solver, max_space, max_cycle)
     xp = q.xp
     device = 'cpu' if xp is np else 'gpu'
     rohf = calc.reference == 'ROHF'

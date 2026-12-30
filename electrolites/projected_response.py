@@ -2,9 +2,9 @@
 
 Use a converged ProjectedTriples or CCSDTQ instance. These are fixed-orbital
 molecular properties, including amplitudes and their Lagrange multipliers.
-The analytic Jacobian and Hessian are dense. Check estimate() before use.
+Choose Response for spectral residues or Krylov for iterative shifted solves.
 """
-from numbers import Real
+from numbers import Integral, Real
 
 import numpy as np
 from pyscf import lib
@@ -13,7 +13,7 @@ from ._population import host
 from .ccsdtq import CCSDTQ
 from ._cc_spectrum import c6, response
 
-__all__ = ['Response', 'estimate', 'polarizability', 'c6']
+__all__ = ['Response', 'Krylov', 'estimate', 'estimate_krylov', 'polarizability', 'c6']
 
 
 def _method(calc):
@@ -265,6 +265,95 @@ class Response(_Ground):
                     eigenvector_condition=cond)
 
 
-def polarizability(calc, freq=0., **kwargs):
+def estimate_krylov(calc, *, max_space=32, fields=True):
+    """Working storage for restarted linear solves, excluding density formation."""
+    from ._projected_krylov import plan
+    _method(calc)
+    if not isinstance(fields, bool):
+        raise ValueError('fields must be boolean')
+    return plan(calc, max_space, fields)
+
+
+class _IterativeGround(_State):
+    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None,
+                 max_space=32, max_cycle=160, fields=False):
+        from ._projected_krylov import Action, assemble, budget, solve
+        if isinstance(max_cycle, bool) or not isinstance(max_cycle, Integral) or max_cycle < 1:
+            raise ValueError('max_cycle must be a positive integer')
+        op, t, ao = self._prepare(calc, tol, ground_tol, max_memory, fields)
+        self.max_space, self.max_cycle = max_space, max_cycle
+        linear = self.method == 'cisdt'
+        self.estimate = budget(calc, self.xp, max_memory, max_space, fields)
+        if linear and not fields:
+            self._variational(calc, op, t, ground_tol)
+            return
+        h, moments, products = assemble(calc, op, ao, self.estimate, linear)
+        a = Action(op, t, h, products)
+        self._check(a.f, calc.e_corr, ground_tol)
+        self.gaps = op.gap[1:]
+        if linear:
+            norm = float(a.c @ a.c)
+            self.lam = a.c[1:]/norm
+            # Normalize the CI adjoint check in exactly the same units as
+            # a GMRES solve. For a loosely converged ground state, solve
+            # the actual linear equation if the variational guess falls short.
+            self.adjoint_residual = _relative(
+                self.xp, a.jt(self.lam[:, None])[:, 0]+a.b, a.b)
+            self.adjoint_iterations = 0
+        if not linear or self.adjoint_residual > tol:
+            x, self.adjoint_residual, self.adjoint_iterations = solve(
+                self.xp, a.jt, a.b[:, None], self.gaps, [0.], tol, max_space, max_cycle)
+            self.lam = x[:, 0]
+        a.moments(self, moments)
+        if fields:
+            self._action = a
+        else:
+            self.op = op
+
+
+class Krylov(_IterativeGround):
+    """Fixed-orbital response using independent, right-preconditioned GMRES solves.
+
+    max_space counts Arnoldi vectors between restarts. max_cycle counts
+    matrix applications in the iteration, excluding residual checks.
+    The full pole decomposition requires the dense Response class.
+    """
+
+    def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None,
+                 max_space=32, max_cycle=160):
+        super().__init__(calc, tol=tol, ground_tol=ground_tol, max_memory=max_memory,
+                         max_space=max_space, max_cycle=max_cycle, fields=True)
+
+    def _one(self, z):
+        from ._projected_krylov import apply, solve
+        xp = self.xp
+        z = z if z.imag else z.real
+        b, shifts = self.xi, [z]*3
+        if z.real:
+            b = xp.concatenate((b, b), axis=1)
+            shifts += [-z]*3
+        xy, error, it = solve(xp, self._action.j, b, self.gaps, shifts,
+                              self.tol, self.max_space, self.max_cycle)
+        self.iterations[z] = it
+        x = xy[:, :3]
+        y = xy[:, 3:] if z.real else x.conj()
+        a = self.eta @ x+(self.eta @ y).T+y.T @ apply(self._action.k, x, xp)
+        return -.5*host(a+a.T), error
+
+    def polarizability(self, freq=0.):
+        """Return the dipole tensor and maximum physical relative residual."""
+        self.iterations = {}
+        return response(freq, self._one, adjoint_residual=self.adjoint_residual,
+                        amplitude_residual=self.amplitude_residual,
+                        backend=self.backend, method=self.method,
+                        definition='fixed-orbital projected linear response',
+                        solver='krylov', iterations=self.iterations,
+                        adjoint_iterations=self.adjoint_iterations)
+
+
+def polarizability(calc, freq=0., *, solver='dense', **kwargs):
     """Initialize the response problem and return the electric polarizability."""
-    return Response(calc, **kwargs).polarizability(freq)
+    if solver not in ('dense', 'krylov'):
+        raise ValueError("solver must be 'dense' or 'krylov'")
+    cls = Krylov if solver == 'krylov' else Response
+    return cls(calc, **kwargs).polarizability(freq)
