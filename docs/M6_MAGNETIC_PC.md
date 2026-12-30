@@ -3,7 +3,10 @@
 `efg_hfc.hfc` computes the **spin contribution** to the hyperfine coupling
 (HFC) tensor for an open-shell scalar-relativistic HF or KS reference.
 `magnetic_pc.magnetic_operators` gives the spin and nucleus-orbit (NOC)
-matrices independently of any density.
+matrices independently of any density. The separate
+[spin-free X2C Coulomb model](M6_X2C_COULOMB.md) includes orbital
+relaxation and the explicit Coulomb response in RHF/UHF energies and
+open-shell spin hyperfine tensors.
 
 ```python
 from pyscf import gto, scf
