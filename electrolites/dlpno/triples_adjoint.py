@@ -7,6 +7,7 @@ The unmodified RefDLPNO._triplet_t0 remains an independent equation oracle.
 import numpy as np
 
 from . import reverse as ad
+from .fock_frame import triples_quotient
 
 
 def transfer(value, target):
@@ -90,7 +91,7 @@ def operator_triplet_source(state, t, *, gpu=False, energy_only=False):
     if gpu and 8*(24*nv**3+16*nv**2+16*nv) <= (2 << 30):
         from .triples_source_tail_gpu import source_tail
         return source_tail(Wp, [singles[a] for a in (i, j, k)],
-                           [Kjk, Kik, Kij], convert(state.e_tno[t]),
+                           [Kjk, Kik, Kij], convert(state.f_tno[t]),
                            [convert(f[a, a]) for a in (i, j, k)], (i, j, k),
                            output_backend=output_backend, energy_only=energy_only)
     W = (Wp[0] + Wp[1].transpose(0, 2, 1) + Wp[2].transpose(1, 0, 2)
@@ -99,10 +100,8 @@ def operator_triplet_source(state, t, *, gpu=False, energy_only=False):
     V = (W + singles[i][:, None, None] * Kjk[None]
          + singles[j][None, :, None] * Kik[:, None, :]
          + singles[k][None, None, :] * Kij[:, :, None])
-    e = convert(state.e_tno[t])
-    denominator = (e[:, None, None] + e[None, :, None] + e[None, None, :]
-                   - convert(f[i, i]) - convert(f[j, j]) - convert(f[k, k]))
-    T3 = -W / denominator
+    T3 = triples_quotient(W, convert(f[i, i]) + convert(f[j, j]) + convert(f[k, k]),
+                          convert(state.f_tno[t]))
     values = (state._e_ijk(i, j, k, V, T3), W, V, T3)
     if energy_only:
         values = values[:1]

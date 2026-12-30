@@ -156,16 +156,16 @@ def pair_matrices(st, p, occ, oo, ov, vv):
     rows = [np.flatnonzero(spin == s) for s in (0, 1)]
     keys = [np.ix_(labels[ix], labels[ix]) for ix in rows]
     slots = [np.ix_(ix, ix) for ix in rows]
-    inputs = st.Fa_lmo, st.Fb_lmo, st._f_ov(p, occ), st._evec(p)
-    fa, fb, fov, ev = map(ad.primal, inputs)
+    inputs = st.Fa_lmo, st.Fb_lmo, st._f_ov(p, occ), st._virtual_fock(p)
+    fa, fb, fov, fvv = map(ad.primal, inputs)
     f = np.zeros((o+v, o+v))
     f[slots[0]], f[slots[1]] = fa[keys[0]], fb[keys[1]]
-    f[:o, o:], f[o:, :o], f[o:, o:] = fov, fov.T, np.diag(ev)
+    f[:o, o:], f[o:, :o], f[o:, o:] = fov, fov.T, fvv
 
     def reverse(z):
         return (ad.IndexedCotangent(fa.shape, keys[0], z[slots[0]]),
                 ad.IndexedCotangent(fb.shape, keys[1], z[slots[1]]),
-                z[:o, o:]+z[o:, :o].T, np.diag(z[o:, o:]))
+                z[:o, o:]+z[o:, :o].T, z[o:, o:])
 
     return ad.operation(b, (oo, ov, vv), split), ad.operation(f, inputs, reverse)
 

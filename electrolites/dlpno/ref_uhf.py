@@ -46,7 +46,13 @@ from pyscf import lib, df, scf
 from electrolites.dlpno import setup as su
 from electrolites.dlpno.options import make_options
 from electrolites.dlpno.fragments import make_plan
-from electrolites.dlpno.ref_rhf import DIIS, _rms, _run_triples, _screen_pairs
+from electrolites.dlpno.ref_rhf import (DIIS, _natural_spectrum, _retained_space, _rms,
+                                         _run_triples, _screen_pairs)
+
+
+def _prefix_space(density, occupations, vectors):
+    """The adjoint uses the selected rank for both the energy and the PNOs."""
+    return vectors, lambda n: vectors[:, :n]
 
 
 def qro(mf_uhf):
@@ -148,6 +154,16 @@ class RefUDLPNO:
         L_d = localize(c_d, 'domo')
         L_s = localize(c_s, 'somo') if ns > 1 else c_s
         return np.hstack([L_d, L_s])
+
+    # The adjoint replaces the next two: orbital energies alone do not carry the
+    # response of the Fock matrix between degenerate orbitals.
+    @staticmethod
+    def _canonical(f):
+        return np.linalg.eigh(f)
+
+    @staticmethod
+    def _divide(k, shift, el, er):
+        return k / (shift - el[:, None] - er[None, :])
 
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
@@ -289,7 +305,7 @@ class RefUDLPNO:
         fa, fb = np.diag(self.Fa_lmo), np.diag(self.Fb_lmo)
         dx, dy = not self.is_somo[x], not self.is_somo[y]
         Kaa = Xa.T @ Kp @ Xa
-        taa = (Kaa - Kaa.T) / (fa[x] + fa[y] - ea[:, None] - ea[None, :])
+        taa = self._divide(Kaa - Kaa.T, fa[x] + fa[y], ea, ea)
         e2 = .5 * np.sum((Kaa - Kaa.T) * taa)
         Bm = np.zeros_like(taa)
         O = np.zeros_like(taa)
@@ -297,19 +313,19 @@ class RefUDLPNO:
         amps = dict(aa=(taa, Kaa))
         if dx and dy:
             Kbb = Xb.T @ Kp @ Xb
-            tbb = (Kbb - Kbb.T) / (fb[x] + fb[y] - eb[:, None] - eb[None, :])
+            tbb = self._divide(Kbb - Kbb.T, fb[x] + fb[y], eb, eb)
             e2 += .5 * np.sum((Kbb - Kbb.T) * tbb)
             Bm = U @ tbb @ U.T
             amps['bb'] = (tbb, Kbb)
         if dy:
             Kab = Xa.T @ Kp @ Xb
-            tab = Kab / (fa[x] + fb[y] - ea[:, None] - eb[None, :])
+            tab = self._divide(Kab, fa[x] + fb[y], ea, eb)
             e2 += np.sum(Kab * tab)
             O = tab @ U.T
             amps['ab'] = (tab, Kab)
         if dx:
             Kba = Xb.T @ Kp @ Xa
-            tba = Kba / (fb[x] + fa[y] - eb[:, None] - ea[None, :])
+            tba = self._divide(Kba, fb[x] + fa[y], eb, ea)
             e2 += np.sum(Kba * tba)
             Op = (U @ tba).T          # (y alpha, x beta) in alpha coordinates
             amps['ba'] = (tba, Kba)
@@ -322,8 +338,8 @@ class RefUDLPNO:
         D = .5 * (taa @ taa.T + Bm @ Bm.T) + .5 * (O @ O.T + O.T @ O + Op @ Op.T + Op.T @ Op)
         if x == y:
             D *= .5
-        occ, V = np.linalg.eigh(D)
-        occ, V = occ[::-1], V[:, ::-1]
+        occ, V = _natural_spectrum(D, np.linalg)
+        V, select = _prefix_space(D, occ, V)
         scale = self.opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
         Vb = U.T @ V                     # PNO vectors in beta-canonical coordinates
         # energy of the first m PNOs (prefix sums)
@@ -337,9 +353,10 @@ class RefUDLPNO:
                 M += .5 * Kn * tn
         ecum = np.concatenate([[0.], np.diag(np.cumsum(np.cumsum(M, 0), 1))])
         nfin = self._truncate(occ, ecum, e_pair, scale * cut, trace, energy, lag)
-        Xpno = Xa @ V[:, :nfin]           # PAO-domain coefficients (orthonormal)
+        kept = select(nfin)
+        Xpno = Xa @ kept                  # PAO-domain coefficients (orthonormal)
         e_trunc = ecum[nfin]
-        return e_pair, Xpno, e_pair - e_trunc, amps, (Xa, Xb, U, V[:, :nfin], Vb[:, :nfin])
+        return e_pair, Xpno, e_pair - e_trunc, amps, (Xa, Xb, U, kept, Vb[:, :nfin])
 
     def _truncate(self, occ, ecum, e_tot, cut, trace, energy, lag):
         occ_total = occ.sum()
@@ -389,7 +406,7 @@ class RefUDLPNO:
         (PAO domain + SOMOs), and orbital energies."""
         paos = self.pao[p]
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
-        ea, Ua = np.linalg.eigh(Fa)
+        ea, Ua = self._canonical(Fa)
         Xa = Xpno @ Ua
         selected = self._somos(p)-self.nda
         nv, ns = Xpno.shape[1], len(selected)
@@ -398,7 +415,7 @@ class RefUDLPNO:
         Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
         Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
-        eb, Ub = np.linalg.eigh(Fb)
+        eb, Ub = self._canonical(Fb)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
         Xb[len(paos):] = Ub[nv:]
@@ -480,6 +497,9 @@ class RefUDLPNO:
 
     def _evec(self, p):
         return np.concatenate([self.ea[p], self.eb[p]])
+
+    def _virtual_fock(self, p):
+        return np.diag(self._evec(p))
 
     def _spin_mask(self, p, s, t):
         v = self.nv(p)
@@ -800,8 +820,8 @@ class RefUDLPNO:
             if x == y:
                 D *= .5
             dens[p] = (Xo, D)
-            occ, V = np.linalg.eigh(D)
-            occ, V = occ[::-1], V[:, ::-1]
+            occ, V = _natural_spectrum(D, np.linalg)
+            V, select = _prefix_space(D, occ, V)
             scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
             # pair energy (spin summed, both orders) kept by the first m PNOs
             ks = self.sop_of.get(p, []) + (self.sop_of.get(q, []) if q != p else [])
@@ -828,7 +848,7 @@ class RefUDLPNO:
             ecum = np.array(ecum)
             nfin = self._truncate(occ, ecum, e_tot, scale * opt['T_CUT_PNO'],
                                   opt['T_CUT_TRACE'], opt['T_CUT_ENERGY'], False)
-            Xnew = Xo @ V[:, :nfin]
+            Xnew = Xo @ select(nfin)
             corrections[p] += e_tot - ecum[nfin]
             if q != p:
                 corrections[q] = corrections[p]
@@ -875,15 +895,15 @@ class RefUDLPNO:
             if cnt == 0:
                 newX[p] = X0
                 continue
-            occ, V = np.linalg.eigh(acc / cnt)
-            occ, V = occ[::-1], V[:, ::-1]
+            density = acc / cnt
+            occ, V = _natural_spectrum(density, np.linalg)
             if self.fragment_plan is not None:
                 opt = self.fragment_plan.pair_options[p]
             cut = opt['T_CUT_PNO'] * opt['T_CUT_PNO_DIAG_SCALE']
             nfin = max(int(np.count_nonzero(occ >= cut)), min(opt['MIN_PNOS'], len(occ)), 1)
             while nfin < len(occ) and abs(occ[nfin] - occ[nfin - 1]) <= 1e-9 * abs(occ[nfin - 1]):
                 nfin += 1
-            newX[p] = X0 @ V[:, :nfin]
+            newX[p] = X0 @ _retained_space(density, occ, V, nfin)
 
     # ------------------------------------------------------------------
     # CC integrals on each spatial pair's (occupied domain + virtual) space
@@ -927,7 +947,7 @@ class RefUDLPNO:
         fov = self._f_ov(p, occ)
         f[:o, o:] = fov
         f[o:, :o] = fov.T
-        f[o:, o:] = np.diag(self._evec(p))
+        f[o:, o:] = self._virtual_fock(p)
         return B, f
 
     def _mixed(self, p, q):
@@ -1443,8 +1463,8 @@ class RefUDLPNO:
             s = self.Xpno[p].T @ self.orb.S_pao[np.ix_(self.pao[p], paos)] @ xo
             density = density + s.T @ self._pair_density_pno(p) @ s
         density /= 3.
-        occ, u = np.linalg.eigh(density)
-        return xo, occ[::-1], u[:, ::-1]
+        occ, u = _natural_spectrum(density, np.linalg)
+        return xo, occ, u, density
 
     def tno_transform(self, t_cut):
         """TNOs per spatial triplet; stored as extra 'pairs' after the real
@@ -1461,7 +1481,7 @@ class RefUDLPNO:
         self._same_tno_ranks = getattr(self, '_reuse_tno_sources', False)
         for t, (i, j, k) in enumerate(self.trip):
             paos = self.t_paos[t]
-            Xo, occ, U = self._tno_spectrum(i, j, k, paos)
+            Xo, occ, U, density = self._tno_spectrum(i, j, k, paos)
             nfin = sum(1 for a in range(len(occ))
                        if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
             nfin = max(1, nfin)
@@ -1474,7 +1494,7 @@ class RefUDLPNO:
                     if max(1, count) != nfin:
                         self._same_tno_ranks = False
                         break
-            Xt = Xo @ U[:, :nfin]
+            Xt = Xo @ _retained_space(density, occ, U, nfin)
             q = len(self.pao)
             self.pao.append(paos)
             self.ribfs.append(self.t_ribfs[t])
@@ -1570,6 +1590,9 @@ class RefUDLPNO:
         D = np.where(msk, D, 1.)
         return W * msk, V * msk, D
 
+    def _semicanonical_t3(self, t, W, D):
+        return W / D
+
     def lccsd_t0(self, save=False):
         E = 0.
         self._last_triplet_ri = None
@@ -1578,7 +1601,7 @@ class RefUDLPNO:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
         for (t, key) in self.sot:
             W, V, D = self._wv(t, *key)
-            T3 = W / D
+            T3 = self._semicanonical_t3(t, W, D)
             e = np.sum(T3 * (W + V)) / 6.
             e_ijk[t] += e
             E += e

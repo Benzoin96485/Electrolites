@@ -9,6 +9,7 @@ Only a checkpoint replay may retain a batch's forward workspace.
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .fock_frame import triples_bar
 from .triples_source_tail_gpu import _AXES, _axes
 from .triples_overlap_adjoint_gpu import triplet_overlaps
 
@@ -78,7 +79,7 @@ def source_batch(state, triplets, *, energy_only=False, max_workspace_bytes=512 
         return None
     B, N, Q, P, R, L, K = _dimensions(layouts)
     shapes = dict(x=(B, P, N), metric=(B, Q, Q), raw=(B, Q, P, P),
-                  e=(B, N), f=(B, 3), qo=(B, 3, Q, L), qi=(B, 3, Q, P),
+                  e=(B, N, N), f=(B, 3), qo=(B, 3, Q, L), qi=(B, 3, Q, P),
                   s=(B, K, N, R), ts=(B, K, R, R), t1=(B, 3, R))
     operands, slots = [], []
     pair_index = np.zeros((B, 3, 3), dtype=np.int64)
@@ -112,7 +113,7 @@ def source_batch(state, triplets, *, energy_only=False, max_workspace_bytes=512 
         add(state.X_tno[t], 'x', (row, slice(p), slice(n)))
         add(read('J2c', aux, aux), 'metric', (row, slice(q), slice(q)))
         add(read('qab', aux, paos, paos), 'raw', (row, slice(q), slice(p), slice(p)))
-        add(state.e_tno[t], 'e', (row, slice(n)))
+        add(state.f_tno[t], 'e', (row, slice(n), slice(n)))
         for a, label in enumerate(labels):
             add(state.orb.F_lmo[label, label], 'f', (row, a))
             add(read('qij', aux, [label], lm), 'qo', (row, a, slice(q), slice(l)))
@@ -157,7 +158,7 @@ def source_batch(state, triplets, *, energy_only=False, max_workspace_bytes=512 
         host = np.zeros(size)
         parts = {field: host[a:b].reshape(shapes[field]) for field, (a, b) in field_offsets.items()}
         parts['metric'][:] = np.eye(Q)
-        parts['e'][:] = 1e5
+        parts['e'][:] = 1e5*np.eye(N)
         for value, xp, (field, key) in zip(values, backends, slots):
             if xp is np:
                 parts[field][key] = value
@@ -189,7 +190,7 @@ def source_batch(state, triplets, *, energy_only=False, max_workspace_bytes=512 
         v = w + singles[:, 0, :, None, None]*pairs[:, 0, None]
         v += singles[:, 1, None, :, None]*pairs[:, 1, :, None, :]
         v += singles[:, 2, None, None, :]*pairs[:, 2, :, :, None]
-        e = a['e']
+        e = cp.diagonal(a['e'], axis1=1, axis2=2)
         denom = e[:, :, None, None]+e[:, None, :, None]+e[:, None, None, :]-a['f'].sum(1)[:, None, None, None]
         t3 = -w/denom
         return a, rows, pi, li, di, weights, b, c, h, kv, ko, u, partner, sd, singles, pairs, w, v, denom, t3
@@ -240,7 +241,7 @@ def source_batch(state, triplets, *, energy_only=False, max_workspace_bytes=512 
         grads = {}
         if fields & {'e', 'f'}:
             bd = bt*w/(denom*denom)
-            grads['e'] = bd.sum((2, 3))+bd.sum((1, 3))+bd.sum((1, 2))
+            grads['e'] = -triples_bar(bt/denom, t3)
             grads['f'] = cp.broadcast_to(-bd.sum((1, 2, 3))[:, None], (B, 3))
         gu = cp.zeros_like(u) if need_projection else None
         gkv = cp.zeros_like(kv) if need_ri else None
