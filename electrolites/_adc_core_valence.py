@@ -1,0 +1,369 @@
+"""Strict ADC(2) in disjoint neutral CVS and frozen-core valence spaces.
+
+The two eigensystems share one ground-state wavefunction. No core-hole
+configuration occurs in a valence vector. The ISR property operator acts
+in the union of the two spaces. See docs/M3_ADC_CORE_VALENCE.md.
+"""
+from dataclasses import dataclass
+from numbers import Integral
+
+import numpy as np
+from pyscf import lib
+from pyscf.adc import radc, radc_ao2mo, radc_ee, uadc, uadc_ao2mo, uadc_ee
+
+from . import _adc_esa, _uadc_ee, uadc_population
+from ._population import host
+from ._radc_space import _Space
+
+
+def _tuple(value, restricted):
+    return (value,) if restricted else tuple(value)
+
+
+def _unpack(values, restricted):
+    return values[0] if restricted else tuple(values)
+
+
+@dataclass(frozen=True)
+class _Channel:
+    indices: tuple
+    active: np.ndarray  # boolean in the original HF basis, including selected cores
+    holes: np.ndarray   # boolean in the common active occupied space
+    nv: int
+
+    @property
+    def frozen(self):
+        return tuple(np.flatnonzero(~self.active).tolist())
+
+
+def _channels(valence, core_orbitals, restricted):
+    """Select original occupied MO numbers, never renumbered active holes."""
+    if not hasattr(valence, 'get_frozen_mask'):
+        raise TypeError('pass the parent valence EE-ADC(2) solver')
+    try:
+        groups = tuple(tuple(g) for g in _tuple(core_orbitals, restricted))
+    except TypeError as exc:
+        raise ValueError('use occupied core index sequences for each spin') from exc
+    if len(groups) != (1 if restricted else 2):
+        raise ValueError('use occupied core index sequences for each spin')
+    channels = []
+    masks = _tuple(valence.get_frozen_mask(), restricted)
+    for group, mask, no in zip(groups, masks, valence.mol.nelec[:len(groups)], strict=True):
+        if (not group or any(isinstance(i, bool) or not isinstance(i, Integral)
+                             or not 0 <= i < no for i in group) or len(set(group)) != len(group)):
+            raise ValueError('use distinct zero-based occupied core indices for each spin')
+        active = np.array(host(mask), dtype=bool)
+        if np.any(active[list(group)]):
+            raise ValueError('freeze every selected core in the valence ADC solve')
+        active[list(group)] = True
+        holes = ~host(mask)[:no][active[:no]]
+        channels.append(_Channel(tuple(sorted(group)), active, holes, int(active[no:].sum())))
+    return channels
+
+
+def _blocks(channels, phases=None):
+    """Count selected holes and factor the signs for each full EE row block.
+
+    Restricted doubles retain both simultaneous-pair partners. UHF same
+    spins use strictly lower triangles for occupied and virtual pairs.
+    Sign vectors refer to valence orbitals only, in their original order.
+    """
+    holes = tuple(c.holes.astype(np.int8) for c in channels)
+    if phases is None:
+        # No phase work is needed when constructing the CPU projector.
+        phases = [(np.ones(1), np.ones(c.nv)) for c in channels]
+    for h, (i, a) in zip(holes, phases, strict=True):
+        yield h, i, a
+    restricted = len(channels) == 1
+    for p, q in ([(0, 0)] if restricted else [(0, 0), (0, 1), (1, 1)]):
+        def pair(x, y, op):
+            if p == q and not restricted:
+                i, j = np.tril_indices(len(x), -1)
+                return op(x[i], y[j])
+            return op(x[:, None], y).ravel()
+
+        yield (pair(holes[p], holes[q], np.add),
+               pair(phases[p][0], phases[q][0], np.multiply),
+               pair(phases[p][1], phases[q][1], np.multiply))
+
+
+def _pad(amplitudes, channels, phases, xp):
+    """Embed MP2 singles and MP1 doubles, keeping all selected core rows zero."""
+    restricted = len(channels) == 1
+    occ = [xp.asarray(np.flatnonzero(~c.holes)) for c in channels]
+    no = [len(c.holes) for c in channels]
+    s, t = [], []
+    for n, h, (i, a), x in zip(no, occ, phases, _tuple(amplitudes[0], restricted), strict=True):
+        y = xp.zeros((n, len(a)))
+        y[h] = xp.asarray(x)*xp.asarray(i[:, None]*a)
+        s.append(y)
+    pairs = [(0, 0)] if restricted else [(0, 0), (0, 1), (1, 1)]
+    for (p, q), x in zip(pairs, _tuple(amplitudes[1], restricted), strict=True):
+        i, a = phases[p]
+        j, b = phases[q]
+        y = xp.zeros((no[p], no[q], len(a), len(b)))
+        y[occ[p][:, None], occ[q]] = (xp.asarray(x)*xp.asarray(i[:, None]*j)[:, :, None, None]
+                                      * xp.asarray(a[:, None]*b))
+        t.append(y)
+    return _unpack(s, restricted), _unpack(t, restricted)
+
+
+def _unrestricted(channels, both):
+    start, indices = 0, []
+    for count, _, particles in _blocks(channels):
+        nv = len(particles)
+        use = count > 0 if both else count == 1
+        indices.append((start+np.flatnonzero(use)[:, None]*nv+np.arange(nv)).ravel())
+        start += len(count)*nv
+    rows = np.concatenate(indices)
+
+    def expand(vector):
+        x = np.zeros(start)
+        x[rows] = vector
+        return x
+
+    return rows, expand, lambda x: x[rows]
+
+
+def _project(es, eris, channels, both, nroots):
+    """Solve P M P in orthonormal coordinates. Check the projected residual."""
+    if len(channels) == 1:
+        c = channels[0]
+        space = _Space('ee', c.holes, c.nv, both)
+        rows = np.r_[space.singles, space.first]
+        expand, reduce = space.expand, space.reduce
+    else:
+        rows, expand, reduce = _unrestricted(channels, both)
+    n = len(rows)
+    if nroots > n:
+        raise ValueError(f'nroots exceeds the physical CVS dimension {n}')
+    k = min(n, nroots+1)
+    imds = es.get_imds(eris)
+    action = _uadc_ee.matvec(es, imds, eris)
+    diagonal = es.get_diag(imds, eris)
+
+    def sigma(x):
+        return reduce(action(expand(x)))
+
+    if n <= 64:
+        matrix = np.column_stack([sigma(x) for x in np.eye(n)])
+        if not np.allclose(matrix, matrix.T, atol=1.e-10, rtol=0.):
+            raise RuntimeError('non-Hermitian projected ADC matrix')
+        e, u = np.linalg.eigh(matrix)
+        e, u = e[:k], u[:, :k].T
+    else:
+        diag = diagonal[rows]
+        start = np.argsort(diag)[:min(n, max(2*k, 8))]
+        guess = np.zeros((len(start), n))
+        guess[np.arange(len(start)), start] = 1.
+        converged, e, u = lib.linalg_helper.davidson1(
+            lambda xs: [sigma(x) for x in xs], list(guess), diag, nroots=k, tol=1.e-13,
+            tol_residual=1.e-9, lindep=1.e-26, max_cycle=180, max_space=64, verbose=0)
+        if len(e) != k or not np.all(converged):
+            raise RuntimeError('CPU CVS-EE roots did not converge')
+        order = np.argsort(e)
+        e, u = np.asarray(e)[order], np.asarray(u)[order]
+    residual = np.array([np.linalg.norm(sigma(x)-w*x) for w, x in zip(e, u, strict=True)])
+    if (not np.isfinite(residual).all() or np.max(residual) > 1.e-8
+            or not np.allclose(u @ u.T, np.eye(k), rtol=0., atol=1.e-8)):
+        raise RuntimeError('invalid CPU CVS-EE eigenvectors or residuals')
+    es.E = e[:nroots].copy()
+    es.U = np.column_stack([expand(x) for x in u[:nroots]])
+    es.E.flags.writeable = es.U.flags.writeable = False
+    return residual[:nroots], e[nroots] if k > nroots else np.inf
+
+
+@dataclass(frozen=True)
+class _Projected:
+    """CPU neutral core eigenpairs for mixed transitions only."""
+    _adc_es: object
+    core_orbitals: tuple
+    include_double_core: bool
+    residual: np.ndarray
+    _next: float
+    correlate_core = False
+
+    @property
+    def E(self):
+        return self._adc_es.E
+
+    @property
+    def U(self):
+        return self._adc_es.U
+
+
+def solve(valence, core_orbitals, nroots, include_double_core):
+    from . import adc_ops
+    if (not isinstance(nroots, Integral) or isinstance(nroots, bool) or nroots < 1
+            or not isinstance(include_double_core, (bool, np.bool_))):
+        raise ValueError('use positive integer nroots and boolean include_double_core')
+    restricted = isinstance(valence, radc.RADC)
+    channels = _channels(valence, core_orbitals, restricted)
+    core = _unpack([c.indices for c in channels], restricted)
+    frozen = _unpack([c.frozen for c in channels], restricted)
+    if not any(c.frozen for c in channels):
+        frozen = None
+    xp, source, _, method, *_ = adc_ops._states(valence, None, True, 1.e-8)
+    if 'CVS' in method or getattr(source, 'f_ov', None) is not None:
+        raise ValueError('use a canonical valence EE-ADC(2) solve')
+    if xp is not np:
+        from . import radc_cvs, uadc_xas
+        cls = radc_cvs.CVSEE if restricted else uadc_xas.CVSEE
+        adc = cls(valence._scf, core_orbitals=core, frozen=frozen,
+                  correlate_core=False, include_double_core=include_double_core)
+        adc.with_df = valence.with_df
+        adc.max_space, adc.max_cycle = 80, 180
+        adc.conv_tol, adc.tol_residual = 1.e-12, 1.e-9
+        adc.kernel(nroots=nroots)
+        return adc
+
+    cls, ee, ao2mo = ((radc.RADC, radc_ee.RADCEE, radc_ao2mo) if restricted
+                      else (uadc.UADC, uadc_ee.UADCEE, uadc_ao2mo))
+    adc = cls(valence._scf, frozen=frozen)
+    adc.method, adc.method_type = 'adc(2)', 'ee'
+    adc.e_corr, adc.with_df = source.e_corr, source.with_df
+    # The strict EE secular problem uses only first-order doubles.
+    # Preserve second-order singles as well for the mixed property operator.
+    phases = _basis(source, adc, channels)
+    s, t = _pad((source.t1[0], source.t2[0]), channels, phases, np)
+    adc.t1, adc.t2 = (s, None), (t, None)
+    es = ee(adc)
+    if adc.with_df is not None:
+        eris = ao2mo.transform_integrals_df(adc)
+    elif adc._scf._eri is None:
+        eris = ao2mo.transform_integrals_outcore(adc)
+    else:
+        eris = ao2mo.transform_integrals_incore(adc)
+    residual, edge = _project(es, eris, channels, include_double_core, nroots)
+    return _Projected(es, core, include_double_core, residual, edge)
+
+
+def _same_molecule(a, b):
+    # Ignore mutable operator origins in the leading libcint control area.
+    return a is b or (a.nelec == b.nelec and np.array_equal(a._atm, b._atm)
+                      and np.array_equal(a._bas, b._bas) and np.array_equal(a._env[20:], b._env[20:]))
+
+
+def _basis(valence, core, channels):
+    """Only independent real MO signs may differ between the two references."""
+    restricted = len(channels) == 1
+    if not _same_molecule(valence.mol, core.mol):
+        raise ValueError('valence and core must share the same geometry and AO basis')
+    a, b = valence.with_df, core.with_df
+    if a is not b and (a is None or b is None or a.auxmol is None or b.auxmol is None
+                       or not _same_molecule(a.auxmol, b.auxmol)):
+        raise ValueError('valence and core must share the correlation fit')
+    phases = []
+    energies = ('mo_energy',) if restricted else ('mo_energy_a', 'mo_energy_b')
+    for channel, energy, left, right, active in zip(
+            channels, energies, _tuple(valence.mo_coeff_hf, restricted),
+            _tuple(core.mo_coeff_hf, restricted), _tuple(core.mo_coeff, restricted), strict=True):
+        x, y = host(left), host(right)
+        if x.shape != y.shape:
+            raise ValueError('mismatched orbital bases')
+        if not np.array_equal(y[:, channel.active], host(active)):
+            raise ValueError('inconsistent active core orbitals')
+        signs = np.sign((x*y).sum(axis=0))
+        use = np.r_[~channel.holes, np.ones(channel.nv, dtype=bool)]
+        if (not np.allclose(x, y*signs, rtol=0., atol=1.e-8)
+                or not np.allclose(host(getattr(valence, energy)), host(getattr(core, energy))[use],
+                                    rtol=0., atol=1.e-8)):
+            raise ValueError('valence and core must share the ordered canonical HF orbitals')
+        phase = signs[channel.active][use]
+        phases.append((phase[:-channel.nv], phase[-channel.nv:]))
+    return phases
+
+
+def _check_amplitudes(valence, core, channels, phases, xp):
+    expected = _pad((valence.t1[0], valence.t2[0]), channels, phases, xp)
+    for block, ref in zip((core.t1[0], core.t2[0]), expected, strict=True):
+        for x, y in zip(_tuple(block, len(channels) == 1),
+                        _tuple(ref, len(channels) == 1), strict=True):
+            if x.shape != y.shape or not bool(xp.allclose(xp.asarray(x), y, rtol=0., atol=1.e-9)):
+                raise ValueError('inconsistent valence and core MP ground amplitudes')
+
+
+def _rows(vectors, cores, channels, phases, both, xp):
+    """Insert valence amplitudes with the orbital phases of the core solve."""
+    nv, nc = len(vectors), len(cores)
+    out = xp.zeros((nv+nc, cores.shape[1]))
+    out[nv:] = cores
+    vpos = pos = 0
+    for counts, i, a in _blocks(channels, phases):
+        take = counts == 0
+        stop = pos + len(counts)*len(a)
+        vend = vpos + len(i)*len(a)
+        block = out[:, pos:stop].reshape(nv+nc, len(counts), len(a))
+        forbidden = take if both else counts != 1
+        if bool(xp.any(xp.abs(block[nv:, xp.asarray(forbidden)]) > 1.e-10)):
+            raise ValueError('core roots violate the requested CVS projection')
+        signs = xp.asarray(i[:, None]*a)
+        block[:nv, xp.asarray(take)] = vectors[:, vpos:vend].reshape(nv, len(i), len(a))*signs
+        vpos, pos = vend, stop
+    if (vpos, pos) != (vectors.shape[1], cores.shape[1]):
+        raise ValueError('invalid valence or core EE vector layout')
+    return out
+
+
+def _cpu_states(core, indices, group, tol):
+    from . import adc_ops
+    es = core._adc_es
+    e = es.E
+    if indices is None:
+        indices = range(len(e))
+    groups = uadc_population._groups(e, indices, group, tol)
+    data = adc_ops._selection(np, es, isinstance(es, radc_ee.RADCEE), 'CVS-EE-ADC(2)', groups)
+    selected = data.selected
+    if (not np.isfinite(e).all() or not np.isfinite(core.residual).all()
+            or np.any(e[selected] <= 0.) or np.any(core.residual[selected] > 1.e-8)):
+        raise ValueError('invalid CPU CVS eigenvalues or residuals')
+    if len(e)-1 in selected and core._next-e[-1] <= max(tol, 1.e-8):
+        raise ValueError('incomplete degenerate CVS group, increase nroots')
+    return data
+
+
+def data(valence, core, vi, ci, grouped, tol):
+    from . import adc_ops
+    if not hasattr(core, 'core_orbitals') or core.correlate_core:
+        raise ValueError('use neutral CVS-EE roots with correlate_core=False')
+    v = adc_ops._states(valence, vi, grouped, tol)
+    xp, es, restricted, method, *_ = v
+    if 'CVS' in method or getattr(es, 'f_ov', None) is not None:
+        raise ValueError('use a canonical valence EE-ADC(2) solve')
+    cpu = isinstance(core, _Projected)
+    c = (_cpu_states(core, ci, grouped, tol) if cpu
+         else adc_ops._states(core, ci, grouped, tol))
+    if c.xp is not xp or restricted != c.restricted or 'CVS' not in c.method:
+        raise ValueError('use the same spin convention and backend for both EE solves')
+    channels = _channels(valence, core.core_orbitals, restricted)
+    masks = _tuple(c.es.get_frozen_mask() if cpu else core.get_frozen_mask(), restricted)
+    if not all(np.array_equal(ch.active, host(mask))
+               for ch, mask in zip(channels, masks, strict=True)):
+        raise ValueError('core and valence must freeze the same spectators and virtuals')
+    phases = _basis(es, c.es, channels)
+    _check_amplitudes(es, c.es, channels, phases, xp)
+    return v, c, channels, phases
+
+
+def densities(valence, core, matched, pairs, spin):
+    from . import adc_ops
+    v, c, channels, phases = matched
+    xp, es, restricted, *_ = v
+
+    def select(adc, state):
+        _, roots, _, _, groups, slices, selected = state
+        if not isinstance(adc, _Projected):
+            adc_ops._density(adc, roots, xp, restricted, selected)
+        vectors = roots.U[:, selected].T.copy()
+        if restricted:
+            adc_ops._restricted_metric(roots, groups, slices, vectors, np)
+        return vectors
+
+    # The restricted CUDA solver stores columns on the host, the unrestricted
+    # solver on device. Match that location for the insertion step.
+    vectors = _rows(select(valence, v), select(core, c), channels, phases,
+                    core.include_double_core, np if restricted else xp)
+    if not restricted and not bool(xp.allclose(vectors @ vectors.T, xp.eye(len(vectors)),
+                                               rtol=0., atol=1.e-7)):
+        raise ValueError('expected orthogonal unrestricted EE vectors')
+    return _adc_esa.densities(c.es, xp, restricted, vectors, pairs, spin=spin)

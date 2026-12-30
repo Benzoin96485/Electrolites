@@ -70,14 +70,16 @@ def _density(left, right, spin, roots):
 
 def determinants(mf, cores, nroots=4, *, correlate_core=False,
                  include_double_core=False, frozen=((), ()), ao_eri=None,
-                 spin_basis=None, state_pairs=None):
+                 spin_basis=None, state_pairs=None, mixed_valence_roots=None):
     """Strict ADC(2) on tiny molecules using explicit Fock-space states.
 
     For a first-order doubles generator T, the singles space couples to
     triples through T. Build that map explicitly, including Pauli blocking
     and fermionic phases. The ground amplitudes are obtained from V on
     singles/doubles, independently of the spin-block tensor equations.
-    Optional state_pairs requests ordered off-diagonal densities.
+    Optional state_pairs requests ordered off-diagonal densities. To
+    include a disjoint valence solve, set mixed_valence_roots and index
+    first the valence roots, then the nroots CVS roots.
     """
     orbitals = [(s, i) for occ in (1, 0) for s in (0, 1)
                 for i, n in enumerate(mf.mo_occ[s]) if n == occ and i not in frozen[s]]
@@ -110,6 +112,12 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     keep = [i for i, row in enumerate(singles) if row[4]]
     s = [singles[i] for i in keep]
     d = [row for row in doubles if row[4] == 1 or (include_double_core and row[4] == 2)]
+    if mixed_valence_roots is not None:
+        if correlate_core:
+            raise ValueError('mixed control uses frozen-core ground amplitudes')
+        keep = list(range(len(singles)))
+        s = singles
+        d = d+[row for row in doubles if row[4] == 0]
 
     def interaction(i, j):
         return _interaction(i, j, ref, g)
@@ -139,15 +147,34 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     m[:len(s), :len(s)] += .5*(z+z.T) - mp2*np.eye(len(s))
     m[:len(s), :] += [[interaction(i[0], j[0]) for j in s+d] for i in s]
     m[len(s):, :len(s)] = m[:len(s), len(s):].T
-    if spin_basis is None:
-        w, v = np.linalg.eigh(m)
+    def diagonalize(matrix, dets, count):
+        if spin_basis is None:
+            w, v = np.linalg.eigh(matrix)
+        else:
+            q = spin_basis(orbitals, dets)
+            block = q.T @ matrix @ q
+            np.testing.assert_allclose(matrix @ q, q @ block, atol=1.e-11, rtol=0.)
+            w, v = np.linalg.eigh(block)
+            v = q @ v
+        return w[:count], v[:, :count]
+
+    dets = [det for det, *_ in s+d]
+    if mixed_valence_roots is None:
+        w, v = diagonalize(m, dets, nroots)
     else:
-        q = spin_basis(orbitals, [det for det, *_ in s+d])
-        block = q.T @ m @ q
-        np.testing.assert_allclose(m @ q, q @ block, atol=1.e-11, rtol=0.)
-        w, v = np.linalg.eigh(block)
-        v = q @ v
-    w, v = w[:nroots], v[:, :nroots]
+        # Count core occupations of each determinant independently of
+        # any ADC vector layout. No coupling across the two projections.
+        mask = sum(1 << i for i in core)
+        selected = np.array([det & mask != mask for det in dets])
+        w, v = [], []
+        for use, n in [(~selected, mixed_valence_roots), (selected, nroots)]:
+            rows = np.flatnonzero(use)
+            a, x = diagonalize(m[np.ix_(rows, rows)], [dets[i] for i in rows], n)
+            y = np.zeros((len(m), n))
+            y[rows] = x
+            w.append(a)
+            v.append(y)
+        w, v = np.concatenate(w), np.column_stack(v)
     roots = len(w)
 
     # Transform the one-electron operator with exp(T - T^dagger).
