@@ -1,5 +1,4 @@
 """Check device MO contractions, pure-spin eigenspaces, optimization and fit."""
-import numpy as np
 import pytest
 from pyscf import scf
 

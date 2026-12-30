@@ -232,3 +232,104 @@ python -m pytest -q tests/test_ailft_orbital.py tests/test_ailft_orbital_gpu.py
 python -m benchmarks.ailft_orbital --gpu --extended
 python -m benchmarks.ailft_orbital_orca --gpu
 ```
+
+## Directional curvature and stability
+
+Use `p.curvature(K, rotation=x.rotation)` for derivatives of the energy
+along the actual curve $U\exp(tK)$ through a frame `x`. The result
+reports `energy`, `first` and `second`, with
+`second = fixed_ci + response`. The generator is real, skew and in
+original MO order. It must leave every explicitly frozen column fixed.
+Its scale is preserved. A direct shell-shell direction may be tested
+even if it was excluded in the optimizer. Only the CI responds to
+this imposed orbital displacement. Other orbital directions are held
+fixed.
+
+For a unit vector in independent angles, derivatives have units Eh/rad
+and Eh/rad². `p.projected_hessian([K1, K2, ...], rotation=x.rotation)`
+requires a small orthonormal set with
+$\frac12\operatorname{tr}(K_i^TK_j)=\delta_{ij}$. It returns the local
+exponential-coordinate Hessian projected into that set. If $Q(K)$ is
+the directional second derivative, the off-diagonal element is
+$[Q(K_i+K_j)-Q(K_i)-Q(K_j)]/2$. This exact polarization needs
+$m(m+1)/2$ curvature evaluations for $m$ directions and reuses a single
+CI diagonalization per spin at that frame. It is intended
+for testing specific instabilities. Positive curvatures in a selected
+subspace do not certify stability elsewhere.
+
+### Derivation and CI response
+
+We differentiate the integral transformation with
+$U'=UK$ and $U''=UK^2$. For each transformed index, apply the product
+rule up through $(XY)''=X''Y+2X'Y'+XY''$ before projecting the next.
+The same rule gives $D_c'$ and $D_c''$, so the inactive contribution
+is $E_c''=D_c'':h_c + D_c':V[D_c']$. Both derivatives of $h_c$ enter
+the active one-electron matrix. No displaced orbitals are used in
+computing these derivatives.
+
+In a fixed determinant or spin-adapted basis let $H,H',H''$ denote
+the active Hamiltonian and the matrices built from those integral
+derivatives. For the lowest $k$ eigenvalues of a given spin, differentiating
+$Hu_i=E_i u_i$ and projecting onto any unselected $u_j$ gives
+$u_j^T u_i'=u_j^T H'u_i/(E_i-E_j)$. Rotations among the selected
+vectors drop out of the derivative of their projector. Thus
+
+$$
+Q_S=\frac{1}{k}\sum_{i\le k} u_i^T H''u_i
+    -\frac{2}{k}\sum_{i\le k,\ j>k}
+    \frac{|u_j^T H'u_i|^2}{E_j-E_i}.
+$$
+
+The first term enters `fixed_ci` along with $E_c''$ after spin
+averaging. The second term is `spin_response[S]` before weighting.
+Only the selected-to-excluded gap is needed. A degeneracy across
+the boundary triggers the same `LostState` test as for the gradient.
+For a full trace the response is zero and the second-order transformed
+integrals are contracted directly with the fixed densities.
+
+### A spherical stationary point can be unstable
+
+[The curvature benchmark](../benchmarks/ailft_curvature.py) optimizes
+the 3s3p3d valence average on free Ni²⁺ with direct inter-shell steps suppressed,
+then tests all 20 s-d and p-d angles. The objective includes one s+p
+hole and averages the 10 lowest triplets and 15 lowest singlets.
+At $-1505.731893303$ Eh the projected gradient norm is below
+$10^{-8}$ Eh/rad. The selected-to-excluded gaps are 2.3453 and
+2.1793 Eh. Both CPU and A100 give the following negative curvatures.
+
+| Eigenvalue / (Eh/rad²) | Multiplicity |
+|---:|---:|
+| −0.07189051 | 3 |
+| −0.01452069 | 5 |
+| −0.01282688 | 5 |
+| −0.01194357 | 7 |
+
+For a normalized most negative direction the fixed-CI term is
++2.17887050 and relaxation contributes −2.25076101 Eh/rad². A
+centered energy difference at ±0.001 rad gave −0.07189055 on the
+host and −0.07189010 on an A100-SXM4-40GB in one run. At this step
+one rounding unit of the total energy corresponds to about
+$2.3\times10^{-7}$ Eh/rad². Along an internal d-shell gauge rotation,
+terms near ±0.003735
+cancel to within $10^{-13}$ Eh/rad². These checks are sensitive to
+the response sign and the exclusion of transitions within the cluster.
+
+Releasing the inter-shell angles after an imposed 0.001 rad s-d
+perturbation converges to $-1505.733392648$ Eh on both backends. The minimum squared
+valence projection remains 0.9273, yet the three-shell matrix-fit
+RMS increases from below $10^{-8}$ to about $0.0079$ Eh. The one-hole
+truncation depends on the partition of orbitals. A lower variational
+energy can accompany a worse representation of the spherical ion.
+No automatic displacement is applied. This stability issue is
+independent of the [ORCA iteration discrepancy](M4_AILFT_CAHF.md).
+
+[Independent CPU tests](../tests/test_ailft_curvature.py) compare
+the analytic second derivative with explicit two-hole energies, finite
+changes of the orbital slope and projected Hessians under a basis
+change. [Device tests](../tests/test_ailft_curvature_gpu.py) cover a
+moving frame with inactive MOs, DF, and a spherically degenerate cluster.
+
+```bash
+python -m pytest -q tests/test_ailft_curvature.py tests/test_ailft_curvature_gpu.py
+python -m benchmarks.ailft_curvature --gpu --relax
+```

@@ -55,6 +55,45 @@ class Result:
     field: three.ThreeShell | None = None
 
 
+@dataclass
+class Curvature:
+    """Derivatives along a supplied right generator in radians.
+
+    second = fixed_ci + response. spin_response contains the latter
+    contribution before multiplying by the spin weights.
+    """
+    energy: float
+    first: float
+    second: float
+    fixed_ci: float
+    response: float
+    spin_response: dict
+    gap: dict
+
+
+def _eri_derivatives(g, a):
+    """Project one AO/MO tensor axis at a time, carrying two derivatives.
+
+    The next axis to transform is first, the newly projected one moves to
+    the end. The original index order is restored after four projections.
+    """
+    terms = [g]
+    for _ in range(4):
+        out = [None]*3
+        for i, x in enumerate(terms):
+            for j in range(3-i):
+                y = (a[j].T @ x.reshape(len(x), -1)).reshape((9,)+x.shape[1:])
+                y = y.transpose(1, 2, 3, 0)
+                if i == j == 1:
+                    y *= 2  # Leibniz cross term
+                if out[i+j] is None:
+                    out[i+j] = y
+                else:
+                    out[i+j] += y
+        terms = out
+    return tuple(map(host, terms))
+
+
 class _Integrals:
     """One dense working-MO tensor. Frozen doubly occupied MOs are folded in."""
 
@@ -65,7 +104,8 @@ class _Integrals:
         # Dominant dense arrays. Additional AO/DF, CI and library scratch
         # can exceed this estimate. Do not form the tensor before the check.
         required = 8.e-6*max(2*n**4, n**4+9*n**3+3*81*n*n)
-        if required > _number(max_memory, 'max_memory'):
+        self.max_memory = _number(max_memory, 'max_memory')
+        if required > self.max_memory:
             raise MemoryError(f'working MO integrals need about {required:.1f} MB, '
                               'freeze more inactive/virtual orbitals or raise max_memory')
         ne = nc+(nelec+1)//2, nc+nelec//2
@@ -79,6 +119,37 @@ class _Integrals:
         n = self.n
         j = self.g.reshape(n*n, -1) @ dm.ravel()
         return j.reshape(n, n) - .5*self.xp.einsum('prqs,rs->pq', self.g, dm)
+
+    def derivatives(self, rotation, generator):
+        """Return inactive and active integral derivatives through order two."""
+        xp, n, nc = self.xp, self.n, self.nc
+        required = 8.e-6*(n**4+36*n**3+4*81*n*n)
+        if required > self.max_memory:
+            raise MemoryError(f'curvature projection needs about {required:.1f} MB')
+        u, k = xp.asarray(rotation), xp.asarray(generator)
+        du = u @ k
+        columns = (u, du, du @ k)
+        a = [c[:, nc:nc+9] for c in columns]
+        h = [self.h, xp.zeros_like(self.h), xp.zeros_like(self.h)]
+        core = np.array([self.constant, 0., 0.])
+        if nc:
+            c, dc, ddc = (b[:, :nc] for b in columns)
+            d = 2*c @ c.T
+            d1 = 2*(dc @ c.T+c @ dc.T)
+            d2 = 2*(ddc @ c.T+2*dc @ dc.T+c @ ddc.T)
+            v = self._jk(d)
+            h = [self.h+v, self._jk(d1), self._jk(d2)]
+            core[0] += float(xp.vdot(d, self.h+.5*v))
+            core[1] = float(xp.vdot(d1, h[0]))
+            core[2] = float(xp.vdot(d2, h[0])+xp.vdot(d1, h[1]))
+
+        # d^k(A^T h_c A), reusing the product h_c A and its derivatives.
+        b0 = h[0] @ a[0]
+        b1 = h[0] @ a[1]+h[1] @ a[0]
+        b2 = h[0] @ a[2]+2*h[1] @ a[1]+h[2] @ a[0]
+        one = (a[0].T @ b0, a[0].T @ b1+a[1].T @ b0,
+               a[0].T @ b2+2*a[1].T @ b1+a[2].T @ b0)
+        return core, tuple(map(host, one)), _eri_derivatives(self.g, a)
 
     def evaluate(self, rotation, ensemble):
         """CI average and derivative with respect to local right rotations."""
@@ -251,12 +322,7 @@ class Problem:
         return Point(ecore+avg.energy, ecore, float(norm), overlaps, avg,
                      gradient, shell_gradient, rotation, mo), diag[self._pairs]
 
-    def evaluate(self, rotation=None):
-        """Energy and projected analytic gradient at an orthogonal MO rotation.
-
-        The input matrix acts from the right in original column order and
-        leaves frozen columns fixed. In-shell gauge changes are allowed here.
-        """
+    def _rotation(self, rotation):
         if rotation is None:
             rotation = self._unit.copy()
         else:
@@ -267,7 +333,61 @@ class Problem:
             if not np.allclose(rotation[:, self.frozen], self._unit[:, self.frozen],
                                atol=1.e-12, rtol=0):
                 raise ValueError('rotation must leave frozen columns fixed')
-        return self._at(rotation)[0]
+        return rotation
+
+    def evaluate(self, rotation=None):
+        """Energy and projected analytic gradient at an orthogonal MO rotation.
+
+        The input matrix acts from the right in original column order and
+        leaves frozen columns fixed. In-shell gauge changes are allowed here.
+        """
+        return self._at(self._rotation(rotation))[0]
+
+    def curvature(self, generator, rotation=None):
+        """Analytic derivatives of E(rotation @ exp(t * generator)) at t=0.
+
+        The real skew generator acts in original MO column order. Its scale
+        is preserved. Frozen columns must be untouched. Even if direct
+        inter-shell optimization was suppressed, such a direction can be
+        tested explicitly. Only the CI subspace responds to this imposed
+        rotation. Other orbital directions are not reoptimized.
+        """
+        u = self._rotation(rotation)
+        k = real_array(np, host(generator), 'generator')
+        self._overlap(self.mo @ u)
+        return self._curvature(k, u, {})
+
+    def _curvature(self, k, u, frame):
+        if k.shape != self._unit.shape or not np.allclose(k, -k.T, atol=1.e-12, rtol=0.):
+            raise ValueError('generator must be a skew-symmetric MO matrix')
+        if not np.allclose(k[:, self.frozen], 0., atol=1.e-12, rtol=0.):
+            raise ValueError('generator must leave frozen columns fixed')
+        core, one, two = self._ints.derivatives(u[self._ix], k[self._ix])
+        fixed, spin, gap = self.ensemble.derivatives(one, two, frame)
+        response = sum(w*spin[s] for s, w in self.ensemble.weights.items())
+        energy, slope, second = map(float, fixed+core)
+        return Curvature(energy, slope, second+response, second, response, spin, gap)
+
+    def projected_hessian(self, generators, rotation=None):
+        """Analytic local exponential-coordinate Hessian in a small subspace.
+
+        Use orthonormal generators in the lower-triangle metric. Polarization
+        requires k(k+1)/2 curvature evaluations for k directions.
+        """
+        ks = real_array(np, host(generators), 'generators')
+        if ks.ndim != 3 or ks.shape[1:] != self._unit.shape or not len(ks):
+            raise ValueError('give a nonempty stack of MO generators')
+        gram = .5*np.einsum('aij,bij->ab', ks, ks)
+        if not np.allclose(gram, np.eye(len(ks)), atol=1.e-10, rtol=0.):
+            raise ValueError('generators must be orthonormal')
+        u = self._rotation(rotation)
+        self._overlap(self.mo @ u)
+        frame = {}  # one CI eigensolve per spin for this projection only
+        result = np.diag([self._curvature(k, u, frame).second for k in ks])
+        for i, j in zip(*np.tril_indices(len(ks), -1)):
+            mixed = self._curvature(ks[i]+ks[j], u, frame).second
+            result[i, j] = result[j, i] = .5*(mixed-result[i, i]-result[j, j])
+        return result
 
 
     def optimize(self, *, max_cycle=200, conv_tol_grad=1.e-6, max_step=.15, fit=True):
