@@ -282,6 +282,11 @@ def solve(mf, method='ccsd', *, frozen=0, orbitals='relaxed', device='cpu', tol=
                         c=[xp.asarray(x) for x in c], eps=xp.asarray(e), cache={},
                         relaxed=orbitals == 'relaxed',
                         index=[xp.asarray(np.where(spin == s)[0]) for s in (0, 1)])
+    # The supported properties conserve M_S, including the UHF orbital
+    # constraints and their multipliers. Exclude transverse spin rotations.
+    same = spin[w.no:, None] == spin[None, :w.no]
+    w.vo = xp.asarray(np.flatnonzero(same))
+    w.flip = xp.asarray(np.flatnonzero(~same))
     eri = mf._eri if getattr(mf, '_eri', None) is not None else mf.mol.intor('int2e', aosym='s8')
     w.V = _spin_integrals(w, ao2mo.restore(1, np.asarray(eri), mf.mol.nao))
     w.F = xp.diag(w.eps)
@@ -351,21 +356,29 @@ def _orbital_gradient(w, d, G, f, v):
 
 
 def _hessian(w, parity):
-    """dF_ai/dk_bj for k_jb = -parity k_bj."""
+    """dF_ai/dk_bj in the spin-conserving space, k_jb = -parity k_bj."""
     key = 'hessian', parity
     if key not in w.cache:
-        no, V = w.no, w.V
-        o, v = slice(0, no), slice(no, None)
-        h = V[v, o, o, v].transpose(0, 2, 3, 1)+parity*V[v, v, o, o].transpose(0, 2, 1, 3)
-        n = h.shape[0]*no
-        h = h.reshape(n, n)
-        h[w.xp.arange(n), w.xp.arange(n)] += (w.eps[v][:, None]-w.eps[o]).ravel()
+        b, j = w.no+w.vo//w.no, w.vo % w.no
+        a, i = b[:, None], j[:, None]
+        h = w.V[a, j, i, b]+parity*w.V[a, b, i, j]
+        k = w.xp.arange(len(w.vo))
+        h[k, k] += w.eps[b]-w.eps[j]
         w.cache[key] = h
     return w.cache[key]
 
 
 def _vo_solve(w, b, parity):
-    return w.xp.linalg.solve(_hessian(w, parity), -b.reshape(len(b), -1).T).T.reshape(b.shape)
+    """Solve the collinear equations without the UHF spin-rotation zero modes."""
+    xp = w.xp
+    rhs = b.reshape(len(b), -1)
+    if bool(xp.any(rhs[:, w.flip])):
+        raise NotImplementedError('CC magnetic response requires a spin-conserving source')
+    x = xp.zeros_like(rhs)
+    x[:, w.vo] = xp.linalg.solve(_hessian(w, parity), -rhs[:, w.vo].T).T
+    if not bool(xp.isfinite(x).all()):
+        raise RuntimeError('singular spin-conserving orbital Hessian')
+    return x.reshape(b.shape)
 
 
 def _core_gap(w):

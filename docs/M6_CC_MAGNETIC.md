@@ -79,6 +79,25 @@ For a second-order property the density in the field $x$ is contracted with the 
 Three field directions serve all nuclei of a shielding calculation and the g tensor. Three spin–orbit
 components serve all hyperfine tensors. For J the response of each second nucleus is cached by operator.
 
+**Spin-conserving rotations.** The RHF/UHF orbital equations are solved in
+the sector $\Delta M_S=0$. All supported one-electron operators are block diagonal
+in spin, including the mean-field spin–orbit perturbations used here. The real
+and imaginary rotations obey $k_{jb}=-p k_{bj}$ with $p=+1$ or $-1$. The matrix is
+
+```math
+H_{ai,bj}=(\epsilon_a-\epsilon_i)\delta_{ab}\delta_{ij}
+             +V_{aj ib}+pV_{ab ij},\qquad s_a=s_i,\quad s_b=s_j.
+```
+
+A source with off-diagonal spin blocks is rejected. Including those rows in
+an unrestricted solve can introduce a near-zero eigenvalue associated with
+rotating the spin. For the triplet H₃⁺/6-31G
+[test geometry](../tests/test_cc_magnetic_orbitals.py), the real matrix
+condition number was $2.69\times10^{10}$ with all rotations and 26.9 in the
+allowed sector. The larger number is sensitive to SCF convergence. A dense
+check assembles every allowed column from AO Coulomb and exchange derivatives
+for both parities, including NH₂ and water with one frozen core orbital.
+
 **Imaginary perturbations.** $\mathcal L$ is analytic in F and V. A magnetic operator $ih$ with $h$ real and antisymmetric
 can therefore be replaced by the real matrix $h$. Only the parity under exchange of creation and annihilation
 indices differs from an electric perturbation. The response of the orbitals has the opposite parity, and
