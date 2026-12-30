@@ -397,10 +397,16 @@ class Derivatives(av._Derivatives):
             dx = normal_displacements(model['frequency'], info['modes'])
             if operator == 'pole':
                 # Fixed normalized Dyson shape. The amplitude is sqrt(P).
-                a = np.sqrt(p.pole_strength)
+                pole = float(p.pole_strength)
+                if not 0. < scale*pole < np.inf:
+                    raise ValueError('linearizing sqrt(P) requires a finite positive pole strength')
+                a = np.sqrt(pole)
                 dp = np.einsum('max,ax->m', dx, self.pole_derivative)
-                amplitude = np.r_[a, dp/(2*a)]
-                gram = scale*np.outer(amplitude, amplitude)
+                with np.errstate(over='ignore', invalid='ignore'):
+                    amplitude = np.r_[a, dp/(2*a)]
+                    gram = scale*np.outer(amplitude, amplitude)
+                if not np.isfinite(gram).all():
+                    raise ArithmeticError('nonfinite pole linearization, check the strength and derivatives')
             else:
                 t = np.zeros((len(dx)+1, self.dyson_gram.shape[0]))
                 t[0, 0] = 1.

@@ -100,6 +100,23 @@ def test_hot_bands_and_dark_operator():
     assert thermal['missing_weight'] < 1.e-13
 
 
+def test_very_weak_poles_and_derivative_scaling():
+    # Direct diagonalization of this rank-one matrix can inflate the 0-0
+    # weight from 1.e-80 to 2.85e-48 through cancellation in the null space.
+    d = np.array([1.e-40, .01, .05])
+    band = Band('ip', [250., 520.], [0., 0.], 6., d[0]**2, dyson_gram=np.outer(d, d))
+    lines = band.lines(1)
+    assert_allclose(lines['weight'], d*d*[1., .5, .5], atol=0., rtol=2.e-14)
+    assert_allclose(lines['weight'].sum(), lines['total_weight'], atol=0., rtol=2.e-14)
+    with pytest.raises(ValueError, match='pole strength'):
+        replace(band, pole_strength=0.)
+    with pytest.raises(ValueError, match='zero inner products'):
+        replace(band, dyson_gram=[[d[0]**2, 0., 0.], [0., 0., 1.e-13], [0., 1.e-13, 1.]])
+    huge = replace(band, dyson_gram=np.diag([d[0]**2, 1.e308, 1.e308]))
+    with pytest.raises(ArithmeticError, match='nonfinite thermal weight'):
+        huge.lines(1, temperature=700., max_initial=1)
+
+
 @pytest.mark.parametrize('mixed', [False, True])
 @pytest.mark.parametrize('linear', [False, True])
 @pytest.mark.parametrize('widths', [(.019, 0.), (0., .028), (.02, .011)])

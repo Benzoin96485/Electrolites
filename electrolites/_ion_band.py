@@ -88,6 +88,31 @@ def _copy(a):
     return a
 
 
+def _gram_factors(gram, n, pole):
+    """Scale to unit norms before diagonalization to preserve weak poles.
+
+    A direct eigensolve can contaminate a tiny central amplitude by an
+    absolute rounding error on the scale of the largest derivative.
+    A zero diagonal belongs to an identically zero row and column.
+    """
+    if (gram.shape != (n+1,)*2 or np.any(gram.diagonal() < 0.)
+            or not np.isclose(gram[0, 0], pole, atol=0., rtol=1.e-8)):
+        raise ValueError('expected a positive semidefinite Gram matrix with the pole strength at (0, 0)')
+    norm = np.sqrt(gram.diagonal())
+    zero = norm == 0.
+    if gram[zero].any() or gram[:, zero].any():
+        raise ValueError('zero Dyson norms require zero inner products')
+    safe = np.where(zero, 1., norm)
+    with np.errstate(over='ignore'):
+        scaled = gram/safe[:, None]/safe[None, :]
+    if np.max(abs(scaled)) > 1.+1.e-9 or not np.allclose(scaled, scaled.T, rtol=0., atol=1.e-9):
+        raise ValueError('expected a symmetric positive semidefinite Dyson Gram matrix')
+    w, u = np.linalg.eigh(.5*(scaled + scaled.T))
+    if w.min() < -1.e-9*max(1., w.max()):
+        raise ValueError('Dyson Gram matrix must be positive semidefinite')
+    return norm[:, None]*(u*np.sqrt(np.maximum(w, 0.)))
+
+
 @dataclass(frozen=True)
 class Band:
     """One real harmonic IP, EA or CVS-IP spectral band.
@@ -129,13 +154,7 @@ class Band:
             object.__setattr__(self, 'duschinsky', _copy(vibrations._real(self.duschinsky, 'Duschinsky matrix')))
         if self.dyson_gram is not None:
             gram = vibrations._real(self.dyson_gram, 'Dyson Gram matrix')
-            if (gram.shape != (len(k)+1,)*2 or not np.allclose(gram, gram.T, rtol=0., atol=1.e-9)
-                    or not np.isclose(gram[0, 0], pole, atol=1.e-10, rtol=1.e-8)):
-                raise ValueError('expected a symmetric Gram matrix with the pole strength at (0, 0)')
-            w, u = np.linalg.eigh(.5*(gram + gram.T))
-            if w.min() < -1.e-9*max(1., w.max()):
-                raise ValueError('Dyson Gram matrix must be positive semidefinite')
-            factors = u*np.sqrt(np.maximum(w, 0.))
+            factors = _gram_factors(gram, len(k), pole)
             object.__setattr__(self, 'dyson_gram', _copy(gram))
         else:
             factors = np.array([[np.sqrt(pole)]])
@@ -151,7 +170,10 @@ class Band:
         # Closure over the entire final oscillator basis eliminates J and k.
         weight = self.pole_strength
         if self.dyson_gram is not None:
-            weight += float((.5+q/(1.-q)) @ self.dyson_gram.diagonal()[1:])
+            with np.errstate(over='ignore'):
+                weight += float((.5+q/(1.-q)) @ self.dyson_gram.diagonal()[1:])
+            if not np.isfinite(weight):
+                raise ArithmeticError('nonfinite thermal weight, check the temperature and derivatives')
         return kt, q, weight
 
     def _axis(self, axis):
@@ -240,8 +262,11 @@ class Band:
         density, area, points = vibronic._integrate(
             g, f, k, self._factors[0], overlap, deriv, 0., detuning, kt,
             gamma*_WN_PER_EV, sigma*_WN_PER_EV, backend=backend, unweighted=True)
-        signal = density[::sign, 0]*_WN_PER_EV
-        fc = signal.copy() if deriv is None else density[::sign, 2]*(self.pole_strength*_WN_PER_EV)
+        with np.errstate(over='ignore', invalid='ignore'):
+            signal = density[::sign, 0]*_WN_PER_EV
+            fc = signal.copy() if deriv is None else density[::sign, 2]*(self.pole_strength*_WN_PER_EV)
+        if not np.isfinite(signal).all() or not np.isfinite(fc).all() or not np.isfinite(area[0]):
+            raise ArithmeticError('nonfinite spectrum, check the strengths, derivatives and widths')
         return dict(grid_ev=grid, axis=axis, sector=self.sector, channel=self.channel,
                     pole_strength=self.pole_strength, density=signal, fc_density=fc,
                     integrated_weight=float(area[0]), total_weight=total,

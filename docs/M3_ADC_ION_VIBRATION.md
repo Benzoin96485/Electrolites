@@ -235,6 +235,14 @@ The derivative `pole_derivative` is available in inverse bohr in every
 calculation. Set `dyson_response=True` before forming the initial
 Hessian for the last model.
 
+The scalar derivative requires a strictly positive $P$. Tracking
+already sets a positive floor. Supplied derivatives with zero strength
+or an overflowing linearization are rejected. The standalone `Band`
+also supports dark transitions through a full Gram matrix with a
+zero central row and column but nonzero shape derivatives. The matrix
+is scaled by the norm of each nonzero component before diagonalization
+to protect very weak poles from errors on the scale of the derivatives.
+
 For the full model, apply the finite differences to the aligned AO
 **coefficients** $d$ only. For a displacement $u$ the AO on atom
 $A(\mu)$ moves with its center. The full derivative is

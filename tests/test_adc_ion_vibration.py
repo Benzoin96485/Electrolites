@@ -135,6 +135,25 @@ def test_scalar_amplitude_and_orthogonal_shape_contribution(attachment):
     assert_allclose(a['weight'], amplitude**2, atol=1.e-14)
 
 
+def test_weak_pole_linearization_guards(attachment):
+    initial, final = attachment
+    with pytest.raises(ValueError, match='positive min_weight'):
+        checks.scanner(initial.point.mol, 'ea', min_weight=0.)
+    # A user-supplied derivative object can bypass the scanner's weight floor.
+    for weight in (0., -1., np.nan, np.inf):
+        dark = replace(initial, point=replace(initial.point, weight=weight))
+        with pytest.raises(ValueError, match='positive pole strength'):
+            dark.band(final, operator='pole')
+    tiny = replace(initial, point=replace(initial.point, weight=5.e-324))
+    with pytest.raises(ArithmeticError, match='nonfinite pole linearization'):
+        replace(tiny, pole_derivative=initial.pole_derivative*1.e6).band(final, operator='pole')
+    weak = replace(initial, point=replace(initial.point, weight=1.e-80),
+                   pole_derivative=initial.pole_derivative*1.e-40)
+    band = weak.band(final, operator='pole')
+    assert_allclose(band.dyson_gram[0, 0], 1.e-80, rtol=1.e-14, atol=0.)
+    assert np.isfinite(band.lines(12)['weight']).all()
+
+
 @pytest.mark.parametrize('kind,expected', [('ip', -.08976170), ('ea', -.06581230)])
 def test_rehn_lih_si_table_1(kind, expected):
     mol = checks.molecule('LiH', 1.3)
