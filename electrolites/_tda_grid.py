@@ -211,7 +211,7 @@ def _potential(a, a1, u, u1):
     first = .5*phi.T @ _dual(a, u1).reshape(len(u1), -1, n)
     if a1 is not None:
         x = a1.reshape(len(a1), -1, n).transpose(0, 2, 1) @ g
-        first = x+x.transpose(0, 2, 1)+first
+        first[:len(a1)] += x+x.transpose(0, 2, 1)
     return phi.T @ g, first
 
 
@@ -287,23 +287,28 @@ def second(mf, r, p, singlet, t, size, *, fixed=False):
     h = xp.zeros((len(t), len(t)))
     trans, trans1 = xp.zeros_like(p), xp.zeros_like(t)
     slater = _slater(mf)
+    # Orbital changes span the full batch. The AO and grid derivatives
+    # have only 3N rows even when electric fields share the CP solves.
+    nuc = slice(0, 3*mf.mol.natm)
     for a, a1, contract, w, dw, d2w in _variations(mf, r.kind, size, fixed):
         b = a @ t[:, None]
         if not fixed:
-            b += a1
+            b[nuc] += a1
         rho, z, q = [_td_grid._density(a, m, r.kind, xp) for m in matrices]
         dr, dz, dq = [_density1(a, b, m, r.kind) for m in matrices]
         exc, v, fc, ft, kc, kp, lpp = _kernels(mf, r.kind, rho, q, singlet, slater)
         uq = xp.einsum('ijg,jg->ig', ft, q)
         duq = xp.einsum('ijg,xjg->xig', ft, dq)+xp.einsum('ijg,xjg->xig', kp, dr)
-        derivative = w*duq if fixed else w*duq+dw[:, None]*uq
+        derivative = w*duq
+        if not fixed:
+            derivative[nuc] += dw[:, None]*uq
         u0, u1 = _potential(a, a1, w*uq, derivative)
         trans += u0
         trans1 += u1
         ur = v+xp.einsum('ijg,jg->ig', fc, z)+xp.einsum('jig,jg->ig', kp, q)
         if not fixed:
             val = exc+(v*z+uq*q).sum(axis=0)
-            h += d2w @ val
+            h[nuc, nuc] += d2w @ val
         # Curvature in density space. The two cross terms occur twice.
         rr = fc+xp.einsum('ijkg,kg->ijg', kc, z)+lpp
         h += _pair(dr, w*xp.einsum('ijg,xjg->xig', rr, dr))
@@ -314,11 +319,11 @@ def second(mf, r, p, singlet, t, size, *, fixed=False):
             grad = xp.zeros_like(a)
         for u, m, change in zip((ur, v, 2*uq), matrices, (dr, dz, dq)):
             if not fixed:
-                mixed += dw @ (change*u).sum(axis=1).T
+                mixed[nuc] += dw @ (change*u).sum(axis=1).T
                 grad += _dual(a, w*u) @ m
             h += _pair(b, _dual(b, w*u) @ m)
         if not fixed:
-            mixed += _pair(a1, grad @ t[:, None].transpose(0, 1, 3, 2))
-            h += contract(grad)
+            mixed[nuc] += _pair(a1, grad @ t[:, None].transpose(0, 1, 3, 2))
+            h[nuc, nuc] += contract(grad)
         h += mixed+mixed.T
     return h, trans, trans1
