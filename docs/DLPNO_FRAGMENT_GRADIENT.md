@@ -317,3 +317,86 @@ RHF controls. Omitting just (1,1) from the HF list left 1 and 15
 orbital pairs and both gradients completed. These controls point
 to a zero-pair boundary in this build. They do not identify the
 internal file lifecycle or imply a problem for nonempty pair lists.
+
+## Optional gross populations and unordered occupations
+
+The preceding comparisons use the original weighted fitting population
+and ordered-pair density. For RHF fragment MP2 energies and gradients
+one can explicitly select the following alternative.
+
+```python
+mp = DLPNO_MP2(mf, fragments=[[0, 1], [2, 3], [4, 5]],
+               pair_levels={(0, 0): 'tight', (0, 1): 'tight', (2, 2): 'hf',
+                            (0, 2): dict(T_CUT_DO_IJ=.5, T_CUT_PRE=.1)},
+               mp2_convention='gross_unordered')
+mp.kernel()
+g = mp.nuc_grad_method(method='adjoint').kernel()
+```
+
+`CPUDLPNO` accepts the same option with `stop_after='mp2'`.
+The default remains `mp2_convention='default'`. The new option
+requires a partition, iterative MP2 and standard RI. It cannot be
+combined with CCSD, open shells, HFLD or `ORCA_COMPAT`.
+
+1. The fitting population on atom A is the signed sum of
+   `C[mu,i] * (S C)[mu,i]` over A. The domain selects its magnitude
+   above `T_CUT_MKN`. This replaces the weighted AO sharing in the
+   default fitting metric. Fragment labels already use signed gross
+   populations. Pinski et al. (2015, PDF pp. 6, 10) specify Mulliken
+   fitting populations. Their discussion does not establish the
+   exact AO sharing rule used in an external executable.
+2. With semicanonical amplitudes T, the contravariant amplitude
+   for a spatial **unordered** pair is `U=(4*T-2*T.T)/(1+delta_ij)`.
+   [Pinski and Neese (2019), Eqs. 4, 6, 9](https://doi.org/10.1063/1.5086544)
+   give `D=T.T@U+T@U.T`. This is twice the density stored by the
+   ordered-pair kernel, including on the diagonal. Thus comparing
+   its eigenvalues with half the requested cutoff selects the same
+   subspace. Energies and gradients keep their original multiplicity.
+   A regression constructs D in the PAO basis after orthogonalization
+   and checks the entire retained projector for each ordering.
+3. [ORCA 7 MP2 Table 3.42](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/MP2.html)
+   supplies the RHF occupation and domain thresholds below. The
+   alternative defaults to occupation selection alone, at least one
+   PNO, diagonal scale one, `T_CUT_MKN=1e-3`, `T_CUT_PRE=1e-6`,
+   and no additional crude elimination. It skips the crude solve when
+   every active `T_CUT_PAIRS_MP2` is zero. Explicit global overrides
+   still win over presets, and explicit pair overrides win over both.
+
+| Preset | T_CUT_DO | Nominal T_CUT_PNO_MP2 |
+|---|---:|---:|
+| loose | 2e-2 | 1e-7 |
+| normal | 1e-2 | 1e-8 |
+| tight | 5e-3 | 1e-9 |
+| very_tight | 2.5e-3 | 1e-10 |
+
+### Separating the conventions
+
+The following use the same nominal cuts, an occupation-only selection
+and identical localized orbitals within each system. ORCA 7.0.0 uses
+the tighter Z tolerances above. Entries report the signed energy
+difference in Hartree followed by maximum gradient difference in
+Hartree/bohr. The mixed rules stay unchanged for the independent
+He···H₂···H₂ geometry.
+
+| System | Weighted, ordered | Weighted, unordered | Gross, ordered | Gross, unordered |
+|---|---:|---:|---:|---:|
+| (H₂)₃ uniform | +2.02e-6 / 3.26e-6 | +1.96e-6 / 3.19e-6 | +6.71e-8 / 1.18e-7 | −1.52e-10 / 7.46e-9 |
+| (H₂)₃ mixed | +2.00e-6 / 3.23e-6 | +1.97e-6 / 3.19e-6 | +3.72e-8 / 7.92e-8 | −4.93e-11 / 7.44e-9 |
+| He···H₂···H₂ uniform | +3.46e-6 / 3.74e-6 | +3.45e-6 / 3.74e-6 | +1.35e-8 / 3.75e-8 | −7.53e-11 / 4.01e-9 |
+| He···H₂···H₂ mixed | +3.45e-6 / 3.72e-6 | +3.43e-6 / 3.72e-6 | +1.61e-8 / 3.85e-8 | +1.70e-10 / 4.01e-9 |
+
+For the mixed trimer these changes take the average auxiliary count
+from 56 to 63 and average PNO count from 14.25 to 15.75. The two
+changes together reproduce the printed sizes to rounding in both
+systems. The agreement supports the definitions for these cases.
+It cannot establish a unique internal implementation, per-fragment
+frozen-core semantics or open-shell or CCSD settings. Independent
+three-step CPU checks for the two mixed rows gave maximum total
+errors of 1.06e-10 and 6.77e-9 Hartree/bohr, respectively.
+
+```bash
+python -m benchmarks.dlpno_fragment_conventions /scratch/new-controls --orca /path/to/orca
+python -m benchmarks.dlpno_fragment_gradient gross
+python -m benchmarks.dlpno_fragment_gradient helium
+python -m pytest -q tests/test_dlpno_fragment_conventions.py
+```

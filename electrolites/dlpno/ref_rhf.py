@@ -26,8 +26,7 @@ from pyscf import lib, df
 from pyscf.lib import logger
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.options import make_options
-from electrolites.dlpno.fragments import make_plan
+from electrolites.dlpno.fragments import level_options, make_plan
 
 
 
@@ -132,12 +131,14 @@ class RefDLPNO:
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
-                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None,
+                 *, mp2_convention='default', **opts):
         self.mf = mf
         self.mol = mf.mol
-        self.opt = make_options(pno, **opts)
+        self.opt = level_options(pno, opts, mp2_convention)
         self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
-                                       pair_levels, no_triples_fragments)
+                                       pair_levels, no_triples_fragments,
+                                       mp2_convention=mp2_convention)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core

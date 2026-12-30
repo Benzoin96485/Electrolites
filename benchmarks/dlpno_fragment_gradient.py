@@ -21,6 +21,7 @@ from electrolites.dlpno.setup import contract_to_atoms, count_frozen_core, pivot
 TRIMER = ('H 0 0 0; H .075 .103 .758; H .446 1.91 1.53; H 1.14 2.04 1.29; '
           'H -.192 -.54 3.74; H .195 -.36 4.35')
 WATER_H2 = 'O 0 0 0; H 0 .76 .59; H .07 -.75 .57; H .68 .41 2.34; H 1.34 .19 2.66'
+HELIUM = 'He 0 0 0; H 1.08 .31 1.85; H 1.61 .09 2.3; H -.5 1.11 3.8; H -.75 .93 4.45'
 DIMER = 'O 0 0 0; H 0 0 .96; H .93 0 -.24; O .13 .05 2.9; H .8 .4 3.3; H -.8 .4 3.3'
 CONVERGENCE = dict(E_CONVERGENCE=1e-11, R_CONVERGENCE=1e-10, MAXITER=150)
 STRESS = dict(T_CUT_PRE=0., T_CUT_DO_IJ=0., T_CUT_PAIRS_MP2=0.,
@@ -28,6 +29,7 @@ STRESS = dict(T_CUT_PRE=0., T_CUT_DO_IJ=0., T_CUT_PAIRS_MP2=0.,
               T_CUT_PNO_MP2=3e-5, T_CUT_MKN=.008, T_CUT_DO=.013,
               T_CUT_MKN_PRE=.02, F_CUT=0.)
 TAIL = dict(T_CUT_PRE=.1, T_CUT_DO_IJ=.5)
+GROSS_MIX = {(0, 0): 'tight', (0, 1): 'tight', (0, 2): TAIL, (2, 2): 'hf'}
 MIX = {(0, 0): dict(T_CUT_PNO_MP2=1e-7), (1, 1): dict(T_CUT_PNO_MP2=1e-5),
        (0, 1): dict(T_CUT_PNO_MP2=1e-9, T_CUT_MKN=0., T_CUT_DO=0.),
        (1, 2): dict(T_CUT_PAIRS_MP2=.2), (0, 2): TAIL, (2, 2): 'hf'}
@@ -41,6 +43,10 @@ def problem(case):
     if case in ('trimer', 'ccsd'):
         geom, groups = TRIMER, [[0, 1], [2, 3], [4, 5]]
         levels = CC_MIX if case == 'ccsd' else MIX
+    elif case == 'gross':
+        geom, groups, levels = TRIMER, [[0, 1], [2, 3], [4, 5]], GROSS_MIX
+    elif case == 'helium':
+        geom, groups, levels = HELIUM, [[0], [1, 2], [3, 4]], GROSS_MIX
     elif case == 'water_h2':
         geom, groups = WATER_H2, [[0, 1, 2], [3, 4]]
         levels = {(0, 0): dict(T_CUT_PNO_MP2=1e-6), (1, 1): 'hf',
@@ -55,7 +61,9 @@ def problem(case):
         raise ValueError(case)
     mol = gto.M(atom=geom, basis='def2-svp', verbose=0)
     opts = {} if case in ('dimer', 'ccsd_water') else STRESS
-    if case == 'ccsd':
+    if case in ('gross', 'helium'):
+        opts = dict(mp2_convention='gross_unordered', frozen_core=False)
+    elif case == 'ccsd':
         opts = dict(STRESS, T_CUT_PAIRS=0., T_CUT_PNO=1e-3, T_CUT_TRACE=0.,
                     T_CUT_ENERGY=0., T_CUT_DO_UV=1e-7, T_CUT_PNO_MP2=1e-7,
                     T_CUT_PNO_DIAG_SCALE=1.)
@@ -103,7 +111,8 @@ def topology(s):
     crude = object.__new__(RefDLPNO)
     crude.__dict__ = dict(vars(s))
     vars(crude).pop('riatoms', None)
-    plan.set_pairs(crude, p.mask, crude=True)
+    if plan.needs_crude_energies():
+        plan.set_pairs(crude, p.mask, crude=True)
 
     def pivots(dom):
         if not len(dom):
@@ -132,9 +141,10 @@ def topology(s):
                 links.append((i, j, k, j))
             if s.pl.ij[i, k] >= 0 and j != k and abs(s.orb.F_lmo[k, j]) > s.opt['F_CUT']:
                 links.append((i, j, i, k))
-    sig = dict(labels=tuple(f), initial=tuple(crude.pl.pairs), retained=tuple(s.pl.pairs),
+    sig = dict(labels=tuple(f), initial=tuple(zip(*np.where(p.mask))), retained=tuple(s.pl.pairs),
                distant=tuple(zip(*np.where(tail))), dipole_domains=tuple(dipole),
-               crude=domains(crude), refined=domains(s), links=tuple(links),
+               crude=domains(crude) if plan.needs_crude_energies() else (),
+               refined=domains(s), links=tuple(links),
                ranks=tuple(s.X[p].shape[1] for p in range(len(s.pl))))
     if 'ccsd' in s.e:
         sig.update(mp2_ranks=tuple(p.mp2_ranks), strong=tuple(s.strong),
@@ -201,7 +211,8 @@ def check(case, driver, steps=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('case', choices=('trimer', 'water_h2', 'dimer', 'ccsd', 'ccsd_water'))
+    p.add_argument('case', choices=('trimer', 'water_h2', 'dimer', 'ccsd', 'ccsd_water',
+                                    'gross', 'helium'))
     p.add_argument('--driver', choices=('cpu', 'gpu'), default='cpu')
     p.add_argument('--output', type=Path)
     p.add_argument('--steps', nargs='+', type=float, help='positive displacements in bohr')

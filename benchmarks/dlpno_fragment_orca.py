@@ -12,7 +12,9 @@ import subprocess
 import numpy as np
 from pyscf.data.nist import BOHR
 
-from benchmarks.dlpno_fragment_gradient import CONVERGENCE, MIX, TAIL, TRIMER, WATER_H2, problem, solve
+from benchmarks.dlpno_fragment_gradient import (
+    CONVERGENCE, HELIUM, MIX, TAIL, TRIMER, WATER_H2, problem, solve,
+)
 from electrolites.isc.orca_io import read_engrad
 
 
@@ -64,8 +66,12 @@ RULES['dense_mix'] = _DENSE+'''
 def deck(geometry, mode):
     if geometry == 'h6':
         atoms, labels = TRIMER, (1, 1, 2, 2, 3, 3)
-    else:
+    elif geometry == 'helium':
+        atoms, labels = HELIUM, (1, 2, 2, 3, 3)
+    elif geometry == 'water':
         atoms, labels = WATER_H2+'; He .39 .19 5.38', (1, 1, 1, 2, 2, 3)
+    else:
+        raise ValueError(geometry)
     keywords = '! RHF NoFrozenCore VeryTightSCF NoRI NoCOSX NoAutoStart NoSym def2-SVP'
     if mode != 'rhf':
         keywords += ' DLPNO-MP2 NormalPNO def2-SVP/C'

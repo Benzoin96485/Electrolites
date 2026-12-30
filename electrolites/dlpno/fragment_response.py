@@ -99,17 +99,21 @@ def _screen(state):
     state.de_dipole = dip.sum()
     _record(state, 'dipole', *np.where(tail), dip)
 
-    plan.set_pairs(state, plan.mask, crude=True)
-    crude = state.sc_mp2_pair_energies() if len(state.pl) else state._dual(np.zeros(0))
-    selected = plan.select(_host(crude.v), 'T_CUT_PAIRS_MP2')
-    keep = np.zeros_like(plan.mask)
-    keep[plan.i[selected], plan.j[selected]] = True
+    if plan.needs_crude_energies():
+        plan.set_pairs(state, plan.mask, crude=True)
+        crude = state.sc_mp2_pair_energies() if len(state.pl) else state._dual(np.zeros(0))
+        selected = plan.select(_host(crude.v), 'T_CUT_PAIRS_MP2')
+        keep = np.zeros_like(plan.mask)
+        keep[plan.i[selected], plan.j[selected]] = True
+        i, j, off = plan.i[~selected], plan.j[~selected], crude[~selected]
+    else:
+        keep = plan.mask
+        i = j = np.empty(0, dtype=int)
+        off = state._dual(np.zeros(0))
     if not np.array_equal(keep, parent.pl.ij >= 0):
         raise RuntimeError('Fragment MP2 pair selection changed during response')
-    omitted = ~selected
-    off = crude[omitted]
     state.de_lmp2_eliminated = off.sum()
-    _record(state, 'sc_lmp2', plan.i[omitted], plan.j[omitted], off)
+    _record(state, 'sc_lmp2', i, j, off)
 
     plan.set_pairs(state, keep, crude=False)
     if state.pl.pairs != parent.pl.pairs:
@@ -128,7 +132,7 @@ def _screen(state):
             raise RuntimeError(f'Fragment {key} domains changed during response')
     state.diagnostics['fragments'] = dict(
         lmo_fragments=plan.lmo_fragments.tolist(), retained=len(state.pl),
-        eliminated=int(omitted.sum()), distant=int(tail.sum()))
+        eliminated=len(i), distant=int(tail.sum()))
 
 
 def replay(state):
