@@ -280,14 +280,14 @@ def estimate_krylov(calc, *, max_space=32, fields=True):
 
 class _IterativeGround(_State):
     def __init__(self, calc, *, tol=1.e-9, ground_tol=1.e-7, max_memory=None,
-                 max_space=32, max_cycle=160, fields=False):
+                 max_space=32, max_cycle=160, fields=False, quadratic=False):
         from ._projected_krylov import Action, assemble, budget, solve
         if isinstance(max_cycle, bool) or not isinstance(max_cycle, Integral) or max_cycle < 1:
             raise ValueError('max_cycle must be a positive integer')
         op, t, ao = self._prepare(calc, tol, ground_tol, max_memory, fields)
         self.max_space, self.max_cycle = max_space, max_cycle
         linear = self.method == 'cisdt'
-        self.estimate = budget(calc, self.xp, max_memory, max_space, fields)
+        self.estimate = budget(calc, self.xp, max_memory, max_space, fields, quadratic=quadratic)
         if linear and not fields:
             self._variational(calc, op, t, ground_tol)
             return
@@ -309,6 +309,8 @@ class _IterativeGround(_State):
                 self.xp, a.jt, a.b[:, None], self.gaps, [0.], tol, max_space, max_cycle)
             self.lam = x[:, 0]
         a.moments(self, moments)
+        if quadratic:
+            self._operators = moments
         if fields:
             self._action = a
         else:

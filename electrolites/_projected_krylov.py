@@ -31,7 +31,7 @@ def _counts(layout):
     return nz, nf
 
 
-def plan(calc, space, fields=True):
+def plan(calc, space, fields=True, *, quadratic=False):
     """Upper working estimate. Allow for both CSR and transpose workspaces."""
     if isinstance(space, bool) or not isinstance(space, Integral) or space < 1:
         raise ValueError('max_space must be a positive integer')
@@ -63,14 +63,18 @@ def plan(calc, space, fields=True):
         # Include the normal-ordered Fock and signed masks.
         prep += 28*f
         live += 168*splits+40*f+240*k
+    if quadratic:
+        # Three signed directions, their slopes, streamed pairs, and
+        # complex multiplication tables with sparse conversion work.
+        live += 16*(92*k+96*m)+112*splits
     work = live+krylov
     return dict(amplitudes=m-1, ket_size=k, splits=splits, h_links=h, field_links=f,
                 host_mb=(max(prep, krylov*.05) if cuda else prep+work)*1.e-6,
                 device_mb=work*1.e-6 if cuda else 0.)
 
 
-def budget(calc, xp, memory, space, fields):
-    size = plan(calc, space, fields)
+def budget(calc, xp, memory, space, fields, *, quadratic=False):
+    size = plan(calc, space, fields, quadratic=quadratic)
     memory = calc.max_memory if memory is None else memory
     if size['host_mb'] > memory-lib.current_memory()[0]:
         raise MemoryError(f"projected Krylov requires about {size['host_mb']:.1f} additional host MB")

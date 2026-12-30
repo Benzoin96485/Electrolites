@@ -22,7 +22,7 @@ from electrolites._population import host
 FREQ = [0., .03, .15j, .04+.02j]
 
 
-def fixed(calc, u=force.fd.FIELD, step=1.5e-3):
+def fixed(calc, u=force.fd.FIELD, step=1.5e-3, *, third=False):
     """Nine-point field differences with the reference energy removed."""
     mf = calc.mf
     x = np.einsum('x,xij->ij', u, mf.mol.intor('int1e_r'))
@@ -55,6 +55,9 @@ def fixed(calc, u=force.fd.FIELD, step=1.5e-3):
     minus, plus = v.reshape(-1, 2).T
     dipole = mu-np.dot([4/5, -1/5, 4/105, -1/280], plus-minus)/step
     alpha = -np.dot([8/5, -1/5, 8/315, -1/560], plus+minus)/step**2
+    if third:
+        beta = -np.dot([-61/30, 169/120, -3/10, 7/240], plus-minus)/step**3
+        return dipole, alpha, beta
     return dipole, alpha
 
 
