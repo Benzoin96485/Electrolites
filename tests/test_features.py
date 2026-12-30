@@ -139,6 +139,8 @@ drivers = {
     'utd_hessian': 'kernel', 'utd_response': 'operators',
     'td_hessian': 'kernel', 'td_response': 'polarizability',
     'radc_grad': 'kernel', 'dh_td_grad': 'analyze', 'udh_td_grad': 'analyze',
+    'radc_triplet': 'solve', 'adc_rixs': 'analyze', 'dh_td_strength': 'analyze',
+    'adc_vibration': 'Scanner',
     'adc_degenerate': 'kernel', 'radc_count': 'below', 'uadc_grad': 'kernel', 'ucis_d_grad': 'analyze',
     'cis_d': 'solve_window', 'cis_d_grad': 'kernel', 'dh_td': 'solve_window',
     'rraman': 'adiabatic_hessians', 'adc_ops': 'analyze',

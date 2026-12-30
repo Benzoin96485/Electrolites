@@ -1,16 +1,16 @@
 """Conventional MP2's (ia|jb) build (I3).
 
 ``electrolites/fastmp2.py`` replaces ``int4c2e.get_int4c2e_ovov`` with a
-blocked half transformation.  Checked against GPU4PySCF's own build, element
-by element (bar 1e-12), on glycine in def2-TZVP (d and f classes) with the
-automatic batch, with 5 occupied orbitals per batch, and with the result on
-the host; and the RMP2 correlation energy against PySCF's CPU MP2 on water
-(bar 1e-10 Eh).
+blocked half transformation. Test three batch layouts using identical
+GPU4PySCF integrals (bar 1e-12) and with the production s/p correction
+(bar 1e-12 across layouts). Compare the latter to independent CPU libcint
+integrals (bar 1e-11) and check water RMP2 against CPU MP2 (bar 1e-10 Eh).
 
     python tests/test_mp2.py
 """
 import os
 import sys
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -20,7 +20,7 @@ import numpy as np
 import electrolites
 electrolites.patch_all()
 from electrolites import fastmp2
-from pyscf import gto
+from pyscf import ao2mo, gto
 from pyscf import scf as cpu_scf
 from pyscf.mp import mp2 as cpu_mp2
 from gpu4pyscf import scf
@@ -39,21 +39,31 @@ def check_ovov():
     co = cp.asarray(mf.mo_coeff[:, :nocc])
     cv = cp.asarray(mf.mo_coeff[:, nocc:])
     ref = int4c2e._get_int4c2e_ovov_orig(mol, co, cv)
+    coeff = (cp.asnumpy(co), cp.asnumpy(cv))
+    cpu = cp.asarray(ao2mo.general(mol, coeff*2, compact=False)).reshape(ref.shape)
+    print(f'glycine/def2-tzvp ovov: max|stock - libcint| = {float(abs(ref-cpu).max()):.2e}')
+
+    def build():
+        return cp.asarray(int4c2e.get_int4c2e_ovov(mol, co, cv)).reshape(ref.shape)
+
     ok = True
+    auto = None
     for label, env in (('auto batch', {}), ('5 per batch', {'FASTMP2_BATCH': '5'}),
                        ('host result', {'FASTMP2_HOST': '1', 'FASTMP2_BATCH': '7'})):
-        os.environ.update(env)
-        try:
-            new = int4c2e.get_int4c2e_ovov(mol, co, cv)
-        finally:
-            for k in env:
-                del os.environ[k]
-        new = cp.asarray(new).reshape(ref.shape)
-        err = float(abs(new - ref).max())
-        good = err < 1e-12
+        with patch.dict(os.environ, env):
+            # Isolate transformation errors from the single-root quadrature
+            # change. A recording Mock would retain every AO tile in memory.
+            with patch('electrolites._eri_sp.Coulomb.fill', lambda *args: None):
+                stock_err = float(abs(build() - ref).max())
+            corrected = build()
+        if auto is None:
+            auto = corrected
+        batch_err = float(abs(corrected - auto).max())
+        cpu_err = float(abs(corrected - cpu).max())
+        good = stock_err < 1.e-12 and batch_err < 1.e-12 and cpu_err < 1.e-11
         ok &= good
-        print(f'glycine/def2-tzvp ovov, {label}: max|new - stock| = {err:.2e}'
-              f'  {"ok" if good else "FAIL"}')
+        print(f'glycine/def2-tzvp ovov, {label}: same-integral stock {stock_err:.2e}, '
+              f'batch {batch_err:.2e}, libcint {cpu_err:.2e}  {"ok" if good else "FAIL"}')
     return ok
 
 

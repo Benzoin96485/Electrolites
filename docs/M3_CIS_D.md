@@ -186,7 +186,9 @@ For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
 the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports
 TDA and full TDDFT. Analytic state gradients and permanent dipoles use
 `cis_d_grad` on conventional [RHF](M3_CIS_D_GRAD.md) and spin-conserving
-[UHF](M3_UCIS_D_GRAD.md) references. Corrected transition moments remain open.
+[UHF](M3_UCIS_D_GRAD.md) references. For [absorption and ECD with
+CIS(D) energy shifts](M3_DH_TD_STRENGTH.md) use `dh_td_strength`.
+It retains the original CIS transition density.
 
 The code checks the CIS metric, convergence and residual against
 `td.gen_vind()` (default `root_tol=1e-6`). A nonpositive orbital gap

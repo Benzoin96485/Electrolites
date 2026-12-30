@@ -10,6 +10,8 @@ velocity form) and 3.1255e-6 (full plane wave). The last is 8.9 times
 the first. This comparison uses one orbital window and basis.
 For correlated EE-ADC(2) and CVS-EE-ADC(2) roots, see
 [absorption and ECD from the ADC transition density](M3_ADC_OPS.md).
+For [CIS(D) and double hybrids](M3_DH_TD_STRENGTH.md) the same optical
+operators use the parent transition density at two excitation energies.
 
 ## Water example
 
@@ -192,8 +194,11 @@ velocity dipole is unchanged at 0.05719596294 in ORCA.
 
 For this line the independent full plane-wave results are 0.05715340755
 in ORCA and 0.05715340791 here. The observed table discrepancy concerns
-these runs and version. Its internal cause is unknown. Across both
-backends, the adjusted, second-order velocity and full strengths change
+these runs and version. Its internal cause is unknown. A separate
+[origin and rotation study](M3_DH_TD_STRENGTH.md#second-order-velocity-table)
+measures the discrepancy in the interference terms on these 225 lines.
+Across both backends, the adjusted, second-order velocity and full
+strengths change
 by at most 4.71e-14 under the tested origin shifts and 3.76e-12 under
 the rigid rotations.
 

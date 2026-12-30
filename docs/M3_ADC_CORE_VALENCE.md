@@ -10,6 +10,8 @@ models separately when the experiment prepares an ion or requires
 interference between intermediate states. Here the initial populations
 are incoherent. The result excludes ionization, ground-state decay,
 Auger widths, orbital relaxation for a localized core hole and RIXS.
+Use [`adc_rixs`](M3_ADC_RIXS.md) with the same two solvers for
+coherent scattering through the selected core states.
 
 ## Water example
 
@@ -57,7 +59,7 @@ contamination.
 `core_states` uses the same backend and reference as the supplied
 valence parent. On the CPU, `b.E` and `b.U` are the energy vector in
 hartree and full active columns of a projected solve for mixed lines
-only. On the GPU, `b` is a regular [restricted](M1_RADC_CVS.md) or
+and resonant scattering. On the GPU, `b` is a regular [restricted](M1_RADC_CVS.md) or
 [unrestricted](M1_UADC_XAS.md) `CVSEE` solver. A compatible native GPU
 solver constructed independently works as well. For ground-state
 absorption use [`analyze`](M3_ADC_OPS.md). For excited states within
