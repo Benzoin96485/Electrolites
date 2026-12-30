@@ -29,6 +29,26 @@ from strong-pair particle assignments. All six older HFLD controls
 have empty distant lists, so this mechanism cannot explain their
 strong-pair discrepancies.
 
+## Step-size dependence in the NH₂ vibrational g tensor
+
+In a symmetric NH₂ geometry the zero-point correction to the body-fixed
+`g_yx` vanishes by reflection. With a fixed cubic field and ORCA 7.0.0
+`Ori CenterOfSpinDens`, decreasing `PropDisp` from 0.1000 to 0.0125
+raised the correction from 8.86114 to 74.74124 ppm. Changing only the
+origin to `CenterOfNucCharge` kept it below 0.000027 ppm at all four
+steps. These numbers come from unrounded displaced property files.
+
+Taking the elementwise absolute value of the spin-density AO matrix in
+an independent origin calculation reproduces the four corrections to
+0.0007 ppm. An odd matrix element crossing zero then gives a term
+proportional to the absolute displacement. Its second difference divided
+by the squared step grows inversely with step size. Signed spin moments
+remove that behavior. This is evidence for an origin artifact in this
+example. It does not identify the internal ORCA algorithm. See the
+[56-matrix reconstruction, controls and input generator](M3_VIBRATIONAL_AVERAGE.md#nh₂-g-tensor-and-magnetic-origin).
+For `AvgProp Gtensor` the tested UHF run also needed explicit
+`%eprnmr gtensor true end` to save the equilibrium property.
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)

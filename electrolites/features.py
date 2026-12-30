@@ -416,9 +416,15 @@ register('ghf_td', 'ghf_td_gpu',
 register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
+register('ccsd_f12', 'ccsd_f12',
+         doc='[D06] Canonical RHF CCSD(2)F12 with C or D approximation '
+             'and optional conventional triples.')
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')
+register('vibrational_average', 'vibrational_average',
+         doc='[I13] Zero-point and thermal averages of fixed-frame properties '
+             'from cubic force constants and displaced electronic derivatives.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')

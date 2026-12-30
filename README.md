@@ -291,6 +291,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [Closed-shell CCSD(2)F12](docs/M5_CCSD_F12.md) | `ccsd_f12.CCSDF12(solver, cabs=..., approximation='D').run()` with exact or fitted RHF CCSD, optional unscaled (T) |
 | [DLPNO-MP2-F12](docs/M5_DLPNO_F12.md) and [DLPNO-CCSD(T)-F12](docs/M5_DLPNO_CCSD_F12.md) with C and D approximations | `dlpno_f12.DLPNOF12(solver, cabs=..., approximation="D").run()` on a completed dense RHF solver |
 | [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI, GPU triples derivatives and Jacobian transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local', backend='cupy', ri_backend='gpu')` |
 | [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
@@ -442,6 +443,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. |
 | [Unrestricted DLPNO-MP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2.DLPNO_UMP2` [E] | UHF, broken symmetry and UKS including moving-grid gradients and relaxed densities. Single-GPU acceleration of integral and pair operations. |
 | [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
