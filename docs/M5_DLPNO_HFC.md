@@ -8,6 +8,8 @@ CCSD energy, and the converged [open-shell adjoint](DLPNO_OPEN_GRADIENT.md).
 The property equations originated in 9ff4b44. This version uses the
 current fixed-frame Fock response and supports the
 [spin-block QRO option](HFLD_QRO.md).
+The [ORCA 7 comparison](DLPNO_HFC_ORCA7.md) documents a substantial
+difference between small positive and zero PNO cuts for planar radicals.
 
 ~~~python
 from pyscf import gto, scf, df
@@ -56,6 +58,10 @@ change the frozen-core projector. For ROHF omit `qro_fock`.
   The replay checks the parent energy, pair classes and retained ranks.
   The property driver also checks both spin electron counts via the AO
   overlap, with an absolute tolerance of \(10^{-7}\).
+  Each rerun invalidates the previous total before computing the new
+  parent. A failed parent or response raises an exception. The property
+  driver returns a result only after every requested density and tensor
+  has been computed.
 
 ## Definition of the density
 
