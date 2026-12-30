@@ -14,7 +14,7 @@ from .radc_cvs import external_states
 from .radc_triplet import ATOMS, reference, result
 
 
-def external(mol, field, frozen, fit, roots, tighten):
+def external(mol, field, frozen, fit, roots, tighten, *, ncvs=0, all_active=False):
     mf = scf.RHF(mol)
     h = mf.get_hcore()+np.einsum('x,xpq->pq', field, mol.intor('int1e_r', comp=3))
     mf.get_hcore = lambda *args, **kw: h
@@ -27,29 +27,34 @@ def external(mol, field, frozen, fit, roots, tighten):
         if not mf.converged:
             raise RuntimeError('additional RHF iterations did not converge')
     shift = -(mol.atom_charges() @ mol.atom_coords()) @ field
-    ad = external_states(mf, 0, roots, ao_fit(mol) if fit else None, triplet=True, frozen=frozen)
-    corr = ad.ground_state.energy_correction(2)
+    ad = external_states(mf, ncvs, roots, ao_fit(mol) if fit else None, triplet=True, frozen=frozen)
+    mp = ad.ground_state
+    # adcc's CVS MP2 energy includes the selected core. For the default
+    # reference take its valence-only doubles and integrals explicitly.
+    corr = (mp.energy_correction(2) if not ncvs or all_active else
+            -.25*mp.reference_state.oovv.dot(mp.t2oo))
     td = np.array([[a.to_ndarray() for a in op.to_ao_basis()] for op in ad.transition_dm])
     return mf.e_tot+shift+corr+ad.excitation_energy, td
 
 
 def check(name='water', basis='sto-3g', frozen=0, fit=False, index=0, roots=4,
-          gpu=False, full=False, tighten=False, field_step=.0002):
+          gpu=False, full=False, tighten=False, field_step=.0002, ncvs=0, all_active=False):
     mf = reference(name, basis)
     mol = mf.mol
     solver = radc_triplet.solve(mf, roots, frozen=frozen, auxbasis=RI if fit else None,
-                                 gpu=gpu, tol_residual=1.e-10)
+                                 gpu=gpu, tol_residual=1.e-10, ncvs=ncvs or None)
     ref = result(solver).transition[:, index]
     s = mf.get_ovlp()
     norm = np.einsum('sij,sij', ref, s @ ref @ s)**.5
-    derivatives = uadc_grad.kernel(solver, index)
+    derivatives = uadc_grad.kernel(solver, index, reference='all-active' if all_active else 'solver')
     minimum = 1.
     count = 0
 
     def point(d, field):
         nonlocal minimum, count
         other = mol.set_geom_(mol.atom_coords()+d, unit='Bohr', inplace=False)
-        energy, dm = external(other, field, frozen, fit, roots, tighten)
+        energy, dm = external(other, field, frozen, fit, roots, tighten,
+                              ncvs=ncvs, all_active=all_active)
         cross = gto.intor_cross('int1e_ovlp', mol, other)
         sn = other.intor_symmetric('int1e_ovlp')
         norms = np.einsum('nsij,nsij->n', dm, sn @ dm @ sn)**.5
@@ -77,6 +82,7 @@ def check(name='water', basis='sto-3g', frozen=0, fit=False, index=0, roots=4,
             differences.append(np.array([a, b, (4*b-a)/3])-exact.flat[i])
         errors[label] = abs(np.array(differences)).max(axis=0).tolist()
     return dict(name=name, basis=basis, index=index, frozen=frozen, fit=fit, gpu=gpu,
+                ncvs=ncvs, all_active=all_active,
                 count=count, tighten=tighten, field_step=field_step,
                 energy=float(derivatives.energy), overlap=minimum,
                 gradient=derivatives.gradient.tolist(), dipole=derivatives.dipole.tolist(),
@@ -88,6 +94,8 @@ if __name__ == '__main__':
     p.add_argument('name', choices=ATOMS)
     p.add_argument('--basis', default='sto-3g')
     p.add_argument('--frozen', type=int, default=0)
+    p.add_argument('--ncvs', type=int, default=0)
+    p.add_argument('--all-active', action='store_true')
     p.add_argument('--fit', action='store_true')
     p.add_argument('--index', type=int, default=0)
     p.add_argument('--roots', type=int, default=4)

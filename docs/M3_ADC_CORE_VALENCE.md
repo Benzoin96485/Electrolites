@@ -13,6 +13,11 @@ Auger widths, orbital relaxation for a localized core hole and RIXS.
 Use [`adc_rixs`](M3_ADC_RIXS.md) with the same two solvers for
 coherent scattering through the selected core states.
 
+For a prepared triplet on a closed-shell RHF reference use the
+[matched triplet solvers](M3_RADC_TRIPLET_CVS.md). Both sides must
+use the same spin sector. The triplet CPU solver also supplies
+ground transition blocks, densities and derivatives.
+
 ## Water example
 
 The O 1s orbital has original MO index 0. Freeze it in the valence solve
