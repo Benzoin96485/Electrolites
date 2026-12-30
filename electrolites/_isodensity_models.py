@@ -167,6 +167,11 @@ def compatible(solvent, load):
 def fixed(dm, solvent, load, max_memory):
     compatible(solvent, load)
     mol = (solvent if solvent is not None else load).mol
+    if not np.isfinite(max_memory) or max_memory <= 0.:
+        raise ValueError('max_memory must be positive and finite')
+    m = 3*mol.natm+mol.nao*(mol.nao+1)//2
+    if 6*m*m*8 > max_memory*1.e6:
+        raise MemoryError('packed isodensity Hessian exceeds max_memory')
     xp = solvent._xp if solvent is not None else array_module(dm)
     density = real_array(xp, dm, 'density')
     if density.shape == (2, mol.nao, mol.nao):

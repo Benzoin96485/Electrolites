@@ -50,6 +50,10 @@ def check(mol, dm, model, point):
     if s is not None:
         assert s.model is None
     if load is not None:
+        if s is None:
+            h, fock1 = load.fixed_derivatives(dm)
+            np.testing.assert_allclose(h, out['hessian'], atol=1.e-12)
+            np.testing.assert_allclose(fock1, out['fock1'], atol=1.e-12)
         assert load.surface is None
     center = sample(0.)
     np.testing.assert_allclose(np.r_[out['energy'], out['gradient'].ravel(), out['fock'].ravel()],
@@ -100,6 +104,10 @@ def test_neutral_dielectric_and_model_limits():
         iso.fixed_derivatives(dm, solvent=moist.Continuum(mol))
     with pytest.raises(ValueError, match='isodensity'):
         iso.fixed_derivatives(dm)
+    with pytest.raises(MemoryError, match='max_memory'):
+        iso.fixed_derivatives(dm, solvent=s, max_memory=.00001)
+    with pytest.raises(ValueError, match='max_memory'):
+        iso.fixed_derivatives(dm, solvent=s, max_memory=np.nan)
     with pytest.raises(ValueError, match='density'):
         iso.fixed_derivatives(np.ones((3, mol.nao, mol.nao)), solvent=s)
     with pytest.raises(NotImplementedError, match='real'):
@@ -116,3 +124,23 @@ def test_nonelectrostatic():
         return nonelectrostatic.solvation(other, **options, gradient=True)['gradient']
     exact = np.einsum('abxy,by->ax', h, direction)
     assert abs((grad(.0001)-grad(-.0001))/.0002-exact).max() < 1.e-9
+
+
+def test_screened_local_limit():
+    """Zero-screening LPB and NLE at equal permittivities have the same reduced system."""
+    mol = gto.M(atom=WATER, basis='sto3g', verbose=0)
+    dm = scf.RHF(mol).run().make_rdm1()
+
+    def data(name, eps, **kwargs):
+        model = moist.Continuum(mol, name, eps, cavity='ISODENSITY', lebedev_order=11, **kwargs)
+        return iso.fixed_derivatives(dm, solvent=model)
+
+    left = data('LPB', 20., kappa=0.)
+    keys = ('energy', 'gradient', 'fock', 'hessian', 'fock1', 'density_kernel')
+    for length in (3., 30.):
+        right = data('NLE', 20., eps_inf=20., correlation_length=length)
+        for key in keys:
+            np.testing.assert_allclose(left[key], right[key], atol=3.e-11, rtol=3.e-11)
+    transparent = data('NLE', 1., eps_inf=1., correlation_length=3.)
+    for key in keys:
+        assert np.max(abs(transparent[key])) < 1.e-10

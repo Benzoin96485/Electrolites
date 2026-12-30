@@ -46,6 +46,13 @@ class Coordinates:
         out[..., self.i, self.j] = out[..., self.j, self.i] = values
         return out
 
+    def action(self, kernel):
+        """Return an AO action, with the packed kernel optionally preloaded on a device."""
+        def response(dm1):
+            xp = array_module(dm1)
+            return self.expand(self.pack(dm1) @ xp.asarray(kernel))
+        return response
+
     def results(self, h, g=None):
         n = self.n
         if not np.isfinite(h).all() or (g is not None and not np.isfinite(g).all()):
@@ -56,13 +63,9 @@ class Coordinates:
         h = .5*(h+h.T)
         k = h[n:, n:].copy()
 
-        def response(dm1):
-            xp = array_module(dm1)
-            return self.expand(self.pack(dm1) @ xp.asarray(k))
-
         result = dict(hessian=h[:n, :n].copy().reshape(n//3, 3, n//3, 3).transpose(0, 2, 1, 3),
-                      fock1=self.expand(h[:n, n:].reshape(n//3, 3, -1)), response=response,
-                      density_kernel=k, fixed_asymmetry=asym)
+                      fock1=self.expand(h[:n, n:].reshape(n//3, 3, -1)),
+                      response=self.action(k), density_kernel=k, fixed_asymmetry=asym)
         if g is not None:
             result.update(gradient=g[:n].reshape(-1, 3), fock=self.expand(g[n:]))
         return result
