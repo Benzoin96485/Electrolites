@@ -176,7 +176,8 @@ use symmetric Davidson. `residual` is the norm in the projected
 orthonormal space. The reference, one-body AO inputs, index setup,
 final arrays and spectral broadening use the host. Trial vectors
 are compressed, but each action still uses full active tensors.
-Conventional EE full moments require a dense four-virtual block.
+Conventional EE full moments use [AO exchange](M1_ADC_EXCHANGE.md)
+on ordered hole-pair densities.
 Fitted EE uses the [slabbed ladder contraction](M1_ADC_DF.md).
 Neither path automatically lowers the property order or switches
 integral models on a memory failure.

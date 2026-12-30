@@ -102,9 +102,9 @@ the SCF treatment of J and K.
   amplitude and sigma routines through the same private array adapter as
   `RADC`. PySCF module globals remain unchanged. `fastmp2` performs the
   four MO transformations using GPU4PySCF integrals. The spin labels of
-  each final pair are explicit. Full EE moments additionally require
-  two antisymmetrized same-spin virtual pair matrices and one mixed-spin
-  matrix. The approximate or energy-only IP calculation skips the
+  each final pair are explicit. Full EE moments use
+  [AO exchange](M1_ADC_EXCHANGE.md) with two antisymmetric same-spin
+  blocks and one rectangular mixed-spin block. The approximate or energy-only IP calculation skips the
   three-virtual blocks.
 - The compressed spin-orbital basis is orthonormal. IP uses $1h,2h1p$,
   EA uses $1p,2p1h$ and EE uses $1h1p,2h2p$. Like-spin pairs use

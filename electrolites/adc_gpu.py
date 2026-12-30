@@ -40,9 +40,9 @@ representation, ISR): ``approx_trans_moments=False`` uses the full
 second-order ADC(2) ISR moments, with the second-order doubles amplitudes
 ``t2_2`` that need the vvvv ladder on the MP1 amplitudes. Fitting builds
 this in virtual slabs. ``approx_trans_moments=True`` omits second-order
-amplitudes. With conventional EE integrals the default (``None``) takes
-the full moments when the vvvv block fits in 40 % of free device memory,
-else the approximation, with a warning. Fitted EE defaults to full moments.
+amplitudes. With conventional EE integrals the ladder is evaluated
+by AO exchange without a four-virtual array. The default (``None``)
+requests full moments with either conventional or fitted integrals.
 IP/EA moments need only the second-order singles ``t1_2`` (no vvvv) and are
 always full by default.  Energies do not depend on this choice.
 
@@ -179,8 +179,7 @@ EA = _transplant(_ea, _extra)
 
 
 class _ERIs:
-    """oooo, ovoo, oovv, ovvo, ovvv (unpacked) on the device; vvvv in
-    PySCF's ``(ac, bd)`` layout when ``with_vvvv``."""
+    """Device blocks and an optional AO exchange handle for the vvvv action."""
 
     def __init__(self, adc, with_vvvv=False, transform=None):
         from electrolites import fastmp2
@@ -201,15 +200,10 @@ class _ERIs:
         self.oooo = cp.ascontiguousarray(oonn[:, :, :no, :no])
         self.oovv = cp.ascontiguousarray(oonn[:, :, no:, no:])
         oonn = None
-        self.vvvv = None
+        self.vvvv = self.Lov = self.Lvv = None
         if with_vvvv:
-            nv = orbv.shape[1]
-            vvvv = transform(orbv, orbv, orbv, orbv)
-            self.vvvv = cp.ascontiguousarray(
-                vvvv.reshape(nv, nv, nv, nv).transpose(0, 2, 1, 3)
-            ).reshape(nv * nv, nv * nv)
-            vvvv = None
-        self.Lov = self.Lvv = None
+            from ._adc_exchange import Exchange
+            self.Lvv = Exchange(adc.mol, orbv).spin(0)
 
 
 def _es_class(kind):
@@ -345,22 +339,8 @@ class RADC(_radc.RADC):
         self.imds.t2_1_vvvv = None
 
     def _full_moments(self, log):
-        """Default to full moments. Check dense vvvv memory for conventional EE."""
-        if not self.compute_properties:
-            return False
-        if self.approx_trans_moments is not None:
-            return not self.approx_trans_moments
-        if self.method_type.lower() != 'ee' or self.with_df is not None:
-            return True          # no dense vvvv required
-        nv = self._nvir
-        free = cp.cuda.runtime.memGetInfo()[0] + \
-            cp.get_default_memory_pool().free_bytes()
-        if 8. * nv**4 < .4 * free:
-            return True
-        log.warn('ADC(2) properties: the vvvv block (%.1f GB) does not fit; '
-                 'transition moments without the second-order doubles '
-                 '(approx_trans_moments=True)', 8. * nv**4 / 1e9)
-        return False
+        """Full ISR moments by default for conventional and fitted calculations."""
+        return self.compute_properties and not self.approx_trans_moments
 
     def transform_integrals(self):
         if self.with_df is not None:
