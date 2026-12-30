@@ -382,6 +382,6 @@ projected model. They do not show which value is closer to experiment.
   Koseki et al., [J. Phys. Chem. A 102, 10430 (1998)](https://doi.org/10.1021/jp983453n).
   The primary charge tables have yet to be checked. No internal table is used.
 - Vahtras et al., [J. Chem. Phys. 97, 9178 (1992)](https://doi.org/10.1063/1.463344),
-  [Eqs. (46)–(48), `IV.A and Tables I–II](https://trygvehelgaker.no/Publications/JChemPhys_097_09178_1992.pdf#page=7).
+  [Eqs. (46)–(48), Sec. IV.A and Tables I–II](https://trygvehelgaker.no/Publications/JChemPhys_097_09178_1992.pdf#page=7).
 - ORCA 7 manual, sections 5.7.11 (SOC in TD-DFT), 5.27 (SOC operators) and
   5.6.3 (phosphorescence).
