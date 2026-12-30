@@ -401,6 +401,9 @@ register('moist', 'moist',
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
          doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
+register('pressure_td', 'pressure_td',
+         doc='[C05, G01] TDA and full TD excitations, gradients and slopes '
+             'under pV and GOSTSHYP with optional LR-C-PCM on CPU and GPU.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')
@@ -634,7 +637,10 @@ register('utd_hessian', 'utd_hessian',
              'vacuum and LR-C-PCM on CPU and GPU')
 register('utd_response', 'utd_response',
          doc='[G01, I13] Spin-conserving open-shell excited-state multipoles, '
-             'spin-dependent fields, dipole derivatives and IR')
+             'spin-dependent fields, IR, Raman and first hyperpolarizabilities')
+register('xc_threshold', 'xc_threshold',
+         doc='[G01, I12] Per-calculation LibXC density cutoffs for '
+             'high-order spin-dependent response on CPU and GPU.')
 register('utd_cpcm', 'utd_cpcm',
          doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
              'charge and spin densities for TDA and full TDHF/TDDFT')
@@ -659,7 +665,9 @@ register('triplet_grad', 'triplet_grad',
 
 register('dh_td_grad', 'dh_td_grad',
          doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
-             'TDA and TDDFT with a conventional RKS parent and fitted doubles')
+             'TDA and TDDFT with conventional RKS or UKS parents and fitted doubles')
+register('udh_td_grad', 'udh_td_grad',
+         doc='[G05] Spin-resolved UKS double-hybrid TD gradients and permanent dipoles')
 register('ucis_d_grad', 'ucis_d_grad',
          doc='[G05] Analytic gradients and static dipoles for spin-conserving '
              'RI-CIS(D) states on a conventional UHF reference')
@@ -712,7 +720,7 @@ register('xas', 'xas',
 register('ops', 'ops',
          doc='[roadmap G06, G08] One-photon absorption and ECD for restricted '
              'and unrestricted references, including CIS/TDA excited-state '
-             'transitions and full X,Y restricted quadratic response. '
+             'transitions and spin-conserving full X,Y quadratic response. '
              'Multipoles and transverse plane waves on CPU or GPU.')
 
 register('fod', 'fod',

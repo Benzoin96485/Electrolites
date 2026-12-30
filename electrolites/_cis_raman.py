@@ -182,11 +182,16 @@ def _potentials(mf, d, delta, p, terms, singlet, solvent):
     xp = array_module(d)
     s1, f1, z1, p1 = tda_hessian._integrals(d).first(mf, d, delta, p, terms, singlet)
     if solvent is not None:
-        solvent.first(d, delta, p)
+        if singlet is None:
+            solvent.first(d.sum(axis=0), delta.sum(axis=0), p.sum(axis=0)/np.sqrt(2.))
+        else:
+            solvent.first(d, delta, p)
         b1 = solvent.dbq + xp.einsum('ijg,kug->kuij', solvent.b, solvent.solve(solvent.rhs))
         f1 -= solvent.static*b1[0]
         z1 -= solvent.static*b1[1]
-        if singlet:
+        if singlet is None:
+            p1 -= np.sqrt(2.)*solvent.transition*b1[2]
+        elif singlet:
             p1 -= 2*solvent.transition*b1[2]
     return s1, f1, z1, p1
 
@@ -195,11 +200,21 @@ def _nuclear(mf, d, delta, p, w, terms, singlet, solvent, origin):
     """Extract the RF and RFF coefficients of the relaxed energy gradient."""
     from .tda_response import _electronic_derivative
     xp = array_module(d)
-    prod = tda_hessian._product
+    def prod(op, dm):
+        if singlet is None:
+            # Spin-resolved derivative integrals have spin first. Field
+            # derivatives use the same order as the restricted products,
+            # with a second (spin) axis for each density.
+            return sum(tda_hessian._product(op[s], dm[:, s]) for s in range(2))
+        return tda_hessian._product(op, dm)
+
+    def charge(dm):
+        return dm.sum(axis=0) if singlet is None else dm
+
     s1, f1, z1, p1 = _potentials(mf, d[0], delta[0], p[0], terms, singlet, solvent)
     total = d+delta
-    mixed = (prod(f1, total[1:])+prod(z1, d[1:])+2*prod(p1, p[1:])-prod(s1, w[1:]))
-    first = mixed[:, :3] + _electronic_derivative(mf.mol, total[0], origin)
+    mixed = (prod(f1, total[1:])+prod(z1, d[1:])+2*prod(p1, p[1:])-tda_hessian._product(s1, w[1:]))
+    first = mixed[:, :3] + _electronic_derivative(mf.mol, charge(total[0]), origin)
     second = mixed[:, 3:]
     # The kernel gradients are bilinear at fixed geometry. One derivative
     # potential per field suffices for all six cross contractions. Subtract
@@ -207,7 +222,7 @@ def _nuclear(mf, d, delta, p, w, terms, singlet, solvent, origin):
     for i in range(3):
         a = 1+i
         _, fi, zi, pi = _potentials(mf, d[0]+d[a], delta[a], p[a], terms, singlet, solvent)
-        dr = _electronic_derivative(mf.mol, total[a], origin)
+        dr = _electronic_derivative(mf.mol, charge(total[a]), origin)
         cross = (prod(fi-f1, total[1:4])+prod(zi, d[1:4])+2*prod(pi, p[1:4]))
         second[:, _I == i] += (cross+dr)[:, i:]
         second[:, _J == i] += dr[:, :i+1]

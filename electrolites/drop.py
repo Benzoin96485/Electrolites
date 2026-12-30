@@ -37,8 +37,8 @@ FAINT = 1e-12
 CUTOFF = 5e-12
 
 
-def smoothstep(x, off, on, *, second=False):
-    """C-infinity step, its slope, and optionally its second derivative."""
+def smoothstep(x, off, on, *, second=False, third=False):
+    """C-infinity step and its first derivatives, optionally up to third order."""
     t = (np.asarray(x, dtype=float)-off)/(on-off)
     f = np.asarray(t >= 1., dtype=float)
     df = np.zeros_like(f)
@@ -48,10 +48,16 @@ def smoothstep(x, off, on, *, second=False):
     f[i] = s
     slope = 1.28*(a**-1.8+b**-1.8)/(on-off)
     df[i] = s*(1.-s)*slope
-    if second:
+    if second or third:
         ddf = np.zeros_like(f)
         curvature = 1.28*1.8*(b**-2.8-a**-2.8)/(on-off)**2
         ddf[i] = s*(1.-s)*((1.-2.*s)*slope**2+curvature)
+        if third:
+            d3 = np.zeros_like(f)
+            jerk = 1.28*1.8*2.8*(a**-3.8+b**-3.8)/(on-off)**3
+            d3[i] = s*(1.-s)*((1.-6.*s*(1.-s))*slope**3
+                              +3.*(1.-2.*s)*slope*curvature+jerk)
+            return f, df, ddf, d3
         return f, df, ddf
     return f, df
 

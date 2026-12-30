@@ -38,6 +38,8 @@ def _polish(mf, tol=2e-13):
         if getattr(vhf, 'v_solvent', None) is not None:
             # PySCF tags the reaction field separately from the direct SCF potential.
             f = f + vhf.v_solvent
+        if getattr(vhf, 'v_pressure', None) is not None:
+            f = f + vhf.v_pressure
         r = f @ d @ s
         r = r-r.swapaxes(-1, -2)
         if float(abs(r).max()) < tol:
