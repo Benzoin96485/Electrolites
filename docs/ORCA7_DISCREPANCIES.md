@@ -7,6 +7,35 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Sign of the doublet auxiliary pair denominator
+
+[Five systems and 18 inputs](DLPNO_SOMO_SIGN.md) distinguish two
+interpretations of the diagonal singly occupied pair in Eq. (104)
+of [Saitow et al.](https://doi.org/10.1063/1.4981521). The printed
+fractions of retained density for this pair and its singles agree
+within 5.7e−13 with the removal-energy sign. The direct Fock-energy
+sign gives differences up to 1.134e−4. The former prediction also
+holds for Li···He and He···NH₂, chosen after the original comparison.
+The physical occupied pairs share the same untruncated spin energies
+under either choice. These data identify the effective denominator for
+the measured fractions. They cannot establish how ORCA computes it or
+which convention gives a better total energy.
+
+## The MP2 guess printed during DLPNO-CCSD
+
+In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the
+`Initial total L-MP2 energy` and the final `E(L-MP2) including corrections`
+can differ by 627.412 µEh. At `TCutPairs` values of 37, 40 and 55 µEh
+the difference is −75.975, −39.463 and 0 µEh respectively. The
+converged strong and weak CCSD energies and the two dispersion
+components are unchanged in these three runs.
+
+The sum of specific weak-pair projections reconstructs the difference
+within 0.149 nEh over the full series. The [per-pair records](../benchmarks/data/dlpno_guess_orca7.json)
+locate a discrepancy in the intermediate MP2 summary. They supply no
+basis for changing the converged CCSD, LED or HFLD energies.
+
+
 ## Empty fragment pair sets in DLPNO-MP2 gradients
 
 In four ORCA 7.0.0 gradient calculations all fragment pairs were assigned
@@ -23,6 +52,25 @@ include a check for normal termination and a nonempty gradient file.
 For nonempty pair sets, the controls separate [response tolerances](DLPNO_FRAGMENT_GRADIENT.md#residual-from-the-response-solve)
 from [population and density conventions](DLPNO_FRAGMENT_GRADIENT.md#separating-the-conventions).
 Neither numerical effect explains an absent gradient file.
+
+## NICS probes and the C-PCM cavity
+
+For benzene with one H ghost at the center the ORCA 7.0.0 calculation
+retains 698 surface points. A second ghost 1 Å out of plane gives 711.
+Keeping both ghosts and their basis functions, reducing their
+`AtomRadii` values to 0.01 restores 698. The largest difference
+between ORCA and a coordinate-only probe for the **nuclear** shielding
+components falls from 0.13419 to 0.00275 ppm with PBE0 and from
+0.12253 to 0.00139 ppm with CAM-B3LYP. Changing only the small radii
+from 0.01 to 0.0001 changes each shielding part by less than
+0.000002 ppm. The zero-based atom indices are 12 and 13.
+
+This control isolates the influence of probe spheres on the reaction
+field. The default ghost and a probe without a sphere specify different
+cavities. No implementation defect is inferred. See the
+[inputs, tensors and reproduction steps](M3_NMR_CPCM.md#the-cavity-changes-when-nics-probes-have-radii)
+and the [archive](../benchmarks/data/nmr_pcm_orca7.json).
+
 
 ## CAM-B3LYP magnetizability in C-PCM
 
@@ -394,6 +442,41 @@ tree. [Electrolites gradients](M3_TRIPLET_CPCM.md) use the energy of
 the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
+
+## Left and right ADC(2) rotatory strengths
+
+The [ORCA OPS notes](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
+limit the documented ADC2 output to length dipoles. On H₂O₂/cc-pVDZ
+with explicit velocity and full semiclassical requests, ORCA 7.0.0
+produces both tables. On the first line, the velocity and unexpanded
+rotatory strengths in units of 10⁻⁴⁰ cgs are −17.86341 and −17.86369
+for RIGHT, −19.85461 and −19.85491 for LEFT, and **−18.83587 and
+−9.50036** for LEFT-RIGHT. Reflection reverses the signs. Increasing
+the root count from three to six leaves the mixed pair at −18.83776
+and −9.50129. Even with `DoLeft true` the program labels the left
+states approximate.
+
+The [same-input CIS check and five ORCA runs](M3_ADC_OPS.md#orca-700-comparison)
+isolate the large long-wavelength difference to the mixed ADC table
+among these controls. Its origin is unknown. Electrolites uses a
+Hermitian intermediate-state representation for ADC(2). Its results
+do not establish the values of individual EOM-like left or right moments.
+
+## CIS(D) energy slopes and the parent eigenvector threshold
+
+In the [water and formaldehyde controls](M3_CIS_D_GRAD.md#why-the-davidson-settings-matter),
+finite differences of ORCA 7.0.0 energies at `RTol 1e-10` and
+`ETol 1e-12` differ from the matched analytic derivatives by up
+to 1.07e−4 Eh/bohr and 1.07e−3 e bohr. Tightening both tolerances
+to 1e−16 and 1e−15 reduces these maxima to 7.50e−8 and 7.34e−7.
+At one formaldehyde center, the reconstructed residual norm of
+9.984e−6 has square 9.968e−11, consistent with the reported
+1.00e−10. Reusing the exported orbitals and CIS vectors recovers
+432 corrected excitations within 6.55e−11 Eh. Replacing only the
+CIS vectors by the exact eigenvectors explains the large change
+in slopes. Check the measured residual as well as the actual stopping
+criterion before using a doubles-corrected energy as a derivative
+reference.
 
 ## ADC(2) energies and charged-state completion
 
@@ -2807,7 +2890,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [QD-NEVPT2 hyperfine](M5_CAS_MAGNETIC.md#h₂cn-hyperfine-control) | H₂CN has a reproducible carbon discrepancy of 0.10 MHz. | Invariant to swapping H, reorienting and changing the field step. Equivalent representations of the scalar Hamiltonian agree here. A deliberately inconsistent operator rotation is a diagnostic only. |
 | [Zero-field susceptibility](M5_CAS_MAGNETIC.md#h₂cn-susceptibility-control) | The spread of H₂CN χT across four orientations or orders drops from 6.97e−4 to 6.73e−8 cm³ K/mol. | Increasing the field step from 100 to 10000 G is consistent with less cancellation in a second derivative. The hyperfine discrepancy remains. |
 | [Coupled NMR spectra](M3_NMR_SPECTRUM.md#orca-700) | In 34 resolved AB controls ORCA prints four equal intensities. | Halving the transverse coupling reproduces positions within 0.00484 ppm. The isotropic two-spin solution predicts stronger inner peaks. The implementation inside ORCA is unknown. |
-| [FC–SD cross term](M3_NMR.md#orca-700) | ORCA prints −½ times our tensor in 18 of 18 cases. | A finite FC+SD field and quadrature confirm ours. Isotropic couplings agree. |
+| [FC–SD cross term](M3_NMR.md#orca-700) | ORCA prints −½ times our tensor in 18 vacuum cases. [18 equilibrium C-PCM controls](M3_NMR_CPCM.md#nuclear-spin-coupling) retain this scale within rounding and quadrature differences. | A finite FC+SD field and quadrature confirm ours. Isotropic couplings agree. |
 | [Contact couplings](M3_NMR.md#orca-700) | `IntAcc 7.5` leaves errors of about 1% for range-separated hybrids. | They vanish with `IntAcc 11`. |
 | [GOSTSHYP amplitudes](M3_PRESSURE.md#validation) | Water at 1 GPa with small radii has five negative contributions. ORCA 7 retains these, whereas the author manuscript excludes them. | Matching by surface point gives a maximum energy difference of 4.96e−14 Eh with retention. Both conventions pass independent displacement checks. |
 | [Nonlocal electrostatics](M3_MOIST.md#nonlocal-sphere-controls) | On Na⁺ at 1202 points, the relaxed NLE model energies differ by 3.42 μEh. | Discretization and replacing a point charge with a distributed source partly cancel. The analytic sphere alone cannot discriminate between solvers. |
@@ -3532,6 +3615,45 @@ at most 2.15e−17 Eh to 0.00920–0.0567 Eh. This points to an inconsistency
 in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
+
+## Orbital and direct terms in DKH hyperfine response
+
+**Scope.** The [one-electron DKH audit](M6_DKH_HFC.md#orca-700-controls)
+uses `aorb` with `SOCFlags 1,0,0,0`, UHF and no one-centre
+approximation. Of [86 ORCA 7.0.0 inputs](../benchmarks/data/dkh_hfc_orca7.json),
+82 completed. Four axial F–H⁹⁺ responses failed at iteration 127.
+The evidence below uses converged tensors.
+
+* Tightening the CP tolerance to 10⁻¹² matters even at first order.
+  The two ORCA perturbation orders SOC0 and NucOrb then agree within
+  2.71 × 10⁻⁶ MHz over 32 pairs at the specified artificial prefactors.
+  At PC1 the exported SOC0 density contracted with the independent
+  nucleus-orbit operator reproduces nine raw tensors within
+  1.29 × 10⁻¹⁴ bohr⁻³.
+* With DKH2 and PC2, the three `A(DIA)` projections in each of nine
+  molecular cases agree with half the explicit mixed derivative of
+  Sandhoefer et al. [Eq. A5](https://doi.org/10.1063/1.4792362)
+  to the precision printed. The full derivative also follows from
+  independent signed differences of the negative-energy sum.
+* On PH₂ the maximum Cartesian discrepancy using the exported SOC0 and
+  spin densities is 0.0057881 bohr⁻³. Halving the explicit derivative
+  leaves 6.9241 × 10⁻⁵ bohr⁻³. The reverse contraction using the exported
+  NucOrb density and the independently derived SOC matrix leaves
+  6.5758 × 10⁻⁹ bohr⁻³ with the same half term.
+* In seven converged single-p-shell pairs, reversing the second-order
+  NOC correction in the PC2/PC1 orbital ratio reproduces `A(ORB)` within
+  9.07 × 10⁻⁵ MHz at `PPP=10000`. The unrounded response densities give
+  a separate check. At exponent 6 the SOC0 PC2/PC1 ratio agrees to
+  3.87 × 10⁻¹⁴, whereas the NucOrb spin response gives 1.00012466999307
+  against 0.99987533000693. Reversing the NOC correction predicts
+  1.00012466999307. This change leaves appreciable residuals
+  for PH₂ and PHF. The sign test has limited scope.
+
+These data isolate a direct-term normalization difference and a separate
+NOC discrepancy. The origin inside ORCA is unknown. Electrolites keeps
+the parent Hamiltonian derivatives. Run `python -m benchmarks.dkh_hfc_orca`
+for the stored comparisons and see the [reproduction steps](M6_DKH_HFC.md#reproduction)
+for both response density exports.
 
 ## DKH hyperfine spin-dipole term for two radial functions
 

@@ -17,7 +17,7 @@ from electrolites.hfld import HFLD
 
 mf, fragments, cuts = inputs('water_oh_fixed')
 d = HFLD(mf, fragments, strong_model='pair_domain', pair_density='nev_doublet',
-         qro_fock='spin_blocks', uhf_stability=None, **cuts)
+         qro_fock='spin_blocks', nev_somo='paper', uhf_stability=None, **cuts)
 d.kernel()
 print(d.e_corr, d.excitations.singles, d.weak)
 for pair in d.solver.nev_pairs.values():
@@ -30,6 +30,10 @@ only on the initial orbital frame. Subsequent Fock operators are built
 from the common spatial determinant. The additive HF energy and
 subsystem definitions follow [HFLD](M3_HFLD.md). A CPU calculation with
 the same density model is available in the [benchmark](../benchmarks/hfld_nev.py).
+Choose `nev_somo='removal'` for the [auxiliary sign
+control](#auxiliary-somo-sign-control). Use `T_CUT_PNO_DIAG_SCALE`
+for the singles cutoff factor. The separate `cc_convention` and
+`cc_singles_scale` overrides apply to ordinary CC calculations.
 
 The opt-in mode makes one refined pass over the usual DOI/dipole list.
 It uses the same PAO and fitting domains, projected strong-pair CC
@@ -167,12 +171,55 @@ LoosePNO or TightPNO preset is implied.
 
 For the 17 cases with native CC iterations, sorted retained trace
 fractions differ by at most 1.8e−7 for \(ij\), 7.1e−7 for \(ip\) and
-1.7e−11 for \(ii\). The approximate \(pp\) trace remains different
+1.7e−11 for \(ii\). The default \(pp\) trace differs
 by up to 3.53e−6. For normal water–OH the paper's \(pp\) expression
 gives 0.99999723857, while ORCA prints 0.99999994589. We keep the
 published expression. The original 10 nEh accuracy criterion is still
 missed by some strong, singles and LD components. Their residuals
 cannot all be attributed to this auxiliary space.
+
+## Auxiliary SOMO sign control
+
+Change only `nev_somo='paper'` to `nev_somo='removal'`. The latter
+uses \(-2f_p-\epsilon_a-\epsilon_b\) in the artificial \(pp\)
+amplitude described above. It leaves \(ip\) and \(ij\), the physical
+spin-dependent UMP2 denominators, and all screening parameters intact.
+The [CC study](DLPNO_SOMO_SIGN.md) defines both conventions and
+compares the printed ORCA 7.0.0 occupation traces at different
+thresholds. The alternative sign is an experimental diagnostic.
+It has no independent derivation from the cited HFLD equations.
+
+Across these 18 HFLD inputs the maximum absolute error in the retained
+\(pp\) singles fraction falls from 3.523e−6 to below 6.2e−13. This
+includes the all-weak input where the native occupation analysis
+precedes the exit without CC iterations. For normal water–OH the
+alternative gives 0.999999945887. Six ordered auxiliary denominators
+are positive and the smallest absolute denominator is 0.019971 Eh.
+The diagnostics are `d.solver.nev_somo_positive` and
+`d.solver.nev_somo_gap`. A magnitude below 1e−12 Eh raises an error.
+
+The table gives the predicted \(pp\) rank and Electrolites minus ORCA
+errors in **nEh**. Each cell shows paper / removal in that order.
+These cases have no empty physical pair and require no correction.
+
+| Case | Rank | Δ singles | Δ strong doubles | Δ LD |
+|---|---:|---:|---:|---:|
+| Water–OH, 3.33e−7 | 15 / 19 | +30.5 / +15.9 | +127.8 / +128.1 | +69.7 / +68.3 |
+| Water–OH, 1e−7 | 17 / 19 | −0.9 / −1.5 | +128.1 / +128.0 | −49.9 / −50.0 |
+| Water–OH, zero PNO cutoff | 33 / 33 | −22.1 / −22.1 | +117.9 / +117.9 | +68.5 / +68.5 |
+| Water–OH, TCutPairs 1e−4 | 15 / 19 | +36.3 / +20.3 | +152.8 / +151.8 | +73.3 / +70.8 |
+| He···OH, normal | 14 / 15 | +25.0 / +21.6 | +18.4 / +18.5 | +14.3 / +14.3 |
+| He···NH₂, normal | 19 / 19 | +33.8 / +31.6 | +20.0 / +20.1 | +12.4 / +12.5 |
+
+For the 17 cases with CC iterations the mean absolute singles error
+changes from 25.54 to 19.02 nEh. The corresponding strong error
+changes from 92.87 to 93.16 nEh. Even equal ranks can span different
+spaces, as for normal He···NH₂. Across the 18 host runs for each
+sign the largest LD change is 2.50 nEh and each PAO or PNO spin sum
+changes by less than 8e−14 Eh on independent SCF restarts.
+The weak contributions and the effect of empty pair spaces therefore
+require separate checks. Agreement with the traces does not identify
+the implementation in the native program.
 
 ## Zero-rank and all-weak controls
 
@@ -232,12 +279,18 @@ python -m benchmarks.hfld_nev $names --native "$SCRATCH/hfld-nev" \
     --orca "$ORCA_PATH/orca" --backend none --output "$SCRATCH/orca-nev.json"
 CUDA_VISIBLE_DEVICES='' python -m benchmarks.hfld_nev $names --output "$SCRATCH/cpu-nev.json"
 python -m benchmarks.hfld_nev $names --backend gpu --output "$SCRATCH/gpu-nev.json"
+CUDA_VISIBLE_DEVICES='' python -m benchmarks.hfld_nev $names --somo removal \
+    --output "$SCRATCH/cpu-nev-removal.json"
+python -m benchmarks.hfld_nev $names --backend gpu --somo removal \
+    --output "$SCRATCH/gpu-nev-removal.json"
 python -m pytest -q tests/test_hfld_nev.py tests/test_hfld_nev_gpu.py
 ~~~
 
 The case names are accepted individually. Omit the executable to read
-an existing native directory. The CPU and A100 calculations agreed
-within 5.9e−12 Eh over all 18 inputs and eight correlation terms.
+an existing native directory. Compare `pp` to the archived fraction,
+`pp_rank` to the ranks above and `energy` to the archived energies.
+The CPU and A100 calculations agreed within 3.6e−12 Eh over all 18
+inputs, both signs and eight correlation terms.
 As a separate check with both CUDA packages hidden, expanding the
 inactive-pair storage from one placeholder to the full PAO space
 changed every term by less than 1.4e−12 Eh on He···OH, mixed strong/weak

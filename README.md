@@ -162,9 +162,23 @@ x = led.interaction(dl, charges=[0, 0])
 print(x.components, x.e_int, x.fp_led().total)
 ```
 
+For RHF, `cc_convention="gross_unordered"` and `cc_singles_scale=.03`
+enable [separate singles spaces](docs/DLPNO_CC_RANKS.md). Use shared
+singles for fragment gradients. These options leave the HFLD and
+standalone MP2 drivers unchanged.
+
+For a single alpha SOMO, `cc_convention="nev_doublet"` with
+`cc_singles_scale=.03` uses [spin-free NEV spaces](docs/DLPNO_NEV_DOUBLET.md)
+for CCSD or T0 energies and LED. The
+[auxiliary pair denominator](docs/DLPNO_SOMO_SIGN.md) follows the
+published convention by default. `nev_somo="removal"` reproduces
+the measured ORCA 7 retained fractions in the tested doublets.
+
 For [Hartree–Fock plus London dispersion](docs/M3_HFLD.md), review
 the detected fragments or supply your own. The driver projects out
-intra-subsystem doubles during CC iterations. Its strong-pair energies
+intra-subsystem doubles during CC iterations. For one-SOMO NEV spaces see
+the [auxiliary-pair sign controls](docs/HFLD_NEV.md#auxiliary-somo-sign-control).
+Some strong-pair energies
 differ from ORCA 7.
 
 ```python
@@ -232,6 +246,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | PARI (robust pair-atomic) fitting, a different approximation (energies only) | `electrolites.dflocal.density_fit(mf)` [E] | 2e-5 to 8e-5 Eh per atom from global DF. At 284 atoms, the coefficients take 0.79 GB, where global DF stores 86.4 GB |
 | [Point-group symmetry](docs/M4_SYMMETRY.md) in D2h and its subgroups | `symmetry` [E] | Symmetrized geometry, orbital and state labels, occupations per irrep in SCF, CI and CASSCF on CPU or GPU. [Unique shell quartets](docs/M4_SYMMETRY.md#exact-coulomb-and-exchange-from-unique-shell-quartets) for conventional J/K with `symmetry.adapt(mf, petite=True)` |
 | [Magnetic picture change](docs/M6_MAGNETIC_PC.md) | `magnetic_pc.magnetic_operators`, `efg_hfc.hfc` [E] | One-electron DKH1, DKH2, X2C and ZORA spin and nucleus-orbit matrices, point or Gaussian magnetization |
+| [DKH hyperfine response](docs/M6_DKH_HFC.md) | `dkh_hfc.operators`, `dkh_hfc.analyze` [E] | DKH1/2 UHF and UKS with one-electron spin, direct mixed and orbital relaxation tensors in vacuum |
 | [Scalar EFG, contact and ⁵⁷Fe spectrum derivatives](docs/M6_ELECTRIC_PC_GRAD.md) | `efg_hfc.efg_grad`, `efg_hfc.gradients`, `mossbauer.gradients` [E] | DKH1/2 and X2C in vacuum or [equilibrium PCM](docs/M6_SCALAR_PCM_GRAD.md). Point and Gaussian nuclei, shared electric and magnetic response on CPU and GPU. Isomer shifts require a matching fit. |
 | [Spin hyperfine response with scalar relativity](docs/M6_MAGNETIC_PC_GRAD.md) | `efg_hfc.hfc_grad` [E] | DKH1/2, X2C and ZORA in vacuum or equilibrium PCM with orbital, decoupling and moving-probe response. Cartesian and selected displacement derivatives include the antisymmetric part. |
 | [Scalar DKH2, ZORA and sfX2C1e](docs/M6_DKH_ZORA.md) | `scalar_rel` [E] | Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities. [Scaled ZORA](docs/M6_DKH_ZORA.md#scaled-zora-orbital-energies) reports single-point orbital energies without changing the SCF solution. |
@@ -362,12 +377,14 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Unrestricted ADC(2) energies and transition properties](docs/M1_UADC_GPU.md) | `adc_gpu.UADC` [E] | Spin-conserving EE and spin-resolved IP/EA with Dyson orbitals and unrelaxed state densities. Conventional or fitted correlation integrals. |
 | [Density-fitted ADC(2)](docs/M1_ADC_DF.md) | `solver.density_fit(auxbasis)` [E] | RHF and UHF EE, IP and EA, including RHF and UHF CVS. Choose the correlation fit independently of any SCF fit. See the [independent RI-ADC controls](docs/M1_ADC_RI_CONTROL.md). |
 | [Spin-adapted core ionization and excitation](docs/M1_RADC_CVS.md) | `radc_cvs.CVSIP`, `radc_cvs.CVSEE` [E] | Doublet XPS and singlet XAS on one GPU for real molecular RHF. Select core holes, core correlation and double-core configurations. |
+| [EE-ADC(2) absorption and circular dichroism](docs/M3_ADC_OPS.md) | `adc_ops.analyze`, `adc_ops.polarized` [E] | RHF and UHF valence and CVS in both gauges. Second-order multipoles, plane waves, degenerate manifolds and optional fitted integrals. |
 | [RHF ADC(2) doublet populations and tracking](docs/M3_RADC_CHARGED.md) | `adc_population.solve`, `adc_tracking.RADCTracker` [E] | IP, EA and CVS-IP spin components, fixed-orbital changes and Dyson populations. Track either charged roots or EE and CVS-EE singlets. |
 | [Unrestricted ADC(2) tracking](docs/M3_UADC_TRACKING.md) | `uadc_tracking.UADCTracker` [E] | Match EE, IP, EA, CVS-EE and CVS-IP states across geometries, including complete degenerate subspaces. |
 | [Unrestricted ADC(2) populations](docs/M3_UADC_POPULATION.md) | `uadc_population.solve(adc)` [E] | EE, IP, EA, CVS-IP and CVS-EE fixed-orbital states on CPU or GPU with spin-resolved charge changes, natural difference orbitals, EE transition orbitals and charged-state Dyson weights. |
 | [Neutral core excitation and XAS](docs/M1_UADC_XAS.md) | `uadc_xas.CVSEE(mf, ncvs=1)` [E] | UHF CVS-EE-ADC(2) on GPU with selected holes, spin-resolved transition densities, isotropic and polarized absorption. Core correlation and double-core configurations are independent options. |
 | [Core ionization and XPS](docs/M1_UADC_CVS.md) | `uadc_cvs.CVSIP(mf, ncvs=1)` [E] | Select occupied core orbitals in each spin, compute Dyson orbitals and broaden the sudden-approximation spectrum. |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) and [UHF references](docs/M3_CIS_D.md#unrestricted-references) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 RHF and 90 UHF excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 and 4.88e-7 Eh |
+| [RI-CIS(D) gradients and permanent dipoles](docs/M3_CIS_D_GRAD.md) | `cis_d_grad.kernel`, `cis_d_grad.dipole` [E] | Conventional RHF singlets and triplets in vacuum. Includes the corresponding ground-state MP2 term, independent spin scaling, frozen spaces and pair masks. |
 | [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
 | [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |
 | [Open-shell double-hybrid TDA and TDDFT](docs/M3_DH_TD.md#open-shell-references) for all 24 models through UKS | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 288 corrected energies of NH₂ and CH₂ within 1.8e-6 Eh of ORCA 7, doubles shifts within 2.2e-7 Eh. CPU and GPU within 1.6e-9 Eh |
@@ -396,6 +413,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DLPNO-NEVPT2](docs/M5_DLPNO_NEVPT2.md) | `dlpno_nevpt2.dlpno_nevpt2(mc)` and [`dlpno_nevpt2_states`](docs/M5_DLPNO_NEVPT2_STATES.md) [E] | Batched active contractions, eight FIC classes, PAO domains, PNO compression, sparse RI storage, [bounded GPU H projection](docs/M5_DLPNO_NEVPT2_H_TILED.md), dipole and strongly contracted screening, [optional neutral D estimate](docs/M5_DLPNO_NEVPT2_D.md), [Fe quintets, exchange screening and Boys refinement](docs/M5_DLPNO_NEVPT2_METALS.md) and [optional DIIS with batched channels](docs/M5_DLPNO_NEVPT2_DIIS.md). [Chemical cores, ECPs and localization checks](docs/M5_DLPNO_NEVPT2_CORE.md) and [dense and local first-order and unrelaxed densities](docs/M5_DLPNO_NEVPT2_DENSITY.md), [signed denominators and imaginary shifts](docs/M5_DLPNO_NEVPT2_DENOMINATORS.md), [B/E screening and orbital phases](docs/M5_DLPNO_NEVPT2_SCREENING.md), [B/E residuals and RI energy intervals](docs/M5_DLPNO_NEVPT2_RI_BOUNDS.md) |
 | [CASPT2-K](docs/M5_CASPT2K.md) with fitted attachment and removal operators | `caspt2k.CASPT2K(mc)` [E] | CPU and GPU. Includes diagonal and coupled energies. The [class A discrepancy](docs/M5_CASPT2K.md#a-conditional-bound-on-class-a) affects some coupled totals. |
 | FIC-CASPT2 with real, imaginary and IPEA shifts and frozen core, with exact or DF integrals | `caspt2_gpu.CASPT2(mc)` [E] | Agrees with ORCA 6.1.1 to 1e-8 Eh (1e-6 with IPEA). 23–50x faster than ORCA's fastest CPU-node run (Fe porphyrin: 14x). Naphthalene CAS(10,10)/cc-pVTZ takes 6.3 s |
+| [Spin-adapted DMRG-CI and DMRG-SCF](docs/M4_DMRG.md) | `dmrg.DMRGCI` [E] | C1, multiple roots, state averaging, overlap tracking and transition densities. Optional CPU block2 worker. Orbital optimization on CPU or GPU. |
+| [DMRG-NEVPT2](docs/M4_DMRG_NEVPT2.md) | `dmrg_nevpt2.DMRGNEVPT2` and `DMRGQDNEVPT2` [E] | SC, FIC and Van Vleck mixing. Host four-body density, CPU or GPU external contractions. |
 | [Selected CI and selected CASSCF](docs/M4_SELECTED_CI.md) | `selected_ci.SelectedCI` [E] | Determinant or configuration selection, multiple roots, perturbative extrapolation and natural orbitals. Requires the `selected-ci` extra. |
 | [NEVPT2 for selected references](docs/M4_SCI_NEVPT2.md) | `sci_nevpt2.SCINEVPT2` and [`SCIQDNEVPT2`](docs/M4_ORMAS_NEVPT2.md) [E] | SC, FIC and QD with explicit reference residuals, CPU or GPU contractions. See [absolute metric cutoffs and pair normalization](docs/M4_SCI_AUDIT.md). |
 | FIC- (= PC-) and SC-NEVPT2 on the same engine | `fic_nevpt2_gpu.FICNEVPT2` [E] | CPU or GPU energies and Van Vleck couplings. The default uses the GPU. |
@@ -405,7 +424,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Larger AC0, AC0D and NEVPTS spaces](docs/M4_AC0_LARGE.md) | `ac0.analyze(..., active_algorithm="direct")` [E] | Tiles the CI vector. LiH (2,50) on CPU and GPU, water dimer (16,16) AC0 and NEVPTS on one 40 GB A100 |
 | [AC0, AC0D and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
-| [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc)`, `dcdcas_grad.gradient(mc)` [E] | Isolated lowest root, exact CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
+| [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc, root=1)`, `dcdcas_grad.gradient(mc)` [E] | Isolated ground and excited roots, exact or density-fitted CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [Analytic CAS-srDFT nuclear gradients](docs/M4_CAS_SRDFT_GRAD.md) | `sr.nuc_grad_method().kernel()` [E] | srLDA, srPBE and srPBE0, direct or RI. For fixed weights this differentiates the state average. Includes moving quadrature and orbital orthonormality terms |
 | [ct-MC-PDFT gradients, relaxed densities and dipoles](docs/M4_CT_MCPDFT_GRADIENTS.md) | `ct_mcpdft_grad.response(mc)` and `ct_mcpdft_grad.gradient(mc)` [E] | ctLDA, ctPBE and ctPBE0, including individual isolated roots of fixed-weight CASSCF averages. CPU or GPU response |
@@ -443,8 +462,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | NMR spin–spin couplings (DSO, PSO, FC, FC+SD), RHF/RKS | `enable('ssc')` [E] | 16–67x |
 | [Paramagnetic NMR](docs/M3_PNMR.md) | `pnmr.shielding`, `pnmr.from_tensors`, `pnmr.state_shielding` [E] | Thermal spin response of a split multiplet or specified states. Combine with orbital shielding where appropriate |
 | [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum.simulate` [E] | Coherent intensities for coupled spins, equivalent nuclei and isotope satellites. CPU or GPU |
-| [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA |
-| [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including equilibrium C-PCM magnetizabilities |
+| [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA in vacuum and [equilibrium C-PCM](docs/M3_NMR_CPCM.md) |
+| [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including equilibrium C-PCM and [scalar ECP paths](docs/M3_MAGNETIC_ECP.md) for magnetizabilities |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
@@ -452,7 +471,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
 | [Cavities, cavitation and dispersion](docs/M3_CAVITY_TERMS.md) | `drop`, `isodensity`, `nonelectrostatic.solvation` [E] | SvdW-DROP and self-consistent density contours. Accessible-area terms for H, C, N and O with explicit nonaqueous number densities |
-| [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies and gradients. Retain negative amplitudes by default or set `suppress_negative=True` |
+| [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies, gradients and [analytic Hessians](docs/M3_PRESSURE_HESSIAN.md) on CPU and GPU. Retain negative amplitudes by default or set `suppress_negative=True` |
 | [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
@@ -464,7 +483,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Dispersion interaction density and atomic partitioning](docs/M3_ADLD_DID.md), [frozen-core QRO selection](docs/HFLD_QRO.md) | `adld.local`, `adld.interaction_density`, `adld.nonlocal_vv10`, `qro_fock="spin_blocks"` for open LED or HFLD |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3 and D4 atomic and group partitions in EDA |
-| [Excited-state Raman and static first hyperpolarizability](docs/M3_TDA_RAMAN.md) | `tda_response.raman`, `raman_derivative`, `hyperpolarizability` [E] | Isolated singlet or triplet on CPU or GPU, including LR-C-PCM. Analytic RHF and a fourth-order field derivative of analytic RKS response. |
+| Excited-state Raman and static first hyperpolarizability with [TDA](docs/M3_TDA_RAMAN.md) or [full TD](docs/M3_TD_RAMAN.md) | `td_response.raman`, `tda_response.raman`, `raman_derivative`, `hyperpolarizability` [E] | Isolated singlet or triplet on CPU or GPU, including LR-C-PCM. Analytic RHF and a fourth-order field derivative of analytic RKS response. |
 | [Excited-state harmonic IR](docs/M3_TDA_IR.md) | `tda_response.vibrational`, `vibrations.ir_modes` [E] | Analytic mixed nuclear and field derivatives, normal modes and isotope-dependent IR intensities for isolated restricted CIS/TDA singlets and triplets on CPU or GPU, including LR-C-PCM |
 | [Excited-state static response](docs/M3_TDA_RESPONSE.md) | `tda_response.analyze`, `tda_response.polarizability`, `tda_response.operators` [E] | Relaxed dipoles, quadrupoles and their full 9×9 response for closed-shell CIS/TDA singlets and triplets on CPU or GPU, including LR-C-PCM |
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
@@ -473,13 +492,13 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
-| [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. |
+| [CCSD magnetic response](docs/M6_CC_MAGNETIC.md) | `cc_magnetic.solve`, `shielding`, `g_tensor`, `hyperfine`, `zfs_spin_spin`, `spin_spin` [E] | CPU and GPU, canonical RHF or UHF. Closed-shell J tensors include DSO, PSO, FC, SD and FC–SD. Open-shell [longitudinal FC and SD](docs/M6_CC_LONGITUDINAL.md) use a specified spin axis. |
 | [High-spin DLPNO-CCSD densities and properties](docs/M5_DLPNO_HFC.md) | `dlpno_hfc.kernel` [E] | QRO and ROHF. Contact and spin-dipolar hyperfine tensors, EFG and spin populations. Ordinary PNO levels, optional GPU. |
 | [Unrestricted DLPNO-MP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2.DLPNO_UMP2` [E] | UHF, broken symmetry and UKS including moving-grid gradients and relaxed densities. Single-GPU acceleration of integral and pair operations. |
 | [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
 | [HF-3c, PBEh-3c and B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c.composite`, `basis_3c`, `corrections` [E] | Molecular SCF and derivatives on CPU or GPU with host D3, gCP and SRB. Install `.[composite]`. |
 | [Anharmonic vibrations and near-IR bands](docs/M3_VPT2.md) | `anharmonic.force_field`, `zero_point`, `vpt2`, `nearir` [E] | Displaced analytic Hessians and polar tensors on CPU or GPU, perturbative and resonance-coupled levels on the host. Supports supplied force fields. |
-| [Resonance Raman](docs/M3_RRAMAN.md) | `rraman.resonance_raman`, `rraman.spectrum` [E] | Zero-temperature fundamentals, overtones and combination bands at multiple laser energies. CPU or GPU vertical gradients and optional supplied Duschinsky mixing |
+| [Resonance Raman](docs/M3_RRAMAN.md) and [thermal states](docs/M3_RRAMAN_THERMAL.md) | `rraman.resonance_raman`, `rraman.adiabatic_hessians`, `rraman.spectrum` [E] | Single electronic intermediate, vertical gradients or mixed harmonic surfaces. Linear transition dipoles, Stokes and anti-Stokes branches, CPU and CUDA. |
 | [Vibronic spectral integration on CUDA](docs/M3_ESD_GPU.md) | `backend='gpu'` on spectral functions, `spectral_backend='gpu'` on electronic adapters [E] | Thermal absorption, emission, rates and circular spectra with frequency changes and mode mixing. The integrator can use a different device from the electronic solver. |
 | [Vibronic absorption and fluorescence](docs/M3_VIBRONIC.md) | `vibronic.from_td`, `vibronic.spectrum` [E] | Thermal spectra and finite-window radiative rates, including Duschinsky mixing and optional phase-tracked Herzberg–Teller derivatives on CPU or GPU |
 | [Phosphorescence](docs/M3_PHOSPHORESCENCE.md) | `phosphorescence.run`, `phosphorescence.from_td`, `phosphorescence.spectrum` [E] | Spin–orbit sublevel spectra, thermal radiative rates and optional complex Herzberg–Teller derivatives on CPU or GPU |

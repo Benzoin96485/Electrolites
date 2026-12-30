@@ -1,6 +1,7 @@
-"""Analytic ground-root derivatives of DCD-CAS(2) after CASSCF.
+"""Analytic derivatives of isolated DCD-CAS(2) roots after CASSCF.
 
-Exact integrals, fixed spin, isolated lowest CAS and dressed states.
+Exact or consistently fitted integrals, fixed spin, isolated lowest CAS
+and selected dressed state.
 See docs/M5_DCDCAS_GRADIENTS.md for the resolvent and orbital adjoints.
 """
 from dataclasses import dataclass, field
@@ -8,8 +9,8 @@ from math import comb
 from numbers import Integral
 
 import numpy as np
-from pyscf import ao2mo, scf
-from pyscf.fci import direct_spin1
+from pyscf import ao2mo, gto, scf
+from pyscf.fci import cistring, direct_spin1
 from pyscf.grad import rhf
 from pyscf.mcscf import mc1step
 
@@ -17,7 +18,7 @@ from ._dcdcas_poles import Adjoints
 from ._population import array_module, host
 from .dcdcas import _Active, dcdcas2
 
-__all__ = ['Response', 'response', 'gradient']
+__all__ = ['Response', 'RootAnchor', 'response', 'gradient']
 
 
 def _sym(x):
@@ -290,6 +291,64 @@ def _atoms(mol, atmlst):
     return atoms
 
 
+def _determinant_metric(s, ncore, ncas, ne):
+    """Occupied-minor overlaps including all inactive orbitals of one spin."""
+    active = cistring.gen_occslst(range(ncas), ne)
+    occupied = np.column_stack((np.broadcast_to(np.arange(ncore), (len(active), ncore)),
+                                ncore + active))
+    # Process one bra at a time so a core-rich calculation does not need
+    # the full pair of determinant axes times two occupied axes in memory.
+    return np.asarray([np.linalg.det(s[row][:, occupied].transpose(1, 0, 2))
+                       for row in occupied])
+
+
+@dataclass(frozen=True)
+class RootAnchor:
+    """A dressed CAS vector and occupied MO frame for geometry tracking.
+
+    The vector includes all inactive occupations, without a perturbative
+    outer-space wavefunction. Use aligned molecular coordinate frames.
+    """
+    mol: object = field(repr=False)
+    occupied: np.ndarray = field(repr=False)
+    ci: np.ndarray = field(repr=False)
+    ncore: int
+    ncas: int
+    nelec: tuple
+    root: int
+
+    def overlaps(self, result):
+        """Signed overlaps with each dressed root of the matching spin block."""
+        spin = .5 * (self.nelec[0] - self.nelec[1])
+        block = result.blocks.get(spin)
+        if (block is None or block.nelec != self.nelec or self.ncore != result.ncore
+                or self.ncas != result.ncas or not np.array_equal(
+                    self.mol.atom_charges(), result.mol.atom_charges())):
+            raise ValueError('anchor and target have incompatible atoms, spin or active spaces')
+        cross = gto.intor_cross('int1e_ovlp', self.mol, result.mol)
+        s = self.occupied.T @ cross @ result.mo_coeff[:, :self.ncore + self.ncas]
+        alpha, beta = (_determinant_metric(s, self.ncore, self.ncas, n) for n in self.nelec)
+        projected = alpha.T @ self.ci @ beta
+        values = np.einsum('ab,abr->r', projected, block.ci)
+        if not np.linalg.norm(values) <= 1 + 1.e-7:
+            raise ValueError('invalid dressed-state overlaps')
+        return values
+
+    def check(self, result, root, *, min_overlap=.7, min_margin=.05):
+        """Require a strong, unique match without reordering the new roots."""
+        if not (0. < min_overlap <= 1. and 0. < min_margin <= 1.):
+            raise ValueError('min_overlap and min_margin must be in (0,1]')
+        values = abs(self.overlaps(result))
+        if not isinstance(root, Integral) or isinstance(root, bool) or not 0 <= root < len(values):
+            raise ValueError('invalid root index')
+        target = values[root]
+        other = np.delete(values, root).max(initial=0.)
+        if target < min_overlap or (len(values) > 1 and target-other < min_margin):
+            raise ValueError(f'weak or ambiguous match to anchor for dressed root {root} '
+                             f'(overlap {target:.5g}, closest competitor {other:.5g})')
+        return float(target), float(other)
+
+
 @dataclass
 class Response:
     """Relaxed integral derivatives in the DCD canonical MO basis.
@@ -305,6 +364,9 @@ class Response:
     two: object = field(repr=False)
     overlap: object = field(repr=False)
     diagnostics: dict
+    # ct_mcpdft_grad.Response adds required grid fields positionally.
+    anchor: RootAnchor | None = field(default=None, repr=False, kw_only=True)
+    _fit: object = field(default=None, repr=False, kw_only=True)
 
     def make_rdm1(self, ao_repr=False):
         """Relaxed spin-summed one-electron derivative, including CASSCF response."""
@@ -323,6 +385,13 @@ class Response:
         return (self.mol.atom_charges() @ (self.mol.atom_coords() - origin)
                 - np.einsum('xij,ij->x', r, self.make_rdm1(ao_repr=True)))
 
+    def df_terms(self, atmlst=None):
+        """Primary, auxiliary and metric parts of the fitted ERI gradient."""
+        if self._fit is None:
+            raise ValueError('density fitting was not requested')
+        rows = self._fit.terms(self.mol, _atoms(self.mol, atmlst))
+        return {key: host(value) for key, value in rows.items()}
+
     def gradient(self, atmlst=None):
         """Nuclear gradient in Eh/bohr, in the requested atom order."""
         xp, mol = array_module(self.one), self.mol
@@ -330,19 +399,23 @@ class Response:
         c = xp.asarray(self.mo_coeff)
         one = c @ self.one @ c.T
         overlap = c @ self.overlap @ c.T
-        two = _transform(c, self.two)
         grad = rhf.Gradients(scf.RHF(mol))
         hcore = grad.hcore_generator(mol)
         ds = xp.asarray(grad.get_ovlp(mol))
         out = xp.asarray(grad.grad_nuc(mol, atmlst=list(atoms)))
+        if self._fit is None:
+            two = _transform(c, self.two)
+        else:
+            out += sum(self._fit.terms(mol, atoms).values())
         slices = mol.aoslice_by_atom()
         for k, atom in enumerate(atoms):
             start, end, i, j = slices[atom]
-            shell = (start, end, 0, mol.nbas, 0, mol.nbas, 0, mol.nbas)
-            dg = xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
             out[k] += xp.asarray(hcore(atom)).reshape(3, -1) @ one.ravel()
             out[k] += 2 * ds[:, i:j].reshape(3, -1) @ overlap[i:j].ravel()
-            out[k] -= 4 * dg.reshape(3, -1) @ two[i:j].ravel()
+            if self._fit is None:
+                shell = (start, end, 0, mol.nbas, 0, mol.nbas, 0, mol.nbas)
+                dg = xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1', shls_slice=shell))
+                out[k] -= 4 * dg.reshape(3, -1) @ two[i:j].ravel()
         if not bool(xp.isfinite(out).all()):
             raise RuntimeError('nonfinite analytic nuclear gradient')
         return host(out)
@@ -363,7 +436,8 @@ def _estimate_mb(mc, nfrozen, order, dedicated):
                      + nr*d*(2*a**4 + 2*n*n))
 
 
-def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol):
+def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol,
+           density_fit=None):
     if device not in ('cpu', 'gpu'):
         raise ValueError("device must be 'cpu' or 'gpu'")
     for value, name in ((gap_tol, 'gap_tol'), (stationarity_tol, 'stationarity_tol'),
@@ -380,14 +454,19 @@ def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curva
     if nfrozen > mc.ncore:
         raise ValueError('nfrozen exceeds the number of inactive orbitals')
     mol = mc.mol
+    if density_fit is not None:
+        from ._dcdcas_df import check_fit
+        check_fit(mc, density_fit)
+    elif any(getattr(obj, 'with_df', None) is not None for obj in (mc, mc._scf)):
+        raise NotImplementedError('a fitted CASSCF requires explicit density_fit=mc.with_df')
     frozen = getattr(mc, 'frozen', None)
     if (not (frozen is None or isinstance(frozen, Integral) and frozen == 0)
             or getattr(mc, 'internal_rotation', False) or getattr(mc, 'extrasym', None) is not None
             or any(getattr(obj, k, None) is not None for obj in (mc, mc._scf)
-                   for k in ('with_df', 'with_x2c', 'with_solvent'))
+                   for k in ('with_x2c', 'with_solvent'))
             or mol.has_ecp() or getattr(mol, 'pseudo', None) or hasattr(mol, 'lattice_vectors')):
         raise NotImplementedError('requires ordinary molecular all-electron CASSCF, '
-                                  'exact integrals, no constrained orbital rotations')
+                                  'no constrained orbital rotations')
     if mc.nelecas[0] < mc.nelecas[1]:
         raise ValueError('expected a highest-weight spin reference')
     c = mc.mo_coeff
@@ -404,37 +483,64 @@ def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curva
     return np
 
 
-def response(mc, *, order=1, difference_dedicated=True, nfrozen=0,
+def response(mc, *, root=0, order=1, difference_dedicated=True, nfrozen=0,
              device='cpu', max_det=400, gap_tol=1.e-6, stationarity_tol=1.e-6,
-             curvature_tol=1.e-8):
-    """Analytic derivative of the lowest dressed root including its bias.
+             curvature_tol=1.e-8, anchor=None, min_overlap=.7, min_margin=.05,
+             require_bias_bound=False, density_fit=None):
+    """Analytic derivative of one dressed root including its finite-order bias.
 
+    root is zero-based in the uncorrected dressed ordering. The lowest
+    bare CAS root remains the pole reference. Set anchor to a previous
+    response's anchor to reject weak or ambiguous changes of character.
+    require_bias_bound enforces a sufficient condition for convergence
+    of the infinite bias series when a nonzero order is requested.
+    With a PySCF DF-CASSCF, supply density_fit=mc.with_df explicitly
+    to use the same integrals throughout and differentiate the fit.
     The converged PySCF CASSCF must optimize either the lowest root of
     spin S = M_S or a fixed-weight average of the lowest roots of that
     same spin. Freeze only the lowest separated canonical inactive group
     at the DCD step. Invertible stationary points are permitted.
     """
-    xp = _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol)
+    xp = _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curvature_tol,
+                density_fit)
     if not isinstance(difference_dedicated, (bool, np.bool_)):
         raise ValueError('difference_dedicated must be boolean')
+    if not isinstance(require_bias_bound, (bool, np.bool_)):
+        raise ValueError('require_bias_bound must be boolean')
+    if anchor is not None and not isinstance(anchor, RootAnchor):
+        raise TypeError('anchor must be a RootAnchor')
     estimated = _estimate_mb(mc, nfrozen, order, difference_dedicated)
+    if density_fit is not None:
+        from ._dcdcas_df import Fit, extra_mb
+        estimated += extra_mb(mc)
     if estimated > mc.max_memory:
         raise MemoryError(f'DCD-CAS(2) gradient estimate {estimated:.1f} MB exceeds max_memory')
     res = dcdcas2(mc, order=order, difference_dedicated=difference_dedicated,
-                  nfrozen=nfrozen, max_det=max_det)
+                  nfrozen=nfrozen, max_det=max_det, response_root=root, density_fit=density_fit)
     block = next(iter(res.blocks.values()))
-    if (len(block.e_cas) > 1 and
-            min(block.e_cas[1] - block.e_cas[0],
-                block.e_dressed[1] - block.e_dressed[0]) <= gap_tol):
-        raise ValueError('non-isolated lowest CAS or DCD root')
+    root = block._moment_root
+    others = np.arange(len(block.e_cas)) != root
+    cas_gap = np.diff(block.e_cas[:2]).min(initial=np.inf)
+    dressed_gap = abs(block.e_dressed[others] - block.e_dressed[root]).min(initial=np.inf)
+    if min(cas_gap, dressed_gap) <= gap_tol:
+        raise ValueError('non-isolated lowest CAS or selected DCD root')
+    match = {}
+    if anchor is not None:
+        overlap, next_best = anchor.check(res, root, min_overlap=min_overlap, min_margin=min_margin)
+        match.update(anchor_overlap=overlap, anchor_competitor=next_best)
     weights = _weights(mc, block, stationarity_tol)
     mol, c = res.mol, res.mo_coeff
     ncore, ncas = res.ncore, res.ncas
     a = slice(ncore, ncore + ncas)
     n = len(c)
     h = xp.asarray(c.T @ mc.get_hcore() @ c)
-    g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
-                   .reshape((n,) * 4))
+    if density_fit is None:
+        fit = None
+        g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
+                       .reshape((n,) * 4))
+    else:
+        fit = Fit(xp, density_fit, c, match)
+        g = fit.g
     dc = xp.zeros_like(h)
     dc[:ncore, :ncore] = 2 * xp.eye(ncore)
     fc = h + _jk(g, dc)
@@ -446,14 +552,16 @@ def response(mc, *, order=1, difference_dedicated=True, nfrozen=0,
     adj = Adjoints(xp, act, fc, g, res, block, nfrozen).run(block, difference_dedicated)
     ecore = mol.energy_nuc() + .5 * float((dc * (h + fc)).sum())
     if not abs(ecore + adj.e0 - block.e_cas[0]) < 1.e-9:
-        raise ValueError('inconsistent core and active energies for exact integrals')
+        raise ValueError('inconsistent core and active energies for the integral response')
+    ratio = float(abs(adj.delta) / adj.min_expanded_gap)
+    if order and require_bias_bound and not ratio < 1.:
+        raise ValueError('bias series convergence is not certified for the requested root')
     info = dict(device=device, estimated_memory_mb=estimated, stationarity=ref.residual,
-                cas_gap=float(np.diff(block.e_cas[:2])[0]) if len(block.e_cas) > 1 else np.inf,
-                dressed_gap=(float(np.diff(block.e_dressed[:2])[0])
-                             if len(block.e_dressed) > 1 else np.inf),
-                bias_ratio_bound=float(abs(adj.delta) / adj.min_expanded_gap),
+                root=root, cas_gap=float(cas_gap), dressed_gap=float(dressed_gap),
+                corrected_gap=float(abs(block.e_tot[others] - block.e_tot[root]).min(initial=np.inf)),
+                bias=float(block.bias[root]), bias_shift=float(adj.delta), bias_ratio_bound=ratio,
                 dressing_residual=adj.reconstruction, dressed_z_norm=adj.z_norm,
-                frozen_source=0.)
+                frozen_source=0., **match)
     one, two, x = _integral_derivatives(adj, ref, fc + _jk(g, ref.dm), nfrozen,
                                         gap_tol, stationarity_tol, info)
     ref.relax(one, two, x, curvature_tol, info)
@@ -463,10 +571,14 @@ def response(mc, *, order=1, difference_dedicated=True, nfrozen=0,
         raise RuntimeError('inaccurate relaxed orbital stationarity')
     if not abs(float(one.trace()) - mol.nelectron) < 1.e-8:
         raise RuntimeError('DCD-CAS(2) derivative violates electron conservation')
-    return Response(mol.copy(), c, float(block.e_tot[0]), one, two, -.5 * _sym(f), info)
+    state = RootAnchor(mol.copy(), c[:, :ncore+ncas].copy(), block.ci[..., root].copy(),
+                       ncore, ncas, block.nelec, root)
+    fitted = fit.derivative(two, info) if fit is not None else None
+    return Response(mol.copy(), c, float(block.e_tot[root]), one, two, -.5 * _sym(f),
+                    info, anchor=state, _fit=fitted)
 
 
 def gradient(mc, *, atmlst=None, **options):
-    """Total ground-root DCD-CAS(2) nuclear gradient in Eh/bohr. See response."""
+    """Total selected-root DCD-CAS(2) nuclear gradient in Eh/bohr. See response."""
     atoms = _atoms(mc.mol, atmlst)
     return response(mc, **options).gradient(atoms)

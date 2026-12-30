@@ -128,17 +128,29 @@ class RefDLPNO:
     triples: None, 't0' (semicanonical) or 't' / 't1' (iterative)."""
 
     pair_domains = None
+    cc_spaces = None
+    cc_singles_scale = None
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
                  fragments=None, pair_levels=None, no_triples_fragments=None,
-                 *, mp2_convention='default', **opts):
+                 *, mp2_convention='default', cc_convention='default', cc_singles_scale=None, **opts):
         self.mf = mf
         self.mol = mf.mol
-        self.opt = level_options(pno, opts, mp2_convention)
+        if cc_convention == 'nev_doublet':
+            raise ValueError('nev_doublet requires an open-shell doublet')
+        self.opt = level_options(pno, opts, mp2_convention, cc_convention)
+        if cc_singles_scale is not None:
+            from numbers import Real
+            if cc_convention != 'gross_unordered':
+                raise ValueError("cc_singles_scale requires cc_convention='gross_unordered'")
+            if (isinstance(cc_singles_scale, bool) or not isinstance(cc_singles_scale, Real)
+                    or not np.isfinite(cc_singles_scale) or cc_singles_scale < 0.):
+                raise ValueError('cc_singles_scale must be finite and nonnegative')
+            self.cc_singles_scale = float(cc_singles_scale)
         self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
                                        pair_levels, no_triples_fragments,
-                                       mp2_convention=mp2_convention)
+                                       mp2_convention=mp2_convention, cc_convention=cc_convention)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
@@ -165,6 +177,8 @@ class RefDLPNO:
             print(*args, flush=True)
 
     def nuc_grad_method(self, method='direct', **kwargs):
+        if self.cc_singles_scale is not None:
+            raise NotImplementedError('Independent singles PNOs require an energy calculation')
         if getattr(self, 'fragment_plan', None) is not None:
             mp2 = getattr(self, 'stop_after', None) == 'mp2'
             level = 'mp2' if mp2 else 'ccsd'
@@ -838,6 +852,8 @@ class RefDLPNO:
             self._t1_fock()
             R1 = self._R1()
             R2 = self._R2()
+            if self.cc_spaces is not None:
+                self.cc_spaces.project(R1, R2)
             if active is not None:
                 for p in np.flatnonzero(~active):
                     R2[p].fill(0.)
@@ -849,6 +865,8 @@ class RefDLPNO:
             for p, (i, j) in enumerate(pl.pairs):
                 e = self.e_pno[p]
                 self.T[p] = self.T[p] - R2[p] / (e[:, None] + e[None, :] - f[i, i] - f[j, j])
+            if self.cc_spaces is not None:
+                self.cc_spaces.project(self.T1, self.T)
             flat = diis.update(
                 np.concatenate([t.ravel() for t in self.T1 + self.T]),
                 np.concatenate([r.ravel() for r in R1 + R2]))
@@ -1120,6 +1138,7 @@ class RefDLPNO:
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
             self.e = {}
+            self.cc_spaces = None
             plan.check_method(self, open_shell=False)
         self.setup()
         t = _screen_pairs(self, plan)
@@ -1162,6 +1181,9 @@ class RefDLPNO:
             self.recompute_pnos()
         if plan is not None and plan.subsystem is not None:
             plan.project_cc(self)
+        if self.cc_singles_scale is not None:
+            from .cc_spaces import build
+            self.cc_spaces = build(self)
         self.pno_integrals()
         if self.pair_domains is not None:
             self.pair_domains.screen_integrals(self)

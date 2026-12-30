@@ -62,6 +62,8 @@ def _record(state, name, i, j, values):
 def _validate(state):
     parent = state._base
     plan = parent.fragment_plan
+    if getattr(parent, 'cc_singles_scale', None) is not None:
+        raise NotImplementedError('Independent singles PNOs require an energy calculation')
     if getattr(parent, 'sparse_pairs', False):
         raise NotImplementedError('Fragment gradients require the standard integral backend')
     if (plan.subsystem is not None or plan.strong_model != 'projected'

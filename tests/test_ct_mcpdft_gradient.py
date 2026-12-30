@@ -225,6 +225,25 @@ def test_high_precision_partials():
         assert errors.max() < 5.e-12
 
 
+def test_nh2_active_bond(monkeypatch):
+    # Converged solutions can differ by the identity of the active bond.
+    center = orca._reference('nh2')
+    np.testing.assert_allclose(orca._pair_weights(center), [.98095, .007], atol=2.e-5)
+    for k in (-2, -1, 1, 2):
+        mc = orca._reference('nh2', k, center)
+        ref = orca.load()['nh2']['points'][2+k]
+        assert abs(mc.e_tot - ref['final']) < 2.e-9
+
+    # Reflect the initial guess in y, assigning the pair to the other H.
+    reflected = np.array(orca._NH2_PAIR)
+    reflected[3] *= -1
+    reflected[[5, 6]] = reflected[[6, 5]]
+    monkeypatch.setattr(orca, '_NH2_PAIR', reflected)
+    with pytest.raises(RuntimeError, match='changed bonds'):
+        orca._reference('nh2')
+
+
+
 def test_orca_root_tables():
     scans = orca.load()
     for name, scan in scans.items():

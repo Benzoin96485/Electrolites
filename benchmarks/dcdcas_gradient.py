@@ -10,10 +10,19 @@ from electrolites.dcdcas_grad import response
 
 def reference(atom, basis, ncas, nelecas, *, spin=0, charge=0, nroots=1, weights=None,
               field=None, eri=None, metric=None, previous=None, initial_active=None,
-              initial_mo=None, refine=False):
+              initial_mo=None, refine=False, auxbasis=None, metric_cutoff=None):
     """Tightly converge an independent molecular reference, coordinates in bohr."""
     mol = gto.M(atom=atom, unit='Bohr', basis=basis, charge=charge, spin=spin, verbose=0)
     mf = scf.RHF(mol)
+    if auxbasis is not None:
+        from pyscf import df
+        mf = mf.density_fit(auxbasis=auxbasis)
+        if metric_cutoff is not None:
+            # Deliberate truncation to exercise the moving retained space.
+            fit = mf.with_df
+            fit.auxmol = df.addons.make_auxmol(mol, auxbasis)
+            fit._cderi = df.incore.cholesky_eri(mol, auxmol=fit.auxmol,
+                                               decompose_j2c='eig', lindep=metric_cutoff)
     if field is not None:
         h = mf.get_hcore() + field
         mf.get_hcore = lambda *args: h
@@ -112,11 +121,17 @@ def ground(mc, options):
     return next(iter(dcdcas2(mc, **options).blocks.values())).e_tot[0]
 
 
-def geometry(case, options, *, components=None, device='cpu', step=.002):
+def state_energy(mc, options, root, anchor):
+    result = dcdcas2(mc, density_fit=getattr(mc, 'with_df', None), **options)
+    anchor.check(result, root)
+    return next(iter(result.blocks.values())).e_tot[root]
+
+
+def geometry(case, options, *, root=0, components=None, device='cpu', step=.002):
     """Analytic components and errors, each displaced calculation reoptimized."""
     mc = reference(**case)
     mol = mc.mol
-    r = response(mc, device=device, **options)
+    r = response(mc, root=root, device=device, density_fit=getattr(mc, 'with_df', None), **options)
     grad = r.gradient()
     symbols = [mol.atom_symbol(i) for i in range(mol.natm)]
     if components is None:
@@ -127,12 +142,15 @@ def geometry(case, options, *, components=None, device='cpu', step=.002):
             coords = mol.atom_coords()
             coords[atom, xyz] += h
             displaced = dict(case, atom=list(zip(symbols, coords)))
-            return ground(reference(**displaced, previous=mc), options)
+            m = reference(**displaced, previous=mc)
+            if case.get('auxbasis') and m.with_df.get_naoaux() != mc.with_df.get_naoaux():
+                raise ValueError('auxiliary rank changed at displacement')
+            return state_energy(m, options, root, r.anchor)
         errors.append(finite_difference(energy, step) - grad[atom, xyz])
     return r, grad, np.asarray(errors)
 
 
-def dipole(case, options, *, axis=2, step=1.e-4):
+def dipole(case, options, *, root=0, axis=2, step=1.e-4):
     """Independent uniform-field response including the nuclear contribution."""
     mc = reference(**case)
     mol = mc.mol
@@ -140,12 +158,57 @@ def dipole(case, options, *, axis=2, step=1.e-4):
     nuc = mol.atom_charges() @ mol.atom_coords()[:, axis]
 
     def energy(h):
-        return ground(reference(**case, field=-h*op, previous=mc), options) + h*nuc
-    r = response(mc, **options)
+        return state_energy(reference(**case, field=-h*op, previous=mc),
+                            options, root, r.anchor) + h*nuc
+    r = response(mc, root=root, density_fit=getattr(mc, 'with_df', None), **options)
     return r.dipole()[axis], finite_difference(energy, step) - r.dipole()[axis]
 
 
-def explicit_h4(mc, *, difference_dedicated, order):
+def fitted_terms(case, options, *, root=1, atom=1, axis=2, step=.002):
+    """Separate finite changes of the primary, auxiliary and metric centres.
+
+    Contract each fitted ERI with the fixed relaxed MO pair derivative.
+    In the frozen-projector control, vary the metric in the *original*
+    retained basis to quantify the missing cross-space term.
+    """
+    from pyscf import df
+
+    mc = reference(**case)
+    r = response(mc, root=root, density_fit=mc.with_df, **options)
+    actual = {k: t[0, axis] for k, t in r.df_terms([atom]).items()}
+    mol, aux, rank = mc.mol, mc.with_df.auxmol, mc.with_df.get_naoaux()
+    keep = np.linalg.eigh(aux.intor('int2c2e'))[1][:, -rank:]
+
+    def value(delta, part):
+        coords = mol.atom_coords()
+        coords[atom, axis] += delta
+        displaced = mol.set_geom_(coords, unit='Bohr', inplace=False)
+        moved = df.addons.make_auxmol(displaced, mc.with_df.auxbasis)
+        basis = displaced if part == 'primary' else mol
+        fit = moved if part == 'auxiliary' else aux
+        metric = (moved if part in ('metric', 'fixed') else aux).intor('int2c2e')
+        b = df.incore.aux_e2(basis, fit).transpose(2, 0, 1)
+        b = (r.mo_coeff.T @ b @ r.mo_coeff).reshape(aux.nao, -1)
+        if part == 'fixed':
+            p = keep
+        elif rank < aux.nao:
+            vals, u = np.linalg.eigh(metric)
+            if np.count_nonzero(vals > case['metric_cutoff']) != rank:
+                raise ValueError('rank changed in the metric perturbation')
+            p = u[:, -rank:]
+        else:
+            p = np.eye(rank)
+        bp = p.T @ b
+        eri = bp.T @ np.linalg.solve(p.T @ metric @ p, bp)
+        return float((r.two * eri.reshape(r.two.shape)).sum())
+
+    errors = {key: finite_difference(lambda delta: value(delta, key), step) - v
+              for key, v in actual.items()}
+    frozen = finite_difference(lambda delta: value(delta, 'fixed'), step)[-1]
+    return actual, errors, frozen - actual['metric']
+
+
+def explicit_h4(mc, *, difference_dedicated, order, root=0, cutoff=None):
     """All 36 determinants in H4, one inactive, two active, one virtual.
 
     No DCD-CAS(2) solver, canonical Fock orbitals, pole decomposition,
@@ -157,10 +220,27 @@ def explicit_h4(mc, *, difference_dedicated, order):
     assert c.shape == (4, 4) and mc.ncore == 1 and mc.ncas == 2
     sp = FullSpace(4, (2, 2))
     h = c.T @ mc.get_hcore() @ c
-    eri = mc._scf._eri
-    if eri is None:
-        eri = mc.mol.intor('int2e')
-    g = ao2mo.incore.full(eri, c, compact=False).reshape((4,) * 4)
+    fit = getattr(mc, 'with_df', None)
+    if fit is None:
+        eri = mc._scf._eri
+        if eri is None:
+            eri = mc.mol.intor('int2e')
+        g = ao2mo.incore.full(eri, c, compact=False).reshape((4,) * 4)
+    else:
+        # Use raw integrals and solve in the AO pair basis. No stored
+        # fitting factors or MO integral builder enter this reference.
+        from pyscf import df
+
+        b = df.incore.aux_e2(mc.mol, fit.auxmol).reshape(16, -1)
+        v = fit.auxmol.intor('int2c2e')
+        if cutoff is not None:
+            values, vectors = np.linalg.eigh(v)
+            keep = vectors[:, values > cutoff]
+            if keep.shape[1] != fit.get_naoaux():
+                raise ValueError('unexpected retained rank in the H4 reference')
+            b, v = b @ keep, keep.T @ v @ keep
+        eri = (b @ np.linalg.solve(v, b.T)).reshape((4,) * 4)
+        g = np.einsum('pqrs,pi,qj,rk,sl->ijkl', eri, c, c, c, c, optimize=True)
     # Three orthonormal singlets in the four-dimensional CASCI space.
     basis = [np.diag([1., 0.]), np.diag([0., 1.]), np.fliplr(np.eye(2))/np.sqrt(2.)]
     cas = np.array([embed_ci(ci, 1, 2, (1, 1), 4)[0] for ci in basis])
@@ -196,20 +276,41 @@ def explicit_h4(mc, *, difference_dedicated, order):
         v, d = v[~drop], d[np.ix_(~drop, ~drop)]
     x = np.linalg.solve(d, v)
     level, rot = np.linalg.eigh(hdd - v.T @ x)
-    root = rot[:, 0]
-    delta = root @ hcas @ root - e[0]
-    total = level[0] + mc.mol.energy_nuc()
+    vector = rot[:, root]
+    delta = vector @ hcas @ vector - e[0]
+    total = level[root] + mc.mol.energy_nuc()
     for k in range(1, order + 1):
         x = np.linalg.solve(d, x)
-        total -= delta**k * (root @ v.T @ x @ root)
+        total -= delta**k * (vector @ v.T @ x @ vector)
     return total
 
 
-def integral_check(*, dedicated=True, step=2.e-4):
-    """Reoptimize H4 for independent random dh, dERI and dS perturbations."""
-    case = dict(CASES['h4'], ncas=2, nelecas=2)
+def fitted_h4(*, root=1, dedicated=True, cutoff=None, step=.002):
+    """Compare a hydrogen z derivative with a full-space determinant calculation."""
+    case = dict(CASES['h4'], ncas=2, nelecas=2, refine=True,
+                auxbasis='weigend', metric_cutoff=cutoff)
     mc = reference(**case)
-    options = dict(difference_dedicated=dedicated, order=2)
+    options = dict(difference_dedicated=dedicated, order=2, root=root)
+    r = response(mc, density_fit=mc.with_df, **options)
+    g = r.gradient([1])[0, 2]
+
+    def energy(delta):
+        coords = mc.mol.atom_coords()
+        coords[1, 2] += delta
+        geom = dict(case, atom=[('H', xyz) for xyz in coords])
+        trial = reference(**geom, previous=mc)
+        if trial.with_df.get_naoaux() != mc.with_df.get_naoaux():
+            raise ValueError('auxiliary rank changed in the explicit H4 check')
+        return explicit_h4(trial, cutoff=cutoff, **options)
+
+    return r.e_tot - explicit_h4(mc, cutoff=cutoff, **options), g, finite_difference(energy, step) - g
+
+
+def integral_check(*, dedicated=True, step=2.e-4, root=0, order=2, refine=False):
+    """Reoptimize H4 for independent random dh, dERI and dS perturbations."""
+    case = dict(CASES['h4'], ncas=2, nelecas=2, refine=refine)
+    mc = reference(**case)
+    options = dict(difference_dedicated=dedicated, order=order, root=root)
     r = response(mc, **options)
     c = r.mo_coeff
     rng = np.random.default_rng(378)
@@ -231,7 +332,7 @@ def integral_check(*, dedicated=True, step=2.e-4):
     return r.e_tot - explicit_h4(mc, **options), np.asarray(vals), np.array(errors)
 
 
-def avoided_crossing(radius, device='cpu'):
+def avoided_crossing(radius, device='cpu', root=0):
     """Two-singlet LiF. Use saved orbitals only to select the active branch."""
     from benchmarks.dcdcas import load, reference as archived
 
@@ -242,44 +343,62 @@ def avoided_crossing(radius, device='cpu'):
         return reference(atom=f'Li 0 0 0; F 0 0 {r:.12f}', previous=start, **case)
 
     mc = molecule(radius, prev)
-    weight = dcdcas2(mc).blocks[0.].coeff[0, 0]**2
-    gradients = [response(mc, order=k, device=device).gradient([1])[0, 2] for k in range(3)]
+    weight = dcdcas2(mc).blocks[0.].coeff[root, root]**2
+    states = [response(mc, root=root, order=k, device=device) for k in range(3)]
+    gradients = [state.gradient([1])[0, 2] for state in states]
 
     def energy(h):
         m = molecule(radius + h, mc)
-        return np.array([ground(m, dict(order=k)) for k in range(3)])
+        return np.array([state_energy(m, dict(order=k), root, states[k].anchor)
+                         for k in range(3)])
     return weight, np.array(gradients), finite_difference(energy, .004) - gradients
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gpu', action='store_true', help='use CUDA for the analytic gradient')
+    parser.add_argument('--root', type=int, default=0, help='zero-based dressed root')
+    parser.add_argument('--refine', action='store_true', help='tighten every orbital solution')
+    parser.add_argument('--auxbasis', help='use the same DF basis on every geometry')
+    parser.add_argument('--metric-cutoff', type=float, help='truncate the Coulomb metric explicitly')
     parser.add_argument('--cases', nargs='+', choices=CASES, default=['sa', 'ch2', 'beh', 'nh2'])
-    parser.add_argument('--integrals', action='store_true', help='also check H4 and fields on CPU')
+    parser.add_argument('--integrals', action='store_true',
+                        help='also check fields and H4 or the individual fitted terms on CPU')
     parser.add_argument('--lif', action='store_true', help='check strong mixing near the crossing')
     parser.add_argument('--single-component', action='store_true',
                         help='check atom 1, z at 0.004 and 0.002 bohr')
     args = parser.parse_args()
+    if args.metric_cutoff is not None and not args.auxbasis:
+        parser.error('--metric-cutoff requires --auxbasis')
+    if args.lif and args.auxbasis:
+        parser.error('the LiF crossing control uses exact integrals')
     device = 'gpu' if args.gpu else 'cpu'
     if args.lif:
         for radius in (7., 7.5, 8.):
-            print('LiF', radius, 'weight, derivatives and errors', avoided_crossing(radius, device))
+            print('LiF', radius, 'weight, derivatives and errors',
+                  avoided_crossing(radius, device, args.root))
     for name in args.cases:
         freeze = 2 if name == 'n2' else int(name.startswith('water') or name in ('ch2', 'nh2-large'))
         options = dict(order=2, nfrozen=freeze,
                        difference_dedicated=name != 'beh')
         axes = [(1, 2)] if args.single_component else None
         step = .004 if axes else .002
-        r, g, err = geometry(CASES[name], options, device=device, components=axes, step=step)
+        case = dict(CASES[name], refine=True) if args.refine else CASES[name]
+        if args.auxbasis:
+            case = dict(case, auxbasis=args.auxbasis, metric_cutoff=args.metric_cutoff)
+        r, g, err = geometry(case, options, root=args.root, device=device, components=axes, step=step)
         print(name, r.e_tot, r.diagnostics)
         print('gradient', g)
         print(f'max |error|, {step}, {step/2} bohr and Richardson', abs(err).max(axis=0))
         if args.integrals:
-            print('mu_z, errors', dipole(CASES[name], options))
-    if args.integrals:
+            print('mu_z, errors', dipole(case, options, root=args.root))
+            if args.auxbasis:
+                print('df terms, errors, frozen projector', fitted_terms(case, options, root=args.root))
+    if args.integrals and not args.auxbasis:
         for dd in (False, True):
             print('H4, dedicated', dd, 'energy delta, dh / dERI / dS, errors',
-                  integral_check(dedicated=dd))
+                  integral_check(dedicated=dd, root=args.root, refine=args.refine,
+                                 step=1.e-4 if args.refine else 2.e-4))
 
 
 if __name__ == '__main__':

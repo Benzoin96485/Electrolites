@@ -348,18 +348,29 @@ the bond, oriented either along $z$ or along $(0,0.6,0.8)$.
 | N₂, CAS(6,6)/6-31G | −21.354 | 0.0723964486 | +2.88e−4 | +7.12e−5 | −8.43e−7 |
 | N₂, same, tilted | −21.254 | 0.0723959729 | +2.87e−4 | +7.02e−5 | −1.86e−6 |
 
-**NH₂ active pair.** Two distinct CASSCF stationary solutions exist
-for the small NH₂ calculation. Starting with the default ROHF orbitals
-gives −54.85232225153 Eh and active occupations (1.97598, 1, 0.02402).
-This is the branch used for the all-component internal checks. For
-the ORCA comparison, start with orbitals from the geometry with both
-hydrogen $z$ coordinates interchanged. Project onto the actual geometry
-and solve again. This yields −54.85305870158 Eh and occupations
-(1.97443, 1, 0.02557), matching ORCA's −54.853058701506 Eh and printed
-(1.9744, 1, 0.0256). The two solutions localize the active pair on
-different N–H bonds. Their ctPBE derivatives differ by 0.00138 Eh/bohr.
-Comparing states solely by energy ordering across optimizations would
-give a misleading gradient discrepancy.
+**NH₂ active pair.** The small NH₂ calculation has several CASSCF
+stationary solutions. The solution used in the internal checks gives
+−54.85232225153 Eh and active occupations (1.97598, 1, 0.02402).
+The longer-bond branch gives −54.85305870158 Eh and occupations
+(1.97443, 1, 0.02557), matching ORCA's −54.853058701506 Eh and
+printed (1.9744, 1, 0.0256). Their ctPBE derivatives differ by
+0.00138 Eh/bohr.
+
+Projecting an optimized solution from the geometry with the hydrogen
+`z` coordinates exchanged selected the longer bond in 29 of 35 repeats
+at one to three threads. Five reached the shorter-bond solution and
+one reached −54.84364249038 Eh. The diagonal active-space projector
+in the symmetrically orthogonalized AO basis distinguishes them.
+The two H 1s weights were (0.981, 0.007), (0.007, 0.981) and
+(0.493, 0.507), respectively. All three met the convergence thresholds.
+
+The [comparison script](../benchmarks/ct_mcpdft_gradient_orca.py)
+now orthogonalizes a rounded PySCF initial guess for the longer bond.
+It fully reoptimizes the orbitals and CI at every geometry and requires
+weights above 0.9 on H1 and below 0.1 on H2. The check uses no target
+energy. Two passes at each of one through four threads reproduced
+all five reference points within 8.1e−11 Eh. Reflecting the initial
+orbitals selects the wrong bond and must fail the check.
 
 **N₂ orientation.** With steps of 0.01 and 0.005 bohr the axial
 extrapolation changes the last N₂ axial discrepancy to −8.31e−7.

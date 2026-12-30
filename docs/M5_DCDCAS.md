@@ -75,10 +75,13 @@ atomic triplets, never remove an orbital.
 
 ### Nuclear gradients and relaxed derivatives
 
-`electrolites.dcdcas_grad.response(mc)` differentiates the lowest
+`electrolites.dcdcas_grad.response(mc, root=1)` differentiates the second
 dressed root including its bias correction and CASSCF orbital and CI
-response. See [analytic gradients](M5_DCDCAS_GRADIENTS.md) for
-the reference requirements, exact-integral CPU and GPU paths, and
+response. The default `root=0` selects the lowest dressed root. For
+a fitted CASSCF pass `density_fit=mc.with_df` to include the response
+of the auxiliary basis and Coulomb metric.
+See [analytic gradients](M5_DCDCAS_GRADIENTS.md) for
+the reference requirements, exact and fitted CPU and GPU paths, and
 finite-difference checks against ORCA 7 and explicit determinants.
 
 ### Spin-dependent properties
@@ -253,7 +256,7 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 ## Limits
 
 - The method is only nearly size consistent, see the published values above.
-- Analytic nuclear gradients cover an isolated lowest root of one spin
+- Analytic nuclear gradients cover isolated dressed roots of one spin
   after stationary CASSCF. The energy object's remixed density remains
   the zeroth-order density.
 - Hyperfine operators are nonrelativistic: no picture change and no nuclei with an
@@ -271,8 +274,9 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 - A denominator below 1e-3 Eh raises an error and one below 0.1 Eh gives a
   warning. No level shift is offered.
 - ECP and X2C references pass through `mc.get_hcore()` but were not compared
-  with ORCA. The density-fitted path was checked with a complete decomposition
-  of the integrals, not against RI-DCD-CAS(2) of ORCA.
+  with ORCA. The fitted path was checked with a complete decomposition
+  of the integrals and against [ORCA 7 RI-DCD-CAS(2) scans](M5_DCDCAS_GRADIENTS.md#density-fitting-and-motion-of-the-auxiliary-basis)
+  for the two lowest singlets of LiH/6-31G with def2/JK.
 
 ## Sources
 

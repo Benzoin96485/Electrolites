@@ -9,10 +9,51 @@ from scipy.linalg import block_diag
 
 from benchmarks.hfld_nev import ARCHIVE, NAMES, inputs, solve, summary
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
-from electrolites.hfld_nev import _density, _frame, _project, _ump2, validate_reference
+from electrolites.hfld_nev import _density, _frame, _project, _ump2, somo_fock, validate_reference
 
 
 REF = json.loads(ARCHIVE.read_text())
+
+
+def test_auxiliary_somo_denominator_and_sign():
+    eps = np.array([.1, .3, .5])
+    k = np.arange(16.).reshape(4, 4)
+    k += k.T
+    opt = dict(somo=True, diagonal=True, fia=None)
+    for mode, f in (('paper', -.325), ('removal', .325)):
+        s = SimpleNamespace(nev_somo=mode)
+        fi = somo_fock(s, -.325, eps)
+        d, energy = _density(k, eps, fi, None, None, None, **opt)
+        den = 2*f - np.add.outer(eps, eps)
+        t = k[:-1, :-1]/den
+        np.testing.assert_allclose(d, t.T @ t, rtol=1e-14, atol=1e-11)
+        assert energy == 0.
+        assert s.nev_somo_gap == pytest.approx(np.min(abs(den)))
+        assert s.nev_somo_positive == np.count_nonzero(den > 0.)
+    s = SimpleNamespace(nev_somo='removal')
+    with pytest.raises(ValueError, match='denominator'):
+        _density(k, eps, somo_fock(s, -.5, eps), None, None, None, **opt)
+    assert s.nev_somo_gap == 0.
+    s.nev_somo = 'unrecognized'
+    with pytest.raises(ValueError, match='nev_somo'):
+        somo_fock(s, -.5, eps)
+
+
+def test_somo_sign_control_preserves_physical_pair_spaces():
+    name = 'water_oh_fixed'
+    config = inputs(name)
+    a = summary(*solve(*config, gpu=False))
+    b = summary(*solve(*config, gpu=False, somo='removal'))
+    assert (a['nev_somo'], b['nev_somo']) == ('paper', 'removal')
+    assert (a['pp_rank'], b['pp_rank']) == (15, 19)
+    assert (a['pp_positive'], b['pp_positive']) == (0, 6)
+    assert .019 < b['pp_min_gap'] < .021
+    assert abs(a['pp'] - REF[name]['pp']) > 2e-6
+    assert abs(b['pp'] - REF[name]['pp']) < 1e-10
+    for key in ('ii', 'ij', 'ip', 'pao', 'pno', 'zero'):
+        np.testing.assert_allclose(a[key], b[key], atol=1e-10, rtol=0.)
+    assert abs(a['energy']['weak'] - b['energy']['weak']) < 1e-12
+    assert 1.e-8 < a['energy']['singles'] - b['energy']['singles'] < 2.e-8
 
 
 def test_active_pair_couplings():

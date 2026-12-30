@@ -141,7 +141,18 @@ class Pressure(lib.StreamObject):
         self._weight = p*area*on
         self._weight1 = p*(on+area*on1)
         self._omega = np.pi*np.log(2.)/area
+        self._built_for = None if self.follows_density else self._parameters()
         return self
+
+    def _parameters(self):
+        """Static geometry, radial table and model used to build the pressure integrals."""
+        table = self.radii_table
+        if table is not None:
+            table = tuple(table.items()) if isinstance(table, dict) else np.asarray(table).tobytes()
+        blend = None if self.blend is None else tuple(self.blend)
+        return (self.mol.atom_coords().tobytes(), self.gostshyp, self.pv, self.suppress_negative,
+                self.surface_discretization_method.upper(), self.lebedev_order, self.vdw_scale,
+                self.r_probe, table, blend, self.scheme, self.isovalue)
 
     # ---- cavity work ----------------------------------------------------
     def volume(self):
@@ -150,11 +161,30 @@ class Pressure(lib.StreamObject):
             self.build()
         return self.surface.volume()
 
+    def volume_hessian(self):
+        """Analytic volume Hessian, (atom, atom, xyz, xyz) in bohr."""
+        from ._pressure_hessian import volume_hessian
+        return volume_hessian(self)
+
+    def fixed_derivatives(self, dm):
+        """Static, fixed AO density pressure Hessian and nuclear Fock derivative.
+
+        Returns host arrays (atom, atom, xyz, xyz) and (atom, xyz, AO, AO).
+        Use mf.Hessian().kernel() for the total, orbitally relaxed Hessian.
+        """
+        if self.gostshyp:
+            from ._pressure_gostshyp import fixed
+            return fixed(self, dm)
+        return self.pv*GPA*self.volume_hessian(), np.zeros((self.mol.natm, 3, self.mol.nao,
+                                                          self.mol.nao))
+
     # ---- three-center overlaps ------------------------------------------
     def _aux(self, block):
         """s shells G_i and p shells grad G_i on a block of active points."""
-        return gaussian_shells(self.surface['grid_coords'][self._active[block]],
-                               self._omega[block])
+        shells = gaussian_shells(self.surface['grid_coords'][self._active[block]], self._omega[block])
+        for aux in shells:
+            aux.cart = self.mol.cart
+        return shells
 
     def _overlaps(self, block, name='int3c1e', aosym='s2ij'):
         """<mu|G|nu> and <mu|n.grad G|nu>, or the same with the operator of name."""
@@ -354,13 +384,26 @@ class SCFWithPressure:
     def __init__(self, mf, model):
         self.__dict__.update(mf.__dict__)
         self.with_pressure = model
+        self._pressure_reference = None
+
+    def _pressure_settings(self):
+        solvent = getattr(self, 'with_solvent', None)
+        radii = getattr(solvent, 'radii_table', None)
+        if radii is not None:
+            radii = tuple(radii.items()) if isinstance(radii, dict) else host(radii).tobytes()
+        return (self.with_pressure._parameters(), str(getattr(self, 'xc', '')),
+                getattr(self, 'omega', None), getattr(solvent, 'method', None),
+                getattr(solvent, 'eps', None), getattr(solvent, 'lebedev_order', None),
+                getattr(solvent, 'vdw_scale', None), getattr(solvent, 'r_probe', None),
+                radii, getattr(solvent, 'surface_discretization_method', None))
 
     def undo_pressure(self):
         obj = lib.view(self, lib.drop_class(self.__class__, SCFWithPressure, 'Pressure'))
-        del obj.with_pressure
+        del obj.with_pressure, obj._pressure_reference
         return obj
 
     def reset(self, mol=None):
+        self._pressure_reference = None
         self.with_pressure.reset(mol)
         return super().reset(mol)
 
@@ -411,6 +454,8 @@ class SCFWithPressure:
 
     def _finalize(self):
         out = super()._finalize()
+        if not self.with_pressure.follows_density:
+            self._pressure_reference = self._pressure_settings()
         n = self.with_pressure.info.get('negative', 0)
         if n:
             logger.warn(self, 'GOSTSHYP: %d negative pressure amplitudes (%s). Density leaks out '
@@ -454,11 +499,13 @@ class SCFWithPressure:
 
     def _moved(self, mf):
         m = self.with_pressure
-        return attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
-                      radii_table=m.radii_table, lebedev_order=m.lebedev_order,
-                      surface_discretization_method=m.surface_discretization_method,
-                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
-                      isovalue=m.isovalue)
+        out = attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
+                     radii_table=m.radii_table, lebedev_order=m.lebedev_order,
+                     surface_discretization_method=m.surface_discretization_method,
+                     suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
+                     isovalue=m.isovalue)
+        out._pressure_reference = self._pressure_reference
+        return out
 
     def to_gpu(self):
         return self._moved(self.undo_pressure().to_gpu())
@@ -470,7 +517,12 @@ class SCFWithPressure:
     PCM = _first('PCM')
     SMD = _first('SMD')
     x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
-    Hessian = _missing('the analytic Hessian')
+
+    def Hessian(self):
+        """Total analytic nuclear Hessian including static pressure."""
+        from ._pressure_hessian import PressureHessian
+        return PressureHessian(self)
+
     TDA = TDHF = TDDFT = CasidaTDDFT = _missing('linear-response TDDFT')
     MP2 = CISD = CCSD = CASCI = CASSCF = _missing('a correlated method')
 

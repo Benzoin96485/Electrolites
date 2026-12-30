@@ -289,6 +289,9 @@ register('mp5', 'mp5',
 register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
+register('adc_ops', 'adc_ops',
+         doc='[G08, G12] EE-ADC(2) absorption and circular dichroism for RHF and UHF, '
+             'including core spectra, second-order multipoles and transverse plane waves')
 register('adc_population', 'adc_population',
          doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
              'orbitals and doublet Dyson analysis on CPU and GPU')
@@ -323,6 +326,12 @@ register('ct_mcpdft', 'ct_mcpdft',
 register('ct_mcpdft_grad', 'ct_mcpdft_grad',
          doc='[H11, M4] Nuclear gradients, relaxed densities and dipoles of '
              'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU.')
+register('dmrg', 'dmrg',
+         doc='[H02, M4] Spin-adapted DMRG-CI and DMRG-SCF, root tracking, '
+             'ordinary and transition densities. Requires an optional block2 interpreter.')
+register('dmrg_nevpt2', 'dmrg_nevpt2',
+         doc='[H02, M4] SC, FIC and quasi-degenerate DMRG-NEVPT2 on CPU or GPU '
+             'using dense four-particle densities and checked Hamiltonian action.')
 register('selected_ci', 'selected_ci',
          doc='[H02, M4] Iterative configuration or determinant selection in CASCI and '
              'CASSCF, perturbative corrections and extrapolation. Requires the selected-ci extra.')
@@ -343,7 +352,7 @@ register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',
          doc='[H10, M5] Analytic nuclear gradients, relaxed densities and dipoles of '
-             'the isolated lowest DCD-CAS(2) spin-block root on CPU or GPU.')
+             'isolated DCD-CAS(2) roots with exact or fitted integrals on CPU or GPU.')
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[H02, H13, R1] FIC- (= PC-) and SC-NEVPT2 on CPU or GPU '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
@@ -370,7 +379,7 @@ register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
-         doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies and gradients.')
+         doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')
@@ -466,7 +475,7 @@ register('mp2_magnetic', 'mp2_magnetic',
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
-             'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')
+             'spin-spin ZFS, closed-shell nuclear couplings and longitudinal UHF spin response.')
 register('dlpno_hfc', 'dlpno_hfc',
          doc='[F05] High-spin DLPNO-CCSD first-order densities, HFC and EFG '
              'in ordinary PNO spaces, with QRO and ROHF references.')
@@ -486,8 +495,8 @@ register('anharmonic', 'anharmonic',
          doc='[I13, M3] Semiquartic force fields, zero-point corrections, VPT2, GVPT2 '
              'and near-IR overtones from electronic derivatives or a supplied field.')
 register('rraman', 'rraman',
-         doc='[roadmap G14/I13] Zero-temperature resonant Raman from vertical gradients '
-             'or supplied harmonic surfaces with Duschinsky mixing.')
+         doc='[roadmap G14/I13] Thermal resonance Raman from vertical gradients or '
+             'two Hessians with Duschinsky mixing, linear dipoles and CUDA spectra.')
 register('vibronic', 'vibronic',
          doc='[roadmap G14] Thermal absorption, fluorescence and radiative rates '
              'with Duschinsky mixing, linear dipole derivatives and CPU or GPU quadrature.')
@@ -512,15 +521,15 @@ register('ssc', 'ssc_gpu',
 register('nbo', 'nbo',
          doc='[J02] Natural populations, bond orbitals and NLMOs, deletion energies and .47 export.')
 register('ncs', 'ncs',
-         doc='[J02] GIAO chemical shielding contributions by natural bond orbital and atom.')
+         doc='[J02] GIAO shielding by natural bond orbital and atom in vacuum or C-PCM.')
 register('cas_pcm', 'cas_pcm',
          doc='[H03] Equilibrium CASCI and CASSCF reaction fields with optional point groups.')
 register('magnetizability', 'magnetizability',
-         doc='[I04, I06] Orbital magnetizabilities with vacuum or C-PCM and vacuum '
-             'spin-rotation and rotational g tensors.')
+         doc='[I04, I06] Orbital magnetizability in vacuum or C-PCM with optional scalar '
+             'ECP paths. Vacuum spin-rotation and rotational g tensors.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
-             'NICS and nuclear spin couplings at the SCF level.')
+             'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')
 register('pnmr', 'pnmr',
          doc='[I05, M3] Thermal spin shielding with zero-field splitting, '
              'state sums, susceptibility and point-dipole estimates.')
@@ -599,6 +608,9 @@ register('triplet_grad', 'triplet_grad',
              'from conventional molecular RHF/RKS on CPU or GPU, including '
              'moving grids, LR-C-PCM and cavity derivatives.')
 
+register('cis_d_grad', 'cis_d_grad',
+         doc='[G05] Analytic gradients and permanent dipoles for spin-scaled '
+             'RI-CIS(D) states on a conventional RHF reference')
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
@@ -692,8 +704,8 @@ register('td_hessian', 'td_hessian',
          doc='[G01, G02, M3] Analytic Hessians for isolated restricted full TDHF and '
              'TDDFT singlets and triplets in vacuum and LR-C-PCM')
 register('td_response', 'td_response',
-         doc='[G01, I11, I13, M3] Static electric response and harmonic IR of isolated '
-             'full TDHF and TDDFT states, including LR-C-PCM')
+         doc='[G01, I11–I13, M3] Static response, first hyperpolarizability, IR and '
+             'Raman of isolated full TDHF and TDDFT states, including LR-C-PCM')
 register('tda_hessian', 'tda_hessian',
          doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
@@ -725,6 +737,10 @@ register('magnetic_pc', 'magnetic_pc',
          doc='[B02, M6] Scalar DKH, X2C and ZORA spin and nucleus-orbit '
              'magnetic operators with point or Gaussian magnetization')
 
+register('dkh_hfc', 'dkh_hfc',
+         doc='[B02/I02, M6] One-electron DKH spin-orbit hyperfine response '
+             'and explicit mixed terms for open-shell HF and KS')
+
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
              'spin hyperfine tensors with analytic HF and KS nuclear derivatives '
@@ -755,7 +771,8 @@ register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
              'algorithm) and high-spin open shell (ROHF / QRO), Loose / Normal '
-             '/ Tight PNO, multi-level energies via fragments and pair_levels, '
+             '/ Tight PNO, optional RHF gross populations, independent singles and NEV doublets, '
+             'multi-level energies via fragments and pair_levels, '
              'and local energy decomposition via led=True '
              '(dlpno_ccsd_t.DLPNO_CCSD_T, mf.DLPNO_CCSD_T)')
 

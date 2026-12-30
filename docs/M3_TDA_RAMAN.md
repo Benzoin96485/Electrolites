@@ -3,7 +3,8 @@
 Use these functions for **one isolated electronic state** on a real,
 closed-shell RHF or RKS reference. The static field probes the energy
 of that state at fixed nuclei. The harmonic Raman calculation describes
-vibrations on its own potential energy surface. For frequency-dependent
+vibrations on its own potential energy surface. For a stable full X/Y root use
+[td_response](M3_TD_RAMAN.md). For frequency-dependent
 scattering through several electronic states see [resonance
 Raman](M3_RRAMAN.md).
 

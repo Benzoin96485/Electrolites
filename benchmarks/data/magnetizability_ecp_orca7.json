@@ -1,0 +1,257 @@
+{
+ "version": "ORCA 7.0.0",
+ "cases": {
+  "rb": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 1 1\nRb 0.00000000 0.00000000 0.00000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -4.265599703840367,
+     3.187780459053696e-11,
+     5.807143084194953e-11
+    ],
+    [
+     3.187780459053696e-11,
+     -4.265599703852826,
+     -4.9414364905450076e-11
+    ],
+    [
+     5.807143084194953e-11,
+     -4.9414364905450076e-11,
+     -4.26559970377339
+    ]
+   ],
+   "energy": -23.662541458081
+  },
+  "rb_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 1 1\nRb 2.80000000 -1.10000000 3.70000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -4.26559970340942,
+     -9.482183404908679e-11,
+     -7.601529511735128e-12
+    ],
+    [
+     -9.482183404908679e-11,
+     -4.265599703320556,
+     3.9135312873685774e-11
+    ],
+    [
+     -7.601529511735128e-12,
+     3.9135312873685774e-11,
+     -4.2655997034278075
+    ]
+   ],
+   "energy": -23.662541458081
+  },
+  "rbh": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -6.166504634403566,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -6.166504634403606,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -6.5425902617893605
+    ]
+   ],
+   "energy": -24.326647752849
+  },
+  "rbh_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nRb 2.80000000 -1.10000000 3.70000000\nH 2.80000000 -1.10000000 8.17000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -6.16650463607291,
+     -3.3633781315600686e-09,
+     0.0
+    ],
+    [
+     -3.3633781315600686e-09,
+     -6.166504643312674,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -6.542590262141086
+    ]
+   ],
+   "energy": -24.326647752849
+  },
+  "hi": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -10.280082492295737,
+     0.0017516231975282237,
+     -0.031323176492598415
+    ],
+    [
+     0.0017516231975282237,
+     -10.279336701615708,
+     0.025356849536653174
+    ],
+    [
+     -0.031323176492598415,
+     0.025356849536653174,
+     -10.73135907943033
+    ]
+   ],
+   "energy": -297.231482599156
+  },
+  "hi_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nI 2.80000000 -1.10000000 3.70000000\nH 3.01000000 -1.27000000 6.74000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -10.280082496339757,
+     0.0017516165571068165,
+     -0.03132317658475162
+    ],
+    [
+     0.0017516165571068165,
+     -10.279336706611216,
+     0.025356849715342397
+    ],
+    [
+     -0.03132317658475162,
+     0.025356849715342397,
+     -10.731359079413954
+    ]
+   ],
+   "energy": -297.231482599156
+  },
+  "inh": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nIn 0.00000000 0.00000000 0.00000000\nH 0.20000000 0.31000000 3.47000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -2.406577982273891,
+     -0.030314876055207156,
+     -0.3393303296501912
+    ],
+    [
+     -0.030314876055207156,
+     -2.434008048109785,
+     -0.5259619527449274
+    ],
+    [
+     -0.3393303296501912,
+     -0.5259619527449274,
+     -8.274388439312998
+    ]
+   ],
+   "energy": -189.771875757529
+  },
+  "inh_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nIn 2.80000000 -1.10000000 3.70000000\nH 3.00000000 -0.79000000 7.17000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -2.406577339087322,
+     -0.030314506370927807,
+     -0.3393303997491439
+    ],
+    [
+     -0.030314506370927807,
+     -2.434008814145801,
+     -0.525961905617578
+    ],
+    [
+     -0.3393303997491439,
+     -0.525961905617578,
+     -8.274388439482586
+    ]
+   ],
+   "energy": -189.771875757529
+  },
+  "rb2": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 -3.95000000\nRb 0.00000000 0.00000000 3.95000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -23.460641845514207,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -23.460641845514836,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -20.798375013307314
+    ]
+   ],
+   "energy": -47.597800746461
+  },
+  "rb2_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nRb 2.80000000 -1.10000000 -0.25000000\nRb 2.80000000 -1.10000000 7.65000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -23.46064184921612,
+     2.990060643526249e-09,
+     0.0
+    ],
+    [
+     2.990060643526249e-09,
+     -23.46064184279706,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -20.79837501585145
+    ]
+   ],
+   "energy": -47.597800746461
+  },
+  "teh2": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -9.939981548923651,
+     -0.017665641726258383,
+     -0.07286213889296014
+    ],
+    [
+     -0.017665641726258383,
+     -11.310878798272782,
+     0.12320584895615065
+    ],
+    [
+     -0.07286213889296014,
+     0.12320584895615065,
+     -10.379304172975342
+    ]
+   ],
+   "energy": -268.134005734606
+  },
+  "teh2_shift": {
+   "input": "! RHF NoRI def2-SVP VeryTightSCF NoAutoStart Bohrs NoSym\n%scf Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 2e-9 MaxIter 200 end\n%method Z_Tol 1e-10 end\n* xyz 0 1\nTe 2.80000000 -0.85000000 3.30000000\nH 3.20000000 1.40000000 5.30000000\nH 3.12000000 -3.30000000 5.60000000\n*\n%eprnmr\nMagnetizability true\nTol 1e-10\nend\n",
+   "magnetizability": [
+    [
+     -9.939981692106937,
+     -0.017665635214892395,
+     -0.07286209935402477
+    ],
+    [
+     -0.017665635214892395,
+     -11.310878778548787,
+     0.12320584393961098
+    ],
+    [
+     -0.07286209935402477,
+     0.12320584393961098,
+     -10.379304152606004
+    ]
+   ],
+   "energy": -268.134005734606
+  }
+ }
+}

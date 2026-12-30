@@ -307,8 +307,9 @@ class SpinBlock:
     bias: np.ndarray
     classes: dict = field(repr=False)
     min_gap: float = 0.
-    # B_k u_0 for the dressed-root adjoint, keeping O(order * nroot) data.
+    # B_k u_r for one dressed-root adjoint, keeping O(order * nroot) data.
     _moments: np.ndarray = field(default=None, repr=False)
+    _moment_root: int = field(default=0, repr=False)
 
     @property
     def ci(self):
@@ -413,6 +414,9 @@ def _integrals(mc, mo, ncore, ncas, density_fit):
             return chol[p + q]
 
         def eri(p, q, r, s):
+            shape = tuple(o[k].shape[1] for k in (p, q, r, s))
+            if min(shape) == 0:
+                return np.zeros(shape)
             return lib.einsum('Ppq,Prs->pqrs', left(p, q), left(r, s))
     else:
         source = mc._scf._eri if mc._scf._eri is not None else mol
@@ -442,7 +446,7 @@ def _reference_density(mc, dm_active, ncas):
 
 
 def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=None,
-            nfrozen=0, density_fit=None, max_det=2000):
+            nfrozen=0, density_fit=None, max_det=2000, response_root=0):
     """DCD-CAS(2) for all CASCI roots of the given total spins.
 
     mc: a finished PySCF CASSCF or CASCI. The active orbitals are kept;
@@ -455,8 +459,9 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
     max_det bounds the determinants in one active sector, since time and
     memory grow steeply with it.
 
-    For derivatives of the lowest dressed root after stationary CASSCF,
-    see electrolites.dcdcas_grad.response and electrolites.dcdcas_grad.gradient.
+    response_root selects the zero-based dressed column retained for a
+    subsequent adjoint. It does not change the all-root energies or ordering.
+    For derivatives after stationary CASSCF, use electrolites.dcdcas_grad.
     """
     if not isinstance(mc.mo_coeff, np.ndarray) or mc.mo_coeff.ndim != 2:
         raise ValueError('restricted real orbitals on the host are required')
@@ -466,6 +471,9 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
         raise ValueError('molecules only')
     if not isinstance(order, (int, np.integer)) or order < 0:
         raise ValueError('order must be a non-negative integer')
+    if (not isinstance(response_root, (int, np.integer)) or isinstance(response_root, bool)
+            or response_root < 0):
+        raise ValueError('response_root must be a non-negative integer')
     ncore, ncas = int(mc.ncore), int(mc.ncas)
     if not 0 <= nfrozen <= ncore:
         raise ValueError('nfrozen must lie between 0 and ncore')
@@ -523,6 +531,8 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
     blocks = {}
     for spin, nelec in sectors.items():
         e, c = active.spin_states(nelec)
+        if response_root >= len(e):
+            raise ValueError(f'response_root outside the {len(e)} roots at spin {spin}')
         shape = [cistring.num_strings(ncas, k) for k in nelec]
         c = c.reshape(shape + [-1])
         work = _Dresser(active, ints, ec, ev, order)
@@ -548,10 +558,11 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
         delta = np.einsum('ij,i,ij->j', u, e - e[0], u)
         bias = -sum((delta ** k * np.einsum('ij,ik,kj->j', u, total[k], u)
                      for k in range(1, order + 1)), np.zeros(len(e)))
-        moments = .5 * (total[1:] @ u[:, 0] + u[:, 0] @ total[1:])
+        selected = u[:, response_root]
+        moments = .5 * (total[1:] @ selected + selected @ total[1:])
         blocks[spin] = SpinBlock(spin, nelec, e + e_core, c, ham, levels, levels + bias, u,
                                  bias, {k: -v[0] for k, v in parts.items()}, work.min_gap,
-                                 moments)
+                                 moments, int(response_root))
         log.note('DCD-CAS(2) S = %s, %d roots, lowest E = %.10f', spin, len(e),
                  blocks[spin].e_tot[0])
     return DCDCASResult(mc.mol, mo, ncore, ncas, (ec, ev), e_mp2, blocks, dmc + dma)

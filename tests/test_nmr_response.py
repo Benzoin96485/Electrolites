@@ -179,10 +179,13 @@ COUPLING = [(WATER, 'camb3lyp', 0), (NH2, None, 1), (NH2, 'camb3lyp', 1), (NH2, 
 def test_coupling_finite_moment(atom, xc, spin):
     """Every electronic term from explicit moments on the second nucleus."""
     mf = _run(atom, xc, spin, basis='sto-3g')
+    _check_coupling(mf, Perturbed(mf))
+
+
+def _check_coupling(mf, ref):
     q = nmr.spin_spin(mf, [(0, 1)], tol=1e-11)
     unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
     unit *= 1e-19/nist.NUC_MAGNETON**2
-    ref = Perturbed(mf)
     a, b = mf.mol.atom_coords()[:2]
     m = np.array([.48, -.6, .64])
     sign = np.array([1, -1])
@@ -224,6 +227,7 @@ def test_coupling_finite_moment(atom, xc, spin):
     fc = _richardson(contact_moment, .002)[1]*unit
     assert abs(fc-q['K_iso']['fc'][0]) < 1e-5*size
     assert np.allclose(k['total'], sum(v for t, v in k.items() if t != 'total'))
+    return q, fc
 
 
 def test_operators_and_dso_on_a_grid():

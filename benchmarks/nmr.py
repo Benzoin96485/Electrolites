@@ -60,7 +60,7 @@ def deck(name):
     return '\n'.join(lines)+'\nend\n'
 
 
-def reference(name, gpu=False):
+def driver(name, gpu=False):
     molecule, xc = CASES[name]
     atoms, spin = MOLECULES[molecule]
     mol = gto.M(atom=atoms, unit='bohr', spin=spin, basis='def2-svp', verbose=0)
@@ -73,7 +73,11 @@ def reference(name, gpu=False):
         mf.grids.prune = None
     if gpu:
         mf = mf.to_gpu()
-    return mf.run(conv_tol=1e-12, conv_tol_grad=1e-7)
+    return mf
+
+
+def reference(name, gpu=False):
+    return driver(name, gpu).run(conv_tol=1e-12, conv_tol_grad=1e-7)
 
 
 def extract(folder):
@@ -104,8 +108,9 @@ def extract(folder):
     return result
 
 
-def compare(name, ref, gpu=False):
-    mf = reference(name, gpu)
+def compare(name, ref, gpu=False, *, mf=None):
+    if mf is None:
+        mf = reference(name, gpu)
     ghosts = CASES[name][0] == 'benzene'
     result = dict(energy=float(mf.e_tot-ref['energy']))
     res = nmr.shielding(mf)
@@ -122,13 +127,20 @@ def compare(name, ref, gpu=False):
     result['isotropic'] = float(abs(np.trace(err, axis1=1, axis2=2)).max()/3)
     if 'K' in ref:
         q = nmr.spin_spin(mf, [k['pair'] for k in ref['K']])
-        for t in ('dso', 'pso', 'fc', 'sd'):
-            r = np.array([k[t] for k in ref['K']])
-            result['K_'+t] = float(abs(q['K'][t]-r).max())
-            result['K_'+t+'_iso'] = float(abs(np.trace(q['K'][t]-r, axis1=1, axis2=2)).max()/3)
-        # ORCA prints -1/2 of the cross term, see docs/M3_NMR.md
-        r = np.array([k['fc_sd'] for k in ref['K']])
-        result['K_fc_sd+2*ORCA'] = float(abs(q['K']['fc_sd']+2*r).max())
+        result.update(coupling_errors(q, ref))
+    return result
+
+
+def coupling_errors(q, ref):
+    """Compare reduced Ramsey tensors in the order of the native pairs."""
+    result = {}
+    for t in ('dso', 'pso', 'fc', 'sd'):
+        r = np.array([k[t] for k in ref['K']])
+        result['K_'+t] = float(abs(q['K'][t]-r).max())
+        result['K_'+t+'_iso'] = float(abs(np.trace(q['K'][t]-r, axis1=1, axis2=2)).max()/3)
+    # ORCA prints -1/2 of the cross term, see docs/M3_NMR.md
+    r = np.array([k['fc_sd'] for k in ref['K']])
+    result['K_fc_sd+2*ORCA'] = float(abs(q['K']['fc_sd']+2*r).max())
     return result
 
 

@@ -155,11 +155,7 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
     levels, weights, omitted = ensemble
     out.update(base_quanta=levels, population=weights, omitted_population=omitted, branches=branches)
     if branches == 'all':
-        change = np.zeros((len(paths), len(freq)), dtype=np.int8)
-        for line, path in enumerate(paths):
-            for i, q in path:
-                change[line, i] += q
-        out['quanta_change'] = change
+        out['quanta_change'] = _asa_modes.quanta_change(paths, len(freq))
     scattered = np.maximum(laser[:, None]-shift, 0.)
     photons = (laser[:, None]/vib._WN)*(scattered/vib._WN)**3
     raman = strength*photons

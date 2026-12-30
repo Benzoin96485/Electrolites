@@ -25,11 +25,14 @@ AU2KHZ = nist.HARTREE2J/nist.PLANCK*1e-3
 PROTON_MASS = nist.PROTON_MASS/nist.E_MASS
 
 
-def _reference(mf, tol, max_cycle):
+def _reference(mf, tol, max_cycle, *, ecp_path=None):
     """Validate the reference. Return the array module and (omega, alpha, hyb, XC type)."""
     from .multipole import _reference as check
 
-    xp = check(mf, tol, max_cycle)
+    if ecp_path is not None:
+        from . import _magnetic_ecp
+        _magnetic_ecp.check(mf.mol, ecp_path)
+    xp = check(mf, tol, max_cycle, allow_ecp=ecp_path is not None)
     if hasattr(mf, 'field_components') or getattr(mf, 'with_df', None) is not None:
         raise NotImplementedError('requires an unperturbed reference without density fitting')
     if not hasattr(mf, 'xc'):
@@ -285,7 +288,7 @@ def _second_order(mf, co, energies, fac, exchange, centers):
     return .5*(out+out.T)
 
 
-def _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm=None):
+def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None):
     """Solve the magnetic equations. Work in the full occupied space per spin."""
     from ._vcd import _fock, _jk
 
@@ -299,8 +302,8 @@ def _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm=None):
     energies = [e[w > 0] for e, w in zip(energy, occ)]
     centers = _centers(mol)
     f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
-    if f1_pcm is not None:
-        f1 += xp.asarray(f1_pcm)
+    if f1_extra is not None:
+        f1 += xp.asarray(f1_extra)
     if omega and alpha != hyb:
         dm = host(mf.make_rdm1())
         with mol.with_range_coulomb(omega):
@@ -346,17 +349,23 @@ def _langevin(mol, dm, origin):
     return -.25*(np.eye(3)*rr.trace()-rr)
 
 
-def _tensor(mf, xp, exchange, tol, max_cycle, pcm=None):
+def _tensor(mf, xp, exchange, tol, max_cycle, pcm=None, ecp_path=None):
     with _origin(mf.mol):
-        f1_pcm = None
+        f1 = None
+        e2 = np.zeros((3, 3))
         if pcm is not None:
             from ._magnetic_pcm import response
-            f1_pcm, e2_pcm = response(*pcm)
-        first = _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm)
+            f1, e2 = response(*pcm)
+        if ecp_path is not None:
+            from ._magnetic_ecp import derivatives
+            dm = host(mf.make_rdm1())
+            v1, v2 = derivatives(mf.mol, dm if dm.ndim == 2 else dm.sum(axis=0), ecp_path)
+            f1 = v1 if f1 is None else f1+v1
+            e2 += v2
+        first = _first_order(mf, xp, exchange, tol, max_cycle, f1)
         explicit = _second_order(mf, first.co, first.energies, first.fac, exchange,
                                  first.centers)
-        if pcm is not None:
-            explicit += .5*(e2_pcm+e2_pcm.T)
+        explicit += .5*(e2+e2.T)
     return first, -.5*(first.curvature+first.curvature.T), -explicit
 
 
@@ -396,7 +405,7 @@ def _inertia(mol, mass):
     return mass, center, inverse, constants
 
 
-def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
+def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
     """Return the GIAO magnetizability -d2E/dB2 of a converged reference.
 
     The total does not depend on a gauge origin. The origin (bohr, by default
@@ -408,6 +417,10 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     An equilibrium C-PCM reference includes the London phase of the
     solvent potential. The scalar surface charge has zero first magnetic
     derivative for the real references supported here.
+
+    For a scalar ECP choose the path of the nonlocal magnetic phase
+    explicitly. 'center' goes via the ECP center and 'straight' connects
+    the two electron positions directly. Both give valence-only results.
     """
     pcm = None
     if getattr(mf, 'with_solvent', None) is not None:
@@ -415,7 +428,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
         bare, state = prepare(mf)
         pcm = (mf, state)
         mf = bare
-    xp, exchange = _reference(mf, tol, max_cycle)
+    xp, exchange = _reference(mf, tol, max_cycle, ecp_path=ecp_path)
     mol = mf.mol
     if origin is None:
         mass = _masses(mol, None)
@@ -424,14 +437,17 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     origin = real_array(np, host(origin), 'origin')
     if origin.shape != (3,):
         raise ValueError('origin must be three coordinates in bohr')
-    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle, pcm)
+    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle, pcm, ecp_path)
     total = response+explicit
     dia = _langevin(mol, _density(first), origin)
     iso = total.trace()/3
-    return dict(total=total, diamagnetic=dia, paramagnetic=total-dia, response=response,
-                explicit=explicit, isotropic=iso, isotropic_si=iso*AU2SI,
-                principal=np.linalg.eigvalsh(total), origin=origin,
-                magnetic_residual=first.residual, backend='cpu' if xp is np else 'gpu')
+    result = dict(total=total, diamagnetic=dia, paramagnetic=total-dia, response=response,
+                  explicit=explicit, isotropic=iso, isotropic_si=iso*AU2SI,
+                  principal=np.linalg.eigvalsh(total), origin=origin,
+                  magnetic_residual=first.residual, backend='cpu' if xp is np else 'gpu')
+    if ecp_path is not None:
+        result['ecp_path'] = ecp_path
+    return result
 
 
 def _g_factors(mol, atoms, g_factors):

@@ -38,7 +38,8 @@ def _correlation(t, excited, k, squeeze, pairs, *, xp=np):
     return result
 
 
-def _response(detuning, ground, excited, k, gamma, sigma, pairs, overlap=None, kt=0., moments=None, *, xp=np):
+def _response(detuning, ground, excited, k, gamma, sigma, pairs, overlap=None, kt=0., moments=None,
+              *, xp=np, return_points=False):
     """Integrate the thermal trace or a block of resolved transition amplitudes."""
     h = None if np.array_equal(ground, excited) else (excited-ground)/(excited+ground)
     stop = 70/(gamma+np.hypot(gamma, np.sqrt(70.)*sigma))
@@ -92,10 +93,10 @@ def _response(detuning, ground, excited, k, gamma, sigma, pairs, overlap=None, k
             else:
                 value += vibronic._fourier(t, corr, detuning, width, complex_output=True)
         if previous is not None and xp.allclose(value, previous, rtol=1e-9, atol=1e-9):
-            return value
+            return (value, panels*len(nodes)) if return_points else value
         previous = value
         panels *= 2
-    raise RuntimeError('ASA quadrature failed to converge within 1048576 points')
+    raise RuntimeError('resonant quadrature failed to converge within 1048576 points')
 
 
 def _average(laser, activity, gamma, sigma, xp=np):
@@ -243,8 +244,8 @@ def calculate(grid, laser, ground, excited, k, e00, mu, direction, gamma, sigma,
     else:
         total = xp.zeros((len(laser), len(paths)))
         diagonal = xp.zeros_like(total)
-        for channels, blocks in modes.blocks(ground, paths, ensemble, kt, len(e00), moments,
-                                              batch_scale=1 if xp is np else 8):
+        for _, channels, blocks in modes.blocks(ground, paths, ensemble, kt, len(e00), moments,
+                                                 batch_scale=1 if xp is np else 8):
             values, diag = powers(blocks)
             if xp is np:
                 np.add.at(total.T, channels, values.T)

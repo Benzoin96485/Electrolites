@@ -58,6 +58,9 @@ CASES = {
     'water-j': ('water', 'j', 'cc-pVDZ', 'unrelaxed'),
     'n2-j-all': ('n2', 'j', 'cc-pVDZ', 'unrelaxed'),
     'water-j-all': ('water', 'j', 'cc-pVDZ', 'unrelaxed'),
+    'nh-j-631g': ('nh', 'j', '6-31G', 'unrelaxed'),
+    'nh2-j-631g': ('nh2', 'j', '6-31G', 'unrelaxed'),
+    'ch2-j-631g': ('ch2', 'j', '6-31G', 'unrelaxed'),
 }
 
 
@@ -181,6 +184,12 @@ def compare(name, ref, device='cpu'):
         terms = cc_magnetic.J_TERMS if name.endswith('-all') else ('fc',)
         coupling = cc_magnetic.spin_spin(st, ref['pairs'], terms=terms)
         out['J_fc'] = _largest(coupling['J_fc'], ref['J_fc'])
+        if spin:
+            projected = cc_magnetic.spin_spin(st, ref['pairs'], terms=terms,
+                                              spin_response='longitudinal')
+            out['J_fc_longitudinal'] = _largest(projected['J_fc'], ref['J_fc'])
+            for (a, b), value in zip(projected['pairs'], projected['J_fc']):
+                out[f'J_fc_{a}_{b}_Hz'] = value
         if name.endswith('-all'):
             # Absolute predictions only. No all-term CC reference is printed.
             for t, v in coupling['J_iso'].items():

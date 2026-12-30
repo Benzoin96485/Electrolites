@@ -101,7 +101,8 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 | RHF, UHF; LDA, GGA, global and long-range or screened hybrids | CPU and GPU |
 | Meta-GGA and meta-GGA hybrids (Dobson) | CPU and GPU |
 | Self-consistent C-PCM, including the point solute potential | Magnetizability only, CPU and GPU |
-| Density fitting, other solvents, ECPs, X2C, QM/MM, external fields | Rejected |
+| [Scalar molecular ECP](M3_MAGNETIC_ECP.md) | Valence magnetizability only, explicit `ecp_path="center"` or `"straight"` |
+| Density fitting, other solvents, spin–orbit ECPs, X2C, QM/MM, external fields | Rejected |
 | Nonlocal correlation (VV10), density-Laplacian functionals, ROHF, fractional occupations | Rejected |
 
 On a GPU the response runs on the device. The second-order integrals and

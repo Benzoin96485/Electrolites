@@ -44,8 +44,7 @@ import scipy.linalg
 from pyscf import lib, df, scf
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.options import make_options
-from electrolites.dlpno.fragments import make_plan
+from electrolites.dlpno.fragments import level_options, make_plan
 from electrolites.dlpno.ref_rhf import (DIIS, _natural_spectrum, _retained_space, _rms,
                                          _run_triples, _screen_pairs)
 
@@ -144,12 +143,15 @@ def _phase_log(key, dt):
 class RefUDLPNO:
     qro_fock = 'average'  # checkpoints written before the spin_blocks option
     hfld_nev = False
+    nev_spaces = None
+    nev_somo = 'paper'
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
                  verbose=None, c_lmo=None,
                  fragments=None, pair_levels=None, no_triples_fragments=None, *,
-                 qro_fock='average', hfld_nev=False, **opts):
+                 qro_fock='average', hfld_nev=False, cc_convention='default', cc_singles_scale=None,
+                 nev_somo='paper', **opts):
         _check_qro_fock(qro_fock)
         if qro_fock == 'spin_blocks' and reference != 'qro':
             raise ValueError("qro_fock='spin_blocks' requires reference='qro'")
@@ -159,9 +161,24 @@ class RefUDLPNO:
         self.hfld_nev = hfld_nev
         self.mf = mf
         self.mol = mf.mol
-        self.opt = make_options(pno, **opts)
+        if cc_convention not in ('default', 'nev_doublet'):
+            raise ValueError("Open-shell cc_convention must be 'default' or 'nev_doublet'")
+        if cc_convention == 'nev_doublet' or hfld_nev:
+            from electrolites.hfld_nev import check_somo
+            check_somo(nev_somo)
+            self.nev_somo = nev_somo
+        elif nev_somo != 'paper':
+            raise ValueError("nev_somo requires the doublet NEV-PNO model")
+        if cc_convention == 'nev_doublet':
+            if hfld_nev:
+                raise ValueError('nev_doublet and hfld_nev are distinct CC and HFLD models')
+            from .nev_spaces import singles_scale
+            self.cc_singles_scale = singles_scale(cc_singles_scale)
+        elif cc_singles_scale is not None:
+            raise ValueError("Open-shell cc_singles_scale requires cc_convention='nev_doublet'")
+        self.opt = level_options(pno, opts, 'default', cc_convention)
         self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
-                                       pair_levels, no_triples_fragments)
+                                       pair_levels, no_triples_fragments, cc_convention=cc_convention)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
@@ -1108,6 +1125,8 @@ class RefUDLPNO:
             finally:
                 if batched:
                     del self._cc_groups
+            if self.nev_spaces is not None:
+                self.nev_spaces.project(R2)
             r1 = max(_rms(r) for r in R1)
             r2 = max((_rms(R2[k]) for k in strong), default=0.)
             steps = solve_singles(R1) if solve_singles is not None else {}
@@ -1125,6 +1144,8 @@ class RefUDLPNO:
                 e = self._evec(p)
                 D = e[:, None] + e[None, :] - self._fdiag(k[0]) - self._fdiag(k[1])
                 self.T2[k] = self.T2[k] - R2[k] / D
+            if self.nev_spaces is not None:
+                self.nev_spaces.project(self.T2)
             flat = diis.update(np.concatenate([t.ravel() for t in self.T1] + [self.T2[k].ravel() for k in strong]),
                                np.concatenate([r.ravel() for r in R1] + [R2[k].ravel() for k in strong]))
             off = 0
@@ -1753,6 +1774,9 @@ class RefUDLPNO:
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
             plan.check_method(self, open_shell=True)
+            if plan.cc_convention == 'nev_doublet':
+                from .nev_spaces import run
+                return run(self)
         if self.hfld_nev:
             from electrolites.hfld_nev import run
             return run(self)

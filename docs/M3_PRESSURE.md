@@ -4,6 +4,10 @@
 calculation: the work $pV$ on the cavity, and GOSTSHYP (Gaussians On Surface
 Tesserae Simulate HYdrostatic Pressure), which compresses the electron
 density. Energies, Fock matrices and nuclear gradients are analytic.
+[Analytic Hessians](M3_PRESSURE_HESSIAN.md) are available for static
+pV and GOSTSHYP on iSwiG and SwiG spheres, and on regular branches of
+the SvdW-DROP surface. The [GPU response checks](M3_PRESSURE_GPU_RESPONSE.md)
+isolate the effects of a level shift and a separate CPKS grid.
 
 ```python
 from pyscf import gto, scf
@@ -98,9 +102,9 @@ pressure term runs on the CPU.
 - Gradient scanners. Second-order SCF (`.newton()`) and the potential
   response require a density-independent cavity.
 - `density_fit()`, `PCM()` and `sfx2c1e()` must be called before `attach`.
-  Hessians, TDDFT, correlated methods, ghost atoms, periodic systems, GHF and
+  TDDFT, correlated methods, ghost atoms, periodic systems, GHF and
   the packed low-memory GPU SCF raise an error. Frequencies can be computed
-  from gradient differences.
+  from gradient differences when an analytic Hessian is unavailable.
 - `scf.UHF(mol)` returns a non-iterative object for one electron. Use
   `scf.uhf.UHF(mol)` there; `attach` refuses the other.
 
@@ -234,7 +238,7 @@ derivatives of the potential and CPU/A100 results for both choices.
 
 ## Limits
 
-Second-order isodensity response, analytic Hessians, excited states and
+Second-order isodensity response, excited states and
 GPU-native three-center pressure integrals remain open.
 
 ## Sources

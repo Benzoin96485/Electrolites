@@ -9,15 +9,24 @@ import numpy as np
 
 def dressed_adjoint(block):
     """Return the root, its reduced-resolvent adjoint, Delta and dB/dDelta."""
-    u = block.coeff[:, 0]
+    r = block._moment_root
+    u = block.coeff[:, r]
     ex = block.e_cas - block.e_cas[0]
     delta = (u * ex) @ u
     k = np.arange(1, len(block._moments) + 1)
     w = (k * delta ** (k - 1)) @ (block._moments @ u)
     # Half the derivative of the (negative) bias with respect to u.
     rhs = -(delta ** k) @ block._moments - w * ex * u
-    other = block.coeff[:, 1:]
-    z = other @ ((other.T @ rhs) / (block.e_dressed[0] - block.e_dressed[1:]))
+    # The eigenvector derivative includes lower and higher dressed states.
+    # The Dyall pole reference E0 remains the lowest *bare* CAS root.
+    keep = np.arange(len(u)) != r
+    other = block.coeff[:, keep]
+    z = other @ ((other.T @ rhs) / (block.e_dressed[r] - block.e_dressed[keep]))
+    projected = rhs - u * (u @ rhs)
+    residual = block.e_dressed[r] * z - block.hamiltonian @ z - projected
+    if not (np.linalg.norm(residual) < 1.e-9 * (1. + np.linalg.norm(rhs))
+            and abs(u @ z) < 1.e-10 * (1. + np.linalg.norm(z))):
+        raise RuntimeError('inaccurate dressed-state response solution')
     return u, z, delta, w
 
 
@@ -235,7 +244,7 @@ class Adjoints:
                          + self.e0_weight * xp.outer(self._ground, self._ground))
         # Independent two-vector contractions must reconstruct every
         # moment of the original all-root energy calculation.
-        u = block.coeff[:, 0]
+        u = block.coeff[:, block._moment_root]
         check = np.r_[-u @ sum(block.classes.values()) @ u,
                       (block._moments @ u) * self.delta ** np.arange(1, self.order + 1)]
         self.reconstruction = float(abs(self.dressing - xp.asarray(check)).max())
