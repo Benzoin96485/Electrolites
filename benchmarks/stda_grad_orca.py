@@ -17,19 +17,21 @@ from pyscf import dft, scf
 from pyscf.data.nist import BOHR, HARTREE2EV
 
 from benchmarks.stda import extract
-from benchmarks.stda_solvent import inputs as decks, _molecule, _read_orbitals
+from benchmarks.stda_solvent import inputs as decks, _cavity, _molecule, _read_orbitals
 from electrolites import stda, stda_grad
 
 DATA = Path(__file__).with_name('data') / 'stda_grad_orca7.npz'
 CASES = ('h2s-sTDA', 'h2s-sTDDFT', 'h2s-sTDA-triplet', 'ph2-sTDDFT',
-         'strong-ph2-sTDDFT', 'sih2-sTDA', 'hocl-sTDA')
+         'strong-ph2-sTDDFT', 'sih2-sTDA', 'hocl-sTDA',
+         'h2s-sTDDFT-water', 'strong-ph2-sTDA-cpcmc')
 STEPS = (-4, -2, 0, 2, 4)   # millibohr
 
 
 def inputs():
     source = dict(decks())
     for name in CASES:
-        control = source[name.removeprefix('strong-')+'-vac']
+        suffix = '' if name.endswith(('-water', '-cpcmc')) else '-vac'
+        control = source[name.removeprefix('strong-')+suffix]
         if name.startswith('strong-'):
             control = control.replace('PThresh 1e-5\n PTLimit 18', 'PThresh 1e-3')
         header, geom = control.split('*xyz 0 ')
@@ -82,7 +84,20 @@ def collect(path):
         cases[key] = dict(input=deck, primary=ref['primary'], selected=ref['selected'],
                           candidates=[int(v) for v in re.findall(r'CSF considered in PT2: +(\d+)', text)],
                           scf_Eh=ef, excitation_eV=omega)
-        arrays[key+'_c'], arrays[key+'_e'] = _read_orbitals(root, _molecule(deck))
+        mol = _molecule(deck)
+        arrays[key+'_c'], arrays[key+'_e'] = _read_orbitals(root, mol)
+        if 'CPCM' in deck:
+            scaling = re.search(r'Epsilon function type\s*\.\.\.\s+(\S+)', text)[1]
+            if (scaling != ('COSMO' if 'CPCMC' in deck else 'CPCM')
+                    or 'CPCM SOLVENT SHIFT' in text or 'LR-CPCM (' in text):
+                raise ValueError(f'{key} unexpected polarization model')
+            surface = (root / 'calc.cpcm').read_text().split('CARTESIAN COORDINATES (A.U.)')[1]
+            coords = np.array([r.split() for r in surface.splitlines()[2:2+mol.natm]], float)
+            np.testing.assert_allclose(coords[:, :3], mol.atom_coords(), atol=1.e-7, rtol=0)
+            np.testing.assert_array_equal(coords[:, 4], mol.atom_charges())
+            cases[key]['cavity'] = dict(scaling=scaling, radii=coords[:, 3].tolist(),
+                                        eps=float(re.search(r'Epsilon\s*\.\.\.\s+(\S+)', text)[1]),
+                                        points=int(re.search(r'Cavity surface points\s*\.\.\.\s+(\d+)', text)[1]))
     metadata = dict(program='ORCA 7.0.0', controls=controls, cases=cases)
     np.savez_compressed(DATA, metadata=json.dumps(metadata, allow_nan=False), **arrays)
 
@@ -108,7 +123,7 @@ def _selection(result):
 
 def replay(name, state, archive, cases):
     """Solve on the displaced external orbitals, without a PySCF response."""
-    rows, selected, candidates, omega, gaps = [], [], [], [], []
+    rows, selected, candidates, omega, gaps, y_norm = [], [], [], [], [], []
     for h in STEPS:
         key = f'{name}_{h}'
         row = cases[key]
@@ -133,15 +148,17 @@ def replay(name, state, archive, cases):
             raise ValueError(f"{key} PT2 pool differs {counts} != {row['candidates']}")
         candidates.append(pool)
         omega.append(out['energy'][state-1])
+        y_norm.append(float(np.linalg.norm(out['y'][state-1])))
         energies = [0.]+row['excitation_eV']
         gaps.append(float(np.diff(energies[state-1:state+2]).min()))
         selected.append(_selection(out))
         rows.append(row)
     scf_energy = np.array([row['scf_Eh'] for row in rows])
     printed = np.array([row['excitation_eV'][state-1] for row in rows])
-    result = dict(stable=all(np.array_equal(a[2], s) for a in (selected, candidates) for s in a),
+    result = dict(stable=all(np.array_equal(a[2], s) for a in (selected, candidates) for s in a)
+                  and all(r.get('cavity') == rows[2].get('cavity') for r in rows),
                   max_replay_error_eV=float(abs(printed-np.array(omega)*HARTREE2EV).max()),
-                  min_gap_eV=min(gaps))
+                  min_gap_eV=min(gaps), center_y_norm=y_norm[2])
     if result['stable']:
         def slopes(values):
             a, b, _, c, d = values
@@ -158,7 +175,12 @@ def compare(name, state, archive, cases):
         return result
     center = cases[name+'_0']
     mf, opts = _setup(center['input'])
+    if 'cavity' in center:
+        mf = _cavity(mf, center['cavity'])
+        opts.update(solvent='orbitals')
     mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+    if 'cavity' in center and center['cavity']['points'] != len(mf.with_solvent.v_grids_n):
+        raise ValueError(f'{name} different cavity size')
     grad = stda_grad.analyze(mf, state=state, **opts)
     if not np.array_equal(_selection(grad), selected):
         raise ValueError(f'{name} selected pairs differ between programs')

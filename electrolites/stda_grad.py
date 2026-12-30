@@ -88,17 +88,59 @@ def _state(a, b, state, min_gap, xp):
     return w, x, y, dict(root_residual=float(xp.linalg.norm(r)), root_gap=gap, root_norm=norm)
 
 
-def _relax(mf, xp, spins, s, metric, tol, max_cycle):
+def _static_field(mf, xp, max_memory):
+    """Differentiate only the self-consistent static surface polarization."""
+    from . import _tda_cpcm
+
+    if xp is np:
+        from pyscf.solvent.pcm import PCM
+    else:
+        from gpu4pyscf.solvent.pcm import PCM
+    pcm = mf.with_solvent
+    if pcm.method.upper() == 'COSMO':
+        # stda._solvent has checked geometry, SCF provenance, frozen flag
+        # and the different (epsilon-1)/(epsilon+1/2) prefactor. COSMO
+        # shares the conductor matrix and integral derivatives with C-PCM.
+        method = pcm.surface_discretization_method.upper()
+        if (type(pcm) is not PCM or method not in ('SWIG', 'ISWIG')
+                or getattr(pcm, 'lowmem_intermediate_storage', False)):
+            raise NotImplementedError('requires standard COSMO with a stored SWIG or ISWIG surface')
+        if ('R_sw_J' in pcm.surface) != (method == 'SWIG'):
+            raise ValueError('stale COSMO surface')
+        scale = float(pcm._intermediates['f_epsilon'])
+    else:
+        scale = _tda_cpcm._check(pcm, mf.mol, PCM)
+    # The simplified matrix has no transition reaction field.
+    field = _tda_cpcm.Field(pcm, scale, 0., False)
+    work = field.workspace(False)
+    if work > (mf.max_memory if max_memory is None else max_memory):
+        raise MemoryError('estimated surface derivative workspace exceeds max_memory')
+    if xp is not np:
+        from . import _tda_gpu
+        _tda_gpu.check_memory(work)
+    field.build()
+    field.check_ground(mf)
+    return field
+
+
+def _relax(mf, xp, spins, s, metric, tol, max_cycle, solvent):
     """One coupled orbital adjoint on the complete reference, independent of spin of the root."""
     restricted = len(spins) == 1
     count = 2. if restricted else 1.
     ground = xp.stack([count*p.o @ p.o.T for p in spins])
     diff = xp.stack([p.difference for p in spins])
     if restricted:
-        response = _td_response._charge_response(mf)
+        response = _td_response._charge_response(mf, solvent)
         field = response(diff[0])[None]
     else:
-        response = mf.gen_response(hermi=1)
+        bare = mf.gen_response(hermi=1)
+
+        def response(dm):
+            value = bare(dm)
+            if solvent is not None:
+                value = value+solvent.response(dm.sum(axis=0))
+            return value
+
         field = response(diff)
     rhs = []
     for p, f in zip(spins, field):
@@ -131,7 +173,7 @@ def _relax(mf, xp, spins, s, metric, tol, max_cycle):
 
 def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., pthresh=1.e-4,
             ptlimit=None, pt_shift=True, mo_window=None, parameters=None, block_size=256,
-            max_memory=None, grid_response=True, grid_block=512, tol=1.e-10, max_cycle=80,
+            max_memory=None, solvent=None, grid_response=True, grid_block=512, tol=1.e-10, max_cycle=80,
             min_gap=1.e-6, gap_tol=1.e-7, selection_tol=1.e-9, denom_tol=1.e-7, canonical_tol=1.e-6):
     """Return the analytic gradient and force of an isolated, one-based root.
 
@@ -140,6 +182,8 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
     The gradient includes SCF and excitation contributions. The latter
     differentiates the locally fixed choice of primary and added pairs
     including the shifts from discarded pairs when pt_shift is true.
+    For C-PCM or COSMO pass solvent='orbitals'. Differentiate the static
+    SCF polarization with the moving cavity, without a transition field.
 
     min_gap protects the root, gap_tol protects inequivalent orbital
     rotations, selection_tol protects screening decisions, denom_tol
@@ -159,21 +203,25 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     mol, xp, restricted, occ, energy, coeff = stda._reference(mf)
-    td = mf.TDA()
+    # Check the cached SCF field before get_fock can update it.
+    stda._solvent(mf, solvent)
+    bare = mf.undo_solvent() if solvent is not None else mf
+    td = bare.TDA()
     _td_response._check_environment(td)
     kind, exchange = _td_response._functional(mf)
     s, scf_res = _check_scf(mf, mol, xp, occ, energy, coeff, canonical_tol)
     record = {}
     a, b, _, index, info = stda._build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit,
                                        pt_shift, mo_window, parameters, block_size, max_memory,
-                                       None, record=record)
+                                       solvent, record=record)
     weak, selection = _selection(record, occ, energy, pt_shift, selection_tol, denom_tol)
     omega, x, y, root = _state(a, b, state, min_gap, xp)
     del a, b
     spins, metric, gamma, rotations = _stda_adjoint.build(
         mol, s, coeff, occ, energy, index, x, y, record, info['parameters'], weak, gap_tol)
     del record
-    d0, diff, w, res = _relax(mf, xp, spins, s, metric, tol, max_cycle)
+    field = _static_field(mf, xp, max_memory) if solvent is not None else None
+    d0, diff, w, res = _relax(bare, xp, spins, s, metric, tol, max_cycle, field)
     # No exact TD transition-density term. The model's charge contractions
     # enter through the orbital source, metric and gamma derivatives.
     zero = xp.zeros_like(d0)
@@ -186,10 +234,17 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
         grad, grid = utd_cpcm._contract(td, d0, diff, zero, w, grid_block, grid_response)
     grad += gamma
     with _origin(mol):
-        g = mf.nuc_grad_method()
+        g = bare.nuc_grad_method()
         if kind:
             g.grid_response = grid_response
         ground = host(g.kernel())
+    if field is not None:
+        d, r = (d0, diff) if restricted else (d0.sum(axis=0), diff.sum(axis=0))
+        terms = field.first(d, r, xp.zeros_like(d), components=True, split=True)
+        grad += terms['gradient']
+        ground += terms['ground_gradient']
+        terms.update(surface_method=field.method, point_potential=field.point, factor=field.static)
+        info.update(surface=terms, surface_workspace_mb=field.workspace(False))
     if not (np.isfinite(grad).all() and np.isfinite(ground).all()):
         raise RuntimeError('nonfinite nuclear gradient')
     return dict(gradient=grad, force=-grad, ground_gradient=ground, excitation_gradient=grad-ground,
