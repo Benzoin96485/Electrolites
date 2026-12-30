@@ -418,6 +418,7 @@ class UCIM(cim.CIM):
         mf, mol = self.mf, self.mf.mol
         xp, c, eps, nocc = _reference(mf)
         self.gpu = xp is not np
+        self.mo_coeff, self.mo_energy = c, eps
         core = su.count_frozen_core(mol) if self.frozen is None else self.frozen
         if not isinstance(core, (list, tuple)):
             core = (core, core)

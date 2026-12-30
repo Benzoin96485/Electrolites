@@ -137,6 +137,7 @@ class Interactions:
         self.max_memory = base.mf.max_memory
         self.ao_atom = base.ao_atom
         self.exact = base.integrals == 'exact'
+        self.has_blocks = False
         n = mol.nao*(mol.nao+1)//2
         if self.exact:
             _need(np, self.max_memory, 24*n*n, 'CIM exact integral factors')
@@ -177,6 +178,7 @@ class Interactions:
                   and (spin != 'ss' or min(frames[s].occ.shape[1], frames[s].vir.shape[1]) >= 2)]
         if not blocks:
             return 0.
+        self.has_blocks = True
         _need(xp, self.max_memory,
               8*(10*sum(sizes)*max(self.b.shape)+10*max(sizes)**2), 'CIM cluster MP2 adjoint')
         keep = xp.asarray(np.isin(self.ao_atom, job.ao_atoms))[:, None]

@@ -44,18 +44,30 @@ def _rhf(c0, s, mf, fixed, no, diagnostics):
 
 def _reference(base, mf, s, diagnostics):
     """Match the orbital ordering and block energies used by CIM."""
-    c, eps, n = base.mo_coeff, base.mo_energy, base.nocc
-    if c.shape != s.shape:
+    unrestricted = base.method == 'ump2'
+    coeff = base.mo_coeff if unrestricted else [base.mo_coeff]
+    eps = base.mo_energy if unrestricted else [base.mo_energy]
+    if any(c.shape != s.shape for c in coeff):
         raise NotImplementedError('CIM response needs a full-rank SCF orbital space')
     actual = np.asarray(mf.get_fock(dm=mf.make_rdm1()))
-    error = float(np.max(abs(c.T @ actual @ c-np.diag(eps))))
+    if not unrestricted:
+        actual = actual[None]
+    error = float(max(np.max(abs(c.T @ f @ c-np.diag(e)))
+                      for c, e, f in zip(coeff, eps, actual, strict=True)))
     diagnostics['scf_residual'] = error
     if not np.isfinite(error) or error > 1e-6:
         raise ValueError(f'CIM response needs a stationary HF reference, residual {error:.2e}')
-    sc = s.v @ c
-    fixed = ad.Variable((sc*eps) @ sc.T)
-    c, f = _rhf(c, s, mf, fixed, n, diagnostics)
-    return fixed, [(c, f, n, base.ncore, base.orb.C_lmo)]
+    sc = s.v @ np.asarray(coeff)
+    f = (sc*np.asarray(eps)[:, None, :]) @ sc.transpose(0, 2, 1)
+    fixed = ad.Variable(f if unrestricted else f[0])
+    if unrestricted:
+        cs = oo._uhf_orbitals(coeff, s, mf, fixed, base.nocc, diagnostics)
+        dm = [oo._density(c, n) for c, n in zip(cs, base.nocc)]
+        f = oo._fock(mf, fixed, dm)
+        return fixed, [(cs[i], f[i], base.nocc[i], base.ncore[i], base.orb[i].lmo)
+                       for i in range(2)]
+    c, f = _rhf(coeff[0], s, mf, fixed, base.nocc, diagnostics)
+    return fixed, [(c, f, base.nocc, base.ncore, base.orb.C_lmo)]
 
 
 class _Orbitals:
@@ -90,10 +102,19 @@ class _Orbitals:
         noncanonical Fock response in the amplitude adjoint.
         """
         v, s, orb = self.vir, self.s, self.base.orb
-        if len(cols) == len(v) and not dipole:
+        unrestricted = self.base.method == 'ump2'
+        if len(cols) == len(v) and (unrestricted or not dipole):
             return v
-        ix = np.ix_(cols, cols)
-        x, _ = orthocanonicalize(orb.S_pao[ix], orb.F_pao[ix], cut)
+        if unrestricted:
+            space = orb[self.spin]
+            cols = cols[np.any(space.pao[:, cols] != 0., axis=0)]
+            if not len(cols):
+                return v[:, :0]
+            pao = space.pao[:, cols]
+            x, _ = orthocanonicalize(pao.T @ pao, (pao.T*space.ev) @ pao, cut)
+        else:
+            ix = np.ix_(cols, cols)
+            x, _ = orthocanonicalize(orb.S_pao[ix], orb.F_pao[ix], cut)
         p = v.T @ s[:, cols]
         norm = np.linalg.norm(p.v, axis=0)
         if np.any(norm <= 1e-10):
@@ -105,8 +126,13 @@ class _Orbitals:
         return raw-.5*raw.v @ (metric-metric.v)
 
     def cluster(self, x):
-        nodes = x.orbitals
-        _, u = np.linalg.eigh(self.base.orb.F_lmo[np.ix_(nodes, nodes)])
+        nodes, base, spin = x.orbitals, self.base, self.spin
+        if base.method == 'ump2':
+            nodes = nodes[base.spin[nodes] == spin]-spin*base.nactive[0]
+            fock = base.orb[spin].fock
+        else:
+            fock = base.orb.F_lmo
+        _, u = np.linalg.eigh(fock[np.ix_(nodes, nodes)])
         o = self.lmo[:, nodes] @ u
         v = self.virtual(x.atoms)
         return Frame(o, v, o.T @ self.f @ o, v.T @ self.f @ v, u)
@@ -122,6 +148,8 @@ def _tail_pair(a, b):
     """Stationary dipole-pair functional, excluding the spin weight."""
     ra, fa, da, va = a
     rb, fb, db, vb = b
+    if not da.size or not db.size:
+        return 0.
     dr = ra-rb
     rr = dr @ dr
     v = da.T @ (np.eye(3)-3*dr[:, None]*dr[None, :]/rr) @ db
@@ -139,9 +167,11 @@ def _tail(base, spaces, r):
         return 0.
     opts, data = make_options(), {}
     for i in np.flatnonzero((~base.near).any(axis=1)):
-        data[i] = spaces[0].transition(i, i, r, opts)
-    return 4*sum(_tail_pair(data[i], data[j])
-                 for i, j in zip(*np.where(np.triu(~base.near, k=1))))
+        spin, k = (0, i) if len(spaces) == 1 else (base.spin[i], i-base.spin[i]*base.nactive[0])
+        data[i] = spaces[spin].transition(i, k, r, opts)
+    factor = 4 if len(spaces) == 1 else 1
+    return factor*sum(_tail_pair(data[i], data[j])
+                      for i, j in zip(*np.where(np.triu(~base.near, k=1))))
 
 
 def _weights(x, job, result):
@@ -156,7 +186,7 @@ def _weights(x, job, result):
 
 
 def _model(base):
-    if base.method != 'mp2':
+    if base.method not in ('mp2', 'ump2'):
         raise NotImplementedError('CIM derivatives require canonical MP2 clusters')
     mf = base.mf
     if (mf.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
@@ -178,6 +208,8 @@ def _margins(base):
 
     if base.distance is not None:
         record('distance', pdist(base.centroids), base.distance)
+    if getattr(base, 'dipole_min_distance', 0.):
+        record('dipole_distance', pdist(base.centroids), base.dipole_min_distance)
     if base.doi_threshold:
         record('doi', base.doi[np.triu_indices(len(base.near), 1)], base.doi_threshold)
     if base.virtual_threshold or (base.distant == 'dipole' and not base.near.all()):
@@ -228,14 +260,15 @@ def _stationary(base, stats):
             y = y @ expm(k-k.T)
         return y
 
-    old = base.orb.C_lmo
-    y = polish(old)
-    if y is old:
+    unrestricted = base.method == 'ump2'
+    old = [x.lmo for x in base.orb] if unrestricted else [base.orb.C_lmo]
+    y = [polish(x) for x in old]
+    if all(a is b for a, b in zip(y, old)):
         return base
     refined = copy(base)
-    refined.c_lmo = y
+    refined.c_lmo = y if unrestricted else y[0]
     refined.build()
-    stats['boys_refinement'] = float(np.max(abs(y-old)))
+    stats['boys_refinement'] = float(max(np.max(abs(a-b), initial=0.) for a, b in zip(y, old)))
     changed = not np.array_equal(base.near, refined.near)
     if not changed and base.distant == 'dipole':
         t = make_options()['T_CUT_DO_PRE']
@@ -274,7 +307,16 @@ class Response:
         base.build()
         margins = _margins(base)
         self.result = base.kernel()
-        self.mf = mf = base.mf.to_cpu() if base.gpu else base.mf
+        self.mf = mf = (base.mf.to_cpu() if base.gpu else base.mf).copy()
+        # UCIM accepts occupied/virtual rotations. Both parents compute
+        # orbital energies from the Fock matrix. Keep that gauge for the
+        # HF Pulay term even if the caller's eigenvalues are stale.
+        mf.mo_coeff = np.asarray(base.mo_coeff)
+        mf.mo_energy = np.asarray(base.mo_energy)
+        if base.method == 'ump2':
+            mf.mo_occ = (np.arange(mf.mo_energy.shape[1]) < np.asarray(base.nocc)[:, None]).astype(float)
+        else:
+            mf.mo_occ = 2.*(np.arange(mf.mo_energy.size) < base.nocc)
         mol, xp = mf.mol, np
         if base.gpu:
             import cupy as xp
@@ -316,17 +358,20 @@ class Response:
         if not all(np.isfinite(x).all() for x in (self.s_bar, f, self.r_bar)):
             raise RuntimeError('nonfinite CIM response')
         self.reference_dm = np.asarray(mf.make_rdm1())
-        stats['trace_correction'] = float(np.einsum('ij,ij->', self.density, s.v))
-        if abs(stats['trace_correction']) > 1e-7:
+        traces = np.einsum('...ij,ij->...', self.density, s.v)
+        stats['trace_correction'] = traces.tolist()
+        if np.max(abs(traces)) > 1e-7:
             raise RuntimeError('CIM density violates electron conservation')
 
     def make_rdm1(self, *, with_mf=True):
-        """Relaxed AO one-particle density, with the reference by default."""
+        """Relaxed AO density including HF by default. UHF returns alpha and beta."""
         return self.density+self.reference_dm if with_mf else self.density.copy()
 
     def dip_moment(self, *, origin=None, unit='Debye'):
         """Total dipole moment at an origin in bohr."""
         mol, dm = self.mf.mol, self.make_rdm1()
+        if dm.ndim == 3:
+            dm = dm.sum(axis=0)
         origin = np.zeros(3) if origin is None else np.asarray(origin, dtype=float)
         if origin.shape != (3,) or not np.isfinite(origin).all():
             raise ValueError('origin must be a finite three-vector in bohr')
@@ -348,6 +393,11 @@ class Response:
         g = mf.nuc_grad_method()
         g.verbose = 0
         grad = np.array(g.kernel(atmlst=atoms))
+        if not self.integrals.has_blocks and not any(
+                np.any(b) for b in (self.s_bar, self.density, self.r_bar)):
+            if not np.isfinite(grad).all():
+                raise RuntimeError('nonfinite HF nuclear gradient')
+            return grad
         hess = mf.Hessian()
         if hasattr(hess, 'auxbasis_response'):
             hess.auxbasis_response = 2
@@ -355,7 +405,11 @@ class Response:
         three = self.integrals.nuclear()
         row = {a: i for i, a in enumerate(atoms)}
         for a in atoms:
-            grad[row[a]] += np.einsum('xij,ij->x', h1[a], self.density)+three[a]
+            if self.density.ndim == 3:
+                f1 = np.stack([h[a] for h in h1])
+                grad[row[a]] += np.einsum('sxij,sij->x', f1, self.density)+three[a]
+            else:
+                grad[row[a]] += np.einsum('xij,ij->x', h1[a], self.density)+three[a]
         for a, axis, ds, dr in one_center_derivatives(mol):
             if a in row:
                 grad[row[a], axis] += (ds*self.s_bar).sum()+(dr*self.r_bar).sum()
