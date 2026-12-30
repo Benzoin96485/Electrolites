@@ -1,7 +1,8 @@
-"""Analytic static and mixed electric response for isolated restricted full TD roots."""
+"""Static and mixed electric response for isolated restricted full TD roots."""
 from . import tda_response
 
-__all__ = ['operators', 'analyze', 'polarizability', 'vibrational']
+__all__ = ['operators', 'analyze', 'polarizability', 'vibrational',
+           'hyperpolarizability', 'raman_derivative', 'raman']
 
 
 def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7,
@@ -43,3 +44,47 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
     """
     return tda_response._vibrational(td, state, origin, mass, cutoff, min_gap, block_size, root_tol,
                                      max_memory, full=True)
+
+
+def hyperpolarizability(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                        block_size=512, root_tol=1.e-7, max_memory=None):
+    """Static beta[i,j,k] = d alpha[i,j] / d F[k] in atomic units.
+
+    Full TDHF uses analytic derivatives. Full TDDFT and an explicit
+    field step use signed differences of analytic polarizabilities.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._third(td, state, False, origin, step, opts, full=True)['hyperpolarizability']
+
+
+def raman_derivative(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                     block_size=512, root_tol=1.e-7, max_memory=None):
+    """Static polarizability derivatives for an isolated restricted full TD state.
+
+    derivative[atom, xyz, i, j] is d alpha[i,j] / d R[atom,xyz] in
+    bohr². Also returns the total excited energy, dipole, gradient,
+    polarizability, dipole derivative and first hyperpolarizability in
+    atomic units. The origin is fixed in bohr.
+
+    RHF uses analytic response through second order in fields. RKS or
+    an explicit step (a.u., default 0.0005 for RKS) uses 12 reoptimized
+    biased calculations with full and half steps. Check the minimum
+    state overlap, field separation and derivative corrections. See
+    docs/M3_TD_RAMAN.md.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._third(td, state, True, origin, step, opts, full=True)
+
+
+def raman(td, state=1, *, hessian=None, mass=None, laser_nm=None, temperature=298.15,
+          origin=None, step=None, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_memory=None):
+    """Nonresonant Raman spectrum at a stationary restricted full TD state.
+
+    Includes raman_derivative and vibrations.raman_modes. Inspect the
+    gradient and signed frequencies. Optionally supply a consistent total
+    Hessian (Eh/bohr²) or isotope masses in u. laser_nm affects only the
+    relative Stokes weights.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts,
+                               full=True)
