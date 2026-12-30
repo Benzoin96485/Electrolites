@@ -5,7 +5,7 @@ solver has all directional derivatives available for the pair ledger.
 The adjoint differentiates one scalar at a time, normally the total.
 """
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 
 import numpy as np
@@ -23,28 +23,48 @@ class FragmentGradients:
 
     Reference shape (natom, 3) for the requested atoms. The first two
     indices of each pair term select an upper-triangular fragment pair.
+    Each triples term maps sorted fragment triples to (natom, 3) arrays.
     Every entry includes derivatives with respect to *all* requested
-    atoms, including atoms outside the two fragments.
+    atoms, including atoms outside the selected fragments.
     """
 
     atmlst: tuple
     reference: np.ndarray
     pair_terms: dict
     lmo_fragments: np.ndarray
+    triple_terms: dict = field(default_factory=dict)
 
     @classmethod
     def empty(cls, plan, atoms, hf):
         return cls(tuple(atoms), hf.copy(),
                    {k: np.zeros(a.shape+hf.shape) for k, a in plan.pair_terms.items()},
-                   plan.lmo_fragments.copy())
+                   plan.lmo_fragments.copy(),
+                   {k: {triple: np.zeros_like(hf) for triple in row}
+                    for k, row in plan.triple_terms.items()})
 
     @property
     def pairs(self):
         return sum(self.pair_terms.values())
 
     @property
+    def triples(self):
+        return sum((x for row in self.triple_terms.values() for x in row.values()),
+                   np.zeros_like(self.reference))
+
+    def triple(self, triple, *, term=None):
+        """A sorted fragment triple, including repeated fragment indices."""
+        from .fragment_triples import indices
+        if not self.triple_terms:
+            raise ValueError('No fragment triples were computed')
+        key = indices(triple, next(iter(self.pair_terms.values())).shape[0])
+        if term is not None and (not isinstance(term, str) or term not in self.triple_terms):
+            raise ValueError(f'Unknown fragment triples term {term!r}')
+        return sum((row[key] for k, row in self.triple_terms.items()
+                    if (term is None or k == term) and key in row), np.zeros_like(self.reference))
+
+    @property
     def correlation(self):
-        return self.pairs.sum(axis=(0, 1))
+        return self.pairs.sum(axis=(0, 1))+self.triples
 
     @property
     def total(self):
@@ -123,6 +143,20 @@ def validate_open_level(level, *, mp2, triples, plan=None, fixed=False):
                                   'or iterative CCSD without triples or independent singles')
 
 
+def restricted_level(level, *, mp2, triples, plan=None):
+    """Follow exactly the RHF parent stages. Standalone MP2 ignores triples."""
+    target = 'mp2' if mp2 else 'ccsd'
+    allowed = ('auto', target)
+    if not mp2 and triples:
+        if triples not in ('t0', 't1', 't'):
+            raise NotImplementedError('Expected RHF triples t0 or t1')
+        allowed = ('auto', 'ccsd_t', 't0') if triples == 't0' else ('auto', 'ccsd_t', 't1', 't')
+        target = 'auto'
+    if level not in allowed or (plan is not None and plan.subsystem is not None):
+        raise NotImplementedError('Match the fragment parent level, standalone MP2, CCSD or RHF triples')
+    return target
+
+
 def _validate(state):
     parent = state._base
     plan = parent.fragment_plan
@@ -134,8 +168,21 @@ def _validate(state):
             or parent.opt['LMP2_MODE'] != 'iterative'):
         raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
     mp2 = getattr(parent, 'stop_after', None) == 'mp2'
-    if (state.level != ('mp2' if mp2 else 'ccsd') or (not mp2 and parent.triples)):
-        raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
+    triples = not mp2 and parent.triples
+    target = 'mp2' if mp2 else 'ccsd_t' if triples else 'ccsd'
+    if state.level != target or (triples and hasattr(parent, 'e_ref')):
+        raise NotImplementedError('Fragment gradients require standalone MP2, CCSD or RHF triples')
+    if triples:
+        stages = {'screen', 'fine'}
+        if triples in ('t', 't1'):
+            stages.add('iteration')
+        if ('t' not in parent.e or not hasattr(plan, 'screen_triplets')
+                or set(getattr(plan, 'tno_ranks', ())) != stages
+                or ('t_iter' in parent.e) != ('iteration' in stages)):
+            raise RuntimeError('A completed fragment triples calculation with saved TNO ranks is required')
+        if 'iteration' in stages:
+            from .fragment_triples import check_stationarity
+            check_stationarity(parent)
     if 'tot' not in parent.e:
         raise RuntimeError('A completed fragment energy is required')
     if not hasattr(state, '_direction'):
@@ -146,6 +193,9 @@ def _validate(state):
 
 
 def check_terms(state, tolerance):
+    if state.level == 'ccsd_t':
+        from . import fragment_triples
+        fragment_triples.check_terms(state, tolerance)
     expected = state._base.fragment_plan.pair_terms
     if state.fragment_values.keys() != expected.keys():
         raise RuntimeError('Fragment energy components changed during response')
@@ -304,4 +354,8 @@ def replay(state, *, open_shell=False):
     if open_shell:
         state.e.update(ref=state.e_ref, tot=state.e_ref+corr)
         return state.e['tot']
+    if state.level == 'ccsd_t':
+        from . import fragment_triples
+        corr = corr+fragment_triples.replay(state)
+        state.e['corr'] = corr
     return corr

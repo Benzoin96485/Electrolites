@@ -17,7 +17,7 @@ and a reproduction of an experiment are separate claims.
 
 | Area | Included and tested | Limits |
 |---|---|---|
-| Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF and UHF with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. The UHF κ exchange diagnostic is restricted to validation. |
+| Regularized MP2 | [Relaxed densities, dipoles and analytic gradients](M3_REGMP2_RESPONSE.md) for fixed RHF, UHF and [high-spin ROHF](M3_REGMP2_ROHF.md) with κ, σ and σ² | A tight stationary reference and separated orbital blocks are required. [RHF and UHF orbital optimization](M3_OOMP2_REGULARIZATION.md) includes σ². The open-shell κ exchange diagnostic is restricted to validation. |
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
 | Solution magnetizability | [GIAO curvature with C-PCM and the meta-GGA current term](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry) on CPU and GPU | Static cavity and real HF/KS determinant. [Explicit scalar ECP paths](M3_MAGNETIC_ECP.md) yield valence-only results. [Spin-rotation and rotational g](M3_SPINROT_PCM.md) use a co-rotating electrostatic cavity and all-electron solute. The ORCA g control combines the raw quadrupole with magnetizability. |
@@ -40,14 +40,15 @@ and a reproduction of an experiment are separate claims.
 | Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF and [UHF](M5_UCCSD_F12.md), conventional unscaled triples. The largest matched RHF F12 residual is 1.46e−8 Eh. The UHF comparison isolates a separate quadratic contribution in the ORCA data. |
 | Local explicit correlation | [MP2-F12](M5_DLPNO_F12.md) and [CCSD(T)-F12](M5_DLPNO_CCSD_F12.md) in pair spaces | Dense closed-shell C and D energies. Global fitting kernels, conventional triples and documented domain and singles errors. |
 | Fragment field response | [Relaxed densities and dipoles by energy and fragment pair](DLPNO_FRAGMENT_FIELD.md) | Fixed discrete domains, RHF or high-spin MP2 and CCSD. Global singles do not belong to individual pairs. |
-| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection, global frozen core and no triples. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
+| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) and [ROHF/QRO CCSD](DLPNO_FRAGMENT_UCC.md) with fragment-specific pair rules. RHF direct and high-spin CCSD adjoint gradients resolve individual fragment pairs. | Fixed selection and a global frozen core. For RHF, [T0 and iterative triples](DLPNO_FRAGMENT_TRIPLES.md) include gradients, relaxed densities and dipoles. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
 | Doublet pair spaces | [NEV-PNOs and independent singles](DLPNO_NEV_DOUBLET.md) in CCSD, T0 and LED | One alpha SOMO and at least one active doubly occupied orbital. The [SOMO sign control](DLPNO_SOMO_SIGN.md) changes only the auxiliary pair. No analytic gradients in this mode. |
 | RHF pair ranks | [Gross populations, unordered thresholds and optional independent singles](DLPNO_CC_RANKS.md) for DLPNO-CCSD(T) and LED, plus [HFLD controls](DLPNO_CC_RANKS.md#hfld-controls) | Independent singles apply to energies. Analytic gradients require shared spaces. Pair ranks alone do not determine the virtual localization. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
-| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
+| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations, or [mixed GVPT2 states](M3_VIBRATIONAL_RESONANCE.md) with a finite ensemble. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
+| CCSD spin–orbit splitting | [One-electron and mean-field SOC](M6_CC_SOC_ZFS.md), including finite-field controls | The complete model requires an isolated two-electron or two-hole triplet. Truncated CCSD requires explicit selection of the constrained orientation derivative. |
 | CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. [Transverse FC and SD](M6_CC_TRANSVERSE.md) require a specified model. The intersite gauge term covers one-electron operators. |
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
@@ -56,6 +57,8 @@ and a reproduction of an experiment are separate claims.
 | Raman and static beta of an excited state | [CIS/TDA](M3_TDA_RAMAN.md) and [full TDHF/TDDFT](M3_TD_RAMAN.md) in vacuum and LR-C-PCM | One isolated restricted root. Analytic RHF. RKS uses 12 field-biased solutions and fourth XC derivatives. |
 | Thermal resonance Raman | [Vertical-gradient and two-surface scattering](M3_RRAMAN_THERMAL.md) with state-tracked linear dipole derivatives and optional CUDA spectra | One resonant electronic intermediate. The native ORCA 7.0.0 comparison is limited to 0 K. Thermal sums use independent oscillator controls. |
 | Excited-state Hessians and IR beyond the TDA | [Full TDHF and TDDFT](M3_TD_HESSIAN.md) energy derivatives, 9×9 static response and IR on CPU and GPU | Conventional RHF/RKS, one isolated positive frequency in a stable spin sector. Dense signed response. Compare selected-state dipoles with numerical frequency output separately. |
+| Excitations under pressure | [TDA and full response, forces and pressure slopes](M3_PRESSURE_TD.md), optical and equilibrium solvent, liquid fits | Fixed radii, all orbitals, stable isolated roots. [ORCA 7.0.0 rejects these inputs](ORCA7_DISCREPANCIES.md#pressure-and-excited-states). |
+| Open-shell Raman and beta | [Field and geometry derivatives](M3_UTD_RAMAN.md) on CPU and GPU | Analytic UHF or twelve UKS field solves. Monitor grid sensitivity, density cutoffs, overlaps and step convergence. |
 | Open-shell Hessians and IR | [Two orbital frames and signed response](M3_UTD_HESSIAN.md), shared or separate spin fields, 9×9 multipole response | Isolated spin-conserving UHF and UKS roots in vacuum and LR-C-PCM. Dense matrices and fourth XC derivatives for DFT |
 | Harmonic IR of excited CIS/TDA states | [Analytic dipole derivatives](M3_TDA_IR.md) and isotope-dependent IR on CPU or GPU | Isolated singlet or triplet on a conventional RHF/RKS reference in vacuum or LR-C-PCM. Verify the [selected-state dipole](ORCA7_DISCREPANCIES.md#dipole-derivatives-in-excited-state-frequency-jobs) independently of the frequencies. |
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
@@ -73,7 +76,7 @@ and a reproduction of an experiment are separate claims.
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
 | Restricted orbital windows | [Analytic parent gradients and densities](M3_TD_WINDOW_GRAD.md) for TDA or full X/Y, including LR-C-PCM, core windows, frozen orbitals and pair masks | Fixed canonical selection, without localization or derivatives of perturbative corrections. Verify reported gradients against reoptimized energies. |
 | RHF RI-CIS(D) gradients | [Nuclear gradients and static permanent dipoles](M3_CIS_D_GRAD.md) with independent spin scales, frozen spaces and masks | Isolated conventional RHF CIS parents in vacuum. The matched reference includes the pair correlation energy. Transition moments remain open. |
-| Double-hybrid TD derivatives | [Analytic gradients and dipoles](M3_DH_TD_GRAD.md) of 24 models including frozen lists, pair masks and two transition projections | Conventional RKS in vacuum with fitted correlation. Corrected transition strengths are open |
+| Double-hybrid TD derivatives | [Analytic gradients and dipoles](M3_DH_TD_GRAD.md) of 24 models including frozen lists, pair masks and two transition projections | Conventional RKS and [UKS](M3_UDH_TD_GRAD.md) in vacuum with fitted correlation. Corrected transition strengths are open |
 | CIS(D) and double hybrids | [Spin-resolved orbital lists](M3_TD_WINDOWS.md) for response and all four RI doubles terms | Real RHF/UHF CIS or RKS/UKS TDA and full TDDFT, both backends. Independent determinants cover three missing ORCA calculations. [Parent RI-J and RI-JK fits](M3_TD_DF.md) and [singles pair masks](M3_TD_PAIR_MASK.md) are optional. Corrected transition moments remain open. |
 | Triplet state gradients | [Vacuum](M3_TRIPLET_GRAD.md) and [LR-C-PCM](M3_TRIPLET_CPCM.md) TDA and full response for conventional RHF/RKS | The full-response extension is for first derivatives. The [ORCA displacement tests](M3_TRIPLET_CPCM_ORCA.md) include a separate [integral reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md). |
 | Charge-dependent solvation | [DRACO](M6_DRACO.md) on iSwiG or DROP surfaces with C-PCM, SMD and COSMO | External DRACO 1.0.0 data. Analytic EEQ or closed-shell CEH with external xTB numerical response. No Hessians. |
@@ -91,7 +94,7 @@ and a reproduction of an experiment are separate claims.
 | EE-ADC(2) state pairs | [Transient absorption and ECD](M3_ADC_ESA.md) | Neutral states in the same active space and core projector. Include whole clusters. Valence on CPU or GPU, CVS on GPU. |
 | UHF ADC(2) state derivatives | [Relaxed spin densities, gradients and dipoles](M3_UADC_GRAD.md) | Canonical UHF, fixed spaces, all-electron. Isolated states or complete centroids. Conventional derivative contractions include host AO pairs. |
 | Restricted ADC(2) state derivatives | [Relaxed densities and gradients](M3_RADC_GRAD.md) for EE, IP, EA, CVS-EE and CVS-IP | RHF states or complete degenerate centroids. Choose the MP2 reference explicitly for comparisons to other CVS conventions |
-| Full TD excited-state absorption | [Quadratic response](M3_TD_ESA.md) and unrelaxed controls on CPU and GPU | Real restricted references, all orbitals and equal multiplicity. Near a pole the adiabatic response can diverge |
+| Full TD excited-state absorption | [Restricted](M3_TD_ESA.md) and [unrestricted](M3_UTD_ESA.md) quadratic response and unrelaxed controls on CPU and GPU | All orbitals, real spin-conserving transitions, equal multiplicity for restricted references. Near a pole the adiabatic response can diverge |
 | Correlated CAS magnetism | [CAS state mixing with scalar energy corrections](M5_CAS_MAGNETIC.md) including QD-NEVPT2, MS-CASPT2 variants and MRCI | Common CAS orbitals and first-order operators. SC and FIC Van Vleck couplings on CPU and GPU. See [numerical degeneracy and the residual ¹D splitting](M5_CAS_MAGNETIC.md#numerical-degeneracy-in-rms-caspt2) for RMS-CASPT2. No CASPT2-K or MRPT2-RE. |
 | Solution NMR | [GIAO, orbital and natural shielding, NICS and spin couplings](M3_NMR_CPCM.md) with Gaussian or point solute potentials, CPU and GPU | Real HF and KS references. The unrestricted longitudinal spin response carries the total first-order density into the reaction field. |
 | NMR | [Orbital contributions](M3_NMR.md#division-over-orbitals), [thermal spin response](M3_PNMR.md), [coupled spectra and isotope fractions](M3_NMR_SPECTRUM.md) | One spin-bearing isotope per element and independent labels. Heteronuclear secular approximation. Complete homonuclear spin coupling within each retained cluster. |
@@ -216,9 +219,11 @@ python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
 python -m pytest -q -rs tests/test_dcdcas_df_gradient.py tests/test_dcdcas_excited.py
 python -m benchmarks.dcdcas_gradient_orca --ri --root 1
-python -m pytest -q -rs tests/test_regmp2_*.py tests/test_oomp2.py
+python -m pytest -q -rs tests/test_regmp2_*.py tests/test_oomp2*.py
+python -m benchmarks.oomp2_regularization
 python -m benchmarks.regmp2_kappa
 python -m benchmarks.regmp2_response
+python -m benchmarks.regmp2_rohf
 python -m pytest -q -rs tests/test_ct_mcpdft_gradient*.py tests/test_ct_mcpdft_df*.py tests/test_ct_mcpdft_ci*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_ucc.py
 # Install the optional block2 worker to run the MPS cases.
@@ -257,14 +262,16 @@ python -m pytest -q -rs tests/test_dlpno_{dipole_bound,distant_pairs,distant_orc
 python -m benchmarks.dlpno_fock --molecule bh3 ch3 --complete --rotate --slope
 python -m benchmarks.dlpno_distant_audit --gpu
 python -m benchmarks.dlpno_ccsd_f12 --gpu
-python -m pytest -q -rs tests/test_vibrational_average.py
+python -m pytest -q -rs tests/test_vibrational_average.py tests/test_vibrational_resonance.py
 python -m benchmarks.vibrational_average_orca --verify
 python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py
 python -m benchmarks.mp2_magnetic
 python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
 python -m benchmarks.mp2_magnetic_noc
-python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py
+python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py tests/test_cc_soc_zfs.py
+python -m benchmarks.cc_soc_zfs --fields
+python -m pytest -q -rs tests/test_dlpno_fragment_triples.py
 python -m pytest -q -rs tests/test_casscf_ramsey.py tests/test_cas_srdft_roots*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_field*.py
 python -m pytest -q -rs tests/test_cas_ramsey.py tests/test_dlpno_ucc_empty.py

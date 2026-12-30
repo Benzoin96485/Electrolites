@@ -91,7 +91,8 @@ in both X and Y while preserving the two orbital lists in the doubles sums.
 Choose `jfit` for fitted J with exact exchange or `jkfit` for fitting
 both J and K. The separate `auxbasis` in `analyze` controls the doubles
 fit. [Analytic total gradients and permanent dipoles](M3_DH_TD_GRAD.md)
-are available for conventional RKS references with RI correlation.
+are available for conventional RKS and [spin-conserving UKS](M3_UDH_TD_GRAD.md)
+references with RI correlation.
 Corrected transition moments remain outside the validated scope.
 
 ## Full response projection

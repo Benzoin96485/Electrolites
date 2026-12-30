@@ -3,7 +3,8 @@
 Use the converged RHF or UHF reference for a fixed-orbital energy, then
 differentiate **that** energy as the field or geometry changes. At each
 new point the HF orbitals move with the perturbation. The correlated
-energy is never optimized over rotations here.
+energy is never optimized over rotations here. For [high-spin ROHF](M3_REGMP2_ROHF.md),
+include the semicanonical singles and use the common spatial response.
 
 ```python
 from pyscf import gto, scf

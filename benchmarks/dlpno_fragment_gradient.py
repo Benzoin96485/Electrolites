@@ -76,9 +76,11 @@ def solve(mol, opts, *, driver='cpu', reference=None, ccsd=False):
     return from_scf(mf, opts, driver=driver, reference=reference, ccsd=ccsd)
 
 
-def from_scf(mf, opts, *, driver='cpu', reference=None, ccsd=False):
+def from_scf(mf, opts, *, driver='cpu', reference=None, ccsd=False, triples=None):
     """Relocalize an independently converged RHF parent, including in a field."""
     mol = mf.mol
+    if triples and not ccsd:
+        raise ValueError('Triples require the CCSD parent')
     if not mf.converged:
         raise RuntimeError('RHF failed to converge')
     nc = count_frozen_core(mol) if opts.get('frozen_core', True) else 0
@@ -95,14 +97,14 @@ def from_scf(mf, opts, *, driver='cpu', reference=None, ccsd=False):
             raise RuntimeError('Different localization minimum')
         cl = cl[:, j]*np.sign(overlap[i, j])
     if driver == 'cpu':
-        obj = CPUDLPNO(mf, triples=None, c_lmo=cl, **opts)
+        obj = CPUDLPNO(mf, triples=triples, c_lmo=cl, **opts)
         if not ccsd:
             obj.stop_after = 'mp2'
     elif driver == 'gpu':
         from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
         from electrolites.dlpno_mp2 import DLPNO_MP2
         cls = DLPNO_CCSD_T if ccsd else DLPNO_MP2
-        obj = cls(mf, triples=None, c_lmo=cl, **opts)
+        obj = cls(mf, triples=triples, c_lmo=cl, **opts)
     else:
         raise ValueError(driver)
     obj.kernel()
@@ -172,6 +174,28 @@ def topology(s):
                    lmos=tuple(tuple(x) for x in s.lmos),
                    envelope=tuple(tuple(x) for x in s.dom.lmo_paos),
                    vv_mask=np.packbits(s.doi_uv > s.opt['T_CUT_DO_UV']).tobytes())
+    if not open_shell and 't' in s.e:
+        def triple_domains(triplets, suffix):
+            domain = s.domains(s.opt['T_CUT_MKN_TRIPLES'+suffix],
+                               s.opt['T_CUT_DO_TRIPLES'+suffix])
+            result = []
+            for t in triplets:
+                pao = np.unique(np.concatenate([domain.lmo_paos[i] for i in t]))
+                aux = np.unique(np.concatenate([domain.lmo_ribfs[i] for i in t]))
+                result.append((tuple(pao), pivots(pao), tuple(aux)))
+            return tuple(result)
+
+        sig.update(screen_triplets=p.screen_triplets, triplets=tuple(s.trip),
+                   tno_ranks={k: tuple(v) for k, v in p.tno_ranks.items()},
+                   screen_domains=triple_domains(p.screen_triplets, '_PRE'),
+                   triple_domains=triple_domains(s.trip, ''))
+        if 't_iter' in s.e:
+            f = s.orb.F_lmo
+            sig.update(strong_triplets=tuple(s.strong_trip),
+                       tno_scale=tuple(s.tno_scale),
+                       triple_links=tuple(tuple((key, u) for key, u, occ, old in rows
+                                                if abs(f[occ, old]) >= s.opt['F_CUT_T'])
+                                          for rows in s._triples_couplings()))
     return sig
 
 

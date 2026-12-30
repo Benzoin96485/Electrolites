@@ -7,6 +7,34 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## One-electron κ orbital optimization
+
+For UHF H₂⁺ and H₃²⁺ at κ = 0.55, `OO-RI-MP2` reports zero doubles
+correlation but raises the reference energy by 1.09 and 0.54 µEh.
+The native density traces are 0.9999557 and 0.9999804. Four control
+settings on each system retain one electron. [The single-electron test
+and independent replay](M3_OOMP2_REGULARIZATION.md) retain all 60
+inputs including explicit gradient refusals. An order-dependent
+same-spin contraction reproduces both traces and the larger systems.
+This diagnostic violates particle conservation and stays in the benchmark.
+
+## ROHF regularization and the zero open-shell limit
+
+[Four orientations](M3_REGMP2_ROHF.md#rigid-rotations-at-zero-field)
+of triplet O₂ with two frozen core orbitals give native total energy
+ranges of 262.295 and 228.415 µEh at κ = 0.81 and 1.1. The κ = 100
+control spans 0.000097 µEh. Only the same-spin components show changes
+of this scale. The exchange diagnostic tested on UHF also explains
+the discrepancy with a transverse field on O₂ to 1.5e−10 Eh. The
+zero-field degeneracies leave the semicanonical spin axes undetermined
+in the spatial orbital export.
+
+For [singlet water](M3_REGMP2_ROHF.md#singlet-water-control), 12 ROHF
+MP2 inputs stop at `TMatrix::CopyBlock` with an empty 5–4 column range
+in `GUESS`. Removing MP2 gives the same stop. Four RHF controls finish.
+The [archive](../benchmarks/data/regmp2_rohf.json) distinguishes these
+failures from numerical discrepancies.
+
 ## Two model differences with independent controls
 
 * For high-spin H₂···H and tilted H₃, a rectangular opposite-spin
@@ -444,6 +472,66 @@ three-shell energies within 1.36e−9 eV. Electrolites retains the full term.
 These ORCA jobs stopped at the later dipole step. This comparison only
 covers the printed CI levels and leaves the internal cause open.
 
+## Pressure and excited states
+
+ORCA 7.0.0 rejected 36/36 TDA or full TD inputs with `%moist`
+(including four using only C-PCM within MOIST). It also rejected 16/16
+simple pressure keyword inputs and 12/12 with `LRCPCM 0`. These cover
+single points and `EnGrad`. All failures identify `moist_input.cpp` line
+1235, exit 55. All 14 corresponding SCF controls, 12 vacuum TD controls
+and 12 ordinary `CPCM(water)` TD controls completed. This is a
+driver limit. It supplies no reference for a high-pressure vertical
+transition. See the [independent energy checks](M3_PRESSURE_TD.md#validation).
+
+At HF/def2-SVP on the distorted water geometry the default
+`CPCM(water)` run changes from optical response in a single point
+to equilibrium in a gradient. The first excitation changes by
+−0.001263114 Eh in TDA and −0.001368048 Eh in TDHF. With explicit
+`LRCPCM 1` and the same `CPCMEq` in both inputs, all five roots
+agree within 2e-8 Eh for either setting.
+
+### Vacuum gradient convergence
+
+For the same geometry, `ExtremeSCF NoSOSCF NoFrozenCore NoSym`,
+compare the first-state analytical total gradient to 72 independent
+single points of this executable (nine coordinates, ±0.0002 and
+±0.0001 Å, two drivers, Richardson extrapolation). The table gives
+maximum Cartesian errors in Eh/bohr. The first row uses the default
+Z-vector settings. Every other row uses `Z_Tol 1e-12`.
+
+| ETol | RTol | TDA | TDHF |
+| ---: | ---: | ---: | ---: |
+| 1e-11 | 1e-9 | 1.055e-6 | 8.30e-8 |
+| 1e-11 | 1e-9 | 1.080e-6 | 1.09e-7 |
+| 1e-11 | 1e-16 | 1.080e-6 | 5.42e-9 |
+| 1e-16 | 1e-9 | 1.080e-6 | 1.09e-7 |
+| 1e-14 | 1e-16 | 5.10e-8 | 5.42e-9 |
+
+With only a density-independent pV term, subtracting the cavity gradient
+from [pressure_td](M3_PRESSURE_TD.md) agrees with the same native energy
+differences within 5e-9 Eh/bohr. For TDA, reconstruct A independently
+using PySCF and `orca_2json` orbitals, then read the five vectors in
+`calc.cis`. The first residual norm ‖Ax−ωx‖ is 1.383e-6 in the first
+row and 1.005e-7 in the last. In the first row the largest **squared**
+norm is 1.558e-11, consistent with the printed “Maximum residual norm”
+of 1.6e-11. Thus a small reported value alone can be misleading when
+selecting tolerances for derivatives. No identical residual convention
+is assumed for TDHF. The results support sensitivity to convergence
+and give no evidence here for a wrong derivative formula. Setting
+both thresholds to 1e-16 led to explicit TDA nonconvergence even
+though the process exited with status zero.
+
+Reproduce with `ORCA_PATH` pointing at the 7.0.0 installation and a
+new scratch directory. Omit `--execute` to audit existing outputs.
+
+```sh
+python -m benchmarks.pressure_td_orca "$SCRATCH/new-td-pressure" --execute --write records.json
+```
+
+The [driver](../benchmarks/pressure_td_orca.py) regenerates exact decks
+and checks their hashes, terminations, state labels and orbital layout
+against the [216 compact records](../benchmarks/data/pressure_td_orca7.json).
+
 ## Solvent energy shifts after disabling LR-C-PCM
 
 The [ORCA 7 manual, section 5.7.7](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#including-solvation-effects-via-lr-cpcm-theory)
@@ -488,6 +576,26 @@ the same four components as the RI implementation within 2e−16 Eh across the t
 This verifies the selected equations independently. The aborted ORCA
 runs provide no numerical value to compare and do not establish
 whether the index restriction is intentional.
+
+## Open-shell full response with DoTrans
+
+In ORCA 7.0.0, `DoTrans All` and `DoTrans true` with `IRoot 1`
+failed in 24 of 24 full-response jobs on NH₂ and CH₂ (UHF, PBE or
+PBE0, def2-SVP). All reached the RPA transition-density step. The
+error at `orca_cis/cis_uv.cpp` line 705 restricts the requested
+excited-to-excited transition densities to RHF. The CIS module
+reported error termination and the parent returned status zero.
+For each of the six references, the same five energies appeared
+to printed precision with or without `DoTrans` and with or without
+the additional optical expansion. All 12 full-response jobs without
+`DoTrans` and 12 TDA jobs with `DoTrans All` completed normally.
+Only TDA supplied excited-to-excited intensities in this comparison.
+
+See the [58 input and grid checks](M3_UTD_ESA.md) and
+[archived records](../benchmarks/data/utd_esa_orca7.json).
+Check module completion and the requested table before consuming an
+intensity. A printed energy or a zero process status is insufficient.
+The unrestricted quadratic intensities are checked independently.
 
 ## Higher triplet gradients in full TDHF and TDDFT
 
@@ -537,6 +645,22 @@ isolate the large long-wavelength difference to the mixed ADC table
 among these controls. Its origin is unknown. Electrolites uses a
 Hermitian intermediate-state representation for ADC(2). Its results
 do not establish the values of individual EOM-like left or right moments.
+
+## UKS double-hybrid excited-state derivatives and radial grids
+
+For the third full TD root of NH₂ with WB2PLYP, hold the ORCA 7.0.0
+response grid at 99,469 points and change only the SCF radial accuracy
+from `IntAcc 7` to 8 to 9. Against the same level-5 analytic derivative
+the signed discrepancy in the permanent z dipole changes from
++6.32e-5 to +1.54e-3 to −8.34e-4 ea₀. At 8 the hybrid excitation
+contributes +1.60e-3 and the doubles correction +1.02e-5 ea₀.
+The deviation is nonmonotone and dominated by the parent excitation.
+Independently reoptimized field displacements in Electrolites agree
+with its analytic value within 5.54e-9 ea₀.
+This comparison demonstrates sensitivity to quadrature and solver
+settings in numerical slopes. It cannot isolate a defect in either
+program's doubles equations. See the [step, radial and solver
+controls](M3_UDH_TD_GRAD.md#largest-lc-difference).
 
 ## CIS(D) energy slopes and the parent eigenvector threshold
 

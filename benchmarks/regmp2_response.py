@@ -71,7 +71,7 @@ def slope(energies):
 def correction(mp, kind):
     if not mp.uhf or kind != 'kappa':
         return 0.
-    return sum(same_spin(b, e[n:]-e[mp.frozen:n, None], OPTIONS[kind])[1]
+    return sum(same_spin(b, e[n:]-e[mp.frozen:n, None], mp.reg.value)[1]
                for b, e, n in zip(mp._r['b'], mp._r['e'], mp.nocc))
 
 

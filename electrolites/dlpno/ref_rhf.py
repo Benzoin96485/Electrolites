@@ -180,12 +180,10 @@ class RefDLPNO:
         if self.cc_singles_scale is not None:
             raise NotImplementedError('Independent singles PNOs require an energy calculation')
         if getattr(self, 'fragment_plan', None) is not None:
-            mp2 = getattr(self, 'stop_after', None) == 'mp2'
-            level = 'mp2' if mp2 else 'ccsd'
-            if ((not mp2 and self.triples) or kwargs.get('level', 'auto') not in (level, 'auto')
-                    or self.fragment_plan.subsystem is not None):
-                raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
-            kwargs['level'] = level
+            from .fragment_response import restricted_level
+            kwargs['level'] = restricted_level(kwargs.get('level', 'auto'),
+                                               mp2=getattr(self, 'stop_after', None) == 'mp2',
+                                               triples=self.triples, plan=self.fragment_plan)
         if method == 'adjoint':
             from .local import LocalGradients
             return LocalGradients(self, **kwargs)
@@ -1103,6 +1101,8 @@ class RefDLPNO:
     def lccsd_t_iterations(self):
         opt, f = self.opt, self.orb.F_lmo
         ntrip = len(self.trip)
+        if getattr(self, 'fragment_plan', None) is not None:
+            self._fragment_t_frozen = False
         if ntrip == 0:
             return 0.
         e_old = np.zeros(ntrip)
@@ -1112,6 +1112,8 @@ class RefDLPNO:
             rms = np.zeros(ntrip)
             for t, (i, j, k) in enumerate(self.trip):
                 if abs(self.e_ijk[t] - e_old[t]) < abs(e_old[t] * opt['T_CUT_ITER']):
+                    if getattr(self, 'fragment_plan', None) is not None:
+                        self._fragment_t_frozen = True
                     continue
                 e = self.e_tno[t]
                 Dn = (e[:, None, None] + e[None, :, None] + e[None, None, :]
@@ -1222,10 +1224,24 @@ def _run_triples(self, t):
     """Shared spatial-triplet accounting for the RHF and ROHF/QRO drivers."""
     opt = self.opt
     plan = getattr(self, 'fragment_plan', None)
+    capture = plan is not None and not hasattr(self, 'e_ref')
+
+    def record_ranks(key):
+        # GPU chunks release their TNO bases immediately in both T0
+        # passes. Preserve only their ranks, indexed by the spatial list.
+        ranks = vars(self).pop('_fragment_tno_ranks', None)
+        if ranks is None:
+            ranks = np.array([x.shape[1] for x in self.X_tno], dtype=np.int32)
+        plan.tno_ranks[key] = ranks
+
     self.triples_sparsity(True)
     self.tno_transform(opt['T_CUT_TNO_PRE'])
     self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
     self.lccsd_t0()
+    if capture:
+        plan.screen_triplets = tuple(self.trip)
+        plan.tno_ranks = {}
+        record_ranks('screen')
     t = self._tick('t0_prescreen', t)
     if plan is not None:
         dropped = np.flatnonzero(np.abs(self.e_ijk) < opt['T_CUT_TRIPLES_WEAK'])
@@ -1239,6 +1255,8 @@ def _run_triples(self, t):
     shared = self.triples in ('t', 't1') and getattr(self, '_same_tno_ranks', False)
     self._shared_t0 = shared
     e_t0 = self.lccsd_t0(save=True) if shared else self.lccsd_t0()
+    if capture:
+        record_ranks('fine')
     if plan is not None:
         plan.record_triples('t0_kept', self.trip, self.e_ijk)
     e_t = e_t0 + self.de_t_screened
@@ -1250,6 +1268,8 @@ def _run_triples(self, t):
         else:
             self.tno_transform(opt['T_CUT_TNO'])
             e_t0_crude = self.lccsd_t0(save=True)
+        if capture:
+            record_ranks('iteration')
         if plan is not None:
             crude = self.e_ijk.copy()
         e_titer = self.lccsd_t_iterations()

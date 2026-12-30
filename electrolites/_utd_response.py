@@ -123,7 +123,7 @@ def _frozen(c, energy, active, source, xp):
 
 def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
                block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6, solvent=None,
-               derivatives=False, separate_weights=False, orbital_solver=None):
+               derivatives=False, separate_weights=False, orbital_solver=None, extra_source=None):
     """Return the spin AO correction and both unpreconditioned residuals.
 
     Input amplitudes and densities have already passed the shape, reality
@@ -203,6 +203,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
         raise RuntimeError(f'TD eigenvector residual {err:.3g} exceeds {root_tol:.3g}')
     frozen = .5*(frozen + frozen.swapaxes(1, 2))
     f0 = response(densities['difference'] + frozen)
+    if extra_source is not None:
+        f0 += extra_source
     if kind:
         f0 += _td_grid.unrestricted_kxc(
             mf, kind, densities['ground'], .5*plus_dm, xp, block_size)

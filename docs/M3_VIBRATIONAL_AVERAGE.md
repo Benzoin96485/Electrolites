@@ -80,6 +80,11 @@ $$
   No resonant denominators enter this expectation. Individual contributions
   inside a degenerate manifold depend on its chosen axes. Their sum is
   invariant in the derivative limit.
+- For [resonant states and finite GVPT2 populations](M3_VIBRATIONAL_RESONANCE.md),
+  build a full force field and use `mixed=True` in `surfaces` or
+  `scf_surfaces`. This returns a full property Hessian for
+  `vibrational_resonance.Model.average`. The default diagonal interface
+  above retains its original cost.
 - All samples must use the same atom order, origin convention, axes and
   electronic state. Average tensor components before diagonalizing a tensor
   or taking a vector length. Nonlinear operations and averaging generally do

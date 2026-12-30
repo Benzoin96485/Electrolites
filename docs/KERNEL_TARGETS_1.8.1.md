@@ -1895,6 +1895,10 @@ attempted in this round.  On hardware where fp32 throughput exceeds fp64
 
 ### 13.26 Rank 26 — I3: conventional MP2's (ia|jb) build (`electrolites/fastmp2.py`)
 
+The [single-root accuracy controls](M1_ERI_SINGLE_ROOT.md) now cover
+near-coincident Gaussian products and both signs of range separation.
+The following historical profile predates the local s/p evaluation.
+
 Profiled first (`benchmarks/mp2_ovov_probe.py`, CUDA events around each
 `GINTfill_int2e` block): at alanine dipeptide/def2-SVP the integrals are
 0.07 s of the 8.6 s build.  The rest is the eight `einsum` chains per

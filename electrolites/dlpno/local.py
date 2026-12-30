@@ -266,7 +266,7 @@ class LocalGradients:
         result._response_restart = arrays['local_force']
         return result
 
-    def _finish_response(self, base, atoms, local_force, reference):
+    def _finish_response(self, base, atoms, local_force, reference, *, include_hf=True):
         if reference is not None:
             t = time.perf_counter()
             reference.prepare_force_contractions()
@@ -276,9 +276,12 @@ class LocalGradients:
             jk_force=None if reference is None else reference.quadratic_force)
         self._record('orbital_contraction', t)
         t = time.perf_counter()
-        mf = validate_reference(base)
-        hf_force = mf.nuc_grad_method().kernel() if reference is None else reference.hf_gradient()
-        self._record('hf_gradient', t)
+        if include_hf:
+            mf = validate_reference(base)
+            hf_force = mf.nuc_grad_method().kernel() if reference is None else reference.hf_gradient()
+            self._record('hf_gradient', t)
+        else:
+            hf_force = np.zeros_like(orbital_force)
         self.components = dict(hf=hf_force[atoms], local_ri=local_force[atoms], orbital=orbital_force[atoms])
         result = sum(self.components.values())
         if reference is not None:
@@ -314,15 +317,30 @@ class LocalGradients:
             self._shared_forward = False
 
     def kernel(self, atmlst=None):
+        return self._run(atmlst)
+
+    def triple_kernel(self, triple=None, atmlst=None, *, term=None):
+        """Relaxed gradient of one contribution to the RHF fragment triples energy.
+
+        Omitting the fragment indices sums all triples. Omit the term to
+        add the screened T0, kept T0 and any iterative increment. Atom
+        indices select rows of the full supersystem gradient.
+        """
+        return self._run(atmlst, (triple, term))
+
+    def _run(self, atmlst, triple_target=None):
         import os
-        self.de, self.components = None, {}
+        self.de, self.components, self.energy = None, {}, None
+        if triple_target is not None and (self._response_restart is not None
+                                          or self.response_checkpoint is not None):
+            raise ValueError('A total response checkpoint cannot be used for a selected triple')
         if os.environ.get('DLPNO_RESIDENT_OVERLAP_LIFECYCLE','0')=='1':
             from .resident_lifecycle import gradient_scope
             with gradient_scope(self):
-                return self._kernel(atmlst)
-        return self._kernel(atmlst)
+                return self._kernel(atmlst, triple_target)
+        return self._kernel(atmlst, triple_target)
 
-    def _kernel(self, atmlst=None):
+    def _kernel(self, atmlst=None, triple_target=None):
         base = self.base
         if self._response_restart is not None:
             atoms = list(range(base.mol.natm)) if atmlst is None else list(atmlst)
@@ -351,6 +369,12 @@ class LocalGradients:
             self._record('shared_reference_setup', t)
         elif not base.e:
             base.kernel()
+        if triple_target is not None:
+            if (getattr(base, 'fragment_plan', None) is None or self.level != 'auto'
+                    or not base.triples or 't' not in base.e):
+                raise ValueError('A completed RHF fragment triples parent is required')
+            from .fragment_triples import TripleObjective
+            selector = TripleObjective(base.fragment_plan, *triple_target)
         mf = validate_reference(base)
         atoms = list(range(base.mol.natm)) if atmlst is None else list(atmlst)
         if len(set(atoms)) != len(atoms) or any(a < 0 or a >= base.mol.natm for a in atoms):
@@ -385,6 +409,9 @@ class LocalGradients:
                                   checkpoint_ccsd=self.checkpoint_ccsd,
                                   triples_primal_backend=self.triples_primal_backend,
                                   checkpoint_pnos=self.checkpoint_pnos)
+        if triple_target is not None:
+            state._triple_objective = selector
+            del selector
         energy = state.kernel()
         if getattr(base, 'fragment_plan', None) is not None:
             from .fragment_response import check_terms
@@ -405,7 +432,14 @@ class LocalGradients:
         self._record('energy_graph', t)
         t = time.perf_counter()
         primitive_statistics = provider.statistics()['blocks']
-        bars = state.densities(release_graph=True, release_inputs=True)
+        if triple_target is not None:
+            energy = state._triple_objective.checked_energy(state, self.energy_tolerance)
+        if getattr(base, 'fragment_plan', None) is not None:
+            fragment_energy = float(energy.v)+(float(mf.e_tot) if triple_target is None else 0.)
+        if triple_target is None:
+            bars = state.densities(release_graph=True, release_inputs=True)
+        else:
+            bars = state._density_sweep(energy, state.leaves, release_graph=True, release_inputs=True)
         amplitude_info = state.diagnostics
         self._record('amplitude_adjoint', t)
         t = time.perf_counter()
@@ -454,6 +488,10 @@ class LocalGradients:
             self.diagnostics['response_checkpoint'] = save_response_checkpoint(
                 self.response_checkpoint, self, base, local_force)
             self._record('response_checkpoint', t)
-        return self._finish_response(base, atoms, local_force, reference)
+        result = self._finish_response(base, atoms, local_force, reference,
+                                       include_hf=triple_target is None)
+        if getattr(base, 'fragment_plan', None) is not None:
+            self.energy = fragment_energy
+        return result
 
     run = kernel

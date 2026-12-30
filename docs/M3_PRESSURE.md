@@ -102,7 +102,9 @@ pressure term runs on the CPU.
 - Gradient scanners. Second-order SCF (`.newton()`) and the potential
   response require a density-independent cavity.
 - `density_fit()`, `PCM()` and `sfx2c1e()` must be called before `attach`.
-  TDDFT, correlated methods, ghost atoms, periodic systems, GHF and
+  For TDA and TDDFT use [pressure_td](M3_PRESSURE_TD.md) on the attached
+  reference. Direct SCF-object TD calls, correlated methods, ghost atoms,
+  periodic systems, GHF and
   the packed low-memory GPU SCF raise an error. Frequencies can be computed
   from gradient differences when an analytic Hessian is unavailable.
 - `scf.UHF(mol)` returns a non-iterative object for one electron. Use
@@ -238,7 +240,7 @@ derivatives of the potential and CPU/A100 results for both choices.
 
 ## Limits
 
-Second-order isodensity response, excited states and
+Second-order isodensity response, excited-state Hessians and
 GPU-native three-center pressure integrals remain open.
 
 ## Sources

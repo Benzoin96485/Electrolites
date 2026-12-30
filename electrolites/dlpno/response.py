@@ -151,6 +151,14 @@ class ResponseDLPNO(RefDLPNO):
             names = dict(_names, np=self.numeric)
             for name in _SHARED:
                 setattr(self, name, MethodType(rebind(getattr(RefDLPNO, name), **names), self))
+        elif level == 'ccsd_t' and getattr(base, 'fragment_plan', None) is not None:
+            # The unplanned NumPy four-operand overlap transform costs
+            # O(r^6) for TNO rank r, at every Krylov matvec. Schedule the
+            # three O(r^4) contractions for both values and tangents.
+            from .fragment_triples import contract
+            names = dict(_names, lib=SimpleNamespace(einsum=contract))
+            for name in ('_R2_pair', '_matmul_3d'):
+                setattr(self, name, MethodType(rebind(getattr(RefDLPNO, name), **names), self))
 
     def _dual(self, value, derivative=0.):
         return Dual(self.xp.asarray(value), self.xp.asarray(derivative))

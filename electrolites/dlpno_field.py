@@ -1,7 +1,7 @@
-"""Relaxed one-electron fields for fragment DLPNO-MP2 and DLPNO-CCSD.
+"""Relaxed one-electron fields for fragment MP2, CCSD and RHF triples.
 
-Use kernel(parent) for the total density. Select a fragment pair, an
-energy term or both for its contribution. The derivative includes all
+Use kernel(parent) for the total density. Select a pair or triple,
+optionally restricted to one energy term. The derivative includes all
 continuous changes at fixed discrete selections. No displaced Hamiltonian
 is evaluated by this module.
 """
@@ -39,6 +39,7 @@ class FieldResponse:
     term: str
     diagnostics: dict
     _mol: object
+    triple: tuple | None = None
 
     def contract(self, operators, *, spin=False):
         """dE/dt for h(t) = h + t V, without an explicit nuclear term.
@@ -96,11 +97,16 @@ def _closed(parent, base, level, term, fragment, backend, kind, ri_backend, tol)
         state = BlockAdjointDLPNO(base, inputs=provider, level=level, backend=backend)
     else:
         state = AdjointDLPNO(base, level=level, backend=backend)
+    selected = None
     if fragment is not None:
-        state._fragment_objective = FragmentObjective(base.fragment_plan, *fragment)
+        if term == 'triples' or term in base.fragment_plan.triple_terms:
+            from .dlpno.fragment_triples import TripleObjective
+            selected = state._triple_objective = TripleObjective(base.fragment_plan, *fragment)
+        else:
+            selected = state._fragment_objective = FragmentObjective(base.fragment_plan, *fragment)
     corr = state.kernel()
     check_terms(state, tol)
-    target = 'lmp2' if level == 'mp2' else 'ccsd'
+    target = {'mp2': 'lmp2', 'ccsd': 'ccsd', 'ccsd_t': 'corr'}[level]
     diagnostics = state.diagnostics
     diagnostics['correlation_error'] = _check_energy(host(corr), base.e[target], tol, target)
     diagnostics['energy_error'] = _check_energy(float(host(corr))+mf.e_tot, parent.e['tot'],
@@ -108,8 +114,8 @@ def _closed(parent, base, level, term, fragment, backend, kind, ri_backend, tol)
     ref_dm = np.asarray(mf.make_rdm1())
     if term == 'reference':
         return float(mf.e_tot), ref_dm, None, diagnostics
-    if fragment is not None:
-        corr = state._fragment_objective.checked_energy(state, tol)
+    if selected is not None:
+        corr = selected.checked_energy(state, tol)
     value = float(host(corr))
     if provider is None:
         # AO integrals and the RI metric are constant for a field. Keep
@@ -158,13 +164,17 @@ def _open(parent, base, level, term, fragment, backend, kind, ri_backend, tol):
     return value, spin_dm.sum(axis=0), spin_dm, method.diagnostics
 
 
-def kernel(parent, *, pair=None, term=None, backend='numpy', integral_backend='local',
+def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integral_backend='local',
            ri_backend=None, energy_tolerance=2.e-8):
     """Return a relaxed AO derivative of one converged fragment energy.
 
-    The default is 'total' if pair is omitted and 'pairs' otherwise.
-    'pairs' sums the fragment ledger, optionally selecting one unordered
+    Without a selector the default is 'total'. With pair or triple
+    it is 'pairs' or 'triples', respectively. The latter is available
+    for RHF T0 or iterative triples and counts repeated labels.
+    'pairs' sums the pair ledger, optionally selecting one unordered
     fragment pair. A named ledger term selects just that contribution.
+    'triples' includes the screened and kept T0 terms along with any
+    iterative correction, optionally for one unordered fragment triple.
     'correlation' also includes global open-shell MP2 'singles' if present.
     'reference' is the energy's own determinant, including nuclei.
     A parent can be a CPU solver, a device solver or the public wrapper.
@@ -184,25 +194,38 @@ def kernel(parent, *, pair=None, term=None, backend='numpy', integral_backend='l
     if 'tot' not in parent.e or 'tot' not in base.e:
         raise RuntimeError('A completed fragment energy is required')
     level = 'mp2' if getattr(base, 'stop_after', None) == 'mp2' else 'ccsd'
+    open_shell = hasattr(base, 'e_ref')
+    if level == 'ccsd' and base.triples and not open_shell:
+        if base.triples not in ('t0', 't', 't1') or not plan.triple_terms:
+            raise NotImplementedError('A completed RHF fragment triples parent is required')
+        level = 'ccsd_t'
     if ((level == 'ccsd' and base.triples) or plan.subsystem is not None
             or plan.cc_convention == 'nev_doublet'
             or getattr(base, 'cc_singles_scale', None) is not None):
-        raise NotImplementedError('Expected ordinary iterative fragment MP2 or CCSD without '
-                                  'triples, subsystem projections or independent singles')
+        raise NotImplementedError('Expected ordinary iterative fragment MP2, CCSD or RHF triples '
+                                  'without subsystem projections or independent singles')
+    if pair is not None and triple is not None:
+        raise ValueError('Select either a pair or a triple')
     if term is None:
-        term = 'total' if pair is None else 'pairs'
+        term = 'triples' if triple is not None else 'pairs' if pair is not None else 'total'
     if not isinstance(term, str) or term not in (
-            'total', 'reference', 'correlation', 'pairs', 'singles', *plan.pair_terms):
+            'total', 'reference', 'correlation', 'pairs', 'singles', 'triples',
+            *plan.pair_terms, *plan.triple_terms):
         raise ValueError(f'Unknown fragment field term {term!r}')
     if term == 'singles' and (level != 'mp2' or 'singles' not in parent.e):
         raise ValueError('The parent has no global MP2 singles term')
     if term in ('total', 'reference', 'correlation', 'singles'):
-        if pair is not None:
+        if pair is not None or triple is not None:
             raise ValueError(f'{term} is a whole-system contribution')
         fragment = None
+    elif term == 'triples' or term in plan.triple_terms:
+        if level != 'ccsd_t' or pair is not None:
+            raise ValueError('A triples contribution requires RHF triples and no pair selector')
+        fragment = triple, None if term == 'triples' else term
     else:
+        if triple is not None:
+            raise ValueError('A pair term cannot select a fragment triple')
         fragment = pair, None if term == 'pairs' else term
-    open_shell = hasattr(base, 'e_ref')
     evaluate = _open if open_shell else _closed
     value, dm, spin_dm, diagnostics = evaluate(parent, base, level, term, fragment,
                                               backend, integral_backend, ri_backend,
@@ -223,5 +246,6 @@ def kernel(parent, *, pair=None, term=None, backend='numpy', integral_backend='l
         raise RuntimeError(f'Field density changes the electron count by {error}')
     diagnostics.update(level=level, electron_error=error, backend=backend,
                        integral_backend=integral_backend)
-    selected = None if pair is None else diagnostics['fragments']['target']['pair']
-    return FieldResponse(value, dm, spin_dm, selected, term, diagnostics, mol.copy())
+    target = diagnostics['fragments'].get('target', {})
+    return FieldResponse(value, dm, spin_dm, target.get('pair'), term, diagnostics,
+                         mol.copy(), target.get('triple'))
