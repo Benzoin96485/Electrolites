@@ -703,7 +703,8 @@ register('dlpno', 'dlpno_ccsd_t',
 register('hfld', 'hfld',
          absent=[('gpu4pyscf.scf.hf', 'SCF.HFLD')],
          doc='[roadmap A10/J04] Hartree-Fock plus London dispersion from '
-             'projected inter-subsystem DLPNO doubles, RHF / ROHF / UHF / QRO '
+             'projected inter-subsystem DLPNO doubles, RHF / ROHF / UHF / QRO, '
+             'optional NEV-PNO pair densities for a single SOMO '
              '(hfld.HFLD, mf.HFLD)')
 
 __all__ = ['FEATURES', 'register', 'check_absent', 'enable', 'enable_all',

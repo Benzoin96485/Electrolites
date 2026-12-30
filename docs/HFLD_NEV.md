@@ -44,6 +44,16 @@ on device, returns the small pair matrices for host diagonalization and
 spin contractions, then runs the standard GPU CC solver. The CPU path
 uses PySCF and NumPy/SciPy with independent RI and CC implementations.
 
+The [DID and atomic partition](M3_ADLD_DID.md) can be evaluated on the
+completed driver. Each weak pair contributes half to each occupied
+orbital. A zero-dimensional retained space still carries its full PAO
+UMP2 energy. The directed entries are recorded before the all-weak
+early exit. `adld.local(d).energy` therefore equals `d.e_corr`, even
+when no strong pairs survive. `adld.local(d, weak=False)` gives zero
+in that case. The host tests explicitly check per-orbital sums for
+mixed, zero-rank and all-weak cases. The device tests evaluate the
+same partition and reconstruct the density from the occupied orbitals.
+
 ## Reduction to one SOMO
 
 The starting point is [Saitow et al., JCP 146, 164105 (2017)](https://doi.org/10.1063/1.4981521),

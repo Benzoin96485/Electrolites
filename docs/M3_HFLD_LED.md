@@ -198,6 +198,11 @@ accuracy claim is made.
 
 ### Water–OH and larger systems
 
+The numbers below characterize the original iterative pair density.
+The separate [QRO](HFLD_QRO.md) and [doublet NEV-PNO](HFLD_NEV.md)
+tests reduce the normal-cutoff LD error to +0.06974 µEh while preserving
+the default choice for existing calculations.
+
 At normal cutoffs, switching from the projected model to pair domains
 reduces the magnitude of the water–OH LD error from 151.66 to 69.97 µEh
 against the original ORCA reference. The tighter ORCA localization

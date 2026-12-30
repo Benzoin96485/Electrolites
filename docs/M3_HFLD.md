@@ -196,6 +196,9 @@ dimer difference is −326.569 microhartree. These cases rule out
 ordinary PNO truncation as the sole cause. The [follow-up
 study](M3_HFLD_PAIR_DOMAINS.md) isolates the first CC update, domain
 construction, weak-pair treatment and localization sensitivity.
+For a doublet with one singly occupied orbital, the optional
+[NEV-PNO density](HFLD_NEV.md) includes an independent weak-pair
+energy and checks complete loss of a retained PNO space.
 
 ## Timing and memory
 

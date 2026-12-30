@@ -29,6 +29,15 @@ def test_device_pair_model(name, empty):
     np.testing.assert_array_equal(model.electrons, [[5, 5], [5, 4]])
     assert abs(model.e_tot-mf.e_tot-model.e_corr) < 1e-11
     assert abs(model.weak.sum()-sum(p.weak for p in s.nev_pairs.values())) < 1e-12
+    # Interoperate with the public atom partition and grid density.
+    from electrolites import adld
+    a = adld.local(model)
+    assert abs(a.energy - model.e_corr) < 1e-12
+    np.testing.assert_allclose(a.fragments(groups), model.dispersion, rtol=0., atol=1e-12)
+    xyz = mf.mol.atom_coords()
+    v = adld.interaction_density(model, xyz)
+    ref = (mf.mol.eval_gto('GTOval', xyz) @ s.orb.C_lmo)**2 @ a.details['orbital_energies']
+    np.testing.assert_allclose(v, ref, atol=1e-12, rtol=0.)
     info = summary(s, {})
     archive = json.loads(ARCHIVE.read_text())
     ref = archive[name]

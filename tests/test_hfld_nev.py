@@ -170,6 +170,30 @@ def test_nev_native_and_zero_rank(name):
         assert s.e['weak'] < -1e-4
 
 
+@pytest.mark.parametrize('name', ['weak', 'loose_all', 'weakonly'])
+def test_pair_dispersion_conservation(name):
+    """Atomic, occupied and fragment sums retain fixed and empty weak pairs."""
+    from electrolites import adld
+    from electrolites.dlpno import led
+
+    mf, groups, opts = inputs(name)
+    s, energy = solve(mf, groups, opts, gpu=False)
+    if s.fragment_plan.weak_only:
+        strong = led.Excitations({}, np.zeros(len(groups)))
+    else:
+        with mf.mol.with_common_orig(mf.mol.atom_coords().mean(axis=0)):
+            strong = led._strong(s, mf.mol.intor_symmetric('int1e_r', comp=3))
+    d = SimpleNamespace(solver=s, excitations=strong, weak=s.fragment_plan.weak_dispersion)
+    a = adld.local(d)
+    assert abs(a.energy - energy['dispersion']) < 1e-12
+    np.testing.assert_allclose(a.fragments(groups), strong.dispersion + d.weak, atol=1e-12, rtol=0.)
+    delta = a.details['orbital_energies'] - adld.local(d, weak=False).details['orbital_energies']
+    expected = np.zeros(s.n)
+    for pair in s.nev_pairs.values():
+        expected[list(pair.occupied)] += .5 * pair.weak
+    np.testing.assert_allclose(delta, expected, atol=1e-12, rtol=0.)
+
+
 def test_nev_all_weak_and_invalid_inputs():
     mf, groups, opts = inputs('weakonly')
     s, energy = solve(mf, groups, opts, gpu=False)

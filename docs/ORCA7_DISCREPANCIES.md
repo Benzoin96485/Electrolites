@@ -67,6 +67,25 @@ outputs alone do not reveal the cause. The production energy preserves
 the RHF limit. See the [inputs, term definition and spin-exchange
 controls](M5_UCCSD_F12.md#native-orca-700-evidence).
 
+## Doublet HFLD when a pair loses all PNOs
+
+For the [water–OH and displaced OH controls](HFLD_NEV.md#zero-rank-and-all-weak-controls),
+the signed weak-pair differences at occupation cutoffs of 7e−7, 1e−6
+and 3.33e−7 (displaced) are −12.361967, −26.858861 and −6.914519 µEh.
+An independent sum of the full projected atomic orbital UMP2 energies
+of the empty pairs gives −12.361957, −26.858847 and −6.914534 µEh.
+At 1e−6 the same difference survives removing the other screening
+thresholds. The first native pass reports a loss of 26.8589 µEh while
+the second shows zero. The counts of retained pairs also change.
+
+In another control no CC pairs survive a 0.1 Eh pair-energy cutoff,
+although none of the projected spaces is empty. The native result
+prints zero dispersion. Electrolites retains the available UMP2
+energy of −1771.123912 µEh. Both controls are consistent with losing
+weak terms at the edge of the retained space. Neither identifies the
+internal reason. The opt-in model preserves the complete weak term in
+energies, atom shares and the interaction density.
+
 ## What enters the LED dispersion cube
 
 The [native cube and density controls](M3_ADLD_DID.md) use the same systems

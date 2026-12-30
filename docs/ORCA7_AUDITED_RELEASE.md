@@ -57,7 +57,7 @@ and a reproduction of an experiment are separate claims.
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. ORCA stops after printing the CI roots in the tests. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
 | Iron spectra and atomic populations | [Mössbauer calibration](M3_MOSSBAUER_WATER.md), [spectrum derivatives](M3_MOSSBAUER_GRAD.md), [heavy-atom Hirshfeld](M3_HIRSHFELD_HEAVY.md) and [MBIS](M3_MBIS_ECP.md) | Check calibration family, basis, PCM, electronic state and auxiliary Coulomb fit. The 109 Hirshfeld profiles cover atomic numbers 1–105 and 109–112. |
-| Local dispersion | [DID, atomic LED/HFLD, VV10 and cube output](M3_ADLD_DID.md), [open-shell QRO choices](HFLD_QRO.md) | The default uses spin-average QROs. Compare the optional spin blocks at fixed thresholds. TightPNO and individual VV10 atomic values still differ. |
+| Local dispersion | [DID, atomic LED/HFLD, VV10 and cube output](M3_ADLD_DID.md), [open-shell QRO choices](HFLD_QRO.md), [single-SOMO HFLD](HFLD_NEV.md) | The default uses spin-average QROs. Compare the optional spin blocks at fixed thresholds. TightPNO and individual VV10 atomic values still differ. |
 | Fragment analysis | [Double-hybrid EDA](M3_EDA_DH.md), [RI-MP2 in a PCM field](M3_SOLVENT_CORR.md), [D3/D4 atomic dispersion](M3_ADLD.md) | The reaction field is the SCF reference field. CCSD solvent response is outside this comparison. The local dispersion tests are listed separately. |
 
 ## Reproducing the checks
@@ -118,6 +118,7 @@ python -m benchmarks.rpa_pcm_grid --replay smd --grid 140 974 --fd
 python -m pytest -q -rs tests/test_adld*.py tests/test_hfld*.py tests/test_dlpno_led*.py
 python -m benchmarks.adld_did --gpu --qro-fock spin_blocks oh2 toh
 python -m benchmarks.adld_vv10 --gpu --level 3
+python -m benchmarks.hfld_nev water_oh_fixed weak normal_loose weakonly --backend gpu
 python -m pytest -q -rs tests/test_eda_dh.py tests/test_solvent_corr.py
 python -m pytest -q -rs tests/test_ailft*.py tests/test_exchange_analysis*.py
 python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py

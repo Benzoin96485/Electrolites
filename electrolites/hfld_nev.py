@@ -287,6 +287,10 @@ def run(s):
     s.de_lmp2_eliminated = 0.
     plan.pair_terms['sc_lmp2'] = np.zeros((plan.nfrag, plan.nfrag))
     s.de_pno_total = s.de_pno.sum()
+    # Keep both directed halves for atomic and real-space dispersion, even
+    # if the absence of strong pairs lets us return before project_cc().
+    weak = s.doubles_mask & ~s.strong
+    plan._keep('hfld_weak', plan.i[weak], plan.j[weak], plan.fixed_weak[weak])
     plan.weak_dispersion = plan.pair_terms['dipole'] + plan._matrix(plan.i, plan.j, plan.fixed_weak)
     plan.weak_only = not np.any(s.strong & s.doubles_mask)
     s.e_lmp2 = sum(sum(p.pno) if p.strong else sum(p.pao) for p in s.nev_pairs.values())

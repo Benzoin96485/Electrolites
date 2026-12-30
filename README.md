@@ -296,6 +296,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DLPNO-MP2-F12](docs/M5_DLPNO_F12.md) and [DLPNO-CCSD(T)-F12](docs/M5_DLPNO_CCSD_F12.md) with C and D approximations | `dlpno_f12.DLPNOF12(solver, cabs=..., approximation="D").run()` on a completed dense RHF solver |
 | [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI, GPU triples derivatives and Jacobian transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local', backend='cupy', ri_backend='gpu')` |
 | [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
+| [Doublet HFLD with NEV-PNOs](docs/HFLD_NEV.md) for a single SOMO | `mf.HFLD(fragments=groups, strong_model="pair_domain", pair_density="nev_doublet")`. For UHF add `qro_fock="spin_blocks"` to reproduce the frozen-core controls. |
 | [Projected HFLD](docs/M3_HFLD.md) with automatic or explicit noncovalent fragments, subsystem grouping, UHF or QRO reference energy and optional HF/LED | `enable('hfld')`, `mf.HFLD(fragments=..., led=True)` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
