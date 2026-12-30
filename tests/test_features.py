@@ -129,7 +129,7 @@ drivers = {
     'cc2_grad': 'kernel', 'projected_response': 'Response',
     'projected_grad': 'make_rdm12s',
     'cc2_quadratic': 'hyperpolarizability', 'cc2_mcd': 'mcd',
-    'rotor_lte': 'absorption',
+    'rotor_lte': 'absorption', 'rotor_profile': 'spectrum',
     'ccsd_quadratic': 'hyperpolarizability', 'rotor_lines': 'spectrum',
     'rotor_distortion': 'tensor',
     'cc_polarizability': 'polarizability',

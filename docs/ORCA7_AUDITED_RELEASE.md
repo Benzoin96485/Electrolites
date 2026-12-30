@@ -61,7 +61,7 @@ and a reproduction of an experiment are separate claims.
 | Approximate triples derivatives | [CC3 and CCSDT-1a through -4](M6_APPROX_GRAD.md) analytic nuclear gradients, dipoles and integral derivatives | Sparse adjoint on CPU and CUDA. Two-electron integral derivatives can violate the particle-number contraction. |
 | Higher-order gradients | [CISDT, CCSDT and CCSDTQ](M6_PROJECTED_GRAD.md) gradients, relaxed densities and dipoles, unrelaxed spin 1- and 2-RDMs | Molecular HF references including high-spin ROHF. Core counts for relaxed derivatives. Check memory and state identity. |
 | Higher-order electric response | [CISDT, CCSDT and CCSDTQ](M3_PROJECTED_RESPONSE.md) on CPU or CUDA | Fixed orbitals. [Iterative solves](M3_PROJECTED_KRYLOV.md) also supply stationary CC adjoints for gradients. Dense spectra reject unstable or poorly conditioned eigenbases for pole extraction. |
-| Rotational intensities | [Einstein A and LTE absorption](M3_ROTOR_LTE.md) for pure rotation and isolated bands | Check nuclear spin weights, partition convention and population of the highest retained level. No imposed line profile. |
+| Rotational intensities | [Einstein A and LTE absorption](M3_ROTOR_LTE.md) for pure rotation and isolated bands | Check nuclear spin weights, partition convention and population of the highest retained level. [Gas line profiles and bin transmission](M3_ROTOR_PROFILE.md) use caller-supplied collision data and independent lines. |
 | Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines and isolated P/Q/R bands with shared axes. Strengths exclude population and nuclear spin factors. |
 | Vibrational sampling and rotations | [VPT2 restart](M3_VPT2_RESTART.md), [quartic centrifugal distortion](M3_ROTOR_DISTORTION.md) and [Watson A and S reductions](M3_WATSON.md) | Reuse samples for identical stencil settings only. Rotational block algebra runs on the host. |
 | CC2 magnetic circular dichroism | [Damped orbital MCD and frequency slopes](M6_CC2_MCD.md) on CPU and GPU | One undamped static magnetic field and two electric dipoles. Fixed orbitals and magnetic origin. UHF requires explicit opt-in. No thermal or spin terms. |
@@ -347,6 +347,8 @@ python -m pytest -q -rs tests/test_ucim{,_cc}.py
 python -m pytest -q -rs tests/test_ucim_{dlpno,pno_cc,pno_triples}.py
 python -m pytest -q -rs tests/test_rotor_lte.py tests/test_cc2_mcd*.py
 python -m benchmarks.rotor_lte --water --scf
+python -m pytest -q -rs tests/test_rotor_{profile,transmission}.py
+python -m benchmarks.rotor_profile --gpu --water
 python -m benchmarks.cc2_mcd --finite --poles
 python -m pytest -q -rs tests/test_ccsd_quadratic*.py tests/test_rotor_lines.py tests/test_cim_grad.py tests/test_ucim_grad.py
 python -m pytest -q -rs tests/test_cc2_quadratic*.py
