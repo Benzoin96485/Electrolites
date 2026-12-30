@@ -267,7 +267,10 @@ def _boys(mol, c, lmo, s, r, name, diagnostics, minimum=None):
                                     variables=len(g), lambda_solves=0)
     if minimum and minimum['verified_minimum'] and minimum['scaled_curvature'] > 1e-8:
         from .orbital_adjoint import solve_boys_adjoint
-        info.update(solver='minres', nullity=0)
+        info.update(solver='minres', nullity=0, negative_modes=0,
+                    scaled_curvature=float(minimum['scaled_curvature']))
+        if 'mode_curvature' in minimum:
+            info['mode_curvature'] = float(minimum['mode_curvature'])
 
         def solve(bar):
             lam, error = solve_boys_adjoint(hop, bar, diagonal)
@@ -280,7 +283,11 @@ def _boys(mol, c, lmo, s, r, name, diagnostics, minimum=None):
     h = np.column_stack([hop(v) for v in np.eye(len(g))])
     w, u = np.linalg.eigh((h+h.T)*.5)
     keep = abs(w) > 1e-9
-    info.update(solver='spectral', nullity=int(sum(~keep)))
+    # A stationary localized parent can lie on a saddle. Report that
+    # branch without rotating the orbitals used for its energy.
+    info.update(solver='spectral', nullity=int(sum(~keep)),
+                negative_modes=int(np.count_nonzero(w < -1e-9)),
+                mode_curvature=float(w[0]))
 
     def vjp(bar):
         projected = u.T @ bar
@@ -356,20 +363,27 @@ class OrbitalInputs:
             _boys(mol, c[:, nb:na], base.orb.C_lmo[:, base.nda:], s, r,
                   'boys_somo', diagnostics, minimum.get('somo'))], axis=1)
 
-    def contract(self, bars, atoms):
+    def contract(self, bars, atoms, *, reference=True):
         """Contract explicit Fock, overlap, dipole and correlation RI terms."""
         hess = self.mu.Hessian()
         if hasattr(hess, 'auxbasis_response'):
             hess.auxbasis_response = 2
-        hcore = self.mu.nuc_grad_method().hcore_generator(self.mol)
         h1 = hess.make_h1(self.det_coeff, self.occ, atmlst=atoms)
         if 'uf' in bars:
             u1 = hess.make_h1(self.uhf_coeff, self.occ, atmlst=atoms)
-        grad = self.mu.nuc_grad_method().grad_nuc(atmlst=atoms)
+        # A correlation contribution still depends on the full SCF
+        # response. Only the explicit determinant and nuclear terms drop.
+        if reference:
+            method = self.mu.nuc_grad_method()
+            hcore = method.hcore_generator(self.mol)
+            grad = method.grad_nuc(atmlst=atoms)
+        else:
+            grad = np.zeros((len(atoms), 3))
         row = {atom: i for i, atom in enumerate(atoms)}
         for atom in atoms:
             f1 = np.asarray([h1[spin][atom] for spin in (0, 1)])
-            grad[row[atom]] += .5*np.einsum('sxij,sij->x', f1+hcore(atom), self.det_dm)
+            if reference:
+                grad[row[atom]] += .5*np.einsum('sxij,sij->x', f1+hcore(atom), self.det_dm)
             grad[row[atom]] += np.einsum('sxij,sij->x', f1, bars['f'])
             if 'uf' in bars:
                 uf1 = np.asarray([u1[spin][atom] for spin in (0, 1)])

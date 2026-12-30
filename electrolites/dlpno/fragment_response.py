@@ -2,7 +2,7 @@
 
 The direct and adjoint solvers share this orchestration. Only the direct
 solver has all directional derivatives available for the pair ledger.
-The adjoint forms a single scalar objective for all fragments together.
+The adjoint differentiates one scalar at a time, normally the total.
 """
 from copy import copy
 from dataclasses import dataclass
@@ -51,10 +51,64 @@ class FragmentGradients:
         return self.reference+self.correlation
 
 
+class FragmentObjective:
+    """One fragment ledger entry or a sum of entries, with its reverse graph."""
+
+    def __init__(self, plan, pair, term):
+        from .fragments import _index
+        if pair is not None:
+            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                raise ValueError('Use a pair of zero-based fragment indices')
+            pair = tuple(sorted(_index(i, plan.nfrag, 'fragment') for i in pair))
+        if term is not None and (not isinstance(term, str) or
+                                 term not in ('reference', *plan.pair_terms)):
+            raise ValueError(f'Unknown fragment term {term!r}')
+        if term == 'reference' and pair is not None:
+            raise ValueError('The reference belongs to the whole system')
+        self.pair = pair
+        self.term = term
+        self.value = None
+
+    def add(self, plan, name, i, j, values):
+        if self.term is not None and self.term != name:
+            return
+        if self.pair is not None:
+            # Each retained spatial order contributes once, just as in
+            # FragmentPlan._matrix. A diagonal must never be doubled.
+            a, b = plan.lmo_fragments[i], plan.lmo_fragments[j]
+            mask = ((np.minimum(a, b) == self.pair[0]) &
+                    (np.maximum(a, b) == self.pair[1]))
+            if not mask.any():
+                return
+            values = values[mask]
+        if values.size:
+            part = values.sum()
+            self.value = part if self.value is None else self.value + part
+
+    def checked_energy(self, state, tolerance):
+        parent = state._base
+        if self.term == 'reference':
+            energy, expected = state.e_ref, parent.e['ref']
+        else:
+            energy = state._dual(0.) if self.value is None else self.value
+            expected = sum(v.sum() if self.pair is None else v[self.pair]
+                           for k, v in parent.fragment_plan.pair_terms.items()
+                           if self.term is None or self.term == k)
+        error = float(energy.v)-float(expected)
+        if not np.isfinite(error) or abs(error) > tolerance:
+            raise RuntimeError(f'Selected fragment energy differs by {error:.3e} Eh')
+        state.diagnostics['fragments']['target'] = dict(
+            pair=self.pair, term=self.term, energy_error=error)
+        return energy
+
+
 def _record(state, name, i, j, values):
-    """Read primal and tangent values only for diagnostics and reporting."""
+    """Record the host ledger and optionally accumulate an adjoint target."""
     plan = state.fragment_plan
     state.fragment_values[name] = plan._matrix(i, j, _host(values.v))
+    objective = getattr(state, '_fragment_objective', None)
+    if objective is not None:
+        objective.add(plan, name, i, j, values)
     if isinstance(values, Dual):
         state.fragment_derivatives[name] = plan._matrix(i, j, _host(values.d))
 
@@ -98,7 +152,9 @@ def check_terms(state, tolerance):
     error = np.max([np.max(abs(state.fragment_values[k]-v), initial=0.)
                     for k, v in expected.items()])
     if not np.isfinite(error) or error > tolerance:
-        raise RuntimeError(f'Replayed fragment energies differ by up to {error:.3e} Eh')
+        raise RuntimeError(f'Replayed fragment energies differ by up to {error:.3e} Eh. '
+                           'Check localization and tighten the parent amplitude convergence '
+                           'with T_CUT_ITER=0')
     state.diagnostics['fragments']['max_energy_error'] = float(error)
 
 

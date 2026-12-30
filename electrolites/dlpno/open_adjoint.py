@@ -375,7 +375,11 @@ class OpenAdjoint(RefUDLPNO2):
             from .open_singles import singles_transpose
             precondition = singles_transpose(self, singles)
         check_source = None
+        # A selected fragment term can be independent of CCSD (e.g.
+        # dipole). Use the ordinary host verification inside implicit()
+        # for such calls, including those that invoke a CCSD transpose.
         if (cc and x.size and self.ri is not None and
+                getattr(self, '_fragment_objective', None) is None and
                 os.environ.get('DLPNO_OPEN_CCSD_SOURCE_CHECK', '0') == '1'):
             from .open_orbitals import CCSDSourceCheck
             check_source = self._cc_source_check = CCSDSourceCheck(x)
@@ -755,7 +759,7 @@ class OpenAdjoint(RefUDLPNO2):
             bar = seeds[0]
         return inputs.det_dm + (bar+bar.transpose(0, 2, 1))*.5
 
-    def gradient(self, energy, atoms):
+    def gradient(self, energy, atoms, *, reference=True):
         leaves = self.inputs.leaves
         start = time.perf_counter()
         if self.ri is None:
@@ -779,7 +783,7 @@ class OpenAdjoint(RefUDLPNO2):
             bars = ad.Linearization(boundary, list(leaves.values()))(seeds)
             self._tick('orbital_reverse', start_orb)
         start = self._tick('reverse', start)
-        result = self.inputs.contract(dict(zip(leaves, bars)), atoms) + force
+        result = self.inputs.contract(dict(zip(leaves, bars)), atoms, reference=reference) + force
         self._tick('nuclear_contraction', start)
         return result
 

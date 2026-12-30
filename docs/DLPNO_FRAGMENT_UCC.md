@@ -17,25 +17,37 @@ and the default `qro_fock`.
 
 ```python
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
-from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
 
 rules = dict(fragments=[[0, 1], [2, 3], [4]],
              pair_levels={(0, 0): dict(T_CUT_PNO=1e-5),
                           (0, 1): dict(T_CUT_PNO=2e-6, T_CUT_PNO_MP2=1e-8),
                           (1, 2): dict(T_CUT_PAIRS=1e-3)},
-             auxbasis='def2-svp-ri', triples=None, qro_fock='spin_blocks')
-cpu = CPUUDLPNO(mf, reference='qro', **rules)
+             E_CONVERGENCE=1e-11, R_CONVERGENCE=1e-10, MAXITER=150,
+             T_CUT_ITER=0., auxbasis='def2-svp-ri', triples=None, qro_fock='spin_blocks')
+cpu = CPUUDLPNO(mf, reference='qro', ensure_minimum=True, **rules)
 cpu.kernel()
 method = cpu.nuc_grad_method()
 gradient = method.kernel()
 print(method.energy, method.diagnostics['fragments'])
 
 # With a CUDA device, use the regular GPU correlation driver.
-gpu = DLPNO_CCSD_T(mf, **rules)
+from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
+
+gpu = DLPNO_CCSD_T(mf, c_lmo=cpu.orb.C_lmo, **rules)
 gpu.kernel()
 dg = gpu.nuc_grad_method(backend='cupy', ri_backend='gpu')
 selected = dg.kernel(atmlst=[4, 0])
 ```
+
+The example checks Boys curvature and supplies the same LMOs to both
+drivers. This keeps the same stationary branch in a device comparison.
+For each new geometry recompute the localized orbitals.
+
+Set the parent convergence explicitly for gradients. The replay
+tightens the root tolerance and removes intermediate iteration screening.
+With looser settings at the energy step, individual fragment entries
+can differ beyond the default `energy_tolerance=2e-8` even if the
+printed total appears stable. Reconverge the energy before proceeding.
 
 `level='auto'` and `level='ccsd'` follow the same parent. The
 derivative uses the [open-shell adjoint](DLPNO_OPEN_GRADIENT.md),
@@ -45,6 +57,45 @@ on-demand GPU RI replay. Orbital response, solver control, parts of
 the primal and reverse sweeps, and final contractions use the host.
 The dense and local replays differentiate the same standard-RI energy.
 There is no finite displacement in either gradient path.
+
+## Gradients of a selected contribution
+
+`fragment_kernel` differentiates an entry or a sum of entries in the
+fragment **correlation** energy table. The optional `pair` contains two
+zero-based fragment indices. Either order selects the same entry. With
+no `pair`, the target includes all unordered pairs. `atmlst` always
+selects nuclear coordinates on the full molecule. Each call sets
+`method.energy` to the selected scalar and `method.de` to its gradient.
+
+```python
+g_ref = method.fragment_kernel(term='reference')
+g_corr = method.fragment_kernel()
+g_01 = method.fragment_kernel((0, 1))
+g_weak = method.fragment_kernel((1, 2), term='weak', atmlst=[0, 1])
+g_total = method.kernel()
+```
+
+| `term` | Derivative target |
+|---|---|
+| `None` | Sum of the five correlation terms |
+| `'lccsd'` | Strong pair CCSD terms including diagonal singles |
+| `'weak'` | Weak pairs with projected doubles and the energy's singles products |
+| `'pno_trunc'` | MP2 and CCSD PNO truncation correction |
+| `'sc_lmp2'` | Removed crude semicanonical MP2 pairs |
+| `'dipole'` | Distant pair correction |
+| `'reference'` | Whole determinant including nuclei, requires `pair=None` |
+
+The adjoint changes the energy source while keeping the full coupled
+residuals. Thus `g_weak` above can be nonzero even on atoms outside
+fragments 1 and 2. A correlation source omits the explicit derivative
+of the reference determinant and nuclear repulsion. All resulting
+orbital, metric, Fock and integral responses are retained. A term
+with no contributing pair has a zero gradient on this branch.
+Each call replays and checks the entire parent, then performs one
+reverse sweep. Use `kernel()` when only the total is needed.
+These derivatives concern the entries of `pair_terms`. They do not
+partition the reference by atom or split strong-pair dispersion into
+LED excitation classes.
 
 ## What is differentiated
 
@@ -140,7 +191,81 @@ runs, the finest-step absolute error was below 1.0e−9 Eh/bohr.
 Dense and local replay gradients agreed to 2.37e−12 Eh/bohr.
 The largest residual translation was 3.0e−15 Eh/bohr and torque
 1.30e−11 Eh. The GPU4PySCF UHF parent for the doublet gave a
-5.58e−10 Eh/bohr finest-step error with spin-block QROs.
+5.58e−10 Eh/bohr finest-step error with spin-block QROs and differed
+from the host gradient by at most 1.62e−12 Eh/bohr.
+
+### Component derivatives
+
+`--components` selects 17 objectives in each case below. It includes
+the reference, the summed correlation energy, each of the six pairs,
+each term summed across the system and a nonzero entry of every active
+term. The same displaced energies provide all 17 comparisons. The last
+two columns report maximum Cartesian errors in reconstructing the
+total gradient by adding the reference to independently differentiated
+pair sums or term sums. The units are Eh/bohr.
+
+| Driver and case | Largest direction error at 0.0002 bohr | From six pairs | From five terms |
+|---|---:|---:|---:|
+| CPU doublet | 7.51e−10 | 1.86e−13 | 1.10e−13 |
+| CPU doublet with early MP2 screen | 7.47e−10 | 1.68e−13 | 8.92e−14 |
+| CPU triplet QRO spin blocks | 2.55e−10 | 4.49e−14 | 5.50e−14 |
+| A100 triplet QRO spin blocks | 3.87e−10 | 7.92e−13 | 8.26e−13 |
+
+For the doublet the `weak` entry (1, 2) has energy −2.521648e−6 Eh
+and directional derivative 1.213395e−7 Eh/bohr. This source needs
+the CCSD adjoint because the weak energy also contains products of
+singles. With the early screen the same pair contributes to `sc_lmp2`,
+with energy −2.148364e−5 Eh and derivative 1.050507e−6 Eh/bohr.
+That source precedes the CCSD root. In the same doublet the gradient
+of the (0, 1) `lccsd` entry has a component as large as
+3.23e−6 Eh/bohr on the hydrogen in fragment 2.
+
+A three-electron BH³⁺ doublet with B 1s frozen and spin-block QROs
+isolates one nonzero single with no physical doubles. Its `lccsd`
+energy was −4.925305e−10 Eh. The derivative along the hydrogen's
+Cartesian z axis was −2.222219e−10 Eh/bohr. Direct differences of
+the **correlation term** at 0.001 and 0.0005 bohr gave −2.222108e−10
+and −2.222116e−10 Eh/bohr. Subtracting total energies would lose
+precision at this scale.
+
+### Reproducing the localization branch
+
+The `doublet` geometry in the calling example exposes two stationary
+Boys solutions for the doubly occupied block. With PySCF 2.13.0,
+`CPUUDLPNO` without `ensure_minimum=True` converged to a saddle with
+a 2.7e−15 localization residual and −38.495 mode curvature. The
+curvature-checked solution gave +38.495 and a 2.1e−16 residual. The
+two frames differ by a 45-degree rotation. Identical fragment labels
+can therefore coexist with different domains and PNO ranks.
+
+Create `mf` as follows and run the calling example, then repeat it
+after removing `ensure_minimum=True`. For independent localization
+by the GPU parent omit `c_lmo`.
+
+```python
+from pyscf import scf
+from benchmarks.dlpno_fragment_ucc import problem
+
+mol, _ = problem('doublet')
+mf = scf.UHF(mol).run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=150)
+assert mf.converged
+```
+
+With independent localization the CPU and GPU totals were
+−2.821742152094 and −2.821739559314 Eh. The largest gradient-component
+difference on atoms 4 and 0 was 3.43e−6 Eh/bohr. Supplying the same
+LMOs to both parents reduced that difference to 4.69e−12
+for the minimum and 1.98e−12 for the saddle. The derivative always
+allows the selected stationary frame to respond. The replay preserves
+the branch used by the energy.
+
+For each nontrivial block inspect `method.diagnostics['boys_domo']`
+or `['boys_somo']`. The spectral solver reports `negative_modes`
+below −1e−9 and the lowest `mode_curvature`. For a verified minimum
+using MINRES the reported curvature is along the stability check's
+scaled lowest mode, with `scaled_curvature` available separately.
+The tests also construct a saddle by rotating the two stable orbitals
+by 45 degrees, independently of the localizer's starting guess.
 
 ### Independent full-space and native expanded limits
 
@@ -178,6 +303,8 @@ treatments.
 python -m pytest -q tests/test_dlpno_fragment_ucc.py
 python -m benchmarks.dlpno_fragment_ucc doublet
 python -m benchmarks.dlpno_fragment_ucc early --driver gpu
+python -m benchmarks.dlpno_fragment_ucc doublet --components
+python -m benchmarks.dlpno_fragment_ucc triplet --kind qro --qro-fock spin_blocks --driver gpu --components
 python -m benchmarks.dlpno_fragment_ucc triplet --kind qro --qro-fock spin_blocks
 python -m benchmarks.dlpno_fragment_ucc nh2 --kind qro --qro-fock spin_blocks --driver gpu
 python -m benchmarks.dlpno_fragment_ucc doublet --kind qro --qro-fock spin_blocks --driver gpu-scf

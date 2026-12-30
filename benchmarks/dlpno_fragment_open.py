@@ -99,7 +99,8 @@ def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False,
     return obj
 
 
-def differences(obj, opts, direction, steps, **settings):
+def differences(obj, opts, direction, steps, *, collect=None, **settings):
+    """Rebuild both energies and optionally collect other scalar observables."""
     solver = getattr(obj, 'solver', obj)
     signature = topology(solver)
     for h in steps:
@@ -108,11 +109,12 @@ def differences(obj, opts, direction, steps, **settings):
             coords = solver.mol.atom_coords() + sign*h*direction
             mol = solver.mol.copy().set_geom_(coords, unit='Bohr')
             trial = solve(mol, opts, previous=solver, **settings)
-            branch = topology(getattr(trial, 'solver', trial))
+            displaced = getattr(trial, 'solver', trial)
+            branch = topology(displaced)
             changed = [k for k in branch if branch[k] != signature[k]]
             if changed:
                 raise RuntimeError(f'At displacement {sign*h} selections changed {changed}')
-            delta.append(trial.e)
+            delta.append(trial.e if collect is None else collect(displaced))
         plus, minus = delta
         yield h, {k: float((plus[k]-v)/(2*h)) for k, v in minus.items()}
 

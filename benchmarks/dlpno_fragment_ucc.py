@@ -1,5 +1,6 @@
 """Compare high-spin multi-level CCSD adjoints to fresh displaced solutions."""
 import argparse
+from itertools import combinations_with_replacement
 import json
 from pathlib import Path
 
@@ -50,7 +51,57 @@ def direction(mol, seed=344):
     return vector/np.linalg.norm(vector)
 
 
-def check(case, kind='rohf', driver='cpu', qro_fock='average', *, steps=(8e-4, 4e-4, 2e-4)):
+def _targets(plan):
+    # Cross-check closure two ways and follow one nonzero entry per term.
+    yield None, 'reference'
+    yield None, None
+    for pair in combinations_with_replacement(range(plan.nfrag), 2):
+        yield pair, None
+    for term, v in plan.pair_terms.items():
+        yield None, term
+        if np.any(v):
+            where = np.unravel_index(np.argmax(abs(v)), v.shape)
+            yield tuple(map(int, where)), term
+
+
+def _values(s, targets):
+    rows = dict(s.e)
+    for pair, term in targets:
+        if term == 'reference':
+            rows[pair, term] = s.e['ref']
+        else:
+            terms = s.fragment_plan.pair_terms
+            a = sum(terms.values()) if term is None else terms[term]
+            rows[pair, term] = a.sum() if pair is None else a[pair]
+    return rows
+
+
+def component_checks(method, g, dr, targets, displaced):
+    """Use one adjoint per scalar objective. Check both additive partitions."""
+    by_pair = np.zeros_like(g)
+    by_term = np.zeros_like(g)
+    entries = []
+    for pair, term in targets:
+        component = method.fragment_kernel(pair, term=term)
+        if term == 'reference':
+            ref = component
+        elif pair is None and term is None:
+            corr = component
+        elif pair is None:
+            by_term += component
+        elif term is None:
+            by_pair += component
+        deriv = float(np.sum(component * dr))
+        errors = [row[pair, term]-deriv for row in displaced]
+        entries.append(dict(pair=pair, term=term, energy=method.energy,
+                            derivative=deriv, errors=errors))
+    return dict(entries=entries, from_pairs=float(np.max(abs(ref+by_pair-g))),
+                from_terms=float(np.max(abs(ref+by_term-g))),
+                from_correlation=float(np.max(abs(ref+corr-g))))
+
+
+def check(case, kind='rohf', driver='cpu', qro_fock='average', *,
+          steps=(8e-4, 4e-4, 2e-4), components=False):
     mol, opts = problem(case)
     opts['qro_fock'] = qro_fock
     settings = dict(kind=kind, driver=driver, ccsd=True)
@@ -65,8 +116,13 @@ def check(case, kind='rohf', driver='cpu', qro_fock='average', *, steps=(8e-4, 4
     gl = local.kernel()
     dr = direction(mol)
     exact = float(np.sum(g*dr))
-    fd = [dict(step=h, components=d, error=d['tot']-exact)
-          for h, d in differences(parent, opts, dr, steps, **settings)]
+    targets = list(_targets(s.fragment_plan)) if components else []
+    fd, displaced = [], []
+    for h, row in differences(parent, opts, dr, steps, collect=lambda v: _values(v, targets),
+                              **settings):
+        fd.append(dict(step=h, components={k: row[k] for k in s.e}, error=row['tot']-exact))
+        displaced.append(row)
+    parts = component_checks(local, g, dr, targets, displaced) if components else None
     if topology(s) != signature:
         raise RuntimeError('The response mutated the parent selection')
     # Include both spin cases. Degeneracy inside one retained space
@@ -78,6 +134,7 @@ def check(case, kind='rohf', driver='cpu', qro_fock='average', *, steps=(8e-4, 4
                 fragments=dense.diagnostics['fragments'], spin_links=len(signature['links']),
                 virtual_gap=gap, gradient=g.tolist(), projected_derivative=exact,
                 max_local_difference=float(np.max(abs(g-gl))),
+                fragment_derivatives=parts,
                 translation=float(np.max(abs(g.sum(axis=0)))),
                 torque=float(np.max(abs(np.cross(mol.atom_coords(), g).sum(axis=0)))),
                 finite_differences=fd)
@@ -91,12 +148,15 @@ def main():
     parser.add_argument('--driver', choices=('cpu', 'gpu', 'gpu-scf'), default='cpu')
     parser.add_argument('--steps', nargs='+', type=float, default=(8e-4, 4e-4, 2e-4))
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--components', action='store_true',
+                        help='also check individual fragment pairs and energy terms')
     args = parser.parse_args()
     if args.kind == 'rohf' and args.qro_fock != 'average':
         parser.error('--qro-fock spin_blocks requires --kind qro')
     if not all(np.isfinite(x) and x > 0 for x in args.steps):
         parser.error('--steps must be positive and finite')
-    record = check(args.case, args.kind, args.driver, args.qro_fock, steps=args.steps)
+    record = check(args.case, args.kind, args.driver, args.qro_fock, steps=args.steps,
+                   components=args.components)
     text = json.dumps(record, indent=2, allow_nan=False)
     if args.output:
         args.output.write_text(text + '\n')
