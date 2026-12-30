@@ -7,122 +7,18 @@ hartree and Cartesian derivatives use bohr. All indices start at zero.
 from copy import copy, deepcopy
 from dataclasses import dataclass
 from numbers import Integral
-from types import MethodType
 
 import numpy as np
 from pyscf import gto, lib, scf
-from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 
-from . import _adc_symmetric, _uadc_ee, radc_grad, uadc_grad, vibrations
+from . import radc_grad, uadc_grad, vibrations
+from .adc_ee import _frozen, _solve
 from ._population import array_module, host, real_array
-from ._radc_space import _Space
 from ._vibronic_ht import normal_displacements
 from .adc_tracking import RADCTracker
 from .uadc_tracking import UADCTracker
 
 __all__ = ['Scanner', 'Point', 'Sample', 'Derivatives']
-
-
-def _frozen(spec, nocc, nmo):
-    """Resolve one spin or spatial selection in the original MO numbering."""
-    if spec is None:
-        return ()
-    if isinstance(spec, Integral) and not isinstance(spec, bool):
-        if not 0 <= spec < nocc:
-            raise ValueError('frozen core count must leave an occupied orbital')
-        return tuple(range(spec))
-    if (not isinstance(spec, (tuple, list, np.ndarray)) or np.ndim(spec) != 1
-            or any(isinstance(i, bool) or not isinstance(i, Integral)
-                   or not 0 <= i < nmo for i in spec) or len(set(spec)) != len(spec)):
-        raise ValueError('use distinct frozen orbital indices in the original MO range')
-    if len([i for i in spec if i < nocc]) >= nocc or len([i for i in spec if i >= nocc]) >= nmo-nocc:
-        raise ValueError('leave occupied and virtual orbitals active')
-    return tuple(sorted(map(int, spec)))
-
-
-class _EE:
-    """PySCF amplitudes, sigma and full moments in a physical EE space."""
-    def compute_amplitudes(self, eris):
-        # PySCF 2.13 can misread the first axis as a triangular virtual
-        # pair. Bind the last-axis version only on local ADC instances.
-        fn = super().compute_amplitudes.__func__
-        return _uadc_ee._bound(fn, eris)(self, eris)
-
-    def ee_adc(self, nroots, guess, eris):
-        es = self.excited(self)
-        es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
-        _eigenpairs(es, nroots, eris, isinstance(self, uadc.UADC))
-        es.P, es.X = es.get_properties(nroots)
-        return es.E, es.U, es.P, es.X, es
-
-
-class _RADC(_EE, radc.RADC):
-    excited = radc_ee.RADCEE
-
-
-class _UADC(_EE, uadc.UADC):
-    excited = uadc_ee.UADCEE
-
-
-def _eigenpairs(es, nroots, eris, uhf):
-    sigma, diag = es.gen_matvec(eris=eris)
-    occ, vir = es._nocc, es._nvir
-    ns = int(np.dot(occ, vir))
-    if uhf:
-        i, j = occ
-        a, b = vir
-        blocks = (i*a, j*b, i*(i-1)*a*(a-1)//4, i*j*a*b, j*(j-1)*b*(b-1)//4)
-        action = sigma
-    else:
-        space = _Space.valence('ee', occ, vir)
-        diag = np.concatenate((diag[space.singles], diag[space.first]))
-        blocks = (ns, len(space.first))
-
-        def action(v):
-            return space.reduce(sigma(space.expand(v)))
-
-    if nroots > len(diag):
-        raise ValueError(f'nroots exceeds the physical EE dimension {len(diag)}')
-    count = min(nroots+2, len(diag))
-    e, v, conv, res = _adc_symmetric.solve_block(
-        es, action, diag, count, None, blocks, xp=np, nsingles=ns)
-    if not np.all(conv) or not np.all(res < es.tol_residual):
-        raise RuntimeError('incomplete or unconverged EE root window')
-    es.E = e[:nroots]
-    es.U = v[:nroots].T if uhf else np.column_stack([space.expand(x) for x in v[:nroots]])
-    # Tracking recomputes the residual in the original coordinates for every candidate.
-
-
-def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol):
-    if backend == 'cpu':
-        adc = (_UADC if uhf else _RADC)(mf, frozen=frozen)
-    else:
-        from . import adc_gpu, uadc_gpu
-        adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen)
-    adc.method_type = 'ee'
-    adc.compute_properties, adc.approx_trans_moments = True, False
-    adc.tol_residual, adc.conv_tol = root_tol, min(1.e-12, root_tol)
-    adc.max_cycle, adc.max_space = 160, max(80, 4*nroots)
-    if auxbasis is not None:
-        adc.density_fit(auxbasis=auxbasis)
-    if backend == 'cpu' and auxbasis is None and getattr(mf, 'with_df', None) is not None:
-        # With eris=None PySCF would inherit the J/K fit for correlation.
-        # Pass conventional integrals explicitly and use the same transform
-        # for residual checks. Preserve the fitted HF object for response.
-        from pyscf.adc import radc_ao2mo, uadc_ao2mo
-        transform = (uadc_ao2mo if uhf else radc_ao2mo).transform_integrals_outcore
-        adc.transform_integrals = MethodType(transform, adc)
-        adc.kernel(nroots=nroots, eris=adc.transform_integrals())
-    else:
-        adc.kernel(nroots=nroots)
-    es = adc._adc_es
-    energies = host(es.E)
-    if (energies.shape != (nroots,) or not np.isfinite(energies).all()
-            or np.any(np.diff(energies) < 0.) or not np.all(getattr(es, 'guard_converged', True))):
-        raise RuntimeError('incomplete, unordered or unconverged EE root window')
-    if (adc.with_df is not None) != (auxbasis is not None):
-        raise RuntimeError('the calculated ADC fit differs from the requested fit')
-    return adc
 
 
 def _space_overlap(previous, current, frozen, uhf):
@@ -159,11 +55,14 @@ def _verify_count(adc, energies, i):
     from . import radc_count, uadc_count
 
     counter = uadc_count if isinstance(adc._scf, scf.uhf.UHF) else radc_count
-    lo = .5*(energies[i-1] + energies[i]) if i else 0.
     hi = .5*(energies[i] + energies[i+1])
+    # Addition energies may be negative. The zero cut is specific to
+    # excitation energies above the reference in the same particle sector.
+    lo = .5*(energies[i-1] + energies[i]) if i else (
+        0. if adc.method_type == 'ee' else 2*energies[i]-hi)
     count = counter.below(adc, [lo, hi])['count']
     if not np.array_equal(count, [i, i+1]):
-        raise RuntimeError(f'inconsistent EE root count {count}, increase nroots')
+        raise RuntimeError(f'inconsistent ADC root count {count}, increase nroots')
 
 
 def _reference(mf, geometry):
@@ -200,8 +99,8 @@ def _reference(mf, geometry):
 
 
 @dataclass(frozen=True)
-class Point:
-    """An accepted point. response is the full radc_grad or uadc_grad result."""
+class _Point:
+    """Common total and MP2 surfaces for a tracked ADC root."""
 
     response: radc_grad.Result | uadc_grad.Result
     index: int
@@ -211,8 +110,6 @@ class Point:
     weight: float
     orbital_overlap: float
     spin_square: float
-    transition_dipole: np.ndarray
-    _path: object
 
     @property
     def mol(self):
@@ -225,6 +122,14 @@ class Point:
     @property
     def energy(self):
         return self.response.energy
+
+
+@dataclass(frozen=True)
+class Point(_Point):
+    """An accepted EE point. response is the full radc_grad or uadc_grad result."""
+
+    transition_dipole: np.ndarray
+    _path: object
 
 
 class Scanner(lib.GradScanner):
@@ -242,6 +147,9 @@ class Scanner(lib.GradScanner):
     For RHF and UHF, verify_count=True checks the physical root count on
     either side of the selected energy using Schur complements.
     """
+    _sector = 'EE'
+    _derivative_name = 'transition_derivative'
+
     def __init__(self, mf, index=0, *, nroots=None, backend='gpu', frozen=None,
                  auxbasis=None, threshold=.8, ambiguity_tol=.05, min_weight=1.e-3,
                  orbital_threshold=.8, degeneracy_tol=1.e-6, root_tol=1.e-9,
@@ -314,40 +222,13 @@ class Scanner(lib.GradScanner):
     def e_tot(self):
         return None if self.result is None else self.result.energy
 
-    def __call__(self, mol_or_geom):
-        self._converged = False
-        if self._settings != self._model_key():
-            raise ValueError('start a new scanner after changing the electronic model or origin')
-        mf = _reference(self.base, mol_or_geom)
-        score = _space_overlap(self.base, mf, self.frozen, self.uhf)
-        if score < self.orbital_threshold:
-            raise RuntimeError(f'occupied or frozen HF space changed (minimum cosine {score:.6g})')
-        spin = float(mf.spin_square()[0]) if self.uhf else 0.
-        frozen = self.frozen or None
-        if self.uhf and not any(self.frozen):
-            frozen = None
-        adc = _solve(mf, self.uhf, frozen, self.nroots, self.backend, self.auxbasis, self.root_tol)
-        # A fork owns its next reference. Commit only after the gradient,
-        # phase and candidate checks have all succeeded.
-        tracker = copy(self._tracker)
-        selected = tracker.update(adc)
-        if not selected.accepted:
-            raise RuntimeError(f'EE tracking failed ({selected.reason})')
-        i = selected.index
-        if i+1 >= self.nroots:
-            raise RuntimeError('tracked state reached the buffer root, increase nroots')
-        if selected.scores is not None:
-            best_two = np.sort(selected.scores[0])[-2:]
-            if best_two[1] - best_two[0] <= tracker.ambiguity_tol:
-                raise RuntimeError('ambiguous EE overlap, reduce the geometry step')
-        energies = host(adc._adc_es.E).copy()
-        if energies[i] <= tracker.degeneracy_tol:
-            raise ValueError('require a positive isolated excitation above the reference')
-        if self.verify_count:
-            _verify_count(adc, energies, i)
-        grad = uadc_grad if self.uhf else radc_grad
-        response = grad.kernel(adc, index=i, origin=self.origin, root_tol=self.root_tol,
-                               z_tol=self.z_tol, degeneracy_tol=tracker.degeneracy_tol)
+    def _solver(self, mf, frozen):
+        return _solve(mf, self.uhf, frozen, self.nroots, self.backend, self.auxbasis, self.root_tol)
+
+    def _orbital_score(self, mf):
+        return _space_overlap(self.base, mf, self.frozen, self.uhf)
+
+    def _point(self, mf, tracker, *data):
         # The saved directed density is already phase aligned. It holds two
         # spin blocks for UHF or one sqrt(2)-scaled spin block for RHF.
         density = tracker._reference.moments[0].sum(axis=0)
@@ -359,14 +240,50 @@ class Scanner(lib.GradScanner):
             mu *= np.sqrt(2.)
         if not np.isfinite(mu).all():
             raise ArithmeticError('nonfinite tracked transition moment')
+        return Point(*data, mu, self._path)
+
+    def __call__(self, mol_or_geom):
+        self._converged = False
+        if self._settings != self._model_key():
+            raise ValueError('start a new scanner after changing the electronic model or origin')
+        mf = _reference(self.base, mol_or_geom)
+        score = self._orbital_score(mf)
+        if score < self.orbital_threshold:
+            raise RuntimeError(f'occupied or frozen HF space changed (minimum cosine {score:.6g})')
+        spin = float(mf.spin_square()[0]) if self.uhf else 0.
+        frozen = self.frozen or None
+        if self.uhf and not any(self.frozen):
+            frozen = None
+        adc = self._solver(mf, frozen)
+        # A fork owns its next reference. Commit only after the gradient,
+        # phase and candidate checks have all succeeded.
+        tracker = copy(self._tracker)
+        selected = tracker.update(adc)
+        if not selected.accepted:
+            raise RuntimeError(f'{self._sector} tracking failed ({selected.reason})')
+        i = selected.index
+        if i+1 >= self.nroots:
+            raise RuntimeError('tracked state reached the buffer root, increase nroots')
+        if selected.scores is not None:
+            best_two = np.sort(selected.scores[0])[-2:]
+            if best_two[1] - best_two[0] <= tracker.ambiguity_tol:
+                raise RuntimeError(f'ambiguous {self._sector} overlap, reduce the geometry step')
+        energies = host(adc._adc_es.E).copy()
+        if self._sector == 'EE' and energies[i] <= tracker.degeneracy_tol:
+            raise ValueError('require a positive isolated excitation above the reference')
+        if self.verify_count:
+            _verify_count(adc, energies, i)
+        grad = uadc_grad if self.uhf else radc_grad
+        response = grad.kernel(adc, index=i, origin=self.origin, root_tol=self.root_tol,
+                               z_tol=self.z_tol, degeneracy_tol=tracker.degeneracy_tol)
         overlap = 1. if selected.scores is None else float(selected.scores[0, i])
         gradient = response.gradient
         if self.atmlst is not None:
             # PySCF optimizers can request an atom subset. Resolve it
             # before committing the point, including tuple selections.
             gradient = gradient[list(self.atmlst)]
-        self.result = Point(response, i, energies, overlap, float(selected.rotation[0, 0]),
-                            float(selected.weights[i]), score, spin, mu, self._path)
+        self.result = self._point(mf, tracker, response, i, energies, overlap,
+                                  float(selected.rotation[0, 0]), float(selected.weights[i]), score, spin)
         self.base, self.mol, self._tracker = mf, mf.mol.copy(), tracker
         self._converged = True
         return self.e_tot, gradient.copy()
@@ -389,7 +306,15 @@ class Scanner(lib.GradScanner):
         n = self.mol.natm
         return self._differentiate(np.eye(3*n).reshape(-1, n, 3), step, order, min_overlap, True)
 
-    def _differentiate(self, directions, step, order, min_overlap, cartesian):
+    @staticmethod
+    def _observable(point):
+        return point.transition_dipole
+
+    @staticmethod
+    def _cartesian(*data):
+        return Derivatives(*data)
+
+    def _differentiate(self, directions, step, order, min_overlap, cartesian, collect=None):
         step = vibrations._positive(step, 'step')
         threshold = vibrations._positive(min_overlap, 'min_overlap')
         if threshold > 1 or not isinstance(order, Integral) or order not in (2, 4):
@@ -404,7 +329,8 @@ class Scanner(lib.GradScanner):
         samples = []
         n = len(coords)
         hess = np.zeros((len(directions), 2, n, 3))
-        dip = np.zeros((len(directions), 3, 3))
+        dip = np.zeros((len(directions), 2, 3))
+        obs = np.zeros((len(directions), *np.shape(self._observable(center))))
         for j, vector in enumerate(directions):
             for multiplier, weight in enumerate(weights, start=1):
                 for sign in (-1, 1):
@@ -414,29 +340,32 @@ class Scanner(lib.GradScanner):
                     try:
                         trial(moved)
                     except Exception as exc:
-                        raise RuntimeError(f'EE displacement {j}, t={t:g} bohr failed ({exc})') from exc
+                        raise RuntimeError(f'{self._sector} displacement {j}, t={t:g} bohr failed ({exc})') from exc
                     p = trial.result
                     if p.index != center.index:
-                        raise RuntimeError('EE crossing in the stencil, reduce the displacement step')
+                        raise RuntimeError(f'{self._sector} crossing in the stencil, reduce the displacement step')
                     if min(p.overlap, p.orbital_overlap) < threshold:
-                        raise RuntimeError(f'poor EE or HF overlap at displacement {j}, t={t:g} bohr')
+                        raise RuntimeError(f'poor {self._sector} or HF overlap at displacement {j}, t={t:g} bohr')
                     r = p.response
                     samples.append(Sample(j, t, p.index, p.overlap, p.phase, p.weight, p.orbital_overlap,
                                           p.spin_square, r.gap, r.energy, r.reference_energy,
                                           r.root_residual, r.z_residual))
-                    hess[j] += (sign*weight/step)*np.stack((r.gradient, r.reference_gradient))
-                    dip[j] += (sign*weight/step)*np.stack((r.dipole, r.reference_dipole,
-                                                         p.transition_dipole))
+                    scale = sign*weight/step
+                    hess[j] += scale*np.stack((r.gradient, r.reference_gradient))
+                    dip[j] += scale*np.stack((r.dipole, r.reference_dipole))
+                    obs[j] += scale*self._observable(p)
+                    if collect is not None:
+                        collect(j, scale, p)
         if not cartesian:
             return dict(gradient_derivative=hess[0, 0], reference_gradient_derivative=hess[0, 1],
                         dipole_derivative=dip[0, 0], reference_dipole_derivative=dip[0, 1],
-                        transition_derivative=dip[0, 2], samples=tuple(samples))
+                        samples=tuple(samples), **{self._derivative_name: obs[0]})
         # Check both raw Hessians before averaging mixed partials.
         h, h0 = (vibrations._inputs(center.mol, a.reshape(3*n, 3*n), None)
                  for a in hess.transpose(1, 0, 2, 3))
-        apt, apt0, transition = dip.transpose(1, 0, 2).reshape(3, n, 3, 3)
-        return Derivatives(center, h[0], h0[0], h[2], h0[2], apt, apt0, transition,
-                           step, order, tuple(samples))
+        apt, apt0 = dip.transpose(1, 0, 2).reshape(2, n, 3, 3)
+        return self._cartesian(center, h[0], h0[0], h[2], h0[2], apt, apt0,
+                               obs.reshape(n, 3, *obs.shape[1:]), step, order, tuple(samples))
 
 
 @dataclass(frozen=True)
@@ -469,26 +398,16 @@ def _normal(frequency, modes, transition):
 
 
 @dataclass(frozen=True)
-class Derivatives:
-    """Total and reference Hessians, static atomic polar tensors and HT data.
+class _Derivatives:
+    """Total and reference Hessians and static dipole derivatives."""
 
-    Hessians use (atom, atom, xyz, xyz) in hartree/bohr². All dipole
-    derivatives use (atom, displacement, Cartesian component) in e.
-    reference denotes the matched MP2 ground surface. transition_derivative
-    differentiates the ISR length moment in the phase of the central Point.
-    """
-
-    point: Point
+    point: _Point
     hessian: np.ndarray
     reference_hessian: np.ndarray
     asymmetry: float
     reference_asymmetry: float
     apt: np.ndarray
     reference_apt: np.ndarray
-    transition_derivative: np.ndarray
-    step: float
-    order: int
-    samples: tuple
 
     @property
     def relative_hessian(self):
@@ -503,7 +422,6 @@ class Derivatives:
 
         Use masses in amu and a lower frequency cutoff in cm^-1. Supply
         stationarity_tol=None only to inspect a nonstationary point.
-        transition_derivative is in the returned dimensionless normal modes.
         """
         if not isinstance(reference, (bool, np.bool_)):
             raise TypeError('reference must be boolean')
@@ -513,6 +431,27 @@ class Derivatives:
         h, apt = (self.reference_hessian, self.reference_apt) if reference else (self.hessian, self.apt)
         out = vibrations.ir_modes(self.point.mol, h, apt, mass=mass, cutoff=cutoff)
         out['hessian_asymmetry'] = self.reference_asymmetry if reference else self.asymmetry
+        return out
+
+
+@dataclass(frozen=True)
+class Derivatives(_Derivatives):
+    """Total and reference Hessians, static atomic polar tensors and HT data.
+
+    Hessians use (atom, atom, xyz, xyz) in hartree/bohr². All dipole
+    derivatives use (atom, displacement, Cartesian component) in e.
+    reference denotes the matched MP2 ground surface. transition_derivative
+    differentiates the ISR length moment in the phase of the central Point.
+    """
+
+    transition_derivative: np.ndarray
+    step: float
+    order: int
+    samples: tuple
+
+    def ir(self, *, reference=False, mass=None, cutoff=0., stationarity_tol=1.e-4):
+        """Harmonic IR and the transition derivative in dimensionless normal modes."""
+        out = super().ir(reference=reference, mass=mass, cutoff=cutoff, stationarity_tol=stationarity_tol)
         out['transition_derivative'] = _normal(out['frequency'], out['modes'], self.transition_derivative)
         return out
 

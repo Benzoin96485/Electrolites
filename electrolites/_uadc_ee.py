@@ -13,8 +13,10 @@ def _bound(fn, eris):
     last-axis unpacker locally to the EE action or amplitude equation.
     """
     packed = [getattr(eris, key, None) for key in ('ovvv', 'OVVV', 'ovVV', 'OVvv')]
-    if not any(x is not None and len(x.shape) == 3 and x.shape[0] == x.shape[2]
-               for x in packed):
+    ambiguous = any(x is not None and len(x.shape) == 3 and x.shape[0] == x.shape[2]
+                    for x in packed)
+    ladder = fn.__globals__.get('contract_ladder_antisym')
+    if not ambiguous and ladder is None:
         return fn
 
     def unpack(x, n):
@@ -22,9 +24,19 @@ def _bound(fn, eris):
             raise ValueError('unexpected EE virtual pair layout')
         return lib.unpack_tril(np.asarray(x).reshape(-1, x.shape[2])).reshape(*x.shape[:2], n, n)
 
+    def antisymmetric_ladder(myadc, t_amp, vvvv_d, pack=True):
+        # Out-of-core PySCF reshapes to (-1, n_pair). One virtual
+        # orbital has no like-spin pairs, so the entire term is zero.
+        if t_amp.shape[2:] == (1, 1):
+            return (np.empty((*t_amp.shape[:2], 0), dtype=t_amp.dtype)
+                    if pack else np.zeros_like(t_amp))
+        return ladder(myadc, t_amp, vvvv_d, pack=pack)
+
     namespace = fn.__globals__.copy()
+    if ladder is not None:
+        namespace['contract_ladder_antisym'] = antisymmetric_ladder
     for name in ('radc_ao2mo', 'uadc_ao2mo'):
-        if name in namespace:
+        if ambiguous and name in namespace:
             namespace[name] = SimpleNamespace(**{**vars(namespace[name]), 'unpack_eri_1': unpack})
     return FunctionType(fn.__code__, namespace, fn.__name__, fn.__defaults__, fn.__closure__)
 
