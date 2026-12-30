@@ -161,7 +161,7 @@ with its fermionic sign. It contracts Pauli spin matrices against the nine
 Cartesian components from an independent AO integral transformation.
 Both paths use libcint derivative integrals. The test compares **signed
 complex** entries including relative phases with SOC. CH₂ and H₂O⁺ in
-STO-3G each have 3,003 determinants and 16 retained magnetic sublevels.
+STO-3G span 3,003 and 2,002 determinants respectively. Both retain 16 magnetic sublevels.
 Both energy models were checked on CPU and A100. Maximum differences
 were $1.83\times10^{-19}$ Eh for SSC and $7.37\times10^{-19}$ Eh for the
 joint Hamiltonian. The largest absolute CH₂ singlet–quintet element
