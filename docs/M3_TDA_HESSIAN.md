@@ -4,7 +4,8 @@
 nuclear derivatives of the total excited-state energy. The CPU and
 [GPU](M3_TDA_HESSIAN_GPU.md) drivers handle singlet and triplet CIS on an RHF reference and
 TDA on a restricted Kohn–Sham reference. Use vacuum or
-[linear-response C-PCM](M3_TDA_CPCM.md). Both the electronic response
+[linear-response C-PCM](M3_TDA_CPCM.md) with Gaussian or
+[point solute potentials](M3_TDA_POINT_HESSIAN.md). Both the electronic response
 and the integral and grid derivatives are analytic. The
 [ORCA 7.0.0 controls](ORCA7_DISCREPANCIES.md#singlet-cis-and-tda-hessians)
 include a discrepancy between that release's analytic singlet Hessians
