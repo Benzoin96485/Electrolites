@@ -14,6 +14,7 @@ except cp.cuda.runtime.CUDARuntimeError:
 
 
 def _pair(cpu, gpu):
+    assert cpu['spectral_backend'] == 'cpu' and gpu['spectral_backend'] == 'gpu'
     assert gpu['backend'] == 'gpu' and gpu['response_residual'] < 1e-8
     a, b = cpu['cartesian_nac'], gpu['cartesian_nac']
     sign = np.sign((a*b).sum())
@@ -29,7 +30,8 @@ def test_native(name):
     td, other = water(name), water(name, gpu=True)
     assert isinstance(other.xy[0][0], cp.ndarray)
     args = dict(state=2 if td.singlet else 3, final=1)
-    rates = [nr.ic_from_td(t, **args, gamma=100., sigma=60., temperature=400.) for t in (td, other)]
+    opts = dict(args, gamma=100., sigma=60., temperature=400.)
+    rates = [nr.ic_from_td(td, **opts), nr.ic_from_td(other, **opts, spectral_backend='gpu')]
     sign = _pair(*rates)
     for key in ('initial_gradient', 'final_gradient'):
         np.testing.assert_allclose(rates[0][key], rates[1][key], rtol=0., atol=2e-7)
@@ -39,4 +41,4 @@ def test_native(name):
 
 def test_two_minima():
     surfaces = [minimum(i) for i in (1, 4)]
-    _pair(lih_pair(surfaces), lih_pair(surfaces, gpu=True))
+    _pair(lih_pair(surfaces), lih_pair(surfaces, gpu=True, spectral_backend='gpu'))

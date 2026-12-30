@@ -43,8 +43,9 @@ Gaussian standard deviation `sigma` use cm⁻¹.
   the coupling and preserves the rate.
 * `run` solves just the selected spin block. It accepts `tda=False`
   and `solver='iterative'`. CPU and GPU references use their own
-  electronic response and integral derivatives. Normal mode projection,
-  quadrature and returned arrays use the host.
+  electronic response and integral derivatives. Normal mode projection
+  and returned arrays use the host. Select [CUDA quadrature](M3_NONRADIATIVE_GPU.md)
+  independently with `spectral_backend='gpu'`. The default is CPU.
 * Use a real all-electron conventional RHF or RKS reference, a spherical
   basis, integer occupations and all occupied and virtual orbitals.
   Semilocal XC kernels must support third derivatives. Solvent, nonlocal

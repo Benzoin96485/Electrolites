@@ -182,7 +182,8 @@ to DKH and X2C. Scaled ZORA orbital energies are independent of this operator.
   There is no DLU treatment. Native PySCF X2C wrappers have a different
   decoupling API and are rejected by the HFC path.
 * This is the spin contribution in [ORCA 7 §5.23.2, Eqs. 5.133–138](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/epr.html).
-  The NOC matrix alone gives no second-order SOC response (`A_orb`).
+  The separate [DKH hyperfine response](M6_DKH_HFC.md) contracts the
+  NOC matrix with a spin-orbit response density to obtain `A_orb`.
   There is no diamagnetic gauge correction, external uniform field,
   two-electron picture change or many-reference SOC state mixing. No
   gauge-invariance claim is made for an incomplete response tensor.

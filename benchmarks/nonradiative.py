@@ -120,7 +120,7 @@ def excited_final(row):
     return row['process'] == 'isc' and (row['singlet'] != 0 or row['initial'] == 'singlet')
 
 
-def run(row, *, gpu=False, native=False, measure='ground'):
+def run(row, *, gpu=False, native=False, measure='ground', spectral_backend='cpu'):
     """Recompute the couplings, gradients and rates with the selected Hessian."""
     if native and excited_final(row):
         raise ValueError('an SCF Hessian cannot replace the excited final surface')
@@ -138,10 +138,10 @@ def run(row, *, gpu=False, native=False, measure='ground'):
         options.update(singlet=row['singlet'], triplet=row['triplet'], initial=row['initial'],
                        ht_step=row['ht_step'])
     return nr.run(mf, row['process'], row['nroots'], tda=row['tda'], mass=mass,
-                  hessian=None if native else h, measure=measure, **options)
+                  hessian=None if native else h, measure=measure, spectral_backend=spectral_backend, **options)
 
 
-def replay(row):
+def replay(row, *, spectral_backend='cpu'):
     """Check the nuclear integral with printed modes and constant couplings."""
     if row.get('ht_step'):
         raise ValueError('printed SOC derivatives lack precision, use an electronic calculation')
@@ -153,7 +153,7 @@ def replay(row):
         j = np.array(row['initial_rotation'])
         options.update(initial_frequency=fi, duschinsky=np.linalg.inv(j))
         k = np.linalg.solve(j*np.sqrt(fi[:, None]/freq), k)
-    options.update(frequency=freq, displacement=-k, measure='ground')
+    options.update(frequency=freq, displacement=-k, measure='ground', backend=spectral_backend)
     if row['process'] == 'ic':
         return nr.ic(nac=row['nac'], **options)
     real, imag = np.array(row['soc']).T
@@ -186,7 +186,8 @@ def main():
     parser.add_argument('--coarse', type=Path)
     parser.add_argument('--data', type=Path, default=DATA)
     parser.add_argument('--case', action='append')
-    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--gpu', action='store_true', help='use GPU electronic response')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     parser.add_argument('--measure', choices=('normalized', 'ground'), default='ground')
@@ -211,10 +212,10 @@ def main():
         if args.native_hessian and excited_final(row):
             print(json.dumps(dict(case=name, skipped='excited final Hessian required')))
             continue
-        result = replay(row) if args.replay else run(
-            row, gpu=args.gpu, native=args.native_hessian, measure=args.measure)
+        result = replay(row, spectral_backend=args.spectral_backend) if args.replay else run(
+            row, gpu=args.gpu, native=args.native_hessian, measure=args.measure, spectral_backend=args.spectral_backend)
         print(json.dumps(dict(case=name, backend=result.get('backend', 'modes'),
-                              **compare(row, result))), flush=True)
+                              spectral_backend=result['spectral_backend'], **compare(row, result))), flush=True)
 
 
 if __name__ == '__main__':
