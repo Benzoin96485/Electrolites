@@ -8,7 +8,8 @@ real orbitals in a spherical basis, vacuum and all orbitals active.
 [Open shells](M3_DH_TD.md#open-shell-references) use UKS with the same options.
 [Separate controls](M3_FROZEN_TD.md) cover a frozen occupied core.
 [Explicit lists](M3_TD_WINDOWS.md) can also select different occupied and
-virtual orbitals for each spin. Build the GPU parent before the SCF to
+virtual orbitals for each spin. An additional [pair mask](M3_TD_PAIR_MASK.md)
+restricts the singles in these lists. Build the GPU parent before the SCF to
 keep the device and host range parameters consistent.
 The correction changes the excitation energies in the original root
 order. It does not provide corrected transition moments or gradients.
