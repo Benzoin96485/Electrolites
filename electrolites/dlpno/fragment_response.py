@@ -1,4 +1,4 @@
-"""Closed-shell multi-level response on the parent energy's discrete branch.
+"""Multi-level response on the parent energy's discrete branch.
 
 The direct and adjoint solvers share this orchestration. Only the direct
 solver has all directional derivatives available for the pair ledger.
@@ -69,7 +69,7 @@ def _validate(state):
         raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
     mp2 = getattr(parent, 'stop_after', None) == 'mp2'
     if (state.level != ('mp2' if mp2 else 'ccsd') or (not mp2 and parent.triples)):
-        raise NotImplementedError('Fragment gradients require standalone RHF DLPNO-MP2 or CCSD')
+        raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or RHF CCSD')
     if 'tot' not in parent.e:
         raise RuntimeError('A completed fragment energy is required')
     if not hasattr(state, '_direction'):
@@ -135,7 +135,24 @@ def _screen(state):
         eliminated=len(i), distant=int(tail.sum()))
 
 
-def replay(state):
+def _check_spin_pairs(state, parent):
+    if state.sop != parent.sop:
+        raise RuntimeError('Fragment spin-orbital pairs changed during response')
+    cut = state.opt['F_CUT']
+    if all(np.array_equal(np.abs(getattr(parent, key)) > cut,
+                          np.abs(_host(getattr(state, key).v)) > cut)
+           for key in ('Fa_lmo', 'Fb_lmo')):
+        return
+    # Beta SOMOs are virtual. A threshold crossing matters only if an
+    # occupied replacement participates in a retained spin pair's residual.
+    def links(s, i, j):
+        return [(k, q) for k, q, f in s._mp2_links(i, j)]
+
+    if any(links(parent, i, j) != links(state, i, j) for i, j in parent.sop if i < j):
+        raise RuntimeError('Fragment MP2 spin coupling changed during response')
+
+
+def replay(state, *, open_shell=False):
     """Rebuild each pair in its own domains without mutating the parent ledger."""
     _validate(state)
     parent = state._base
@@ -156,13 +173,24 @@ def replay(state):
 
     if len(state.pl):
         state.lmp2_pnos()
-        ranks = [x.shape[1] for x in state.X]
-        expected = (tuple(x.shape[1] for x in parent.X) if state.level == 'mp2'
-                    else plan.mp2_ranks)
+        if open_shell:
+            _check_spin_pairs(state, parent)
+            ranks = [x.shape[1] for x in state.Xpno]
+            expected = tuple(x.shape[1] for x in parent.Xpno)
+        else:
+            ranks = [x.shape[1] for x in state.X]
+            expected = (tuple(x.shape[1] for x in parent.X) if state.level == 'mp2'
+                        else plan.mp2_ranks)
         if tuple(ranks) != expected:
             raise RuntimeError('Fragment MP2 PNO ranks changed during response')
         state.diagnostics['fragments']['mp2_ranks'] = ranks
-        eij = state.lmp2_iterations()
+        if open_shell and not state.sop:
+            # Only SOMO diagonals survived. Other terms can still
+            # contribute to the energy and its gradient.
+            eij = state._dual(np.zeros(len(state.pl)))
+            state.e_lmp2 = state._dual(0.)
+        else:
+            eij = state.lmp2_iterations()
     else:
         # All HF, or a surviving dipole / eliminated-pair correction
         # without a coupled amplitude space.
@@ -176,6 +204,13 @@ def replay(state):
         _record(state, 'lmp2_iter', plan.i, plan.j, eij)
         _record(state, 'pno_trunc', plan.i, plan.j, state.de_pno)
         state.e.update(lmp2_iter=state.e_lmp2, pno_trunc=state.de_pno_total)
+        if open_shell:
+            state.strong = plan.select(_host(eij.v), 'T_CUT_PAIRS')
+            # The high-spin adjoint also carries the reference. Its
+            # total_energy adds global semicanonical singles if requested.
+            state.e.update(ref=state.e_ref, corr=state.e['lmp2'],
+                           tot=state.e_ref+state.e['lmp2'])
+            return state.e['tot']
         return state.e['lmp2']
 
     # Classification is discrete. The weak amplitudes still depend on

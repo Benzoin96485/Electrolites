@@ -1,6 +1,6 @@
 # Analytic nuclear gradients for multi-level DLPNO
 
-RHF DLPNO-MP2 and DLPNO-CCSD can use the
+RHF DLPNO-MP2, RHF DLPNO-CCSD and high-spin ROHF/QRO DLPNO-MP2 can use the
 [same fragment rules as the energy](M2_MULTILEVEL_DLPNO.md).
 The result is the derivative of **one coupled system** in Hartree/bohr.
 A pair rule changes the local approximation for two occupied orbitals.
@@ -142,12 +142,12 @@ complete reoptimization and energy difference within Electrolites.
 
 ## Scope and sources
 
-Use a real, converged nonrelativistic all-electron RHF reference and
+Use real, converged nonrelativistic all-electron HF orbitals and
 stationary Boys orbitals. Core freezing is global. The energy uses the
 standard dense RI backend and iterative LMP2. A local adjoint can
 differentiate that energy with on-demand RI blocks. The separate
 sparse local **energy** backend, semicanonical-only PNO construction,
-HFLD subsystem projections, open shells and triples are outside this
+HFLD subsystem projections, open-shell CCSD and triples are outside this
 gradient interface. Alternate GPU PNO batch and resident-region
 builders with global rank tests are rejected. The direct CuPy path
 still uses host AO derivatives, orbital response, primal amplitude
@@ -170,7 +170,157 @@ tensor and RI acceleration as in [the local gradient guide](DLPNO_LOCAL_ADJOINT.
   available for this check. No unpublished threshold rule is inferred
   from it.
 
-## Reproduction
+## High-spin ROHF and QRO MP2
+
+For a converged ROHF or UHF mean field, use the standalone MP2 driver.
+A UHF input constructs the high-spin quasi-restricted determinant.
+The reference must have integer occupations in occupied-first order.
+The analytic gradient is the **total** derivative, including the
+global semicanonical singles contribution when enabled. The energy
+ledger reports these singles separately. This adjoint returns one
+gradient and has no per-fragment force decomposition.
+
+```python
+from electrolites.dlpno_mp2 import DLPNO_MP2
+
+# Two H2 molecules and one H atom, doublet. Supply a converged ROHF mf.
+rules = dict(fragments=[[0, 1], [2, 3], [4]],
+             pair_levels={(0, 0): 'tight', (0, 2): dict(T_CUT_PNO_MP2=1e-8)})
+mp = DLPNO_MP2(mf, singles=True, **rules)
+mp.kernel()
+grad = mp.nuc_grad_method(backend='cupy', ri_backend='gpu')
+g = grad.kernel()
+print(mp.fragment_energies.singles, grad.diagnostics['fragments'])
+```
+
+The CPU reference `CPUUDLPNO` provides the doubles-only stage. For
+the same calculation on the public GPU driver choose `singles=False`.
+
+```python
+from electrolites.dlpno.reference_cpu import CPUUDLPNO
+
+host = CPUUDLPNO(mf, reference='rohf', triples=None, ensure_minimum=True, **rules)
+host.stop_after = 'mp2'
+host.kernel()
+g_cpu = host.nuc_grad_method(ri_backend='cpu').kernel()
+```
+
+Use `reference='qro'` for a UHF host reference. On both routes,
+`qro_fock='spin_blocks'` uses the beta, average and alpha UHF Fock
+operators inside the doubly occupied, singly occupied and virtual
+blocks. The default uses the average throughout. Choosing which
+doubly occupied orbitals to freeze can make these conventions
+inequivalent. For the frozen-core NH₂ example below the two
+doubles-only totals are −57.961457920715 and −57.961447453699 Eh,
+respectively. Each gradient uses its own orbital response.
+
+The energy and gradient share the following choices.
+
+- Doubly and singly occupied orbitals undergo independent Boys
+  rotations. The parent selects a fragment for each LMO and sets
+  thresholds for each spatial pair. The PNO space also contains the
+  beta SOMO directions. The spin-orbital equations and response
+  follow the [high-spin solver](DLPNO_OPEN_GRADIENT.md).
+  [Saitow et al. (2017)](https://pubs.aip.org/aip/jcp/article/146/16/164105/195109/A-new-near-linear-scaling-efficient-and-accurate)
+  discuss ROHF and QRO references and augmentation by the singly
+  occupied space. Their open-shell NEVPT-based construction is distinct
+  from the MP2 amplitudes differentiated here.
+- The distant term counts each unordered pair once. The spatial
+  kernel already contains four spin combinations. Two, one or zero
+  singly occupied endpoints give factors 1/4, 1/2 or 1, respectively.
+  The crude semicanonical discard and the retained iterative terms
+  instead use the explicit spin excitations. A mask retaining only
+  singly occupied diagonal pairs leaves no double excitations. The
+  iterative objective is then zero while the removed pairs still
+  contribute.
+- The adjoint replays the spatial domains, spin-pair ordering,
+  permitted occupied replacements, PNO ranks and each term of the
+  fragment ledger. Its total also contains the determinant and, when
+  selected, singles. The latter solve a global occupied–virtual
+  Sylvester equation in each spin sector. The numerical energy uses
+  independent semicanonical diagonalizations. No per-fragment
+  occupation scaling enters the singles term.
+- The existing open-shell restrictions still apply. There is no
+  `'hf'` pair level, `gross_unordered`, direct-response method,
+  fixed-PNO field response or fragment CC gradient on this path.
+
+### High-spin validation
+
+The benchmark repeats the SCF, constructs fresh QROs when needed,
+minimizes and checks the Boys curvature of both blocks, rebuilds all
+selections and rejects changed PAO pivots or spin couplings. The
+direction and steps follow the RHF protocol below. The A100 parent
+uses GPU correlation and starts from the same PySCF host reference
+as the CPU calculation. The local response uses GPU RI and CuPy
+contractions. The orbital response and solver control still use the host.
+All rows use def2-SVP and def2-SVP/C. Both QRO cases use
+`spin_blocks` and NH₂ freezes N 1s.
+
+| System | Retained / discarded ordered pairs | Distant unordered pairs | Spin links | Largest CPU versus A100 doubles gradient difference |
+|---|---:|---:|---:|---:|
+| (H₂)₂···H, ROHF doublet | 5 / 2 | 1 | 2 | 1.49e-14 |
+| H₂···H···Li, QRO triplet | 8 / 0 | 4 | 4 | 1.14e-14 |
+| (H₂)₂···NH₂, QRO doublet | 26 / 2 | 4 | 224 | 6.91e-14 |
+
+The next table includes the global singles term. Signed errors are
+central differences minus the analytic projection in Eh/bohr. The
+three steps are 0.0008, 0.0004 and 0.0002 bohr.
+
+| System | Total (Eh) | Singles (Eh) | Error 1 | Error 2 | Error 3 |
+|---|---:|---:|---:|---:|---:|
+| H radical | −2.804951435891 | −7.880e-7 | −1.54e-9 | −1.13e-9 | +9.35e-10 |
+| H and Li radicals | −9.074366026686 | −8.881e-5 | −3.10e-9 | −1.84e-10 | −1.05e-9 |
+| NH₂ radical | −57.964218042617 | −2.760e-3 | +9.25e-10 | −1.40e-10 | +2.26e-9 |
+
+Across the doubles and singles runs the dense and local adjoints
+agreed within 1.38e-13 Eh/bohr. Translation residuals stayed below
+3e-15 Eh/bohr and torque below 1.5e-11 Eh. The smallest-step
+singles derivatives were −9.54e-7, −1.99e-5 and −4.02e-5 Eh/bohr.
+The regression isolates this term by subtracting the CPU doubles
+gradient from the full GPU gradient.
+
+Two additional checks exposed branch choices.
+
+1. The unpolished starting basin matters for the H radical system.
+   With the benchmark's rules, the low-level CPU driver's default
+   localization reached a stationary doubly occupied block with
+   gradient residual 1.33e-15 and directional curvature −38.50.
+   Its energy was −2.805003693998 Eh. With `ensure_minimum=True`
+   the curvature became +38.50 and the energy −2.804950647892 Eh,
+   matching an independent Jacobi minimization. Use a verified minimum
+   or pass stationary `c_lmo` columns when comparing branches.
+2. An all-SOMO triplet H₂ changed equivalent PAO pivots at a
+   displacement of 0.0002 bohr. The rank stayed eight but the retained
+   columns exchanged (1, 5) for (0, 6). The fixed-selection test uses
+   triplet HeH⁺ at (0,0,0) and (0.3,0.44,2.7) Å instead. Keeping only
+   a distant interfragment pair gives −6.72375686e-6 Eh, and crude
+   elimination gives −8.68013485e-6 Eh. The corresponding z derivatives
+   of correlation are +8.15747e-6 and +1.17059e-5 Eh/bohr. For the
+   total derivatives, the maximum CPU or GPU error against a 0.0002
+   bohr central difference is 1.54e-11 Eh/bohr.
+
+The [ORCA 7 manual, §3.10.14](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/MP2.html)
+limits multi-level DLPNO-MP2 to closed shells. Twelve independent
+ORCA 7.0.0 runs on the H radical system verified the boundary.
+Plain ROHF and UHF single points finished at −2.805028901399 and
+−2.805029794686 Eh. Both references rejected both uniform and mixed
+fragment requests. The diagnostics cite `main_input_check.cpp`
+line 3954 for multilayer calculations and line 3868 for ROHF
+gradients. Plain UHF EnGrad reported an RHF-only density calculation
+in `mp2dlpno.cpp` line 4806 and returned process status zero without
+normal termination. These are availability controls. The high-spin
+fragment gradient is an Electrolites extension and uses independently
+recomputed energies as its numerical reference.
+
+```bash
+python -m benchmarks.dlpno_fragment_open doublet
+python -m benchmarks.dlpno_fragment_open triplet --kind qro --qro-fock spin_blocks
+python -m benchmarks.dlpno_fragment_open nh2 --kind qro --qro-fock spin_blocks --driver gpu --singles
+python -m benchmarks.dlpno_fragment_orca /scratch/new-open-controls --orca /path/to/orca --open
+python -m pytest -q tests/test_dlpno_fragment_open.py
+```
+
+## RHF reproduction
 
 ```bash
 python -m benchmarks.dlpno_fragment_gradient trimer

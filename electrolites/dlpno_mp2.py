@@ -74,8 +74,10 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     plus ``singles`` for open shells (see the module docstring).
     ``fragments`` and ``pair_levels`` apply to RHF and ROHF/QRO doubles.
     The pair level ``'hf'`` excludes an RHF pair, including its dipolar tail.
-    Open-shell singles remain global. Closed-shell fragment gradients
-    are available via direct response or a local adjoint.
+    Open-shell singles remain global. The open-shell adjoint supports
+    fragment gradients, including the requested singles correction.
+    Closed-shell fragment gradients are available via direct response
+    or a local adjoint.
 
     For standalone RHF fragment energies and gradients,
     ``mp2_convention='gross_unordered'`` uses signed gross Mulliken

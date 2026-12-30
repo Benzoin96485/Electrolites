@@ -1,4 +1,4 @@
-"""Native ORCA 7 controls for the closed-shell multi-level MP2 gradient.
+"""Native ORCA 7 controls for the multi-level MP2 gradient.
 
 Use a new work directory. A failed native calculation is part of the
 diagnostic and is recorded separately from successful energy-only jobs.
@@ -72,15 +72,23 @@ def deck(geometry, mode):
         atoms, labels = WATER_H2+'; He .39 .19 5.38', (1, 1, 1, 2, 2, 3)
     else:
         raise ValueError(geometry)
-    keywords = '! RHF NoFrozenCore VeryTightSCF NoRI NoCOSX NoAutoStart NoSym def2-SVP'
-    if mode != 'rhf':
+    rule = RULES[mode] if mode != 'rhf' else None
+    return _input(atoms, labels, 'RHF', 1, rule, gradient=mode != 'single')
+
+
+def _input(atoms, labels, reference, multiplicity, rule, *, gradient):
+    keywords = f'! {reference} NoFrozenCore VeryTightSCF NoRI NoCOSX NoAutoStart NoSym def2-SVP'
+    if rule is not None:
         keywords += ' DLPNO-MP2 NormalPNO def2-SVP/C'
-    if mode != 'single':
+    if gradient:
         keywords += ' EnGrad'
     lines = [keywords, '%maxcore 2800']
-    if mode != 'rhf':
-        lines.extend(('%mp2', ' '+RULES[mode], 'end'))
-    lines.append('* xyz 0 1')
+    if rule is not None:
+        lines.append('%mp2')
+        if rule:
+            lines.append(' '+rule)
+        lines.append('end')
+    lines.append(f'* xyz 0 {multiplicity}')
     for atom, f in zip(atoms.split(';'), labels, strict=True):
         symbol, xyz = atom.strip().split(' ', 1)
         lines.append(f'{symbol}({f}) {xyz}')
@@ -95,6 +103,18 @@ def _run(path, executable, text):
             p = subprocess.run([str(executable), 'test.inp'], cwd=path,
                                stdout=out, stderr=subprocess.STDOUT)
         (path/'returncode').write_text(str(p.returncode)+'\n')
+
+
+def open_controls(root, executable):
+    """Isolate the open-shell gradient and fragment restrictions."""
+    root.mkdir(parents=True, exist_ok=False)
+    atoms, labels = TRIMER.rsplit(';', 1)[0], (1, 1, 2, 2, 3)
+    for reference in ('ROHF', 'UHF'):
+        for mode, rule in (('plain', ''), ('uniform', RULES['uniform']),
+                           ('mixed', 'TightPNOFragInter {1 2}')):
+            for task in ('energy', 'grad'):
+                text = _input(atoms, labels, reference, 2, rule, gradient=task == 'grad')
+                _run(root / f'{reference}-{mode}-{task}', executable, text)
 
 
 def native(root, executable):
@@ -213,10 +233,13 @@ def main():
     parser.add_argument('--orca', type=Path)
     parser.add_argument('--compare', action='store_true')
     parser.add_argument('--response', action='store_true', help='also tighten Z solves and difference energies')
+    parser.add_argument('--open', action='store_true', help='ROHF/UHF availability checks on H5')
     args = parser.parse_args()
+    if args.open and (args.compare or args.response):
+        parser.error('Response and accuracy checks require the closed-shell cases')
     executable = args.orca.resolve(strict=True) if args.orca else None
     if executable:
-        native(args.root, executable)
+        (open_controls if args.open else native)(args.root, executable)
     rows = {p.name: result(p) for p in sorted(args.root.iterdir()) if (p/'test.out').exists()}
     if args.compare or args.response:
         compare(rows, response_root=args.root if args.response else None, executable=executable)

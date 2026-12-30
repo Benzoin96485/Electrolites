@@ -167,6 +167,9 @@ class OpenShellGradients:
         response = self._response(solver, level, fixed_pnos=fixed_pnos)
         energy = response.total_energy(singles=singles)
         _check_selection(solver, response, level)
+        if response.fragment_plan is not None:
+            from .fragment_response import check_terms
+            check_terms(response, self.energy_tolerance)
         replay_energy = float(energy.v)
         error = replay_energy-expected
         self.diagnostics['energy_error'] = error
