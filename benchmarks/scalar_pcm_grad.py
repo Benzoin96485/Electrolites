@@ -51,9 +51,6 @@ def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
         mf = (dft.RKS if closed else dft.UKS)(mol, xc=xc)
         mf.grids.level = 0
         mf.small_rho_cutoff = 0.
-        if fixed is not None:
-            mf.grids.coords = fixed.coords.copy()
-            mf.grids.weights = fixed.weights.copy()
     if gpu:
         mf = mf.to_gpu()
     mf = scalar_relativistic(mf, method, grid=(120, 194), light_speed=17.,
@@ -66,6 +63,10 @@ def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
         mf = attach(mf, gpu=gpu, pcm=pcm, surface=surface, eps=eps)
     if fit and outer:
         mf = mf.density_fit(auxbasis='def2-universal-jkfit')
+    if fixed is not None:
+        # Wrapping the reference may reset a previously built quadrature.
+        mf.grids.coords = fixed.coords.copy()
+        mf.grids.weights = fixed.weights.copy()
     mf.chkfile = None
     if gpu:
         from gpu4pyscf.scf.diis import CDIIS
@@ -112,11 +113,14 @@ def values(mf, factors, rows=None):
     return v
 
 
-def compare(*, grid_response=True, h=.001, steps=(2, 1), **options):
+def compare(*, grid_response=True, h=.001, steps=(2, 1), gradient=None, **options):
     mf = solve(0., **options)
     rows = response(mf, grid_response=grid_response)
     factors = np.array([s.get('prefactor', 1.) for s in rows])[:, None, None]
     analytic = values(mf, factors, rows)
+    if gradient is not None:
+        g = gradient(mf, grid_response=grid_response)
+        analytic['energy'] = np.sum(g * ref.DIRECTION)
     fixed = None if grid_response else mf.grids
     shifts = sorted({i*k for k in steps for i in (-2, -1, 1, 2)})
     displaced = {}
@@ -124,7 +128,13 @@ def compare(*, grid_response=True, h=.001, steps=(2, 1), **options):
         x = solve(i*h, fixed=fixed, **options)
         if iron._occupied_overlap(mf, x) < .95:
             raise ValueError('check the displaced occupied space')
+        if fixed is not None:
+            for key in ('coords', 'weights'):
+                np.testing.assert_array_equal(iron.host(getattr(x.grids, key)),
+                                              iron.host(getattr(fixed, key)))
         displaced[i] = values(x, factors)
+        if gradient is not None:
+            displaced[i]['energy'] = float(x.e_tot)
     errors = {}
     for k in steps:
         errors[k*h] = {

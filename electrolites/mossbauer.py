@@ -133,6 +133,8 @@ def romelt_water(mf):
 
 def _solvent_label(solvent):
     name = type(solvent).__name__
+    if hasattr(solvent, '_check_point'):
+        name = 'PCM-point'
     method = getattr(solvent, 'method', None)
     if method:
         name += f'/{method}'
@@ -140,6 +142,14 @@ def _solvent_label(solvent):
     if (getattr(solvent, 'frozen', False)
             or getattr(solvent, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
         label += '+frozen'
+    if name.startswith('PCM-point/'):
+        label += f'+{solvent.surface_discretization_method.upper()}({solvent.lebedev_order})'
+        label += f'+vdw({solvent.vdw_scale})+probe({solvent.r_probe})'
+        if solvent.radii_table is not None:
+            from pyscf.solvent.pcm import modified_Bondi
+            if not np.array_equal(solvent.radii_table,
+                                  solvent.vdw_scale * modified_Bondi + solvent.r_probe):
+                label += '+custom radii'
     if name.upper() == 'PCM/COSMO':
         from pyscf.solvent.pcm import modified_Bondi
         # GPU4PySCF populates the default radii table during build().

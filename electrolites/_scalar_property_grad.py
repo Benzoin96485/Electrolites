@@ -145,14 +145,16 @@ def _density(tr, order, d0, d1, integrals, dec, *, electric=False):
     return large, ao(ss)
 
 
-def _replace_core(helper, mf, h1):
-    """Replace just dh_core in the HF/KS fixed-density Fock derivatives."""
+def _replace_core(helper, mf, h1, solvent=None):
+    """Replace dh_core and optionally add an external fixed-density field."""
     core = helper.hcore_deriv_generator()
     grad = mf.nuc_grad_method()
     if helper.xp is np:
         bare = grad.hcore_generator(mf.mol)
         for atom in range(mf.mol.natm):
             difference = core(atom) - bare(atom)
+            if solvent is not None:
+                difference += solvent[atom]
             for spin in h1:
                 spin[atom] += difference
     else:
@@ -168,6 +170,8 @@ def _replace_core(helper, mf, h1):
             occupied.append(c[:, occ > 0])
         for atom in range(mf.mol.natm):
             rel = core(atom)
+            if solvent is not None:
+                rel = rel + solvent[atom]
             for f, c, o in zip(h1, coeff, occupied):
                 f[atom] += c.T @ rel @ o
 
@@ -198,14 +202,24 @@ def _single_response(mf, helper, axes):
     return out.reshape(-1, mol.nao, mol.nao), 0.
 
 
-def _density_response(mf, helper, dm, kind, moving, tol, max_cycle, axes):
+def _density_response(mf, helper, dm, kind, moving, tol, max_cycle, axes, field=None):
     xp = helper.xp
+    solvent = kernel = None
+    if field is not None:
+        # The Gaussian-solute PCM Hessian cannot supply either term.
+        # Differentiate the point potential at fixed density and include
+        # the induced charge from both spins in every CP-SCF iteration.
+        solvent = field.fock1().reshape(mf.mol.natm, 3, mf.mol.nao, mf.mol.nao)
+        vacuum = mf.gen_response(hermi=1)
+
+        def kernel(ds):
+            return vacuum(ds) + field.response(ds if len(dm) == 1 else ds.sum(axis=0))
 
     def replace_core(bare, h1):
-        _replace_core(helper, bare, h1)
+        _replace_core(helper, bare, h1, solvent)
 
     orbitals, coeff, mo1, residual = _response(
-        mf, xp, host(dm), kind, moving, tol, max_cycle, axes, replace_core=replace_core)
+        mf, xp, host(dm), kind, moving, tol, max_cycle, axes, replace_core=replace_core, kernel=kernel)
     count = mf.mol.natm * 3 if axes is None else len(axes)
     dd = xp.zeros((len(coeff), count, mf.mol.nao, mf.mol.nao))
     for out, c, co, dc in zip(dd, coeff, orbitals[0], mo1):
@@ -334,8 +348,13 @@ def _validate(mf, helper, tol, max_cycle):
     if mf._scalar_reference != (helper.settings(), helper._nuclei()):
         raise ValueError('missing scalar solution or settings or nuclei changed, reset and rerun SCF')
     pcm = getattr(mf, 'with_solvent', None)
+    field = None
     if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
-        raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
+        from .scalar_point_potential import _ScalarPoint
+        from .td_point_potential import _ground_field
+        if not isinstance(mf, _ScalarPoint):
+            raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
+        field = _ground_field(mf)
     bare = (mf if pcm is None else mf.undo_solvent()).undo_x2c()
     bare.converged = True  # undo_x2c clears this flag on a ZORA view
     bare.chkfile = None
@@ -357,12 +376,17 @@ def _validate(mf, helper, tol, max_cycle):
     if kind not in ('HF', 'LDA', 'GGA', 'MGGA'):
         raise NotImplementedError('unsupported exchange-correlation functional')
     dm = xp.asarray(mf.make_rdm1()).reshape(-1, mf.mol.nao, mf.mol.nao)
-    driver = bare if pcm is None else _solvated_driver(mf, bare, xp)
+    driver = bare if pcm is None or field is not None else _solvated_driver(mf, bare, xp)
     if not single:
         # Decorating a previously converged mean field need not invalidate
         # its converged flag. The response requires matching canonical MOs.
         fock = helper.get_hcore() + bare.get_veff(mf.mol, dm=dm[0] if c.ndim == 2 else dm)
-        if pcm is not None:
+        if field is not None:
+            d = dm.sum(axis=0)
+            empty = xp.zeros_like(d)
+            field.first(d, empty, empty)
+            fock = fock + xp.einsum('ijg,g->ij', field.b, field.weighted[1])
+        elif pcm is not None:
             # The reaction field acts outside the scalar core, in the
             # contracted density basis. Refresh only the private charges.
             energy, potential = driver.with_solvent.kernel(dm[0] if c.ndim == 2 else dm)
@@ -375,7 +399,7 @@ def _validate(mf, helper, tol, max_cycle):
         error = _transpose(c) @ fock @ c - energy[..., None, :] * xp.eye(c.shape[-1])
         if not bool(xp.all(xp.isfinite(error))) or float(xp.max(abs(error))) > 5.e-5:
             raise ValueError('scalar Hamiltonian and orbitals disagree, rerun SCF')
-    return driver, kind, dm
+    return driver, kind, dm, field
 
 
 def _add_spin(result, helper, site, zeta, order, context, shape, axes, weights, g_factors):
@@ -403,8 +427,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
                 directions, picture_change=None, magnetization='charge'):
     """One set of orbital responses for all sites and both operator families."""
     helper, mol = mf.with_x2c, mf.mol
-    driver, kind, dm = _validate(mf, helper, tol, max_cycle)
-    pcm = getattr(driver, 'with_solvent', None)
+    driver, kind, dm, field = _validate(mf, helper, tol, max_cycle)
+    pcm = getattr(mf, 'with_solvent', None)
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     electric = properties != 'hfc'
@@ -433,7 +457,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
                 single, residual = _single_response(mf, helper, axes)
                 dd = single[None]
             else:
-                dd, residual = _density_response(driver, helper, dm, kind, moving, tol, max_cycle, axes)
+                dd, residual = _density_response(driver, helper, dm, kind, moving, tol, max_cycle,
+                                                 axes, field)
         if magnetic:
             d = dm[0] - dm[1] if len(dm) == 2 else dm[0]
             delta = dd[0] - dd[1] if len(dd) == 2 else dd[0]
@@ -455,6 +480,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
             row['solvent'] = dict(method=pcm.method, eps=pcm.eps, equilibrium=True,
                                   surface=pcm.surface_discretization_method,
                                   lebedev_order=pcm.lebedev_order)
+            if field is not None:
+                row['solvent']['solute_potential'] = 'point'
         if electric:
             if constant:
                 row.update({key: np.zeros((*shape, 3, 3)) for key in ('dV', 'dV_el', 'dV_nuc')})

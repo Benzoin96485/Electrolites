@@ -99,7 +99,7 @@ def _forces(ds, block, coeff, occ, energy, p, q, xp):
     return -.5*(o.T @ so), f - (coeff.T @ so)*energy
 
 
-def _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle):
+def _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, *, kernel=None):
     """Relax nuclear perturbations in blocks for both the spectrum and Hessian."""
     co = orbitals[0]
     slices = mf.mol.aoslice_by_atom()[:, 2:]
@@ -116,7 +116,7 @@ def _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle):
             oo.append(xp.concatenate([x[0] for x in blocks]))
             hs.append(xp.concatenate([x[1] for x in blocks]))
         rhs = [a[:, w == 0] for a, w in zip(hs, occ)]
-        u, induced, err = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo)
+        u, induced, err = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, kernel=kernel)
         residual = max(residual, err)
         for i, (c, o, w, e) in enumerate(zip(coeff, co, occ, ei)):
             de = hs[i][:, w > 0] + (o.T @ induced[i] @ o)

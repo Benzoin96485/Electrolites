@@ -286,8 +286,14 @@ class _PointSCF(_Guard):
     def undo_solvent(self):
         return _plain(self, _PointSCF)
 
-    def _check_point_reference(self):
+    def _check_core(self):
         _conventional(self)
+
+    def _check_molecule(self, mol):
+        _molecule(mol)
+
+    def _check_point_reference(self):
+        self._check_core()
         obj = self.with_solvent
         if obj is not self._point_model or not _is_point(obj) or obj.mol is not self.mol:
             raise ValueError('point-potential SCF requires its original model and molecule')
@@ -304,7 +310,7 @@ class _PointSCF(_Guard):
         if self.with_solvent is not self._point_model:
             raise ValueError('cannot reset a mismatched point-potential solver')
         if mol is not None:
-            _molecule(mol)
+            self._check_molecule(mol)
         super().reset(mol)
         self._point_epoch = object()
         self._point_solved = None
@@ -316,7 +322,7 @@ class _PointSCF(_Guard):
     def scf(self, *args, **kwargs):
         from . import _td_response
         self._check_point_reference()
-        _molecule(self.mol)
+        self._check_molecule(self.mol)
         _td_response._functional(self)
         self.with_solvent.max_memory = self.max_memory
         self._point_epoch = object()
@@ -358,16 +364,19 @@ class _PointSCF(_Guard):
         return self._excitation(super().TDDFT, equilibrium_solvation)
 
 
-def _molecule(mol):
+def _molecule(mol, *, finite=False):
+    allowed = (gto.mole.NUC_POINT, gto.mole.NUC_GAUSS) if finite else (gto.mole.NUC_POINT,)
     if (not isinstance(mol, gto.Mole) or hasattr(mol, 'lattice_vectors') or
             mol.cart or mol.symmetry or mol.has_ecp() or getattr(mol, 'pseudo', None)
             or np.any(mol.atom_charges() == 0)
-            or np.any(mol._atm[:, gto.mole.NUC_MOD_OF] != gto.mole.NUC_POINT)):
-        raise NotImplementedError('use an all-electron spherical basis and point nuclei without symmetry')
+            or not np.isin(mol._atm[:, gto.mole.NUC_MOD_OF], allowed).all()):
+        raise NotImplementedError('use an all-electron spherical basis without symmetry' +
+                                  ('' if finite else ' and point nuclei'))
 
 
-def _conventional(mf):
-    if (getattr(mf, 'with_df', None) is not None or getattr(mf, 'with_x2c', None) is not None
+def _conventional(mf, *, scalar=False):
+    if (getattr(mf, 'with_df', None) is not None
+            or (not scalar and getattr(mf, 'with_x2c', None) is not None)
             or getattr(mf, 'disp', None) or getattr(mf, 'mm_mol', None) is not None):
         raise NotImplementedError('use conventional all-electron HF or KS')
 
@@ -378,20 +387,31 @@ def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='I
     Supply a conventional RHF, UHF, RKS or UKS driver on the desired
     backend. Rerun SCF before using its TDA, TDHF or TDDFT method.
     """
-    from pyscf import dft, scf
-    from pyscf.solvent import _attach_solvent
-    from . import _td_response
     _molecule(mf.mol)
+    gpu = _vacuum(mf)
+    return _wrap(mf, _PointSCF, gpu, eps, lebedev_order, surface_discretization_method)
+
+
+def _vacuum(mf):
+    from pyscf import dft, scf
+    from . import _td_response
     if getattr(mf, 'with_solvent', None) is not None:
         raise ValueError('attach to a vacuum SCF driver without a solvent')
     gpu = type(mf).__module__.startswith('gpu4pyscf.')
     if gpu:
         from gpu4pyscf import dft, scf, tdscf  # noqa: F401
-        from gpu4pyscf.solvent import _attach_solvent
     if type(mf) not in (scf.hf.RHF, scf.uhf.UHF, dft.rks.RKS, dft.uks.UKS):
         raise NotImplementedError('point potentials require conventional RHF, UHF, RKS or UKS')
     _conventional(mf)
     _td_response._functional(mf)
+    return gpu
+
+
+def _wrap(mf, mixin, gpu, eps, lebedev_order, surface_discretization_method):
+    if gpu:
+        from gpu4pyscf.solvent import _attach_solvent
+    else:
+        from pyscf.solvent import _attach_solvent
     if (not isinstance(lebedev_order, Integral) or isinstance(lebedev_order, bool)
             or not isinstance(surface_discretization_method, str)):
         raise ValueError('select a Lebedev order and a cavity discretization')
@@ -404,16 +424,14 @@ def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='I
     result.chkfile = None
     vars(result).pop('_chkfile', None)
     _copy_grids(result)
-    return lib.set_class(result, (_PointSCF, type(result))).reset()
+    return lib.set_class(result, (mixin, type(result))).reset()
 
 
-def scf_gradient(mf, *, grid_response=True):
-    """Total ground-state nuclear derivative in Eh/bohr, as a NumPy array."""
+def _ground_field(mf):
+    """Checked ground-state solvent integrals and factorization."""
     from . import _tda_cpcm
     if not isinstance(mf, _PointSCF) or not mf.converged:
         raise ValueError('use a converged point-potential SCF')
-    if not isinstance(grid_response, (bool, np.bool_)):
-        raise ValueError('grid_response must be boolean')
     mf._check_solved()
     model = mf.with_solvent
     if type(model) is _CPUPoint:
@@ -429,6 +447,14 @@ def scf_gradient(mf, *, grid_response=True):
         _tda_gpu.check_memory(field.workspace(False))
     field.build()
     field.check_ground(mf)
+    return field
+
+
+def scf_gradient(mf, *, grid_response=True):
+    """Total ground-state nuclear derivative in Eh/bohr, as a NumPy array."""
+    if not isinstance(grid_response, (bool, np.bool_)):
+        raise ValueError('grid_response must be boolean')
+    field = _ground_field(mf)
     d = mf.make_rdm1()
     if d.ndim == 3:
         d = d.sum(axis=0)

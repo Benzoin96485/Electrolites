@@ -5,6 +5,8 @@ field gradient (EFG), contact density, and, for a spin-polarized solute,
 the spin hyperfine tensor. The same response enters the
 [⁵⁷Fe observables and spectrum](M3_MOSSBAUER_GRAD.md). Cartesian
 derivatives and arbitrary stacks of displacement directions are available.
+For C-PCM with potentials sampled at the surface centers, see the
+[separate point-solute driver](M6_SCALAR_POINT_POTENTIAL.md).
 
 ```python
 import numpy as np
