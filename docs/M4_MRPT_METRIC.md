@@ -85,7 +85,9 @@ They depend on machine load, BLAS and CUDA versions.
 | 0.00003 | 3562 | 4080 | 1.42 |
 | 0.00001 | 3550 | 4080 | 1.52 |
 
-The C rank need not increase as the CSF filter tightens. Adding
+Repeating the entire calculation on the host, starting with orbital
+optimization and setting `metric_backend="cpu"`, gives the same eight
+C ranks. The C rank need not increase as the CSF filter tightens. Adding
 coefficients changes the state that defines every contracted function.
 The absolute metric threshold is applied to each new overlap.
 
@@ -95,4 +97,5 @@ export OMP_NUM_THREADS=6 OPENBLAS_NUM_THREADS=6 MKL_NUM_THREADS=6
 export PYSCF_MAX_MEMORY=14500
 python -m benchmarks.dmrg_csf --gpu --metric-backend auto --cutoffs .003 .0001 .00003 .00001
 python -m benchmarks.dmrg_csf --gpu --metric-backend cpu --cutoffs .0001
+python -m benchmarks.dmrg_csf --metric-backend cpu --cutoffs .003 .0001 .00003 .00001
 ```
