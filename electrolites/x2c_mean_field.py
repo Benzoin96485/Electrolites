@@ -32,24 +32,13 @@ class _System(fixed._MolecularSystem):
         # All four-component orbitals are variational in the same AO space.
         self.maps = maps = fixed._Maps(helper)
         tr = self.tr = maps.tr
-        self.c = c = tr.c
+        self.c = tr.c
         if not tr.full:
             raise ValueError('use linearly independent AOs for molecular mean-field X2C')
         self.n = n = mol.nao
         if mol.nelectron < 1 or max(mol.nelec) > n or min(mol.nelec) < 0:
             raise ValueError('invalid number of electrons for the AO basis')
-        self.zero = xp.zeros((n, n))
-        # Resolving a small kinetic eigenvalue in a spectrum spanning many
-        # decades loses relative accuracy. Recompute the kinetic metric from
-        # AO integrals before building the rest-mass-subtracted Hamiltonian.
-        t2 = 2.*xp.asarray(mol.intor_symmetric('int1e_kin'))
-        u = tr.b/maps.p
-        self._guess_rotation = xp.linalg.cholesky(u.T @ t2 @ u).T
-        q = xp.linalg.inv(self._guess_rotation)
-        self.ao = dhf.blocks(tr.b, self.zero, u @ q)
-        r = q/maps.p[:, None]
-        ss = r.T @ tr.w @ r - 2.*c*c*xp.eye(n)
-        self.h = dhf.blocks(tr.v, c*tr.b.T @ t2 @ self.ao[n:, n:], ss)
+        self.ao, self.h, self._guess_rotation = dhf.kinetic_basis(mol, maps)
         self.g = dhf.Coulomb(mol, xp, max_memory)
         self.nelec = tuple(map(int, mol.nelec))
         self.nuclear = float(mol.energy_nuc() -

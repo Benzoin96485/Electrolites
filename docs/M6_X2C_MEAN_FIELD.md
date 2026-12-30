@@ -7,10 +7,11 @@ gives the two-component representation of that stationary determinant.
 The companion [fixed-space solver](M6_X2C_COULOMB.md) keeps the projector
 of the one-electron Hamiltonian throughout SCF. At equal basis and
 charge model the energy difference measures projector relaxation.
-[ORCA 7 `2.13.5](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/relativistic.html#exact-two-component-theory-x2c)
+[ORCA 7 section 2.13.5](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/relativistic.html#exact-two-component-theory-x2c)
 documents SF-X2C-1e. A comparison against that method includes a change
 of Hamiltonian. The ground-state SCF here omits spin-dependent terms,
-Gaunt, Breit and electron correlation.
+Gaunt, Breit and electron correlation. For a variational treatment of
+spin in the Dirac–Coulomb operator see the [spinor extension](M6_X2C_SPINOR.md).
 
 ## Example
 
