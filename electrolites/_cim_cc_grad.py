@@ -134,17 +134,24 @@ def _physical(eng, x, t1, t2):
 def _pairs(eng, rotations, weight, singles, doubles):
     """Ordered LMO shares of the CC energy. Symmetric mask for unlike spins."""
     xp, energy = eng.xp, 0.
+    n = eng.nocc[0]
     for s, u in eng.pairs():
         t = doubles[s, u]
-        if not t.size:
+        if not t.size or (s == u and min(t.shape) < 2):
             continue
         g = eng.v2[s, u]
-        t += ad.einsum('ia,jb->ijab', singles[s], singles[u])
+        product = ad.einsum('ia,jb->ijab', singles[s], singles[u])
+        t += product
         if eng.restricted:
             g = 2*g-g.transpose(1, 0, 2, 3)
+            w = weight
+        elif s == u:
+            t -= product.transpose(1, 0, 2, 3)
+            w = .25*(weight[n:, n:] if s else weight[:n, :n])
+        else:
+            w = .5*(weight[:n, n:]+weight[n:, :n].T)
         rotations_s, rotations_u = rotations[s], rotations[u]
-        w = xp.asarray(weight)
-        a = _project(g, rotations_s, rotations_u, w)
+        a = _project(g, rotations_s, rotations_u, xp.asarray(w))
         energy += (t*a).sum()
     return energy
 
@@ -184,12 +191,17 @@ def _adjoint(xp, x, residual, diagonal, energy, info):
 
 def _solve(job, xp, factors, frames, weight, info):
     """Return the energy plus factor and Fock bars for one fixed domain."""
-    from .cim import _ccsd
     restricted = len(frames) == 1
     no = [a.occ.shape[1] for a in frames]
-    eps = [xp.asarray(job.eps)]
-    t, d = _ccsd(job, Factors(eps, factors, no))
-    t1, t2 = [t], {(0, 1): d}
+    if restricted:
+        from .cim import _ccsd
+        eps = [xp.asarray(job.eps)]
+        t, d = _ccsd(job, Factors(eps, factors, no))
+        t1, t2 = [t], {(0, 1): d}
+    else:
+        from ._ucim_cc import amplitudes
+        eps = [xp.asarray(e) for e in job.eps]
+        _, t1, t2 = amplitudes(job, xp, factors)
     b = [ad.Variable(y) for y in factors]
     fo, fv = ([ad.Variable(xp.asarray(getattr(a, field).v)) for a in frames]
               for field in ('fo', 'fv'))
@@ -247,6 +259,12 @@ class CoupledCluster(Interactions):
         In the pivoted exact model X uses A[:,P] and M = A[P,P].
         """
         xp = self.xp
+        if len(frames) == 2:
+            from .ucim import _has_doubles
+            if not _has_doubles(job):
+                self.stats.append(dict(variables=0, primal_residual=0., adjoint_residual=0.,
+                                       iterations=0, backend=xp.__name__))
+                return 0.
         if xp is np:
             from scipy.linalg import solve_triangular
         else:
@@ -255,8 +273,8 @@ class CoupledCluster(Interactions):
         no, nv = (max(getattr(y, k).shape[1] for y in frames) for k in ('occ', 'vir'))
         n = sum((y.occ.shape[1]+y.vir.shape[1])**2 for y in frames)
         ladder = min(8*nv**4, max(_LADDER_BYTES, 8*nv**3))
-        size = 8*(12*n*max(self.b.shape)+300*(no*nv)**2+10*no**4)
-        _need(xp, self.max_memory, size+8*ladder, 'CIM CCSD adjoint')
+        size = 8*(12*n*max(self.b.shape)+len(frames)*(300*(no*nv)**2+10*no**4))
+        _need(xp, self.max_memory, size+(6+2*len(frames))*ladder, 'CIM CCSD adjoint')
         columns, root, raw = self._metric(job)
         keep = xp.asarray(np.isin(self.ao_atom, job.ao_atoms))[:, None]
         products, factors = [], []
@@ -276,6 +294,9 @@ class CoupledCluster(Interactions):
         gradients = []
         num = len(frames)
         for s, (c, q) in enumerate(products):
+            if not c.size:
+                gradients.extend(np.zeros(x.shape) for x in frames[s].variables())
+                continue
             b = factors[s].reshape(-1, len(root))
             db = bars[s].reshape(b.shape)
             y = solve_triangular(root, b.T, lower=True, trans='T')

@@ -44,7 +44,7 @@ def _rhf(c0, s, mf, fixed, no, diagnostics):
 
 def _reference(base, mf, s, diagnostics):
     """Match the orbital ordering and block energies used by CIM."""
-    unrestricted = base.method == 'ump2'
+    unrestricted = base.method.startswith('u')
     coeff = base.mo_coeff if unrestricted else [base.mo_coeff]
     eps = base.mo_energy if unrestricted else [base.mo_energy]
     if any(c.shape != s.shape for c in coeff):
@@ -102,7 +102,7 @@ class _Orbitals:
         noncanonical Fock response in the amplitude adjoint.
         """
         v, s, orb = self.vir, self.s, self.base.orb
-        unrestricted = self.base.method == 'ump2'
+        unrestricted = self.base.method.startswith('u')
         if len(cols) == len(v) and (unrestricted or not dipole):
             return v
         if unrestricted:
@@ -127,7 +127,7 @@ class _Orbitals:
 
     def cluster(self, x):
         nodes, base, spin = x.orbitals, self.base, self.spin
-        if base.method == 'ump2':
+        if base.method.startswith('u'):
             nodes = nodes[base.spin[nodes] == spin]-spin*base.nactive[0]
             fock = base.orb[spin].fock
         else:
@@ -170,7 +170,7 @@ def _weights(x, job, result):
 
 
 def _model(base):
-    if base.method not in ('mp2', 'ump2', 'ccsd'):
+    if base.method not in ('mp2', 'ump2', 'ccsd', 'uccsd'):
         raise NotImplementedError('CIM derivatives require canonical MP2 or CCSD clusters')
     mf = base.mf
     if (mf.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
@@ -244,7 +244,7 @@ def _stationary(base, stats):
             y = y @ expm(k-k.T)
         return y
 
-    unrestricted = base.method == 'ump2'
+    unrestricted = base.method.startswith('u')
     old = [x.lmo for x in base.orb] if unrestricted else [base.orb.C_lmo]
     y = [polish(x) for x in old]
     if all(a is b for a, b in zip(y, old)):
@@ -306,7 +306,7 @@ class Response:
         # HF Pulay term even if the caller's eigenvalues are stale.
         mf.mo_coeff = np.asarray(base.mo_coeff)
         mf.mo_energy = np.asarray(base.mo_energy)
-        if base.method == 'ump2':
+        if base.method.startswith('u'):
             mf.mo_occ = (np.arange(mf.mo_energy.shape[1]) < np.asarray(base.nocc)[:, None]).astype(float)
         else:
             mf.mo_occ = 2.*(np.arange(mf.mo_energy.size) < base.nocc)

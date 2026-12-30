@@ -1,0 +1,982 @@
+{
+  "canonical": {
+    "name": "NH2-He",
+    "energy": -58.49947895582237,
+    "analytic": 0.006765172677965333,
+    "ccsd_error": -5.044853423896711e-13,
+    "steps": [
+      0.0004,
+      0.0002,
+      0.0001
+    ],
+    "pyscf_fd": [
+      0.006765170867950587,
+      0.006765172120282159,
+      0.006765172848588463
+    ],
+    "pyscf_gradient_difference": 1.235523736711644e-06
+  },
+  "truncated": [
+    {
+      "name": "He-H-He-He",
+      "model": {
+        "integrals": "ri",
+        "virtual_threshold": 0.075,
+        "auxbasis": "cc-pvdz-ri",
+        "distance": 1.95,
+        "distant": "average",
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": false,
+      "gradient": [
+        [
+          0.05195924995890105,
+          -0.007680262788038945,
+          0.003903928844904857
+        ],
+        [
+          -0.03125971673165888,
+          0.003935383101622191,
+          -0.005203034717656745
+        ],
+        [
+          0.015255690022746559,
+          0.010951540910881276,
+          0.006095265679038698
+        ],
+        [
+          -0.03595522324999019,
+          -0.007206661224464322,
+          -0.004796159806286807
+        ]
+      ],
+      "parent": -9.049985634068234,
+      "parts": {
+        "mp2": -0.03349110485440755,
+        "ccsd": -0.04497736675063573,
+        "dipole": 0.0,
+        "average": -1.0468584809599833e-05
+      },
+      "changes": [],
+      "replay_error": 1.27675647831893e-15,
+      "ranks": [
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "clusters": 4,
+      "trace": [
+        -2.465475740232037e-16,
+        8.066464163292153e-17
+      ],
+      "translation": 1.4641066137244252e-15,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": 0.022676969930381635,
+        "ao": -0.1566736620923209,
+        "field": -0.00970440057162697,
+        "spin": -0.004783010685681641
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -1.8559979941823457e-12,
+          8.696184397583018e-11
+        ],
+        "ao": [
+          2.925986952728721e-10,
+          5.368477606904065e-10
+        ],
+        "field": [
+          6.657415174693426e-10,
+          1.7759645420944992e-09
+        ],
+        "spin": [
+          -3.2379766923273934e-10,
+          -5.902511951427769e-10
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 386,
+          "primal_residual": 1.0626492741305782e-11,
+          "adjoint_residual": 2.008843178608055e-12,
+          "iterations": 15,
+          "backend": "numpy"
+        },
+        {
+          "variables": 124,
+          "primal_residual": 9.874046025259986e-13,
+          "adjoint_residual": 2.9278699690410415e-12,
+          "iterations": 13,
+          "backend": "numpy"
+        },
+        {
+          "variables": 262,
+          "primal_residual": 2.520967809505059e-12,
+          "adjoint_residual": 1.1389556832386294e-12,
+          "iterations": 13,
+          "backend": "numpy"
+        },
+        {
+          "variables": 386,
+          "primal_residual": 4.335757447515576e-12,
+          "adjoint_residual": 4.974811795149803e-13,
+          "iterations": 15,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 1.1417949918879344e-13,
+        "density": 3.5284553057124413e-12,
+        "replay_error": -4.045375145977914e-15,
+        "cc_clusters": [
+          {
+            "variables": 386,
+            "primal_residual": 1.0626492307624913e-11,
+            "adjoint_residual": 2.0088379744376272e-12,
+            "iterations": 15,
+            "backend": "cupy"
+          },
+          {
+            "variables": 124,
+            "primal_residual": 9.92761428619815e-13,
+            "adjoint_residual": 2.9278669332749585e-12,
+            "iterations": 13,
+            "backend": "cupy"
+          },
+          {
+            "variables": 262,
+            "primal_residual": 2.521041535252788e-12,
+            "adjoint_residual": 1.1389422391316906e-12,
+            "iterations": 13,
+            "backend": "cupy"
+          },
+          {
+            "variables": 386,
+            "primal_residual": 4.337447068181177e-12,
+            "adjoint_residual": 4.97479770052156e-13,
+            "iterations": 15,
+            "backend": "cupy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NH2-He",
+      "model": {
+        "integrals": "ri",
+        "virtual_threshold": 0.03,
+        "auxbasis": "cc-pvdz-ri",
+        "distance": 1.95,
+        "distant": "dipole",
+        "dipole_min_distance": 0.55,
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": false,
+      "gradient": [
+        [
+          0.00017171903285143487,
+          -0.002157105448703755,
+          0.004150727269209061
+        ],
+        [
+          0.00022714672365367172,
+          -0.008758053431416911,
+          -0.0009767192408885288
+        ],
+        [
+          0.0002931687213342074,
+          0.018835971289644905,
+          -0.003950775047546247
+        ],
+        [
+          -0.0006920344778386777,
+          -0.007920812409515202,
+          0.0007767670192278038
+        ]
+      ],
+      "parent": -58.49948033929113,
+      "parts": {
+        "mp2": -0.09729124819115387,
+        "ccsd": -0.11564345586034216,
+        "dipole": -0.00010086076350020934,
+        "average": 0.0
+      },
+      "changes": [],
+      "replay_error": 1.2871648191747909e-13,
+      "ranks": [
+        [
+          9,
+          10
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "clusters": 2,
+      "trace": [
+        -7.632783294297951e-17,
+        -2.42861286636753e-17
+      ],
+      "translation": 9.037909309839165e-15,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": -0.0019782808432230663,
+        "ao": -0.21582430355964063,
+        "field": -0.05260257201205398,
+        "spin": -0.0002933333938805725
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -1.583539168282383e-09,
+          3.7045335505789256e-10
+        ],
+        "ao": [
+          -6.153145881704347e-09,
+          -1.712253783203721e-09
+        ],
+        "field": [
+          -1.1297149812850016e-09,
+          4.690061741752238e-10
+        ],
+        "spin": [
+          3.0273025622765126e-10,
+          -1.917715793022662e-09
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 3342,
+          "primal_residual": 2.576790306330805e-11,
+          "adjoint_residual": 3.5697278466528815e-12,
+          "iterations": 22,
+          "backend": "numpy"
+        },
+        {
+          "variables": 56,
+          "primal_residual": 2.362943174460952e-12,
+          "adjoint_residual": 2.9075743548934163e-12,
+          "iterations": 12,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 2.1697921237517903e-14,
+        "density": 6.349551418503852e-14,
+        "replay_error": 1.0894063429134349e-13,
+        "cc_clusters": [
+          {
+            "variables": 3342,
+            "primal_residual": 2.576796296547808e-11,
+            "adjoint_residual": 3.5697417244406893e-12,
+            "iterations": 22,
+            "backend": "cupy"
+          },
+          {
+            "variables": 56,
+            "primal_residual": 2.362776641007258e-12,
+            "adjoint_residual": 2.907584763234272e-12,
+            "iterations": 12,
+            "backend": "cupy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "He-H-He-He",
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.075,
+        "distance": 1.95,
+        "distant": "average",
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": false,
+      "gradient": [
+        [
+          0.05196820279222487,
+          -0.007681566196687913,
+          0.003904648482330745
+        ],
+        [
+          -0.03127178350191664,
+          0.003937595581407473,
+          -0.005203427348081616
+        ],
+        [
+          0.015234303180785912,
+          0.010945344854448792,
+          0.006091483287196748
+        ],
+        [
+          -0.035930722471095605,
+          -0.007201374239168149,
+          -0.004792704421445874
+        ]
+      ],
+      "parent": -9.04975297142959,
+      "parts": {
+        "mp2": -0.03350881854249121,
+        "ccsd": -0.04474494782152993,
+        "dipole": 0.0,
+        "average": -1.022487527288015e-05
+      },
+      "changes": [],
+      "replay_error": 1.2490009027033011e-15,
+      "ranks": [
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "clusters": 4,
+      "trace": [
+        -2.2936296958930846e-16,
+        8.413408858487514e-17
+      ],
+      "translation": 1.4641066137244252e-15,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": 0.022678842000239945,
+        "ao": -0.15667557695175693,
+        "field": -0.009700232614496485,
+        "spin": -0.004786755222309449
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -4.7684009518711434e-12,
+          8.404944101814138e-11
+        ],
+        "ao": [
+          2.6156632415563763e-10,
+          5.280198500656752e-10
+        ],
+        "field": [
+          6.190722379173508e-10,
+          1.5960684995874885e-09
+        ],
+        "spin": [
+          -3.0297839584414454e-10,
+          -5.694319217541821e-10
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 386,
+          "primal_residual": 2.7524211208829197e-12,
+          "adjoint_residual": 1.6625255859492594e-12,
+          "iterations": 15,
+          "backend": "numpy"
+        },
+        {
+          "variables": 124,
+          "primal_residual": 1.7067805502257727e-12,
+          "adjoint_residual": 4.308192691482304e-12,
+          "iterations": 13,
+          "backend": "numpy"
+        },
+        {
+          "variables": 262,
+          "primal_residual": 2.3466090182111543e-12,
+          "adjoint_residual": 1.5062417459132948e-12,
+          "iterations": 13,
+          "backend": "numpy"
+        },
+        {
+          "variables": 386,
+          "primal_residual": 4.082996094001423e-12,
+          "adjoint_residual": 4.1986813331673645e-14,
+          "iterations": 17,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 1.8264556533864607e-13,
+        "density": 7.0961014841941505e-12,
+        "replay_error": 8.604228440844963e-16,
+        "cc_clusters": [
+          {
+            "variables": 386,
+            "primal_residual": 2.7524462743733213e-12,
+            "adjoint_residual": 1.6625182133744865e-12,
+            "iterations": 15,
+            "backend": "cupy"
+          },
+          {
+            "variables": 124,
+            "primal_residual": 1.7300605392733814e-12,
+            "adjoint_residual": 4.308081669179842e-12,
+            "iterations": 13,
+            "backend": "cupy"
+          },
+          {
+            "variables": 262,
+            "primal_residual": 2.346407790287941e-12,
+            "adjoint_residual": 1.506236541742867e-12,
+            "iterations": 13,
+            "backend": "cupy"
+          },
+          {
+            "variables": 386,
+            "primal_residual": 4.0811000412421805e-12,
+            "adjoint_residual": 4.1987463852977136e-14,
+            "iterations": 17,
+            "backend": "cupy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NH2-He",
+      "model": {
+        "integrals": "exact",
+        "virtual_threshold": 0.03,
+        "distance": 1.95,
+        "distant": "dipole",
+        "dipole_min_distance": 0.55,
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": false,
+      "gradient": [
+        [
+          0.00017158283385332437,
+          -0.0021532985968731023,
+          0.0041354994775084294
+        ],
+        [
+          0.0002262319764439124,
+          -0.008760511779375186,
+          -0.0009671777425416007
+        ],
+        [
+          0.0002932563652211783,
+          0.01882578202426375,
+          -0.003942505864789295
+        ],
+        [
+          -0.000691071175517778,
+          -0.007911971648006371,
+          0.0007741841298245288
+        ]
+      ],
+      "parent": -58.49940120141366,
+      "parts": {
+        "mp2": -0.09731272369715084,
+        "ccsd": -0.11556431798286503,
+        "dipole": -0.00010086076350020934,
+        "average": 0.0
+      },
+      "changes": [],
+      "replay_error": 1.2942424909567762e-13,
+      "ranks": [
+        [
+          9,
+          10
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "clusters": 2,
+      "trace": [
+        -6.245004513516506e-17,
+        -3.8163916471489756e-17
+      ],
+      "translation": 9.089951014118469e-15,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": -0.0019770801366202004,
+        "ao": -0.21580654685593867,
+        "field": -0.05259838016296925,
+        "spin": -0.00028957441586320836
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -1.4551550311936445e-09,
+          9.027541908457337e-11
+        ],
+        "ao": [
+          -6.3938812022712455e-09,
+          -3.1964388913507946e-09
+        ],
+        "field": [
+          -1.1319300982637337e-09,
+          -2.730651253723959e-09
+        ],
+        "spin": [
+          -4.371219887791544e-10,
+          -1.7693896183293423e-09
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 3342,
+          "primal_residual": 2.3066495070879663e-11,
+          "adjoint_residual": 3.0457711006071087e-12,
+          "iterations": 23,
+          "backend": "numpy"
+        },
+        {
+          "variables": 56,
+          "primal_residual": 2.105204899294222e-12,
+          "adjoint_residual": 2.8872815596714396e-12,
+          "iterations": 12,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 2.166669621495032e-14,
+        "density": 6.052614193261668e-14,
+        "replay_error": 1.2927159342979166e-13,
+        "cc_clusters": [
+          {
+            "variables": 3342,
+            "primal_residual": 2.3066527813785272e-11,
+            "adjoint_residual": 3.045721877828478e-12,
+            "iterations": 23,
+            "backend": "cupy"
+          },
+          {
+            "variables": 56,
+            "primal_residual": 2.1045387654794467e-12,
+            "adjoint_residual": 2.8872850291183916e-12,
+            "iterations": 12,
+            "backend": "cupy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DF chain",
+      "model": {
+        "distance": 1.95,
+        "virtual_threshold": 0.03,
+        "frozen": [
+          1,
+          0
+        ],
+        "distant": "average",
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": true,
+      "gradient": [
+        [
+          0.056641878907301005,
+          -0.008375056618083066,
+          0.004244165711588177
+        ],
+        [
+          -0.037239129520833664,
+          0.004868874703225541,
+          -0.005457463468780795
+        ],
+        [
+          0.011752177135877674,
+          0.009750586702820647,
+          0.005369422098625689
+        ],
+        [
+          -0.031154926522345524,
+          -0.006244404787963096,
+          -0.0041561243414330405
+        ]
+      ],
+      "parent": -9.036135274798305,
+      "parts": {
+        "mp2": -0.022840298736749857,
+        "ccsd": -0.030268325245180427,
+        "dipole": 0.0,
+        "average": -0.0008437026202346725
+      },
+      "changes": [],
+      "replay_error": 8.708311849403572e-16,
+      "ranks": [
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "clusters": 4,
+      "trace": [
+        -2.7755575615628914e-17,
+        -1.3010426069826053e-17
+      ],
+      "translation": 5.100087019371813e-16,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": 0.024896569040119422,
+        "ao": -0.1624979765850379,
+        "field": -0.04408410995302747,
+        "spin": -0.041118960767409216
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -1.4059610489725038e-09,
+          -3.2533721619487643e-09
+        ],
+        "ao": [
+          -1.088721057751485e-09,
+          -1.599423649079057e-09
+        ],
+        "field": [
+          -2.4167908889427547e-08,
+          -4.0599209653879864e-08
+        ],
+        "spin": [
+          -1.87649970700976e-08,
+          8.923965164053804e-09
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 142,
+          "primal_residual": 1.8743583074520842e-12,
+          "adjoint_residual": 6.216270553860426e-12,
+          "iterations": 13,
+          "backend": "numpy"
+        },
+        {
+          "variables": 170,
+          "primal_residual": 9.69942876016816e-13,
+          "adjoint_residual": 3.3778535524220388e-12,
+          "iterations": 12,
+          "backend": "numpy"
+        },
+        {
+          "variables": 262,
+          "primal_residual": 7.33623058135624e-12,
+          "adjoint_residual": 6.333529620899947e-13,
+          "iterations": 15,
+          "backend": "numpy"
+        },
+        {
+          "variables": 262,
+          "primal_residual": 1.3244705679427149e-11,
+          "adjoint_residual": 1.7340863987802546e-12,
+          "iterations": 14,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 8.208711488322251e-15,
+        "density": 2.7478019859472624e-14,
+        "replay_error": 2.8796409701215e-16,
+        "cc_clusters": [
+          {
+            "variables": 142,
+            "primal_residual": 1.891341250281897e-12,
+            "adjoint_residual": 6.2162913705421374e-12,
+            "iterations": 13,
+            "backend": "cupy"
+          },
+          {
+            "variables": 170,
+            "primal_residual": 9.694328673148789e-13,
+            "adjoint_residual": 3.3778604913159427e-12,
+            "iterations": 12,
+            "backend": "cupy"
+          },
+          {
+            "variables": 262,
+            "primal_residual": 7.336218438291908e-12,
+            "adjoint_residual": 6.333631535904161e-13,
+            "iterations": 15,
+            "backend": "cupy"
+          },
+          {
+            "variables": 262,
+            "primal_residual": 1.3244709148874101e-11,
+            "adjoint_residual": 1.7340814114502612e-12,
+            "iterations": 14,
+            "backend": "cupy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "H3",
+      "model": {
+        "integrals": "exact",
+        "distance": 1.95,
+        "distant": "dipole",
+        "method": "uccsd"
+      },
+      "basis": "6-31g",
+      "fitted_scf": false,
+      "gradient": [
+        [
+          0.022533224851728338,
+          0.005305713810580981,
+          0.06313278032150879
+        ],
+        [
+          0.001304448421003082,
+          -0.004292330808160545,
+          -0.06371407669782393
+        ],
+        [
+          -0.023837673272731386,
+          -0.001013383002420432,
+          0.0005812963763151475
+        ]
+      ],
+      "parent": -1.430080050403547,
+      "parts": {
+        "mp2": -2.109702778995385e-05,
+        "ccsd": -3.067803793485882e-05,
+        "dipole": -4.4193009697695077e-07,
+        "average": 0.0
+      },
+      "changes": [],
+      "replay_error": 5.143184055728112e-18,
+      "ranks": [
+        [
+          3,
+          6
+        ],
+        [
+          3,
+          6
+        ],
+        [
+          3,
+          6
+        ]
+      ],
+      "clusters": 3,
+      "trace": [
+        -8.089164646278568e-20,
+        0.0
+      ],
+      "translation": 3.469446951953614e-17,
+      "steps": {
+        "geometry": [
+          0.0002,
+          0.0001
+        ],
+        "ao": [
+          4e-05,
+          2e-05
+        ],
+        "field": [
+          2e-05,
+          1e-05
+        ],
+        "spin": [
+          4e-05,
+          2e-05
+        ]
+      },
+      "analytic": {
+        "geometry": -0.032200728299543194,
+        "ao": -0.0021632224404173356,
+        "field": 0.0004458450873541242,
+        "spin": 0.3783910700003666
+      },
+      "fd_minus_analytic": {
+        "geometry": [
+          -9.145323387471649e-13,
+          -9.796316535748417e-12
+        ],
+        "ao": [
+          4.198486176776317e-11,
+          -5.199616778805982e-12
+        ],
+        "field": [
+          1.2716493981955457e-12,
+          -3.7586156463684933e-11
+        ],
+        "spin": [
+          7.444156402414137e-12,
+          4.668598840851246e-12
+        ]
+      },
+      "cc_clusters": [
+        {
+          "variables": 90,
+          "primal_residual": 6.600761603969829e-13,
+          "adjoint_residual": 1.4113862517585298e-14,
+          "iterations": 8,
+          "backend": "numpy"
+        },
+        {
+          "variables": 42,
+          "primal_residual": 1.128695810000126e-12,
+          "adjoint_residual": 3.561447897086422e-15,
+          "iterations": 7,
+          "backend": "numpy"
+        },
+        {
+          "variables": 42,
+          "primal_residual": 2.9827624821359756e-12,
+          "adjoint_residual": 8.044547016375359e-14,
+          "iterations": 7,
+          "backend": "numpy"
+        }
+      ],
+      "device": {
+        "backend": "cupy",
+        "gradient": 4.010680676458378e-15,
+        "density": 7.993605777301127e-15,
+        "replay_error": 3.144186300207963e-18,
+        "cc_clusters": [
+          {
+            "variables": 90,
+            "primal_residual": 1.8603320754261975e-12,
+            "adjoint_residual": 1.4115670842764999e-14,
+            "iterations": 8,
+            "backend": "cupy"
+          },
+          {
+            "variables": 42,
+            "primal_residual": 1.1292520481721375e-12,
+            "adjoint_residual": 3.561440283716064e-15,
+            "iterations": 7,
+            "backend": "cupy"
+          },
+          {
+            "variables": 42,
+            "primal_residual": 2.982813140635452e-12,
+            "adjoint_residual": 8.044519911321046e-14,
+            "iterations": 7,
+            "backend": "cupy"
+          }
+        ]
+      }
+    }
+  ]
+}

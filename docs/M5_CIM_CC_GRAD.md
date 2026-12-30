@@ -159,3 +159,90 @@ was $5.20\times10^{-13}$. The largest translation residual was
 $2.07\times10^{-14}$ Eh/bohr. Additional tests check the two ladder paths
 against direct multilinear contractions and compare both merged and split
 evaluations of a distant pair with multiplicity three.
+
+## UHF and unequal spin spaces
+
+```python
+from pyscf import gto, scf
+from electrolites.ucim import UCIM
+
+mol = gto.M(atom='N 0 0 0; H .03 .81 .63; H 0 -.79 .65; He .2 2.6 .3',
+            spin=1, basis='6-31g', verbose=0)
+mf = scf.UHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10)
+cc = UCIM(mf, 'uccsd', distance=1.95, virtual_threshold=.03,
+          auxbasis='cc-pvdz-ri', distant='dipole', dipole_min_distance=.55)
+r = cc.response()
+alpha, beta = r.make_rdm1()
+print(r.gradient(), r.dip_moment(unit='AU'))
+```
+
+[UCIM](M5_UCIM.md) has separate alpha and beta LMOs, frozen counts and
+virtual spaces. Each spin block uses its own left and right occupied
+rotations in $\mathcal A$. Like spins use
+$G=(1-P_{ab})K$, $\tau=T_2+(1-P_{ab})T_1 T_1$ and
+$w_{\sigma\sigma}/4$. Unlike spins use
+$G=K$, $\tau=T_2+T_1^\alpha T_1^\beta$ and
+$(w_{\alpha\beta}+w_{\beta\alpha}^\mathsf{T})/2$. The Lambda source
+is antisymmetrized separately in the occupied and virtual indices of
+each like-spin block. All blocks couple through the full UCCSD
+residual and one coupled UHF adjoint. A cluster with no allowed doubles
+has zero correlation and zero associated response. HF and the outer
+tail are still included. The calculation uses separate UHF spin
+orbitals throughout. No quasi-restricted or ORCA-specific domain
+parameters are assumed.
+
+```sh
+python -m benchmarks.cim_cc_grad --unrestricted --gpu --json /scratch/ucim_cc_grad.json
+```
+
+The [UHF results](../benchmarks/data/ucim_cc_grad.json) include 96
+displaced points on the [six UMP2 systems and settings](M5_CIM_GRAD.md#independent-uhf-results).
+All matched selections were unchanged. The spin field couples with
+opposite signs to alpha and beta. The fitted chain freezes one alpha
+and zero beta orbitals. The last case contains only alpha electrons.
+
+| 6-31G model | Geometry, Eh/bohr | Off-diagonal AO | Dipole, au | Spin field, au | GPU–host gradient, Eh/bohr |
+|---|---:|---:|---:|---:|---:|
+| He–H–He–He, RI, average | 8.70e−11 | 5.37e−10 | 1.78e−9 | 5.90e−10 | 1.14e−13 |
+| Same, exact | 8.40e−11 | 5.28e−10 | 1.60e−9 | 5.69e−10 | 1.83e−13 |
+| NH₂–He, RI, dipole | 1.58e−9 | 6.15e−9 | 1.13e−9 | 1.92e−9 | 2.17e−14 |
+| Same, exact | 1.46e−9 | 6.39e−9 | 2.73e−9 | 1.77e−9 | 2.17e−14 |
+| DF-HF chain, RI, average | 3.25e−9 | 1.60e−9 | 4.06e−8 | 1.88e−8 | 8.21e−15 |
+| H₃ quartet, exact, dipole | 9.80e−12 | 4.20e−11 | 3.76e−11 | 7.44e−12 | 4.01e−15 |
+
+The largest A100 versus host density difference was
+$7.10\times10^{-12}$. The largest translation residual was
+$9.09\times10^{-15}$ Eh/bohr. For a single complete domain on NH₂–He,
+the exact, frozen-core UCCSD total differs from PySCF by
+$5.04\times10^{-13}$ Eh. The directional derivative 0.0067651726780
+Eh/bohr compares with 0.0067651708680, 0.0067651721203 and
+0.0067651728486 from independently reconverged PySCF energies at steps
+.0004, .0002 and .0001 bohr.
+
+## Independent CCSD response solve
+
+```sh
+python -m benchmarks.cim_cc_grad --cphf --json /scratch/cim_cc_cphf.json
+```
+
+The two complete-domain examples above show a larger difference from
+the PySCF 2.13.0 analytic gradients than from PySCF energy differences.
+As in [the UMP2 check](M5_CIM_GRAD.md#full-domain-ump2-response-tolerance),
+the [diagnostic](../benchmarks/data/cim_cc_cphf.json) changes only
+the external (U)CPHF linear solver. It reuses converged CCSD and Lambda
+amplitudes. The residual is $\|x+A(x)-b\|_\infty$ of the scaled equation
+in `lib.krylov` called from `pyscf.grad.ccsd._response_dm1` or
+`pyscf.grad.uccsd._response_dm1`. The last row assembles the same
+matrix by applying the operator to unit vectors. Gradient differences
+are maxima in Eh/bohr.
+
+| Solve | RHF residual | RHF gradient | UHF residual | UHF gradient |
+|---|---:|---:|---:|---:|
+| PySCF default | 2.63e−7 | 7.86e−8 | 1.59e−6 | 1.24e−6 |
+| `lindep=1e-17`, `tol=1e-12` | 1.13e−8 | 2.20e−9 | 1.14e−7 | 5.31e−8 |
+| `lindep=1e-22`, `tol=1e-12` | 4.56e−11 | 8.14e−12 | 1.49e−9 | 3.85e−10 |
+| Direct solve | 1.56e−17 | 8.91e−13 | 1.59e−17 | 1.34e−12 |
+
+These controls identify the orbital response stopping criterion in
+these examples. The production derivative does not change PySCF or
+use the diagnostic dense solve.
