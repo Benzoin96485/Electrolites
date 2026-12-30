@@ -19,8 +19,8 @@ def _indices(roots, n):
     return tuple(map(int, roots))
 
 
-def _groups(td, initial, final, etf, min_gap):
-    """Allow degeneracy inside each set only. Check both boundaries before division."""
+def _subspaces(td, groups, etf, min_gap):
+    """Check each supplied subspace against the other computed roots."""
     from . import _td_response, soc_td
 
     if not isinstance(etf, (bool, np.bool_)):
@@ -30,18 +30,20 @@ def _groups(td, initial, final, etf, min_gap):
     nv = len(occ)-no
     xp = array_module(td._scf.mo_coeff)
     energies, _, _, tda = soc_td._read(td, no, nv, xp)
-    initial, final = (_indices(s, len(energies)) for s in (initial, final))
-    selected = initial+final
+    groups = tuple(_indices(s, len(energies)) for s in groups)
+    selected = sum(groups, ())
     if len(set(selected)) != len(selected):
+        if len(groups) == 1:
+            raise ValueError('choose distinct roots for the electronic subspace')
         raise ValueError('initial and final groups require distinct, disjoint roots')
     if len(energies) < no*nv and energies[np.asarray(selected)-1].max() == energies.max():
         raise ValueError('compute at least one higher root to check the upper group boundary')
     separation = np.inf
     amplitudes = []
-    for roots in (initial, final):
+    for roots in groups:
         index = np.asarray(roots)-1
         outside = np.delete(energies, index)
-        gap = abs(energies[index, None]-outside).min()
+        gap = abs(energies[index, None]-outside).min(initial=np.inf)
         if gap < limit:
             raise ValueError(f'group {roots} is not isolated from other roots '
                              f'(minimum gap {gap*vib._WN:.6g} cm^-1)')
@@ -51,7 +53,27 @@ def _groups(td, initial, final, etf, min_gap):
             if a[-1] != tda:
                 raise ValueError('all roots must use the same response type')
             amplitudes.append(a)
-    return initial, final, amplitudes, separation*vib._WN
+    return groups, amplitudes, separation*vib._WN
+
+
+def _groups(td, initial, final, etf, min_gap):
+    """Allow degeneracy inside each set only. Check both boundaries before division."""
+    groups, amplitudes, separation = _subspaces(td, (initial, final), etf, min_gap)
+    return *groups, amplitudes, separation
+
+
+def _gradients(td, amplitudes, etf):
+    """Differentiate a whole projected Hamiltonian without an internal gap division."""
+    from ._td_nac import excited_gradient
+
+    n = len(amplitudes)
+    gradients = np.empty((n, n, td._scf.mol.natm, 3))
+    residual = 0.
+    for f, i in zip(*np.tril_indices(n)):
+        g, err = excited_gradient(td, amplitudes[i], amplitudes[f], etf)
+        gradients[f, i] = gradients[i, f] = g
+        residual = max(residual, err)
+    return gradients, residual
 
 
 def ic_blocks(td, initial, final, *, etf=True, min_gap=0.):
@@ -63,17 +85,9 @@ def ic_blocks(td, initial, final, *, etf=True, min_gap=0.):
     couplings in bohr^-1 and energy arrays in cm^-1. Cross blocks use
     (final, initial, atom, xyz) order. No within-group gap is inverted.
     """
-    from ._td_nac import excited_gradient
-
     initial, final, amplitudes, separation = _groups(td, initial, final, etf, min_gap)
-    n = len(amplitudes)
     m = len(initial)
-    gradients = np.empty((n, n, td._scf.mol.natm, 3))
-    residual = 0.
-    for f, i in zip(*np.tril_indices(n)):
-        g, err = excited_gradient(td, amplitudes[i], amplitudes[f], etf)
-        gradients[f, i] = gradients[i, f] = g
-        residual = max(residual, err)
+    gradients, residual = _gradients(td, amplitudes, etf)
     energy = np.array([a[2] for a in amplitudes])
     ei, ef = energy[:m], energy[m:]
     gap = ei[None, :]-ef[:, None]

@@ -12,8 +12,9 @@ averages. Two choices of vibrational model use the same derivative couplings.
   and mixing inside each group. Its oscillator basis grows exponentially.
   Use small mode sets and check convergence of the rate.
 
-Both are local weak-coupling models. Neither describes transfer within a
-single group, intersections between groups, or nonperturbative dynamics.
+Both are local weak-coupling models. For intersections or transfer
+inside a group, [finite-mode dynamics](M3_IC_DYNAMICS.md) propagates
+the entire selected manifold with all linear matrix elements.
 The [ORCA 7 ESD manual §5.6.5](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html)
 and [NACME §5.7.20](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
 describe ground-to-excited state pairs. We did not identify a corresponding
