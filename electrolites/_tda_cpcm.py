@@ -201,10 +201,13 @@ class Field:
             # The population path never builds nuclear derivative integrals.
             t = .5*(transition+transition.T)
             coupling = float((t*self.response(t, transition=True)).sum())
-        return dict(equilibrium=equilibrium, eps=eps, surface=self.method,
-                    solute_potential='point' if self.point else 'gaussian',
-                    transition_eps=eps if equilibrium else td.with_solvent.eps,
-                    points=self.size, ground_energy=self.ground_energy, coupling=coupling)
+        details = dict(equilibrium=equilibrium, eps=eps, surface=self.method,
+                       solute_potential='point' if self.point else 'gaussian',
+                       transition_eps=eps if equilibrium else td.with_solvent.eps,
+                       points=self.size, ground_energy=self.ground_energy, coupling=coupling)
+        if self.point:
+            details.update(width_table=self.pcm.width_table, switch_cutoff=self.pcm.switch_cutoff)
+        return details
 
     def first(self, d, r, p, *, components=False, split=False):
         """Evaluate the explicit solvent gradient and charge response sources."""

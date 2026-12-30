@@ -49,12 +49,14 @@ class _ScalarPoint(_point._PointSCF):
         return obj
 
 
-def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='ISWIG'):
+def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='ISWIG',
+           width_table='jcp2005', switch_cutoff=None):
     """Build an independent equilibrium scalar C-PCM SCF on the same backend.
 
     Start with a conventional vacuum RHF, UHF, RKS or UKS driver wrapped
     by scalar_rel.scalar_relativistic. Converge the returned object before
     calling scf_gradient or the efg_hfc nuclear property derivatives.
+    width_table and switch_cutoff follow td_point_potential.attach.
     """
     if getattr(mf, 'with_solvent', None) is not None:
         raise ValueError('attach to a vacuum SCF driver without a solvent')
@@ -64,7 +66,7 @@ def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='I
     gpu = _point._vacuum(bare)
     scalar = scalar_relativistic(bare, **helper.settings())
     return _point._wrap(scalar, _ScalarPoint, gpu, eps, lebedev_order,
-                        surface_discretization_method)
+                        surface_discretization_method, width_table, switch_cutoff)
 
 
 def scf_gradient(mf, *, grid_response=True):

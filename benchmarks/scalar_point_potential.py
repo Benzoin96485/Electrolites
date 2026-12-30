@@ -16,20 +16,24 @@ CASES = {
 }
 
 
-def options(label):
+def options(label, *, width_table='jcp2005', switch_cutoff=None):
     settings = CASES[label].copy()
     surface = settings.pop('surface', 'ISWIG')
     return dict(prepare=partial(point.attach, surface_discretization_method=surface,
-                                lebedev_order=11), **settings)
+                                lebedev_order=11, width_table=width_table,
+                                switch_cutoff=switch_cutoff), **settings)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--case', choices=CASES)
+    parser.add_argument('--width-table', choices=('jcp2005', 'jpcb2005'), default='jcp2005')
+    parser.add_argument('--switch-cutoff', type=float)
     args = parser.parse_args()
     for case in ([args.case] if args.case else CASES):
-        result = model.compare(gpu=args.gpu, **options(case), gradient=point.scf_gradient)
+        opts = options(case, width_table=args.width_table, switch_cutoff=args.switch_cutoff)
+        result = model.compare(gpu=args.gpu, **opts, gradient=point.scf_gradient)
         print(case, json.dumps(result), flush=True)
 
 

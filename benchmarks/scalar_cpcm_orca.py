@@ -28,10 +28,10 @@ FACTOR = 1.-1./EPS
 TRI = np.triu_indices(3)
 
 
-def deck(case, i):
+def deck(case, i, n=110):
     text = ref.deck('iron', case, i)
     return text.replace('! UHF ', '! UHF CPCM(Water) ').replace(
-        '%scf\n', '%cpcm\n num_leb 110\nend\n%scf\n')
+        '%scf\n', f'%cpcm\n num_leb {n}\nend\n%scf\n')
 
 
 def _digest():
@@ -39,7 +39,7 @@ def _digest():
     return hashlib.sha256(inputs.encode()).hexdigest()
 
 
-def _surface(path, i):
+def _surface(path, i, ng=110):
     data = path.with_suffix('.cpcm').read_text().splitlines()
 
     def scalar(field):
@@ -54,7 +54,7 @@ def _surface(path, i):
     center = table('# CARTESIAN COORDINATES', 4)
     n = int(scalar('Number of surface points'))
     points = table('Switch_F', n)
-    if (scalar('Number of atoms') != 4 or scalar('Number of Leb.') != 110 or
+    if (scalar('Number of atoms') != 4 or scalar('Number of Leb.') != ng or
             scalar('cutoff switching') != 1.e-7 or n <= 0 or points.shape != (n, 10) or
             not np.isfinite(points).all() or np.any(points[:, 7] < 1.e-7) or
             not np.array_equal(center[:, 4], [26, 9, 9, 9]) or
@@ -71,7 +71,7 @@ def _surface(path, i):
         raise ValueError(f'check water dielectric in {path}')
     energy, = re.findall(r'CPCM Dielectric\s+:\s+([+-]?[0-9.]+) Eh', text)
     np.testing.assert_allclose(float(energy), dielectric, atol=6.e-10, rtol=0)
-    return points, float(energy)
+    return points, float(energy), center[:, 3]
 
 
 def collect(work, orca, save):
@@ -89,7 +89,7 @@ def collect(work, orca, save):
             if path.read_text() != expected:
                 raise ValueError(f'input mismatch for {path}')
             row = ref.parse(path, expected, 'iron')
-            points, energy = _surface(path, i)
+            points, energy, _ = _surface(path, i)
             geo = np.delete(points, [4, 5], axis=1)
             np.testing.assert_array_equal(data.setdefault(f'geo_{i}', geo), geo)
             # Both fields are printed to nine decimals in the surface file.
@@ -101,8 +101,13 @@ def collect(work, orca, save):
     np.savez_compressed(save, **data)
 
 
-def prepare(mf, *, use_point):
-    wet = point.attach(mf) if use_point else native.wet_iron(mf)
+def prepare(mf, *, use_point, width_table='jcp2005', switch_cutoff=None):
+    if use_point:
+        wet = point.attach(mf, width_table=width_table, switch_cutoff=switch_cutoff)
+    else:
+        if width_table != 'jcp2005' or switch_cutoff is not None:
+            raise ValueError('custom widths and screening require point solute potentials')
+        wet = native.wet_iron(mf)
     radius = 1.2 * modified_Bondi
     radius[[26, 9]] = RADII
     wet.with_solvent.radii_table = radius
@@ -126,12 +131,14 @@ def surface_error(pcm, geo, vq):
                 charge=max(abs(grids['q'][nearest]-vq[:, 1]*FACTOR)))
 
 
-def compare(archive, case, use_point):
+def compare(archive, case, use_point, *, width_table='jcp2005', switch_cutoff=None):
     """Compare raw SCF properties and independently differentiated tensors."""
     if (archive['inputs'] != _digest() or archive['version'] != 'ORCA 7.0.0 UHF CPCM(Water)'
             or case not in MODELS):
         raise ValueError('mismatched water C-PCM archive')
-    model = partial(ref.iron, case, prepare=partial(prepare, use_point=use_point))
+    setup = partial(prepare, use_point=use_point, width_table=width_table,
+                    switch_cutoff=switch_cutoff)
+    model = partial(ref.iron, case, prepare=setup)
     mf = model()
     row, = ref.efg_hfc.gradients(mf, [0], directions=ref.FE_DIR, tol=1.e-11)
     a = row['dA'][0] / (row['prefactor']*mf.mol.spin)

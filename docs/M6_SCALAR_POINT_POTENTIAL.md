@@ -24,6 +24,11 @@ print(row["solvent"], row["response_residual"])
 print(gradient[1, 2], row["drho0"][1, 2])
 ```
 
+The example and comparisons here use the native surface widths and
+screening. [Cavity width options](M3_CPCM_WIDTHS.md) covers
+`width_table` and `switch_cutoff`, a separate check on the FeF₃
+surface files and a central-ion benchmark with a known energy.
+
 ## Scope
 
 * Wrap conventional, real, all-electron RHF/RKS or UHF/UKS with

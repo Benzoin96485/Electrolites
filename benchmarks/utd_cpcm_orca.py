@@ -210,7 +210,8 @@ def dominant(td, state):
     return max(pairs)
 
 
-def compare(data, name, *, level=3, gpu=False, point=False):
+def compare(data, name, *, level=3, gpu=False, point=False, width_table='jcp2005',
+            switch_cutoff=None):
     from electrolites import excited_population, stockholder, utd_cpcm
     from electrolites._population import host
     from .eom_population import _partition
@@ -221,7 +222,8 @@ def compare(data, name, *, level=3, gpu=False, point=False):
     order = {'302': 29, '590': 41}[surface[-1]] if surface else 17
     mol, state = molecule(system, 'def2-svp'), ref['state']
     td = solve(mol, method, tda=mode == 'tda', level=level, order=order,
-               equilibrium=regime == 'eq', gpu=gpu, point=point)
+               equilibrium=regime == 'eq', gpu=gpu, point=point,
+               width_table=width_table, switch_cutoff=switch_cutoff)
     result = utd_cpcm.analyze(td, state)
     delta = result['excitation']-ref['excitation']
     weight, orbitals = dominant(td, state)
