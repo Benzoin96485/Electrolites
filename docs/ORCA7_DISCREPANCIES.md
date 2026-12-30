@@ -7,6 +7,21 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## The MP2 guess printed during DLPNO-CCSD
+
+In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the
+`Initial total L-MP2 energy` and the final `E(L-MP2) including corrections`
+can differ by 627.412 µEh. At `TCutPairs` values of 37, 40 and 55 µEh
+the difference is −75.975, −39.463 and 0 µEh respectively. The
+converged strong and weak CCSD energies and the two dispersion
+components are unchanged in these three runs.
+
+The sum of specific weak-pair projections reconstructs the difference
+within 0.149 nEh over the full series. The [per-pair records](../benchmarks/data/dlpno_guess_orca7.json)
+locate a discrepancy in the intermediate MP2 summary. They supply no
+basis for changing the converged CCSD, LED or HFLD energies.
+
+
 ## Empty fragment pair sets in DLPNO-MP2 gradients
 
 In four ORCA 7.0.0 gradient calculations all fragment pairs were assigned

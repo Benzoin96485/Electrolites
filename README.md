@@ -162,6 +162,11 @@ x = led.interaction(dl, charges=[0, 0])
 print(x.components, x.e_int, x.fp_led().total)
 ```
 
+For RHF, `cc_convention="gross_unordered"` and `cc_singles_scale=.03`
+enable [separate singles spaces](docs/DLPNO_CC_RANKS.md). Use shared
+singles for fragment gradients. These options leave the HFLD and
+standalone MP2 drivers unchanged.
+
 For [Hartree–Fock plus London dispersion](docs/M3_HFLD.md), review
 the detected fragments or supply your own. The driver projects out
 intra-subsystem doubles during CC iterations. Its strong-pair energies
