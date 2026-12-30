@@ -7,6 +7,30 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## CIM threshold and pair energies in ORCA 7.0.0
+
+The [CIM controls](M5_CIM.md#the-parameter-in-the-executable) record
+44 RI-MP2 and 13 CC or DLPNO calculations with their inputs.
+The [manual, section 3.12.9](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mdci.html#cluster-in-molecules-cim)
+describes a differential-overlap cutoff of 0.001. The executable prints
+5.500000 by default. At He₂ separations of 2.5, 3, 4.5 and 6 Å,
+moving `CIMTHRESH` from 0.01 below the separation to 0.01 above it
+consistently changes the subsystem count from two to one. This supports
+a distance in Å for this specific path. It leaves the precise molecular
+domain and virtual-space rules undetermined.
+
+With `CIMTHRESH 0.001`, the RI-MP2 correlation energies of six waters and
+octane differ by 11.131 and 65.804 mEh from full RI-MP2. In ORCA, omitting
+the block restores the full-system energies in both cases to 1e−10 Eh.
+The two [explicit domain choices](M5_CIM.md#two-explicit-domain-definitions)
+in Electrolites keep the numerical distance and DOI arguments separate.
+
+In six [CIM-DLPNO-MP2 controls](M5_CIM.md#cc-and-dlpno-on-two-waters)
+the executable exited with status 2 and reported a missing subsystem file
+and pair-energy matrix. Ordinary DLPNO-MP2 and both CIM-RI-MP2 and
+CIM-DLPNO-CCSD(T) ran normally. These observations are specific to the
+tested installation. The archive flags unsuccessful runs explicitly.
+
 ## Distant pairs in high-spin DLPNO-CCSD, HFLD and LED
 
 The [40 spectator and 24 fragment calculations](DLPNO_DISTANT_AUDIT.md)

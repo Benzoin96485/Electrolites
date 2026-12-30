@@ -443,6 +443,8 @@ register('vibrations', 'vibrations',
 register('ccsd_f12', 'ccsd_f12',
          doc='[D06] Canonical RHF and UHF CCSD(2)F12 with C or D approximation '
              'and optional conventional triples.')
+register('cim', 'cim',
+         doc='[E06] Cluster-in-molecule MP2, CCSD, CCSD(T) and DLPNO energies for RHF.')
 register('dlpno_f12', 'dlpno_f12',
          doc='[D06, F02] C and D explicit correlation for dense RHF DLPNO-MP2 '
              'and DLPNO-CCSD(T), retaining the conventional triples energy.')

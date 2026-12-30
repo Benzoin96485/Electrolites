@@ -293,6 +293,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
 | [RHF](docs/M5_CCSD_F12.md) and [UHF CCSD(2)F12](docs/M5_UCCSD_F12.md) | `ccsd_f12.CCSDF12` and `UCCSDF12` with exact or fitted amplitudes, C or D correction and optional unscaled (T). See the UHF closed-shell control in the linked notes. |
+| [Cluster-in-molecule correlation](docs/M5_CIM.md) | `cim.CIM(mf, "mp2").kernel()` [E] | RHF MP2, CCSD, CCSD(T) and DLPNO solvers. Distance or differential-overlap domains, CPU and multi-GPU workers. |
 | [DLPNO-MP2-F12](docs/M5_DLPNO_F12.md) and [DLPNO-CCSD(T)-F12](docs/M5_DLPNO_CCSD_F12.md) with C and D approximations | `dlpno_f12.DLPNOF12(solver, cabs=..., approximation="D").run()` on a completed dense RHF solver |
 | [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI, GPU triples derivatives and Jacobian transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local', backend='cupy', ri_backend='gpu')` |
 | [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |

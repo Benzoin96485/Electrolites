@@ -267,7 +267,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3 and CCSDT](M5_CC_TRIPLES.md) energies. [Iterative CCSDTQ](M5_CCSDTQ.md) energies on CPU and CUDA for RHF, UHF and high-spin ROHF, with conventional or fitted integrals. CCSDT-4 is pending. Higher-order gradients remain under E04. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
 | E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md) and [CCSD magnetic properties](M6_CC_MAGNETIC.md) including closed-shell Ramsey couplings. CC2 and CC3 response remain open. |
-| E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | Define fragments, buffers and energy reconstruction, then adapt each correlation backend. |
+| E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | [RHF MP2, CCSD, CCSD(T) and DLPNO energies](M5_CIM.md), distance and explicit DOI domains, independent CPU/GPU workers. Guo virtual-domain rules, open shells and gradients remain open. |
 | E07 | MRCC interface | M6 | [External MRCC interface](M6_MRCC.md) for canonical closed-shell RHF, frozen-core integrals, checked invocation and method-specific energies. Four live comparisons with a licensed release remain. |
 
 ### F. Local correlation

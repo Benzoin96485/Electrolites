@@ -116,6 +116,7 @@ report('cpu_fallback warns and returns PySCF',
 
 drivers = {
     'ccsd_f12': 'CCSDF12',
+    'cim': 'CIM',
     'dlpno_f12': 'DLPNOF12',
     'vibrational_average': 'average',
     'adld': 'interaction_density',
