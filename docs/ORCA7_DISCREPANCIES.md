@@ -685,6 +685,27 @@ settings in numerical slopes. It cannot isolate a defect in either
 program's doubles equations. See the [step, radial and solver
 controls](M3_UDH_TD_GRAD.md#largest-lc-difference).
 
+## Doubles shifts and the second-order velocity table
+
+In [59 pairs of native calculations](M3_DH_TD_STRENGTH.md#paired-orca-700-spectra)
+covering 322 roots, the change in the ORCA 7.0.0 dipole oscillator
+strengths is consistent with changing the energy while keeping the
+parent moments fixed. The maximum residual was 9.22e-10 across the two
+gauges. Root reordering occurs in 18 pairs, so the comparison tracks
+the original state number.
+
+The column headed “Origin Independent, Velocity” in the *second-order*
+tables has a separate issue. In planar formaldehyde, for the third
+singlet, shifting the origin along z by 0.6 Å changed the corrected
+value from 0.00973265766829 to 0.00973280221915. Either pure transverse
+shift of the same size changed it by less than 4e-13. Dipole and plane
+wave columns remained stable. The Electrolites second-order velocity
+value was 0.00973269790860 throughout. The [24 origin and rotation
+controls](M3_DH_TD_STRENGTH.md#second-order-velocity-table) include
+an empirical fit to the signed increments and a separate test set.
+The internal cause remains open. Production moments use the tensor
+contractions without an axis-specific term.
+
 ## CIS(D) energy slopes and the parent eigenvector threshold
 
 In the [water and formaldehyde controls](M3_CIS_D_GRAD.md#why-the-davidson-settings-matter),

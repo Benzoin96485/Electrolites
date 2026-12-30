@@ -301,6 +301,12 @@ register('radc_grad', 'radc_grad',
 register('adc_degenerate', 'adc_degenerate',
          doc='[G12, G15] Derivative matrices and directional splittings in '
              'complete degenerate ADC(2) subspaces on CPU and GPU')
+register('radc_triplet', 'radc_triplet',
+         doc='[G12, G15] Spin-adapted triplet EE-ADC(2), spin transition '
+             'densities and relaxed response on CPU and GPU')
+register('adc_rixs', 'adc_rixs',
+         doc='[G06, G12] Coherent resonant electric-dipole X-ray scattering '
+             'through selected neutral core ADC(2) states on CPU and GPU')
 register('adc_ops', 'adc_ops',
          doc='[G06, G08, G12] EE-ADC(2) absorption and circular dichroism from ground '
              'or excited states, including plane waves, matched core–valence spectra and XES')
@@ -669,6 +675,9 @@ register('triplet_grad', 'triplet_grad',
              'from conventional molecular RHF/RKS on CPU or GPU, including '
              'moving grids, LR-C-PCM and cavity derivatives.')
 
+register('dh_td_strength', 'dh_td_strength',
+         doc='[G05, G08] RI-CIS(D) and double-hybrid absorption and ECD '
+             'with energy shifts and fixed parent transition densities')
 register('dh_td_grad', 'dh_td_grad',
          doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
              'TDA and TDDFT with conventional RKS or UKS parents and fitted doubles')
