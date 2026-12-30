@@ -12,6 +12,8 @@ order) or gradients from 215 jobs. All numbers below refer to total
 energies in Hartree and distances in bohr. Curvatures are in Eh/bohr².
 The comparison uses Cartesian derivatives before any mode projection.
 None of the reported residual formulas enter Electrolites.
+See the [multiorbital tests](M3_CIS_CHARGE_CONTROL.md) for failed
+extensions and an independent test of sensitivity to added charges.
 
 ## Two-center experiment
 
@@ -174,6 +176,11 @@ condition. The relation is specific to the one-configuration,
 fixed-basis test. It leaves additional discrepancies for moving nuclei.
 The data do not identify an internal line of code or establish a
 general correction to ORCA Hessians.
+
+For tests with the nuclear basis moving, see the [compensated
+orbital paths](M3_CIS_MOVING_BASIS.md). The relation above fails
+even for displacements that leave both orbital energies and the
+specified rotation stationary to first order.
 
 ## Replay
 

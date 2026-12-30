@@ -48,7 +48,7 @@ def _optional_queues(workers, hybrid=True):
     return total
 
 
-def workspace(mol, pairs, second, hybrid=True):
+def workspace(mol, pairs, second, hybrid=True, *, batch=None):
     """Include native Rys task queues and the Cartesian density buffers."""
     angular, primitives, contractions = mol._bas[:, 1:4].T
     lmax = angular.max()
@@ -62,7 +62,7 @@ def workspace(mol, pairs, second, hybrid=True):
     # The sorted Cartesian basis can decontract multi-column shells.
     copies = np.where(contractions == 1, 1, np.maximum(primitives, contractions))
     n = int(copies @ ((angular+1)*(angular+2)//2))
-    rows = max(3*mol.natm, min(32, pairs)) if second else 4
+    rows = max(batch or 3*mol.natm, min(32, pairs)) if second else 4
     return 1e-6*float(queue+8*6*rows*n*n)
 
 

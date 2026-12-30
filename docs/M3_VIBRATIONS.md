@@ -4,7 +4,10 @@
 spectroscopies. This part implements static harmonic Raman and zero-temperature
 iron nuclear resonance vibrational spectroscopy (NRVS). See [VCD](M3_VCD.md)
 for analytic vibrational circular dichroism and [resonance Raman](M3_RRAMAN.md)
-for excited-state scattering. NEARIR and VPT2/GVPT2 remain open.
+for excited-state scattering. The [harmonic IR projection](M3_TDA_IR.md#mixed-derivative)
+accepts Cartesian dipole derivatives and is also used for isolated
+[CIS and TDA states](M3_TDA_IR.md). See [VPT2/GVPT2](M3_VPT2.md)
+for anharmonic and near-infrared spectra.
 
 ## Raman activities
 
