@@ -52,3 +52,31 @@ def test_dso_pair_order(cart, atom, basis):
     ba = dso_integral(mol, b, a, 100)
     np.testing.assert_allclose(ba.swapaxes(0, 1), ab, atol=2.e-10, rtol=0.)
     np.testing.assert_allclose(dso_integral(mol, a, b, 160), ab, atol=2.e-10, rtol=0.)
+
+
+def test_off_axis_moment_order():
+    """Contract the two vector potentials directly on a third, tight site."""
+    from pyscf import scf
+    from pyscf.data import nist
+    from electrolites.nmr import spin_spin
+
+    z = 32.
+    mol = gto.M(atom='He 0 0 0; H 2 .1 .37; H -.6 1.7 .9', unit='bohr', charge=2,
+                basis={'He': [[0, [z, 1.]]], 'H': [[0, [128., 1.]]]}, verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1.e-13)
+    assert mf.converged
+    np.testing.assert_allclose(mf.make_rdm1(), np.diag([2., 0., 0.]), atol=5.e-14, rtol=0.)
+    x, w = np.polynomial.hermite.hermgauss(14)
+    r = np.array(np.meshgrid(x, x, x)).reshape(3, -1).T/np.sqrt(2*z)
+    weights = np.prod(np.meshgrid(w, w, w), axis=0).ravel()/np.pi**1.5
+
+    def potential(a):
+        rel = r - mol.atom_coord(a)
+        return np.cross(np.eye(3)[:, None], rel)/np.linalg.norm(rel, axis=1)[None, :, None]**3
+
+    energy = 2*np.einsum('xgi,ygi,g->xy', potential(1), potential(2), weights)
+    scale = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
+    k = energy*scale/nist.NUC_MAGNETON**2*1.e-19
+    assert np.max(abs(k-k.T)) > 1.e-3
+    calc = spin_spin(mf, [(1, 2), (2, 1)], terms=['dso'])
+    np.testing.assert_allclose(calc['K']['dso'], [k, k.T], atol=2.e-11, rtol=0.)

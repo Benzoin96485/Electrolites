@@ -192,6 +192,17 @@ $2.18\times10^{-13}$ with the split integral at the same order. The
 regression suite uses a tilted bond, both Cartesian and spherical AOs
 and an independent order-160 evaluation.
 
+The order of the two moments matters. With the first moment on the
+left, expanding $(\mathbf m_A\times\mathbf r_A)\cdot
+(\mathbf m_B\times\mathbf r_B)$ gives the dyadic
+$-\mathbf r_B \mathbf r_A^T$. Equation (7) in each of the two
+Helgaker articles below prints the other dyadic order. Use the transpose
+for the `[pair, m_A, m_B]` convention here. In a separate test a tight
+doubly occupied s orbital is displaced from the line through the two
+moments. The test integrates the two vector potentials directly with
+Gauss–Hermite weights. The two off-diagonal elements differ, and both
+orders of the pair agree with the respective direct integrals.
+
 ## Validation
 
 ### Without other programs
@@ -285,6 +296,10 @@ keyword without a message.
 
 - London orbitals: Wolinski, Hinton, Pulay, [10.1021/ja00179a005](https://doi.org/10.1021/ja00179a005).
 - Shielding and coupling operators: Helgaker, Jaszuński, Ruud, [10.1021/cr960017t](https://doi.org/10.1021/cr960017t).
+- DSO and PSO operators, Eqs. (6)–(8), Helgaker, Watson and Handy
+  [JCP 113, 9402 (2000)](https://trygvehelgaker.no/Publications/JChemPhys_113_09402_2000.pdf#page=2)
+  and Eqs. (7)–(12), Helgaker, Jaszuński and Pecul
+  [Prog. Nucl. Magn. Reson. Spectrosc. 53, 249 (2008)](https://trygvehelgaker.no/Publications/ProgNuclMagnResonsSpectrosc_053_00249_2008.pdf).
 - Couplings from coupled perturbed density functional theory: [10.1063/1.1286806](https://doi.org/10.1063/1.1286806).
 - Current-corrected τ: Dobson, [10.1063/1.464444](https://doi.org/10.1063/1.464444).
 - Its use for shieldings: Schattenberg, Kaupp, [10.1021/acs.jctc.0c01223](https://doi.org/10.1021/acs.jctc.0c01223).
@@ -292,6 +307,7 @@ keyword without a message.
 - NICS: [10.1021/ja960582d](https://doi.org/10.1021/ja960582d) and [10.1021/ol0529546](https://doi.org/10.1021/ol0529546).
 - Paramagnetic shifts: Kurland, McGarvey, [10.1016/0022-2364(70)90100-9](https://doi.org/10.1016/0022-2364(70)90100-9).
 
-These articles were not consulted in full text. The London derivative of the
-Dobson term was derived from the definition above. The finite-field tests and
-the ORCA comparison are its evidence.
+The two articles on DSO and PSO were checked against the operators above.
+The London derivative of the Dobson term was derived from its definition
+above and checked with finite fields and ORCA. The citations in this
+section do not imply that every article has been read in full.
