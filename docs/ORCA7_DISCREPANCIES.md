@@ -106,6 +106,31 @@ grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
 It leaves a 0.0615 TightPNO difference. The latter is unresolved.
 The comparison does not establish an error in the native quantities.
 
+## Magnetic tensors in RI-MP2 and double-hybrid calculations
+
+Three controls on ORCA 7.0.0 give different signatures.
+
+- For [RI-MP2 at a common origin](M3_MP2_MAGNETIC.md#common-magnetic-origin-in-orca-700),
+  the printed `STot` adds `SPSO` and `SDSO` in their stored orientations.
+  On six NH₂ and H₂CO inputs the largest discrepancy drops from 27.30
+  to 0.00049 ppm when only `SDSO` is transposed. Independent mixed energy
+  derivatives and direct quadrature support the `[B,m]` orientation used
+  here. A transpose leaves the isotropic trace unchanged.
+- [GIAO shielding in double hybrids](M3_MP2_MAGNETIC_DH.md#translation-of-giao-shielding)
+  changes by 0.190783 ppm after translating H₂CO with B2PLYP. The analytic
+  response changes by 0.0000087 ppm. Halving the explicit derivative of
+  the XC response gives 0.190817 ppm. This diagnostic explains several
+  GGA results but leaves a residual for Pr²SCAN50. The implementation
+  retains the full derivative selected by finite fields and translation.
+- For [orbital HFC on NH₂](M3_MP2_MAGNETIC_DH.md#dependence-of-orbital-hfc-on-the-property-list),
+  the nitrogen RSX-QIDH projection changes from 0.3360 to 0.3102 MHz on
+  adding other magnetic properties. Four range-separated hybrids show
+  this effect. The two global hybrids are stable. The archived axes and
+  site permutations distinguish this from a rotation of the tensor.
+
+These are observations on the archived inputs. The comparisons do not
+identify which internal ORCA routine is responsible.
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)
