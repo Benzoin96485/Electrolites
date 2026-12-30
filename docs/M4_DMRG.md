@@ -216,3 +216,43 @@ A fresh CPU M=32 evaluation in each optimized frame gave
 −9.070751648932 Eh, 4.30e−9 Eh lower. This controls the MPS error at
 fixed orbitals. New orbital optimization at higher M could further lower
 the energy.
+
+### ORCA 7.0.0 comparison
+
+```sh
+for mode in angstrom bohr shared
+do
+    python -m benchmarks.dmrg_orca run "$SCRATCH/dmrg-$mode" \
+        --orca /path/to/orca --mode "$mode"
+done
+```
+
+Use new directories. `collect` accepts a previous directory and its
+original mode, checks input text, normal termination and actual BLOCK
+sweeps, and repeats the PySCF and block2 calculations. The molecules
+are small asymmetric H₄ and H₅ chains in STO-3G with every orbital
+active. `MaxIter 1` and `CIStep DMRGCI` select the BLOCK CASCI route.
+We set `StartM 64` and `MaxM 64` explicitly. Setting only `MaxM 128`
+raised it to the default start value of 250. With both values set to
+32, ORCA printed a warning about `StartM` below 50, reset it to 250 and
+raised `MaxM` accordingly. The comparison reads actual M values.
+
+The shared-coordinate, explicit-basis results below are in Eh. The
+BLOCK column uses the state table printed to ten decimals.
+
+| System and targeted roots | PySCF FCI | block2 | ORCA CASCI | ORCA BLOCK |
+| --- | ---: | ---: | ---: | ---: |
+| H₄ singlet, one | −2.143990558871 | −2.143990558871 | −2.143990558868 | −2.1439905588 |
+| H₄ singlet, first of two | −2.143990558871 | −2.143990558871 | −2.143990558868 | −2.1439905589 |
+| H₄ singlet, second of two | −1.684737920187 | −1.684737920187 | −1.684737920182 | −1.6847379202 |
+| H₄ triplet, one | −1.940841106257 | −1.940841106257 | −1.940841106254 | −1.9408411062 |
+| H₅ doublet, one | −2.631494073629 | −2.631494073629 | −2.631494073626 | −2.6314940735 |
+
+The two FCI controls initially differed by up to 3.29e−9 Eh with
+the same input in Å. Supplying ORCA with Bohr coordinates converted
+using the PySCF constant reduced that maximum to 4.25e−12 Eh. Also
+specifying PySCF's hydrogen STO-3G primitives explicitly left all ORCA
+state energies unchanged at the printed precision. The tests therefore
+point primarily to coordinate conversion. They do not establish an
+error in either DMRG algorithm. At shared coordinates the largest
+difference between block2 and the ORCA BLOCK table was 1.29e−10 Eh.
