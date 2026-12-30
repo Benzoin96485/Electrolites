@@ -1,10 +1,12 @@
 # Analytic nuclear gradients of DCD-CAS(2)
 
-The derivative is for **root zero after dressing**, with the requested
-bias correction added to that root. It follows a stationary CASSCF
-reference under the perturbation, including its orbital and CI response.
-The orbitals may have been optimized for that CAS root or for a
-fixed-weight average of the lowest CAS roots of the same spin.
+The derivative is for an **isolated dressed root** with its requested
+finite-order bias correction. `root=0` is the default. Indices follow
+the zero-based order before the bias is applied. The reference must
+optimize the lowest CAS root or a fixed-weight average of the lowest
+CAS roots of the same spin. A selected DCD state need not be in that
+average. Its derivative includes orbital and CI response to the
+reference stationarity equations.
 
 ```python
 from pyscf import fci, gto, mcscf, scf
@@ -34,6 +36,10 @@ r.dipole(origin=(0., 0., 0.))   # e bohr, origin in bohr
 r.diagnostics                   # conditioning and residuals
 
 g = gradient(mc, device='gpu')   # shortcut, default order=1
+
+excited = response(mc, root=1, order=2)
+gap_gradient = excited.gradient() - r.gradient()
+print(excited.diagnostics["bias_ratio_bound"])
 ```
 
 The CPU energy solver [dcdcas2](M5_DCDCAS.md) supplies the dressed
@@ -88,12 +94,21 @@ the class in all moments using its active-space denominators.
 
 Define $w=\sum_{k=1}^m k\Delta^{k-1} b_k$. The component of the
 bias derivative along $du$ is included by solving in the complement of
-the normalized lowest eigenvector,
+the normalized selected eigenvector,
 
 ```math
 z=(\lambda I-H)^+_\perp
   \left[-\sum_{k=1}^m\Delta^k B_k u-w(A-E_0)u\right] .
 ```
+
+For a selected root $r$, the reduced inverse is the sum of the
+projectors $u_j u_j^T/(\lambda_r-\lambda_j)$ over **both** lower
+and higher roots $j\ne r$. We check the projected equation and
+$u_r^T z=0$. The lowest bare energy $E_0$ stays fixed as the choice of
+reference across the whole spin block. Its differential is always that
+of the lowest bare CAS eigenvalue. The energy solver keeps only the
+products $B_k u_r$ needed for the requested response. Changing
+`response_root` in `dcdcas2` leaves its energies and state indices intact.
 
 The resulting first variation is
 
@@ -104,7 +119,7 @@ dE=(u u^T + u z^T+z u^T):dH
 ```
 
 This requires only $V u$ and $V z$ in each external channel. The code
-reconstructs every ground-root moment independently and checks it
+reconstructs every selected-root moment independently and checks it
 against the all-root energy solver. In each inverse power it inserts
 
 ```math
@@ -314,6 +329,84 @@ state-averaged reporting convention. The comparison uses root zero
 from each corresponding energy table. It makes no claim about the
 internal gradient implementation of ORCA.
 
+### Excited roots and state identity
+
+`root` always denotes an adiabatic eigenstate of the dressed Hamiltonian.
+The denominator reference, CASSCF weights and selected DCD column are
+independent choices. The dressed isolation test considers every other
+root of the spin block. `diagnostics["corrected_gap"]` records the nearest
+distance after applying the bias, which does not enter the eigenvector
+response. Degenerate spectator roots are allowed when they have the same
+reference weight. For example, Be/STO-3G CAS(2,4) has a unique lowest
+singlet, a triply degenerate first excited singlet term and an isolated
+highest singlet. Both ends of the triplet of spatial roots are rejected
+while the two isolated roots have zero atomic force.
+
+To prevent a scan from silently changing state character, supply an
+anchor from the last accepted point in the same Cartesian frame.
+
+```python
+previous = response(mc, root=1, order=2)
+current = response(next_mc, root=1, order=2, anchor=previous.anchor)
+print(current.diagnostics["anchor_overlap"])
+```
+
+For each spin we take all occupied minors of the cross-geometry orbital
+overlap, including every inactive orbital. The two matrices of determinants
+contract the previous CAS vector against every new dressed vector.
+`previous.anchor.overlaps(dcdcas2(next_mc))` returns these signed overlaps
+in the selected spin sector. The requested root must have absolute overlap
+at least `min_overlap` (0.7) and beat all competitors by `min_margin`
+(0.05). The check uses remixed CAS states and ignores global signs. It
+can reject a genuine rapid physical change as well as a root switch.
+Use aligned geometries, a fixed atom sequence and small steps. A check
+never changes the root index or hides a singular spectral gap.
+
+The bias ratio bound can exceed one for high roots. For LiH with the
+two-root reference above, root 2 has a bound of 1.971. At order 2
+its energy is −7.44142022 Eh. Continuing the polynomial to order 25
+gives −9.19063620 Eh, even below the lowest dressed state. This is a
+divergence diagnostic. `require_bias_bound=True` refuses a nonzero bias
+order unless the sufficient convergence bound is below one. By default
+the derivative is that of the requested finite polynomial. It makes no
+convergence assumption. Lang and Neese's choice to restrict high-root
+biases in a spin-dependent Hamiltonian (2019, p. 104104-3) is separate
+from the scalar energy differentiated here.
+
+The [three-state ORCA scans](../benchmarks/data/dcdcas_three_orca7.json)
+add ten independent LiH/6-31G jobs at the same positions as the earlier
+archive. For each nonzero printed root we compare three bias orders
+and two treatments of the double-inactive to double-virtual class,
+using the corresponding energy column. Over 18 excited-root comparisons
+the maximum absolute deviations were 5.02e−10 Eh at the center and
+4.45e−8 Eh/bohr against the extrapolated ORCA derivative.
+
+| Averaged singlets | Root | Order-two derivative, dedicated | Full denominators |
+| ---: | ---: | ---: | ---: |
+| 2 | 1 | 0.0008187288 | 0.0008187278 |
+| 3 | 1 | 0.0049053564 | 0.0049053566 |
+| 3 | 2 | −0.0479144672 | −0.0479144917 |
+
+Additional independent controls in the exact-integral model include
+
+- The 36-determinant H₄ construction at order two for roots 1 and 2,
+  both double-excitation treatments, and independent perturbations of
+  the one-body operator, ERIs and overlap. With steps 1e−4 and 5e−5
+  and tighter orbital convergence the largest extrapolated error
+  was 3.81e−9. In full CAS(4,4) the root-1 gradient agrees with PySCF
+  CASCI to 2.6e−15 Eh/bohr.
+- The hydrogen $z$ displacement at 0.004 and 0.002 bohr and the dipole
+  test above at order two. For CH₂ with one frozen core and root 1
+  the extrapolated errors were 3.49e−9 Eh/bohr and 6.24e−10 $e a_0$.
+  For BeH₂⁺ root 2 with full denominators they were 2.64e−9 Eh/bohr
+  and 2.14e−8 $e a_0$. The refined orbital solve matters. At 0.002
+  and 0.001 bohr without refinement, the first of these CH₂ errors
+  was 1.08e−6 Eh/bohr.
+- The odd singlet of planar CH₂ is alone in its reflection sector.
+  Its dressed adjoint therefore vanishes even though its bias and
+  orbital response are nonzero. The other excited singlet mixes
+  with the lowest state and has a nonzero dressed adjoint.
+
 ### LiF near an avoided crossing
 
 The two-singlet average in def2-SVP uses the
@@ -338,6 +431,11 @@ orbitals the CAS spin block has dimension one. The bias and dressed
 adjoint vanish there. For the hydrogen $z$ component the extrapolated
 derivative agrees within $1.7\times10^{-12}$ Eh/bohr.
 
+On the excited LiF surface at 7.0 bohr, the bare-to-dressed weight
+is 0.82391 and the order-zero through order-two bond derivatives are
+0.00492052, 0.00449344 and 0.00445864 Eh/bohr. Across 7.0, 7.5 and
+8.0 bohr the largest extrapolated root-1 error was 2.07e−9 Eh/bohr.
+
 ### Execution paths
 
 `device='cpu'` uses NumPy. `device='gpu'` explicitly requires CuPy and
@@ -358,6 +456,14 @@ with an extrapolation at 0.004 and 0.002 bohr within
 $1.34\times10^{-9}$ Eh/bohr. The GPU replay of all nine ORCA results
 gives the same table to the displayed precision.
 
+For root 1 of that NH₂ reference with second-order bias the largest
+A100 to host difference was 1.83e−14 Eh/bohr. Tightening the orbital
+optimization at each geometry gave −55.447116009681 Eh at the center
+and a hydrogen $z$ derivative of −0.100206032 Eh/bohr. The errors at
+0.004 and 0.002 bohr were 3.82e−6 and 9.55e−7 Eh/bohr, falling to
+1.56e−11 after extrapolation. On the GPU all eighteen excited-state
+ORCA comparisons stayed within the same bounds as on the host.
+
 N₂/6-31G at 2.2 bohr uses CAS(6,6), freezes the two lowest core
 orbitals during DCD and reaches a 400-determinant active sector.
 Its order-two total energy is −109.0837154150 Eh. The analytic bond
@@ -374,13 +480,12 @@ to $3.77\times10^{-11}$ Eh/bohr.
   CASSCF with no orbital constraints. A frozen core here refers to the
   subsequent DCD calculation. No density fitting, ECP, X2C, solvent
   response or external-field derivative integrals are included.
-- The selected spin is $S=M_S\ge 0$. This is the lowest root in that
-  spin block in dressed order. There is no search over other spins or
+- The selected spin is $S=M_S\ge 0$. There is no search over other spins or
   resorting after the bias correction. Fixed-weight averages must match
   the projector of the lowest roots of one spin. Arbitrary CASCI
   orbitals, user-specified Fock densities and mixed-spin averages are
   outside this derivative.
-- The lowest bare and dressed states must each be isolated. Atomic
+- The lowest bare state and selected dressed state must each be isolated. Atomic
   O($^{3}P$), STO-3G, CAS(4,3), with three orbitally degenerate roots
   at $M_S=1$, is rejected. The default `gap_tol` is $10^{-6}$ Eh for
   root separations, unequal-weight root pairs and the frozen boundary.
@@ -416,6 +521,7 @@ replays the archived scans without an ORCA installation.
 
 ```sh
 python -m pytest -q tests/test_dcdcas.py tests/test_dcdcas_gradient.py
+python -m pytest -q tests/test_dcdcas_excited.py
 python -m pytest -q -s tests/test_dcdcas_gradient_gpu.py
 python -m benchmarks.dcdcas_gradient --lif --integrals
 python -m benchmarks.dcdcas_gradient --gpu --cases sa ch2 beh nh2
@@ -423,6 +529,12 @@ python -m benchmarks.dcdcas_gradient --gpu --cases water-min water water-saddle
 python -m benchmarks.dcdcas_gradient --gpu --cases nh2-large triplet n2 --single-component
 python -m benchmarks.dcdcas_gradient_orca
 python -m benchmarks.dcdcas_gradient_orca --gpu
+python -m benchmarks.dcdcas_gradient --root 1 --lif --cases ch2 --refine --integrals --single-component
+python -m benchmarks.dcdcas_gradient --root 2 --cases beh --refine --integrals --single-component
+python -m benchmarks.dcdcas_gradient --root 1 --cases nh2-large --refine --single-component
+python -m benchmarks.dcdcas_gradient_orca --root 1
+python -m benchmarks.dcdcas_gradient_orca --three --root 1
+python -m benchmarks.dcdcas_gradient_orca --three --root 2
 ```
 
 For new ORCA 7.0.0 calculations, put the `orca` executable on `PATH`.
@@ -433,4 +545,6 @@ energy tables before replacing the small JSON archive.
 ```sh
 python -m benchmarks.dcdcas_gradient_orca --run "$SCRATCH/dcd-lih"
 python -m benchmarks.dcdcas_gradient_orca --collect "$SCRATCH/dcd-lih"
+python -m benchmarks.dcdcas_gradient_orca --three --run "$SCRATCH/dcd-lih-three"
+python -m benchmarks.dcdcas_gradient_orca --three --collect "$SCRATCH/dcd-lih-three"
 ```
