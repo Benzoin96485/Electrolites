@@ -996,7 +996,8 @@ describes EOM-like transition moments.
 At a fixed strict SCF tolerance, the RHF ionization energy calculation
 with three roots gave a total state energy differing from the independent
 solution by 6.76e−7 Eh. The difference fell to 2.27e−8 Eh with
-`CheckEachRoot false` and 7.32e−10 Eh with six roots and the same switch.
+`CheckEachRoot false` and 7.32e−10 Eh after requesting six roots with the same switch.
+The IP optimization actually used five roots, limited by the occupied space.
 The [150 native calculations](M3_EOM_CCSD2_GRAD.md#orca-700-convergence-controls)
 include signed slopes from three displacement sizes. With both controls
 the largest difference between energy slopes and analytic derivatives
