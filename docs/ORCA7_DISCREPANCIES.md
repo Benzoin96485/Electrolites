@@ -324,6 +324,26 @@ the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
 
+## ADC(2) energies and charged-state completion
+
+For RHF water, cc-pVDZ and cc-pVDZ/C, see the [inputs, solver
+variants and independent controls](M1_ADC_DF.md#orca-700-comparison).
+ORCA 7.0.0 completes the neutral ADC(2) calculation. The third
+all-electron singlet is 0.384973 Eh at tight settings, compared with
+0.384963537 Eh for the fitted GPU calculation. This discrepancy exceeds
+the six-decimal print rounding and persists with four changes to the
+solver. Its origin is open. The fit error relative to conventional
+integrals and the difference between two fitted calculations are
+distinct quantities.
+
+Eight IP-ADC2 and EA-ADC2 jobs printed converged right-hand roots and
+then terminated in MDCI with exit code 11. The [reproduction
+script](../benchmarks/adc_df_orca.py) reports completion separately from
+printed roots. These jobs do not validate energies or properties.
+The comparison uses the intermediate-state representation for our
+moments. The [ORCA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+describes EOM-like transition moments.
+
 ## Electron attachment to N₂ in RHF EOM-CCSD(2)
 
 A difference in root numbering is distinguishable from an error in a
