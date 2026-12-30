@@ -1,6 +1,6 @@
-"""DF-MP2 magnetic response against stored ORCA 7.0.0 results.
+"""RI-MP2 and double-hybrid magnetic response against stored ORCA 7.0.0 results.
 
-    python -m benchmarks.mp2_magnetic [NAME ...] [--gpu]
+    python -m benchmarks.mp2_magnetic [NAME ...] [--gpu] [--dh]
     python -m benchmarks.mp2_magnetic --write ROOT      ORCA inputs, ROOT/<case>/calc.inp
     python -m benchmarks.mp2_magnetic --extract ROOT    collect ROOT/<case>/calc.*
 
@@ -13,20 +13,22 @@ import re
 from types import SimpleNamespace
 
 import numpy as np
-from pyscf import gto, scf
+from pyscf import dft, gto, scf
 
 from benchmarks.epr_response import screened_gauge
 from benchmarks.nmr import NH2, WATER
 from electrolites import epr_response as epr, mp2_magnetic
+from electrolites.dhdft import PARAMETERS
 
 DATA = Path(__file__).with_name('data')/'mp2_magnetic_orca7.json'
+DH_DATA = DATA.with_name('mp2_magnetic_dh_orca7.json')
 CH2O = """C 0.0 0.0 0.0
 O 0.094486306 0.037794523 2.286568609
 H 1.776342558 0.0 -1.096041152
 H -1.738548035 0.094486306 -1.133835675"""
 MOLECULES = dict(water=(WATER, 0), h2co=(CH2O, 0), nh2=(NH2, 1))
 # molecule, method, basis, frozen core
-CASES = {
+MP2_CASES = {
     'water-mp2-ae': ('water', 'MP2', 'def2-TZVP', False),
     'water-mp2-fc': ('water', 'MP2', 'aug-cc-pVDZ', True),
     'water-scs-fc': ('water', 'SCS', 'def2-TZVP', True),
@@ -43,6 +45,28 @@ CASES = {
     'h2co-mp2-nuclear': ('h2co', 'MP2', 'def2-SVP', True),
     'h2co-mp2-nuclear-rot': ('h2co', 'MP2', 'def2-SVP', True),
 }
+
+
+DH_CASES = {
+    'water-b2plyp': ('water', 'B2PLYP', 'def2-TZVP', True),
+    'h2co-b2plyp': ('h2co', 'B2PLYP', 'def2-SVP', True),
+    'h2co-pbe0dh': ('h2co', 'PBE0-DH', 'def2-SVP', True),
+    'h2co-wb2plyp': ('h2co', 'WB2PLYP', 'def2-SVP', True),
+    'h2co-rsxqidh': ('h2co', 'RSX-QIDH', 'def2-SVP', True),
+    'h2co-pr2scan50': ('h2co', 'PR2SCAN50', 'def2-SVP', True),
+    'nh2-b2plyp': ('nh2', 'B2PLYP', 'def2-SVP', True),
+    'nh2-pbe0dh': ('nh2', 'PBE0-DH', 'def2-SVP', True),
+    'nh2-rsxqidh': ('nh2', 'RSX-QIDH', 'def2-SVP', True),
+    'nh2-rsx0dh': ('nh2', 'RSX-0DH', 'def2-SVP', True),
+    'nh2-wb2plyp': ('nh2', 'WB2PLYP', 'def2-SVP', True),
+    'nh2-wb2gpplyp': ('nh2', 'WB2GP-PLYP', 'def2-SVP', True),
+    'nh2-wb2gpplyp-native': ('nh2', 'WB2GP-PLYP', 'def2-SVP', True),
+}
+
+
+DH_CASES.update({name+'-shift': settings for name, settings in DH_CASES.items()
+                 if name.startswith('h2co-') or name == 'nh2-b2plyp'})
+CASES = {**MP2_CASES, **DH_CASES}
 
 
 def geometry(name):
@@ -62,13 +86,18 @@ def geometry(name):
 def deck(name):
     molecule, method, basis, frozen = CASES[name]
     atoms, spin = geometry(name)
-    words = ('UHF ' if spin else 'RHF ')+{'MP2': 'RI-MP2', 'SCS': 'RI-SCS-MP2'}[method]
+    ks = method in PARAMETERS
+    words = {'MP2': 'RI-MP2', 'SCS': 'RI-SCS-MP2'}.get(method, method)
+    if method == 'B2PLYP':
+        words = 'LibXC(B2PLYP)'
+    words = ('U' if spin else 'R')+('KS ' if ks else 'HF ')+words+(' DefGrid3' if ks else '')
     core = 'FrozenCore' if frozen else 'NoFrozenCore'
     what = 'shift, aiso, adip, aorb, fgrad' if spin else 'shift, fgrad'
     lines = [f'! {words} {core} {basis} {basis}/C VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs',
              '%maxcore 3000', '%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end',
              '%mp2 Density relaxed RI true UsePertCanOrbs false FCut 0 end',
-             '%method\n Z_Tol 1e-10\nend']
+             '%method\n Z_Tol 1e-10'+('\n AngularGrid 7\n IntAcc 7\n GridPruning 0\n Z_GridXC 7\n'
+                                      ' Z_IntAccXC 7' if ks else '')+'\nend']
     if spin:
         lines.append('%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend')
     lines.append(f'* xyz 0 {spin+1}\n{atoms}\n*\n%eprnmr\n Ori GIAO\n GIAO_1el giao_1el_analytic\n'
@@ -78,6 +107,8 @@ def deck(name):
     lines += [f' Nuclei = all {e} {{ {what} }}' for e in dict.fromkeys(
         a.split()[0] for a in atoms.splitlines())]
     inp = '\n'.join(lines)+'\nend\n'
+    if name == 'nh2-wb2gpplyp':
+        return inp.replace('%method\n', '%method\n ScalMP2C 0.36\n')
     if '-spin' in name:
         return inp.replace('Ori GIAO', 'Ori CenterOfSpinDens')
     if '-nuclear' in name:
@@ -104,6 +135,12 @@ def extract(folder):
         raise ValueError(f'incomplete calculation in {folder}')
     prop = (folder/'calc.property.txt').read_text()
     result = dict(input=(folder/'calc.inp').read_text())
+    if 'DefGrid3 ' in result['input']:
+        result['mp2_scale'] = float(re.search(r'Overall scaling of the MP2 energy +\.\.\. +(\S+)',
+                                              out)[1])
+        for key, label in (('c_os', 'ab'), ('c_ss', 'aa/bb')):
+            factor = re.search(rf'Scaling for {label} pairs +\.\.\. +(\S+)', out)
+            result[key] = result['mp2_scale']*(float(factor[1]) if factor else 1.)
     if 'Ori GIAO' not in result['input']:
         line = re.findall(r'Position of magnetic origin +\.\.\. +([-\d. ]+)\n', out)[-1]
         result['origin'] = [float(x) for x in line.split()]
@@ -136,13 +173,29 @@ def extract(folder):
     return result
 
 
-def reference(name, gpu=False):
+def reference(name, gpu=False, grid=(120, 770), *, ref=None):
+    if ref is not None and deck(name) != ref['input']:
+        raise ValueError(f'input and stored reference do not match for {name}')
     molecule, method, basis, frozen = CASES[name]
     atoms, spin = geometry(name)
     mol = gto.M(atom=atoms, unit='bohr', spin=spin, basis=basis, verbose=0)
-    scale = {'MP2': (1., 1.), 'SCS': (6/5, 1/3)}[method]
-    mf = (scf.UHF if spin else scf.RHF)(mol)
+    scale = {'MP2': (1., 1.), 'SCS': (6/5, 1/3)}.get(method)
+    if scale:
+        mf = (scf.UHF if spin else scf.RHF)(mol)
+    else:
+        xc, *scale = PARAMETERS[method]
+        if name == 'nh2-wb2gpplyp-native':
+            # Unmodified ORCA 7.0.0 keyword. Control calculation only.
+            scale = [1., 1.]
+        if ref is not None and not np.allclose(scale, [ref['c_os'], ref['c_ss']],
+                                               rtol=0., atol=1e-8):
+            raise ValueError(f'PT2 scale mismatch for {name}')
+        mf = (dft.UKS if spin else dft.RKS)(mol, xc=xc)
+        mf.grids.atom_grid = grid
+        mf.grids.prune = None
     if gpu:
+        from electrolites import xc_omega
+        xc_omega.apply()
         mf = mf.to_gpu()
     mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
     if not mf.converged:
@@ -179,9 +232,7 @@ def _origin_diagnostics(mf, dm, result):
 
 def compare(name, ref, gpu=False):
     """Largest absolute differences: Eh, ppm, a.u. for the EFG and MHz for hyperfine terms."""
-    mf, options = reference(name, gpu)
-    if deck(name) != ref['input']:
-        raise ValueError(f'input and stored reference do not match for {name}')
+    mf, options = reference(name, gpu, ref=ref)
     scf_ref, mp2_ref = ref['scf'], ref['mp2']
     out = {}
     if mf.mol.spin:
@@ -259,17 +310,21 @@ def compare(name, ref, gpu=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='*')
-    parser.add_argument('--data', type=Path, default=DATA)
+    parser.add_argument('--data', type=Path)
+    parser.add_argument('--dh', action='store_true', help='double-hybrid cases')
     parser.add_argument('--write', type=Path)
     parser.add_argument('--extract', type=Path)
     parser.add_argument('--gpu', action='store_true')
     args = parser.parse_args()
+    group = DH_CASES if args.dh else MP2_CASES
+    if args.data is None:
+        args.data = DH_DATA if args.dh else DATA
     if args.write:
-        for name in args.names or CASES:
+        for name in args.names or group:
             (args.write/name).mkdir(parents=True)
             (args.write/name/'calc.inp').write_text(deck(name))
     elif args.extract:
-        cases = {name: extract(args.extract/name) for name in CASES}
+        cases = {name: extract(args.extract/name) for name in group}
         text = json.dumps(cases, indent=1)
         text = re.sub(r'\[\s+(-?[\d.e+-]+),\s+(-?[\d.e+-]+),\s+(-?[\d.e+-]+)\s+\]', r'[\1, \2, \3]', text)
         args.data.write_text(text+'\n')

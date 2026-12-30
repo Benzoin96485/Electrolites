@@ -6,9 +6,13 @@ from pyscf.data import nist
 from scipy.linalg import eigh
 
 from electrolites import epr_response, mp2_magnetic, mp2_polar, nmr
+from electrolites.dhdft import PARAMETERS
 from tests.test_nmr_response import NH2, WATER, Perturbed, _run
 
 AUX = 'def2-svp-ri'
+B2PLYP, RSX = PARAMETERS['B2PLYP'][0], PARAMETERS['RSX-QIDH'][0]
+TPSS = '0.6*HF + 0.4*MGGA_X_TPSS, 0.7*MGGA_C_TPSS'
+LDA = '0.5*HF + 0.5*LDA, VWN'
 
 
 class PerturbedMP2(Perturbed):
@@ -48,7 +52,10 @@ class PerturbedMP2(Perturbed):
 
 
 CASES = [(WATER, None, 0, 1., 1., 0), (WATER, None, 0, 1.2, 1/3, 1), (NH2, None, 1, 1.2, .4, 1),
-         (NH2, None, 1, 1., 1., 0)]
+         (NH2, None, 1, 1., 1., 0), (WATER, B2PLYP, 0, .27, .27, 1),
+         (NH2, B2PLYP, 1, .27, .27, 0), (NH2, LDA, 1, .3, .2, 1),
+         (WATER, RSX, 0, .33, .33, 1), (NH2, TPSS, 1, .3, .2, 1),
+         (WATER, TPSS, 0, .3, .2, 0)]
 
 
 @pytest.mark.parametrize('atom,xc,spin,c_os,c_ss,frozen', CASES)
@@ -68,10 +75,17 @@ def test_finite_fields(atom, xc, spin, c_os, c_ss, frozen):
         assert abs(best*nmr.PPM-para) < 2e-4
 
 
-@pytest.mark.parametrize('xc,frozen', [(None, 1), (None, 0)])
+@pytest.mark.parametrize('xc,frozen', [(None, 1), (None, 0), ('camb3lyp', 0), (TPSS, 1), (RSX, 1)])
 def test_spin_orbit_finite_fields(xc, frozen):
     """g and orbital hyperfine tensors with an explicit spin-orbit operator i z s_z."""
-    mf = _run(NH2, xc, 1, basis='sto-3g')
+    if xc == RSX:
+        from pyscf import dft
+        mf = dft.UKS(gto.M(atom=NH2, unit='bohr', spin=1, basis='sto-3g', verbose=0), xc=xc)
+        mf.grids.atom_grid, mf.grids.prune = (30, 110), None
+        mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+        assert mf.converged
+    else:
+        mf = _run(NH2, xc, 1, basis='sto-3g')
     options = dict(c_os=1.2, c_ss=.4, frozen=frozen, auxbasis=AUX, tol=1e-11)
     ref = PerturbedMP2(mf, frozen, 1.2, .4)
     mol, step = mf.mol, (2e-3, 2e-3)
@@ -92,8 +106,9 @@ def test_spin_orbit_finite_fields(xc, frozen):
 
     a = mp2_magnetic.hyperfine(mf, [0], **options)[0]
     e = mp2_magnetic.hyperfine(mf, [0], **{**options, 'c_os': 0., 'c_ss': 0.})[0]
-    ref0 = epr_response.hyperfine_soc(mf, [0], conv_tol=1e-11)
-    assert abs(e['A_orb']-ref0.A[0]).max() < 1e-8
+    if xc != TPSS:
+        ref0 = epr_response.hyperfine_soc(mf, [0], conv_tol=1e-11)
+        assert abs(e['A_orb']-ref0.A[0]).max() < 1e-8
     pso = np.einsum('x,xij->ij', b, nmr._pso(mol, mol.atom_coord(0)))
 
     class Two(PerturbedMP2):
@@ -109,7 +124,7 @@ def test_spin_orbit_finite_fields(xc, frozen):
     assert abs(fd*unit-corr) < 1e-5*abs(corr)+1e-8
 
 
-@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1)])
+@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1), (NH2, B2PLYP, 1)])
 def test_relaxed_density(atom, xc, spin):
     """First derivative of the MP2 energy for a random operator, and the hyperfine
     and field gradient integrals against quadrature-free identities."""
@@ -178,7 +193,8 @@ def test_closed_atom_is_diamagnetic():
     np.testing.assert_allclose(r['total'][0], lamb*np.eye(3), atol=1e-6)
 
 
-@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1)])
+@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1),
+                                         (WATER, RSX, 0), (NH2, TPSS, 1), (NH2, B2PLYP, 1)])
 def test_translation_and_rotation(atom, xc, spin):
     options = dict(c_os=1.2, c_ss=.4, frozen=1, auxbasis=AUX)
     mol = gto.M(atom=atom, unit='bohr', spin=spin)
@@ -222,13 +238,21 @@ def test_errors():
         mp2_magnetic.shielding(mf, [3])
 
 
-@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1)])
-def test_gpu(atom, xc, spin):
+def _require_gpu():
     cupy = pytest.importorskip('cupy')
     try:
-        cupy.cuda.runtime.getDeviceCount()
+        if not cupy.cuda.runtime.getDeviceCount():
+            pytest.skip('no GPU')
     except cupy.cuda.runtime.CUDARuntimeError:
         pytest.skip('no GPU')
+
+
+@pytest.mark.parametrize('atom,xc,spin', [(WATER, None, 0), (NH2, None, 1),
+                                         (NH2, RSX, 1), (WATER, TPSS, 0), (NH2, TPSS, 1)])
+def test_gpu(atom, xc, spin):
+    _require_gpu()
+    from electrolites import xc_omega
+    xc_omega.apply()
     mf = _run(atom, xc, spin)
     gpu = mf.to_gpu().run(conv_tol=1e-12, conv_tol_grad=1e-8)
     options = dict(c_os=1.2, c_ss=.4, frozen=1, auxbasis=AUX)
@@ -245,6 +269,33 @@ def test_gpu(atom, xc, spin):
         assert abs(a-b).max() < 1e-3
         a, b = (mp2_magnetic.hyperfine_gauge(f, [1], **options).A for f in (mf, gpu))
         assert abs(a-b).max() < 1e-7
+
+
+def test_gpu_double_hybrid_object():
+    """A completed double hybrid supplies the spin scales, frozen core and auxiliary set."""
+    _require_gpu()
+    from electrolites.dhdft import DoubleHybrid
+    mol = gto.M(atom=WATER, unit='bohr', basis='sto-3g', verbose=0)
+    obj = DoubleHybrid(mol, 'B2PLYP', density_fit=False, frozen=1, ri_auxbasis=AUX)
+    mf = obj._scf
+    mf.grids.atom_grid, mf.grids.prune = (20, 50), None
+    mf.conv_tol, mf.conv_tol_grad = 1e-12, 1e-8
+    obj.kernel()
+    r = mp2_magnetic.shielding(obj)
+    direct = mp2_magnetic.shielding(mf, frozen=1, auxbasis=AUX, c_os=.27, c_ss=.27)
+    assert abs(r['e_corr']-obj.e_corr) < 1e-9 and r['backend'] == 'gpu'
+    np.testing.assert_allclose(r['total'], direct['total'], atol=1e-7, rtol=0.)
+    with pytest.raises(ValueError, match='settings'):
+        mp2_magnetic.shielding(obj, c_os=.27)
+
+
+@pytest.mark.parametrize('xc', [B2PLYP, TPSS])
+def test_restricted_limit(xc):
+    x, y = (mp2_magnetic.shielding(_run(WATER, xc, unrestricted=u),
+                                   c_os=1.2, c_ss=.4, frozen=1, auxbasis=AUX)
+            for u in (False, True))
+    assert abs(x['e_corr']-y['e_corr']) < 1e-9
+    np.testing.assert_allclose(x['corr'], y['corr'], atol=1e-6, rtol=0.)
 
 
 def test_intersite_gauge():
@@ -406,3 +457,122 @@ def test_orca_controls(name):
         assert x['A_iso'] < 5e-4 and x['A_dip'] < 4e-4
         assert max(x['g_gauge_1e'], x['g_soc_1e'], x['g_soc_2e'], x['g_mass']) < .08
         assert x['g_Zeff'] < .08 and x['g_full_2e_vs_Zeff'] > 100
+
+
+@pytest.mark.parametrize('xc,spin', [(LDA, 0), (B2PLYP, 0), (B2PLYP, 1),
+                                      (TPSS, 0), (TPSS, 1), (PARAMETERS['PR2SCAN50'][0], 0)])
+def test_explicit_xc_kernel(xc, spin):
+    """Direct mixed difference of the complex XC Fock matrix and a real density source.
+
+    Both the London orbitals and their gradients carry the full complex
+    phase in Perturbed.xc. Only first derivatives of the functional enter
+    that reference, while LondonTau.kernel uses its second derivatives.
+    """
+    from electrolites._london_tau import LondonTau
+
+    mf = _run(NH2 if spin else WATER, xc, spin, basis='sto-3g')
+    ref = Perturbed(mf)
+    xc_grid = LondonTau(mf, np, block_size=331)
+    rng = np.random.default_rng(20)
+    p = xc_grid.dm
+    # Keep the real source in the occupied space for positive grid density.
+    q = p @ rng.normal(scale=.08, size=p.shape) @ p
+    q = q+q.swapaxes(-1, -2)
+    d = rng.normal(scale=.05, size=(len(p), 3, *p.shape[1:])) @ p[:, None]
+    d = d-d.swapaxes(-1, -2)
+    b = np.array([.48, -.6, .64])
+    imag = np.einsum('x,sxij->sij', b, d)
+    for london in (True, False):
+        field = b if london else np.zeros(3)
+
+        def mixed(h):
+            def v(sign):
+                dm = p+sign*h*q+1j*h*imag
+                if not spin:
+                    dm = np.repeat(dm*.5, 2, axis=0)
+                return ref.xc(dm, h*field)[1].imag[:len(p)]
+            return (v(1)-v(-1))/(2*h*h)
+
+        a = np.einsum('x,sxij->sij', b, xc_grid.kernel(q, d, london))
+        if not london and mf._numint._xc_type(xc) != 'MGGA':
+            assert abs(a).max() == 0
+        else:
+            assert abs(a).max() > 1e-7
+        large, small = mixed(4e-3), mixed(2e-3)
+        np.testing.assert_allclose(a, (4*small-large)/3, atol=2e-8, rtol=1e-6)
+
+
+@pytest.mark.parametrize('spin', [0, 1])
+def test_xc_response_translation(spin):
+    """Translating the London pair adds its phase times the ordinary GGA response."""
+    import copy
+    from electrolites._london_tau import LondonTau
+
+    mf = _run(NH2 if spin else WATER, B2PLYP, spin, basis='sto-3g')
+    xc = LondonTau(mf, np)
+    p = xc.dm
+    q = p @ np.random.default_rng(143).normal(scale=.08, size=p.shape) @ p
+    q = q+q.swapaxes(-1, -2)
+    ni = mf._numint
+    if spin:
+        v = ni.nr_uks_fxc(mf.mol, mf.grids, mf.xc, p, q, hermi=1)
+    else:
+        v = ni.nr_rks_fxc(mf.mol, mf.grids, mf.xc, p[0], q[0], hermi=1)[None]
+    t = np.array([3., -4., 5.])
+    moved = copy.copy(mf)
+    moved.mol = mf.mol.set_geom_(mf.mol.atom_coords()+t, unit='bohr', inplace=False)
+    moved.grids = copy.copy(mf.grids)
+    moved.grids.coords = mf.grids.coords+t
+    d1 = np.zeros((len(p), 3, *p.shape[1:]))
+    diff = LondonTau(moved, np).kernel(q, d1)-xc.kernel(q, d1)
+    r = xc.centers.T
+    phase = .5*np.cross(r[:, None]-r[None], t).transpose(2, 0, 1)
+    assert abs(diff).max() > 1e-5
+    np.testing.assert_allclose(diff, v[:, None]*phase, atol=5e-12, rtol=1e-11)
+
+
+def test_rsh_orca_single_site_controls():
+    """In ORCA's RSX-QIDH results the discrepancy follows position in the request."""
+    import json
+    from benchmarks.mp2_magnetic_noc import DATA, compare
+
+    errors = compare('rsxqidh', json.loads(DATA.read_text()))
+    assert max(np.nanmax(e[0]) for e in errors.values()) < 6e-5
+    for i, name in enumerate(('N', 'H1', 'H2')):
+        assert errors[name][1, i] < 6e-5
+        assert errors['combined'][1, i] > .01
+    assert errors['all'][1, 0] < 6e-5 and min(errors['all'][1, 1:]) > .01
+    assert errors['H'][1, 1] < 6e-5 and errors['H'][1, 2] > .01
+    assert errors['H-swap'][1, 2] < 6e-5 and errors['H-swap'][1, 1] > .01
+
+
+def test_orca_double_hybrid_translation():
+    """Full XC derivative restores translational invariance of the orbital shielding."""
+    import json
+    from benchmarks.mp2_magnetic_diagnostics import DH_DATA, shielding
+
+    archive = json.loads(DH_DATA.read_text())
+    x, y = (shielding(name, archive[name], (45, 230))
+            for name in ('h2co-b2plyp', 'h2co-b2plyp-shift'))
+    assert abs(x['full']-y['full']).max() < 5e-5
+    assert abs(x['orca']-y['orca']).max() > .18
+    assert abs(x['half_error']-y['half_error']).max() < 1e-4
+
+
+def test_orca_dh_scales():
+    import json
+    from benchmarks.mp2_magnetic import DH_CASES, DH_DATA, deck, reference
+
+    archive = json.loads(DH_DATA.read_text())
+    assert archive.keys() == DH_CASES.keys()
+    for name, data in archive.items():
+        assert deck(name) == data['input']
+        params = PARAMETERS[DH_CASES[name][1]]
+        expected = (1., 1.) if name.endswith('-native') else params[1:]
+        np.testing.assert_allclose([data['c_os'], data['c_ss']], expected, rtol=0., atol=1e-12)
+    scaled = archive['nh2-wb2gpplyp']
+    native = archive['nh2-wb2gpplyp-native']
+    assert scaled['e_scf'] == pytest.approx(native['e_scf'], abs=1e-10, rel=0)
+    assert scaled['e_corr']/native['e_corr'] == pytest.approx(.36, abs=1e-9, rel=0)
+    with pytest.raises(ValueError, match='scale mismatch'):
+        reference('nh2-wb2gpplyp', ref=dict(scaled, c_os=1.))

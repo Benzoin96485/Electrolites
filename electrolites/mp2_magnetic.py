@@ -1,7 +1,7 @@
-"""Magnetic response of density-fitted MP2 (D04).
+"""Magnetic response of density-fitted MP2 and double hybrids (D04).
 
-GIAO shieldings, EPR g and hyperfine tensors and electric field gradients of
-E(SCF) + c_os E_os + c_ss E_ss, for RHF and UHF references on the CPU
+Orbital shieldings, EPR g and hyperfine tensors and electric field gradients of
+E(SCF) + c_os E_os + c_ss E_ss, for RHF/RKS and UHF/UKS references on the CPU
 or the GPU. A magnetic perturbation is purely imaginary to first order. All
 arrays below are the real factors: symmetric for the unperturbed and
 antisymmetric for the first-order density and Fock matrices.
@@ -141,9 +141,13 @@ def _static_response(mf, xp, kind, f1, tol, max_cycle):
     """SCF response to imaginary one-body operators f1[spin, n] in a fixed basis."""
     from ._polar_response import _orbitals
 
+    tau = None
+    if kind == 'MGGA':
+        from ._london_tau import LondonTau
+        tau = LondonTau(mf, xp)
     orbitals = _orbitals(mf, xp)
     co, cv, _, _, fac = orbitals
-    kernel = nmr.magnetic_kernel(mf)
+    kernel = nmr.magnetic_kernel(mf, tau)
     u, induced, residual = _coupled(mf, orbitals, [v.T @ f @ o for o, v, f in zip(co, cv, f1)],
                                     xp, tol, max_cycle, odd=True, kernel=kernel)
     return SimpleNamespace(u=u, f1=f1, s1=None, induced=induced, kernel=kernel,
@@ -238,6 +242,10 @@ def _response(st, r2, fitted, first, rsh):
     g1 = xp.asarray(first.kernel(p1[0]))[None] if st.restricted else xp.asarray(first.kernel(p1))
     if london:
         g1 = g1+_london_potential(st, dm, rsh)
+    if st.kind == 'MGGA' or (london and st.kind != 'HF'):
+        from ._london_tau import LondonTau
+        d1 = xp.stack([d-d.swapaxes(1, 2) for d in first.d1])
+        g1 = g1+LondonTau(st.mf, xp).kernel(dm, d1, london)
     for s, g0 in enumerate(st.potential(r2.dm)):
         n, u = nocc[s], us[s]
         g = mo[s].T @ g1[s] @ mo[s] + g0 @ u - u.swapaxes(1, 2) @ g0
@@ -267,8 +275,6 @@ def _london_potential(st, dm, rsh):
 
 def _setup(mf, options, tol, max_cycle):
     st = _polar_setup(mf, options, 2, tol, max_cycle)
-    if st.kind != 'HF':
-        raise NotImplementedError('magnetic response requires RHF or UHF')
     plain = st.mol.intor_symmetric('int1e_kin') + st.mol.intor_symmetric('int1e_nuc')
     if not np.allclose(host(st.mf.get_hcore()), plain, atol=1e-8, rtol=0):
         raise NotImplementedError('requires a nonrelativistic field-free core Hamiltonian')
@@ -288,7 +294,7 @@ def _prepare(mf, options, tol, max_cycle, *, london=False, spin=False):
     """Orbitals, XC data and the unperturbed relaxed density."""
     st = _setup(mf, options, tol, max_cycle)
     if spin and (st.restricted or st.mol.spin < 1):
-        raise ValueError('EPR parameters need a UHF reference with unpaired electrons')
+        raise ValueError('EPR parameters need a UHF or UKS reference with unpaired electrons')
     _, _, rsh, _ = nmr._prepare(st.mf, tol, max_cycle, london=london)
     fitted = _London(st.mol, st.auxbasis, st.xp)
     return st, rsh, fitted, _relax(st, fitted)
@@ -348,10 +354,10 @@ def _expectation(mol, d0, d1, coords, origin):
 
 def shielding(mf, atoms=None, *, points=None, origin='giao', c_os=None, c_ss=None,
               frozen=None, auxbasis=None, tol=1e-10, max_cycle=80):
-    """Orbital shielding tensors sigma[k, B, m] in ppm of MP2.
+    """Orbital shielding tensors sigma[k, B, m] in ppm of MP2 or a double hybrid.
 
     mf is a converged SCF object without density fitting, or a finished
-    GPU4PySCF DF-MP2, which supplies the other settings.
+    GPU4PySCF DF-MP2 or DoubleHybrid, which supplies the other settings.
     atoms are zero-based (default all). points are coordinates in bohr
     instead of atoms. Returns the total, its dia- and paramagnetic parts,
     the SCF part and the correlation part. Open-shell results are the orbital
@@ -410,7 +416,7 @@ def _check_mean_field(name):
 
 def hyperfine(mf, atoms=None, *, soc='exact', mean_field='scf', c_os=None, c_ss=None,
               frozen=None, auxbasis=None, g_factors=None, g_factor=nist.G_ELECTRON, tol=1e-10, max_cycle=80):
-    """Hyperfine tensors in MHz of UHF-MP2.
+    """Hyperfine tensors in MHz of UHF-MP2 or an open-shell double hybrid.
 
     Contact and dipolar terms use the relaxed spin density. soc selects the
     mean-field spin-orbit operator of :func:`g_tensor` for the second-order
@@ -467,7 +473,7 @@ def hyperfine_gauge(mf, atoms=None, *, charges=None, g_factors=None, g_factor=ni
 
 def g_tensor(mf, origin='giao', *, soc='exact', mean_field='scf', gauge_2e=True, c_os=None, c_ss=None,
              frozen=None, auxbasis=None, g_factor=nist.G_ELECTRON, tol=1e-10, max_cycle=80):
-    """g matrix of UHF-MP2.
+    """g matrix of UHF-MP2 or an open-shell double hybrid.
 
     The spin-orbit mean field is a one-electron operator built from the 'scf'
     or 'relaxed' density in the field (mean_field). All expectation values use

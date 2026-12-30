@@ -1,11 +1,13 @@
-# D04 · Magnetic response of RI-MP2
+# D04 · Magnetic response of RI-MP2 and double hybrids
 
 [Implementation](../electrolites/mp2_magnetic.py) · [tests](../tests/test_mp2_magnetic.py) · [ORCA inputs and raw components](../benchmarks/data/mp2_magnetic_orca7.json)
 
 This module differentiates $E_\mathrm{SCF}+c_\mathrm{OS}E_\mathrm{OS}+c_\mathrm{SS}E_\mathrm{SS}$
 on real canonical orbitals. Both factors default to one. The orbital preparation,
 three-index densities and ground-state Z-vector are shared with the
-[static electric polarizability](M3_MP2_POLARIZABILITY.md).
+[static electric polarizability](M3_MP2_POLARIZABILITY.md). See
+[double-hybrid response](M3_MP2_MAGNETIC_DH.md) for KS orbitals, the explicit
+XC derivative and ORCA 7.0.0 translation and request-order tests.
 
 ```python
 from pyscf import gto, scf
@@ -30,7 +32,7 @@ and frozen orbitals in place of explicit settings.
 |---|---|
 | `shielding` | Orbital part only, ppm, `[site, field, moment]`. Select zero-based `atoms` or `points` in bohr. `total = dia + para = scf + corr`. |
 | `origin` of `shielding` or `g_tensor` | `'giao'` (default) uses London orbitals. For a common origin use three coordinates in bohr, `'nuclear'`, `'charge'` or `'spin'`. Electronic centroids use the signed SCF density. The common-origin value depends on the origin at finite basis size. |
-| `relaxed_density` and `efg` | Total AO density for RHF, separate alpha/beta for UHF, including the reference. The field gradient includes electrons and the other nuclei, in atomic units. |
+| `relaxed_density` and `efg` | Total AO density for RHF/RKS, separate alpha/beta for UHF/UKS, including the reference. The field gradient includes electrons and the other nuclei, in atomic units. |
 | `g_tensor` | `g` is dimensionless, `shift_ppm` and contributions in ppm, `[field, spin]`. |
 | `hyperfine` | MHz, `[spin, nuclear moment]`. `A` contains FC and SD. With SOC, `A_total = A + A_orb`. `soc=None` skips the orbital term. `g_factor` scales all contributions. |
 | `hyperfine_gauge` | Separate `.A` in MHz. Intersite one-electron term with bare charges by default, for use with one-electron SOC. A caller can supply a consistent effective-charge model. The divergent point-nucleus self term is excluded. |
@@ -49,7 +51,7 @@ Open-shell orbital shielding excludes the temperature-dependent spin term.
 ## Domain and cost
 
 Use an all-electron nonrelativistic molecule in vacuum with a field-free
-Hamiltonian and integer RHF or UHF occupations. London orbitals require a
+Hamiltonian and integer RHF/RKS or UHF/UKS occupations. London orbitals require a
 conventional SCF. Density fitting of the MP2 part is independent of that
 choice. Frozen **occupied** orbitals may be listed separately per spin.
 A frozen/active separation below $10^{-3}$ hartree is rejected before either
@@ -75,7 +77,8 @@ orthonormality requires $u-u^T=-s$. The Fock matrix in this basis changes by $i\
 \varphi_{pq}=(\varepsilon_p-\varepsilon_q)u_{pq}-\varepsilon_q s_{pq}+h_{pq}.
 ```
 
-Here $h$ holds the London derivative of the Fock matrix and the induced exchange. The coupled-perturbed SCF
+Here $h$ holds the London derivative of the Fock matrix and the induced
+exchange and current terms. The coupled-perturbed SCF
 equations are $\varphi_{ai}=0$. We take $u=-s/2$ within the active occupied and within the virtual orbitals and keep
 $\varphi_{ij}$ and $\varphi_{ab}$, so degenerate orbitals cause no singularity. Frozen and active orbitals are
 separated by $\varphi_{fi}=0$.
@@ -106,7 +109,8 @@ derivative of the unperturbed one,
 
 with the relaxed density $P$, the first-order orbital derivative $m$ of the
 MP2 functional and the first-order response potential of $P$ without $p_{ai}$. $G[P]^{(1)}$ includes the London
-derivative of Coulomb and exchange integrals. The spin occupancy factor is
+derivative of Coulomb and exchange integrals and the derivative of the
+exchange-correlation kernel applied to $P$. The spin occupancy factor is
 absorbed into the response operators here. The shielding is
 
 ```math
