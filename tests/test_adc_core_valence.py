@@ -167,6 +167,11 @@ def test_complete_groups():
 
 def test_physical_spaces_and_validation(sample):
     a, c = sample
+    changed = copy(a)
+    changed.mo_occ = np.array(a.mo_occ)
+    changed.mo_occ[..., [0, -1]] = changed.mo_occ[..., [-1, 0]]
+    with pytest.raises(ValueError, match='occupied HF'):
+        adc_ops.core_states(changed, c.core_orbitals)
     with pytest.raises(ValueError, match='freeze every'):
         adc_ops.core_states(a, ((7,), (7,)) if a.mol.spin else (7,))
     for group in (0, (), (True,), (1, 1), (9,), (-1,), ((0,),)):

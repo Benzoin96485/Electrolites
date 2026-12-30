@@ -48,7 +48,12 @@ def _channels(valence, core_orbitals, restricted):
         raise ValueError('use occupied core index sequences for each spin')
     channels = []
     masks = _tuple(valence.get_frozen_mask(), restricted)
-    for group, mask, no in zip(groups, masks, valence.mol.nelec[:len(groups)], strict=True):
+    occupations = _tuple(valence.mo_occ, restricted)
+    for group, mask, no, occ in zip(groups, masks, valence.mol.nelec[:len(groups)],
+                                    occupations, strict=True):
+        expected = (np.arange(len(mask)) < no)*(2 if restricted else 1)
+        if not np.array_equal(host(occ), expected):
+            raise ValueError('expected occupied HF orbitals first in each spin channel')
         if (not group or any(isinstance(i, bool) or not isinstance(i, Integral)
                              or not 0 <= i < no for i in group) or len(set(group)) != len(group)):
             raise ValueError('use distinct zero-based occupied core indices for each spin')

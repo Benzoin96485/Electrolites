@@ -2,6 +2,7 @@
 
     python -m benchmarks.adc_core_valence --cpu-only
     python -m benchmarks.adc_core_valence --adcc
+    python -m benchmarks.adc_core_valence --window
     python -m benchmarks.adc_core_valence --time
 """
 import argparse
@@ -193,6 +194,82 @@ def controls(gpu, external):
                 raise RuntimeError('independent controls disagree')
 
 
+def adcc_water(gpu):
+    """O K-edge controls without additional frozen spectator orbitals."""
+    for charge, basis in [(0, '6-31+G*'), (1, 'cc-pvdz')]:
+        mol = gto.M(atom=WATER, basis=basis, verbose=0, charge=charge, spin=charge)
+        mf = scf.UHF(mol) if charge else scf.RHF(mol)
+        mf.run(conv_tol=1.e-13)
+        # The fourth UHF eigenvalue is dominated by the fifth diagonal
+        # coordinate. A four-root PySCF/adcc window can skip that state.
+        a = valence(mf, (0,), gpu=gpu, nroots=6 if charge else 4)
+        c = adc_ops.core_states(a, ((0,), (0,)) if charge else (0,), nroots=4)
+        x = adc_ops.core_valence(a, c, 'all', multipoles=True, origin=ORIGIN, return_density=True)
+        delta = adcc_errors(mf, x)
+        yield dict(source='adcc-water', gpu=gpu, charge=charge, basis=basis,
+                   core_ev=(x['core_energy']*nist.HARTREE2EV).tolist(), errors=delta,
+                   pairs=len(x['energy']))
+        if max(delta.values()) > 1.e-6:
+            raise RuntimeError('adcc water controls disagree')
+
+
+def root_window(gpu):
+    """Resolve the water cation's fourth valence state independently of Davidson."""
+    import adcc
+    from adcc.backends.pyscf import import_scf
+    from scipy.sparse.linalg import LinearOperator, eigsh
+    from .uadc import cpu
+
+    adcc.set_n_threads(1)
+    mol = gto.M(atom=WATER, basis='cc-pvdz', verbose=0, charge=1, spin=1)
+    mf = scf.UHF(mol).run(conv_tol=1.e-13)
+    a = cpu(mf, 'ee', ((0,), (0,)))
+    a.if_heri_eris = True
+    *_, eris = a.kernel(nroots=4)
+    es = a._adc_es
+    sigma, diag = es.gen_matvec(eris=eris)
+    ns = sum(o*v for o, v in zip(es._nocc, es._nvir, strict=True))
+    dim = len(diag)
+    # Retain all singles rows. The doubles submatrix is diagonal at
+    # strict second order. Check every Ritz vector in the original action.
+    rows = np.empty((ns, dim))
+    for i in range(ns):
+        unit = np.zeros(dim)
+        unit[i] = 1.
+        rows[i] = sigma(unit)
+
+    def apply(z):
+        return np.r_[rows @ z, z[:ns] @ rows[:, ns:] + diag[ns:]*z[ns:]]
+
+    matrix = LinearOperator((dim, dim), matvec=apply, dtype=np.float64)
+    e, u = eigsh(matrix, k=12, which='SA', tol=1.e-12, v0=np.random.default_rng(723).normal(size=dim))
+    residual = [np.linalg.norm(sigma(x.copy())-w*x) for w, x in zip(e, u.T, strict=True)]
+    if not np.all(np.asarray(residual) < 1.e-10):
+        raise RuntimeError('large residual in reconstructed ADC(2) action')
+    idx = abs(u).argmax(axis=0)
+    yield dict(source='ARPACK', dim=dim, singles=ns, energy=e.tolist(), largest=idx.tolist(),
+               weight=(u[idx, np.arange(len(e))]**2).tolist(),
+               diagonal_rank=(1+np.argsort(np.argsort(diag))[idx]).tolist(),
+               max_residual=float(max(residual)))
+    for count in (4, 5, 6):
+        for label in (['cpu', 'adcc', 'gpu'] if gpu else ['cpu', 'adcc']):
+            if label == 'adcc':
+                external = adcc.adc2(import_scf(mf), frozen_core=1, conv_tol=1.e-9,
+                                     output=None, n_states=count)
+                if not external.converged:
+                    raise RuntimeError('unconverged adcc window')
+                w, f = external.excitation_energy, external.oscillator_strength
+            else:
+                from electrolites._population import host
+                states = valence(mf, (0,), gpu=label == 'gpu', nroots=count)._adc_es
+                w, f = host(states.E), host(states.P)
+            roots = abs(e[:, None]-w).argmin(axis=0)
+            if not np.allclose(w, e[roots], atol=1.e-8, rtol=0.):
+                raise RuntimeError('root outside the ARPACK reference')
+            yield dict(source=label, nroots=count, energy=w.tolist(), roots=roots.tolist(),
+                       f_length=f.tolist())
+
+
 def timing(mf, nroots, gpu, repeat):
     def sync():
         if gpu:
@@ -224,6 +301,7 @@ def main():
     p.add_argument('--cpu-only', action='store_true')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--adcc', action='store_true')
+    mode.add_argument('--window', action='store_true')
     mode.add_argument('--time', action='store_true')
     p.add_argument('--basis', nargs='+', default=['sto-3g', 'cc-pvdz'])
     p.add_argument('--nroots', type=int, default=4)
@@ -233,7 +311,10 @@ def main():
     def report(row):
         print(json.dumps(row), flush=True)
 
-    if args.time:
+    if args.window:
+        for row in root_window(not args.cpu_only):
+            report(row)
+    elif args.time:
         if args.repeat < 1:
             p.error('--repeat must be positive')
         for basis in args.basis:
@@ -251,7 +332,10 @@ def main():
         for gpu in ([False] if args.cpu_only else [False, True]):
             for row in controls(gpu, args.adcc):
                 report(row)
-            if not args.adcc:
+            if args.adcc:
+                for row in adcc_water(gpu):
+                    report(row)
+            else:
                 report(water(gpu))
 
 
