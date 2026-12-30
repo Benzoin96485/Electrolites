@@ -230,11 +230,6 @@ def _geometry(density, idx, state, switch, w0, ng):
     rows = idx.ravel()
     k = idx.shape[1]
     br = state['branches']
-    xyz = br['r'][rows]
-    for i in range(k):
-        for j in range(i):
-            if np.min(np.linalg.norm(xyz[i::k]-xyz[j::k], axis=1)) < 2.e-5:
-                raise ValueError('coalescing DROP branches')
     m = 4+20*k
     shape = len(rows), m
     eye = np.eye(m)
@@ -243,13 +238,24 @@ def _geometry(density, idx, state, switch, w0, ng):
         return _Jet(y, np.broadcast_to(eye[i], shape), np.zeros(shape+(m,)))
 
     a = [variable(y, i) for i, y in enumerate(br['a'][rows].T)]
-    scheme = state['scheme']
-    r = projection._project(density, xyz, br['lam'][rows], a, _field)
+    f = variable(np.repeat(switch.v, k), 3)
+    return projected(density, idx, state, a, f, w0, ng, _field)
+
+
+def projected(level, idx, state, a, f, w0, ng, field):
+    """Complete surface observables for one batch of projection families."""
+    rows, k = idx.ravel(), idx.shape[1]
+    br, scheme = state['branches'], state['scheme']
+    xyz = br['r'][rows]
+    for i in range(k):
+        for j in range(i):
+            if np.min(np.linalg.norm(xyz[i::k]-xyz[j::k], axis=1)) < 2.e-5:
+                raise ValueError('coalescing DROP branches')
+    r = projection._project(level, xyz, br['lam'][rows], a, field)
     normal, phi, jac, gate, curvature = projection._geometry(
-        density, a, r, br['u'][rows], scheme, _field, curvature=True)
+        level, a, r, br['u'][rows], scheme, field, curvature=True)
     share = projection._shares(phi, gate, k, scheme)
     width_area = jac*w0[br['anchor'][rows]]
-    f = variable(np.repeat(switch.v, k), 3)
     if 'tau' in scheme:
         width_area *= share
     else:

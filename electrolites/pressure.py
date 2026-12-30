@@ -537,6 +537,9 @@ class SCFWithPressure:
         if self.with_pressure.follows_density:
             from .isodensity_hessian import Hessian
             return Hessian(self)
+        if getattr(getattr(self, 'with_solvent', None), 'nle_source', None) == 'mixed':
+            from .nle_hessian import Hessian
+            return Hessian(self)
         from ._pressure_hessian import PressureHessian
         return PressureHessian(self)
 

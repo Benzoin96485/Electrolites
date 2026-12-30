@@ -74,6 +74,44 @@ def _layers(model, op, screened, v, dv, q, y):
     return mix
 
 
+def _mixed_layers(model, op, screened, v, dv, vn, dvn, q, y):
+    """Tangent solve and mixed terms of the NLE residual with two sources."""
+    s, w, outer, kernel = map(host, (model.s, model.w, model.outer, model.y))
+    c, g = model.c, model.g
+    # t and psi are the reaction traces in S t = (W - 2 pi) psi
+    # = (W + 2 pi) u. Differentiate the discrete system as solved.
+    u, h = s @ q, op.area*vn
+    b = w @ u+TWO_PI*u
+    t = _solve(model, b, which='solve_s')
+    psi = _solve(model, b, which='solve_w')
+    chi = (1.-c)*v+u-c*psi
+    du0 = op.S(q)
+    db0 = op.W(u)+w @ du0+TWO_PI*du0
+    dt0 = _solve(model, db0-op.S(t), which='solve_s')
+    dh = op.area[:, None]*dvn+vn[:, None]*op.da
+    dp0 = _solve(model, db0-op.W(psi), which='solve_w')
+    dc0 = (1.-c)*dv+du0-c*dp0
+    dsource = op.W(v)+w @ dv-TWO_PI*dv-op.S(h)-s @ dh
+    rhs = screened.W(chi)-outer @ dc0-g*(screened.S(t+h)+kernel @ (dt0+dh)+dsource)
+    dq = _solve(model, rhs)
+    u1 = s @ dq
+    b1 = w @ u1+TWO_PI*u1
+    dt = dt0+_solve(model, b1, which='solve_s')
+    dp = dp0+_solve(model, b1, which='solve_w')
+    du, dc = du0+u1, (1.-c)*dv+du0+u1-c*dp
+
+    yk = outer.T @ y
+    yp = c*_solve(model, yk, 1, 'solve_w')
+    yt = g*_solve(model, kernel @ y, 1, 'solve_s')
+    yu = yk-w.T @ (yp-yt)-TWO_PI*(yp-yt)
+    mixed = (.5*dv-op.S(yu)).T @ dq
+    mixed += op.S(yt).T @ dt+op.W(yp-yt, True).T @ du-op.W(yp, True).T @ dp
+    mixed += screened.W(y, True).T @ dc-g*screened.S(y).T @ (dt+dh)
+    mixed += g*(op.S(y).T @ dh-op.W(y, True).T @ dv)
+    mixed -= g*op.da.T @ (((kernel-s) @ y)[:, None]*dvn)
+    return mixed
+
+
 def _slic(model, op, v, dv, vn, dvn, q):
     """Tangent solve and nonlinear residual curvature of SLIC."""
     xp, f = model.xp, model.f
@@ -105,7 +143,7 @@ def solvent_curvature(solvent, response, dm, max_memory):
     # and several simultaneous matrices in the packed AO basis.
     size = (12 if conductor else 45 if screened else 26)*ng**2
     if 8*(size+60*ng*nv+10*nv**2) > max_memory*8.e5:
-        raise MemoryError('isodensity solvent response exceeds max_memory')
+        raise MemoryError('continuum response exceeds max_memory')
     potential, normal = solvent._fields
     v = host(potential)
     q = host(model.charges(potential, normal))
@@ -114,7 +152,7 @@ def solvent_curvature(solvent, response, dm, max_memory):
         if key != 'area':
             terms[key] = [(host(a), host(b)) for a, b in terms[key]]
     if model.normal:
-        charge, mu = .5*q, host(model.dipoles(potential, normal, model.xp.asarray(q)))
+        charge, mu = map(host, model.weights(potential, normal, model.xp.asarray(q)))
     else:
         charge, mu = host(solvent._matrix @ potential), np.zeros(ng)
     dv, dvn, curvature = integrals.solute(solvent, response, dm, charge, mu, max_memory)
@@ -141,7 +179,10 @@ def solvent_curvature(solvent, response, dm, max_memory):
             dk = (TWO_PI*np.eye(ng)-host(model.outer))/s['area']
             yukawa = Layers(s, jac, terms, dk, max_memory, model.kappa)
             curvature += yukawa.hessian
-            mixed = _layers(model, op, yukawa, v, dv, q, y)
+            if isinstance(model, moist._MixedLayers):
+                mixed = _mixed_layers(model, op, yukawa, v, dv, host(normal), dvn, q, y)
+            else:
+                mixed = _layers(model, op, yukawa, v, dv, q, y)
         else:
             raise NotImplementedError('unknown isodensity surface operator')
     return curvature+mixed+mixed.T
@@ -164,14 +205,18 @@ def compatible(solvent, load):
             raise ValueError('solvent and pressure require the same molecule')
 
 
-def fixed(dm, solvent, load, max_memory):
-    compatible(solvent, load)
+def fixed(dm, solvent, load, max_memory, *, static=False):
+    if static:
+        from ._static_medium_surface import StaticResponse, compatible_nle
+        compatible_nle(solvent, load)
+    else:
+        compatible(solvent, load)
     mol = (solvent if solvent is not None else load).mol
     if not np.isfinite(max_memory) or max_memory <= 0.:
         raise ValueError('max_memory must be positive and finite')
     m = 3*mol.natm+mol.nao*(mol.nao+1)//2
     if 6*m*m*8 > max_memory*1.e6:
-        raise MemoryError('packed isodensity Hessian exceeds max_memory')
+        raise MemoryError('packed continuum Hessian exceeds max_memory')
     xp = solvent._xp if solvent is not None else array_module(dm)
     density = real_array(xp, dm, 'density')
     if density.shape == (2, mol.nao, mol.nao):
@@ -198,9 +243,10 @@ def fixed(dm, solvent, load, max_memory):
         energy += float(e)
         fock += host(v)
         if surface is not None and any(
-                not np.array_equal(surface[k], load.surface[k])
+                not np.array_equal(surface.get(k), load.surface.get(k))
                 for k in ('anchor', 'grid_coords', 'area', 'norm_vec', 'switch_fun', 'charge_exp')):
-            raise ValueError('pressure and solvent must share a single isodensity contour')
+            contour_name = 'static surface' if static else 'isodensity contour'
+            raise ValueError(f'pressure and solvent must share a single {contour_name}')
         surface = load.surface
         if load.pv:
             sources.append({k: load.pv*pressure.GPA*v for k, v in surface.volume_terms().items()})
@@ -208,7 +254,9 @@ def fixed(dm, solvent, load, max_memory):
             atoms, source = load._surface_derivatives(total)
             gradient += atoms
             sources.append(source)
-    response = contour.SurfaceResponse(surface, contour.weights(surface, *sources), max_memory)
+    weights = contour.weights(surface, *sources)
+    response = (StaticResponse(mol, surface, weights, max_memory) if static
+                else contour.SurfaceResponse(surface, weights, max_memory))
     z = response.z
     first, h = response.gradient.copy(), response.hessian.copy()
     if solvent is not None:
