@@ -72,9 +72,15 @@ def test_field_only_and_origin(nh3):
     opts = dict(indices=[1, 2], sector='IP', frozen=1, backend='cpu', gradient=False)
     x = np.array([1.2, .3, -2.])
     a = deg.kernel(nh3, **opts)
-    b = deg.kernel(nh3, origin=x, **opts)
+    # Degenerate right vectors need not agree between two independent
+    # solves. Exercise a non-orthogonal basis even for deterministic BLAS.
+    b = deg.kernel(nh3, origin=x, basis=bench.mix(2), **opts)
     assert a.mean_gradient is a.relative_gradient_matrix is a.gradient_matrix is None
-    assert_allclose(b.field_derivative_matrix-a.field_derivative_matrix,
+    s = a.left @ b.right.T
+    assert_allclose(b.right, s.T @ a.right, atol=1.e-9, rtol=0.)
+    assert_allclose(a.left, s @ b.left, atol=1.e-9, rtol=0.)
+    original = np.einsum('ia,abx,bj->ijx', np.linalg.inv(s), a.field_derivative_matrix, s)
+    assert_allclose(b.field_derivative_matrix-original,
                     np.eye(2)[:, :, None]*x, atol=1.e-9, rtol=0.)
     assert_allclose(b.slopes(field=FIELD)-a.slopes(field=FIELD),
                     x @ FIELD, atol=1.e-9)

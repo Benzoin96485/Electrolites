@@ -229,6 +229,9 @@ energy, avoiding a $10^{-4}$ Eh/bohr rounding uncertainty at the
 smallest step. All printed first-to-second root gaps exceeded 0.073 Eh.
 The [archive](../benchmarks/data/eom_ccsd2_grad_orca7.json) contains
 150 single points, including the three center-only negative controls.
+Generating the inputs and parsing the outputs run on the host. Replaying
+all sectors in the last command requires a GPU because the cc-pVDZ EE
+space exceeds the dense CPU solver limit.
 
 ```sh
 folder="$SCRATCH/eom2-water-grad"

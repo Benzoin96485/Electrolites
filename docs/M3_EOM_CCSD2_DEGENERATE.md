@@ -122,6 +122,14 @@ signs of its coefficients. `branching_plane()` requires exactly two
 positive modes with no negative ones. This shares the
 [EOM-CCSD discriminant convention](M3_EOM_DEGENERATE.md).
 
+Independent solves can choose different bases for the same degenerate
+space, even when only the dipole origin has moved. At fixed orbitals,
+form $S=L_a R_b^T$ from the two results. Check $R_b=S^T R_a$ and
+$L_a=S L_b$ and compare $S^{-1} M_a S$ to $M_b$. Moving the origin
+by $d$ changes the field derivative matrix of a state of charge $Q$
+by $Q d$ times the identity. The directional slopes have the same
+shift and can be compared without aligning the matrices.
+
 ## Independent checks
 
 ```sh
