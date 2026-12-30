@@ -57,6 +57,26 @@ def _solve(driver, settings):
                 bonds=bonds, discarded=dw, sweeps=energies)
 
 
+def _hamiltonian_transition(driver, settings, ket):
+    """Fit a shifted Hamiltonian action and measure the actual fitted state."""
+    from block2 import Random
+
+    with np.load('integrals.npz', allow_pickle=False) as inp:
+        op = driver.get_qc_mpo(inp['h'], inp['g'], ecore=float(inp['ecore']), iprint=0)
+    Random.rand_seed(settings['seed'])
+    ket, _ = driver.adjust_mps(ket, dot=2)
+    dim = settings['dim']
+    bra = driver.get_random_mps(tag='DYALL', bond_dim=dim, dot=2)
+    driver.multiply(bra, op, ket, bra_bond_dims=[dim], n_sweeps=7, tol=0.,
+                    cutoff=1.e-26, twosite_to_onesite=3, iprint=settings['iprint'])
+    ident = driver.get_identity_mpo()
+    norm = driver.expectation(bra, ident, bra)
+    overlap = driver.expectation(bra, ident, ket)
+    action = driver.expectation(bra, op, ket)
+    out = {f'd{k}': _pdm(driver, ket, k, bra) for k in settings['orders']}
+    return dict(norm=norm, overlap=overlap, action=action, **out)
+
+
 def _evaluate(driver, settings):
     left, right = settings['left'], settings['right']
     states = {tag: driver.load_mps(tag) for tag in dict.fromkeys(left + right)}
@@ -65,6 +85,8 @@ def _evaluate(driver, settings):
         return dict(overlap=[[driver.expectation(states[i], ident, states[j])
                               for j in right] for i in left])
     i, j = left[0], right[0]
+    if settings['action'] == 'hamiltonian':
+        return _hamiltonian_transition(driver, settings, states[j])
     bra = states[i] if i != j else None
     return {f'd{k}': _pdm(driver, states[j], k, bra) for k in settings['orders']}
 

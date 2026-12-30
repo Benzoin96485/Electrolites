@@ -175,7 +175,7 @@ def _operate(solver, space, memory, settings, sources=(), integrals=None):
             out = dict(data)
         if not all(np.isfinite(x).all() for x in out.values()):
             raise ArithmeticError('block2 returned non-finite values')
-        if integrals is not None:
+        if settings['action'] == 'solve':
             saved = TemporaryDirectory(prefix='el-mps-', dir=scratch)
             tags = ['KET', *settings['tags']]
             for entry in path.iterdir():
