@@ -148,8 +148,9 @@ invalidate a two-sided derivative. The selected spaces rotate
 continuously even when their dimensions stay fixed. The standard
 dense RI energy, iterative MP2 parent and coupled singles are required.
 The sparse local energy driver, independent singles spaces, HFLD,
-open-shell triples, and a stand-alone HF exclusion at the CCSD level
-are outside this restricted implementation.
+and a stand-alone HF exclusion at the CCSD level are outside this
+restricted implementation. The [high-spin implementation](DLPNO_FRAGMENT_UTRIPLES.md)
+uses an adjoint for ROHF and UHF-derived QRO references.
 
 ### Parent convergence
 
