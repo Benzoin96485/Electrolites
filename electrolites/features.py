@@ -217,6 +217,9 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_doublet', 'spinor_doublet',
+         doc='[B02, I01, I02] Kramers-pair Zeeman and magnetic hyperfine tensors, '
+             'one-electron London orbitals and restricted magnetic balance')
 register('x2c_magnetic_response', 'x2c_magnetic_response',
          doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
              'one- and two-electron SOC and both energy branches')
