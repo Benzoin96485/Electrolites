@@ -147,6 +147,7 @@ drivers = {
     'uadc_tracking': 'UADCTracker',
     'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel', 'ueom_sf_relaxed': 'solve',
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',
+    'ueom_sf_degenerate': 'kernel',
     'td_point_potential': 'attach', 'scalar_point_potential': 'attach',
     'td_cpcm': 'analyze', 'utd_cpcm': 'analyze',
 }
