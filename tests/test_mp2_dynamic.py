@@ -188,6 +188,30 @@ def test_pole_orders():
         mp2_dynamic.polarizability(reference(1, 'sto3g'), w, **SCS)
 
 
+def test_degenerate_orbital_subspaces():
+    mf = scf.RHF(gto.M(atom='Ne 0 0 0', basis='def2-svp', verbose=0)).run(conv_tol=1.e-12)
+    _polish(mf)
+    opts = dict(SCS, freq=[0., .083, .159j])
+    a = mp2_dynamic.polarizability(mf, **opts)
+    same(a['polarizability'], np.eye(3)*a['isotropic'][:, None, None], 1.e-10)
+    # Rotate the active p and virtual p and d shells independently.
+    rng = np.random.default_rng(408)
+    for _ in range(3):
+        other = mf.copy()
+        other.mo_coeff = mf.mo_coeff.copy()
+        for first, stop in ((2, 5), (6, 9), (9, 14)):
+            block = slice(first, stop)
+            assert np.ptp(mf.mo_energy[block]) < 1.e-10
+            q, _ = np.linalg.qr(rng.normal(size=(stop-first, stop-first)))
+            other.mo_coeff[:, block] = mf.mo_coeff[:, block] @ q
+        b = mp2_dynamic.polarizability(other, **opts)
+        for key in ('polarizability', 'corr_polarizability', 'corr_dm'):
+            same(a[key], b[key], 1.e-10)
+    # Cutting through a degenerate shell makes the frozen convention undefined.
+    with pytest.raises(ValueError, match='degenerate frozen'):
+        mp2_dynamic.polarizability(mf, .083, auxbasis=AUX, frozen=[2])
+
+
 @pytest.mark.parametrize('spin', [0, 1])
 def test_orca_controls(spin):
     data = json.loads(DATA.read_text())

@@ -239,6 +239,18 @@ the analytic value of −8.157674 a.u. by about 0.00003 a.u. Smaller
 steps eventually amplify numerical noise. The off-resonance validation
 uses 0.063 Eh in this case.
 
+### Degenerate orbitals
+
+For Ne/def2-SVP the active occupied p shell, the virtual p shell and
+the virtual d shell were rotated independently with three sets of random
+orthogonal matrices. Frozen-core SCS-MP2 with the weights below at
+$z=0,0.083,0.159i$ Eh retained the same polarizability within 7.8e−16 a.u.
+The largest deviation from an isotropic tensor was 2.0e−16 a.u.
+Freezing only one member of the occupied p shell instead triggered the
+frozen–active gap guard. Rotations within a fixed subspace leave the
+model well defined. The choice of a subset across that boundary needs
+additional information at degeneracy.
+
 ## Independent tests
 
 ### Finite periodic fields
@@ -357,13 +369,30 @@ were 7.81e−12 a.u. and 3.85e−10 a.u. on the CPU for H₂O and NH₂.
 
 These are example wall times for the response, excluding SCF,
 with one CPU thread for the CPU solve and two host threads on an
-A100-SXM4 40 GB node. Timings depend on initialization and kernel
+A100-SXM4 40 GB node. The software was PySCF 2.13.0, GPU4PySCF 1.8.1
+and CuPy 14.0.1. Timings depend on initialization and kernel
 caches. CPU evaluation is faster for both small examples. Replacing
 the conventional HF integrals by a separate def2-universal-JKFIT SCF
 fit gave GPU times of 0.98 s and 1.15 s respectively. That fit changes
 the Hamiltonian, for instance the isotropic NH₂ value at 0.08 Eh from
 30.54016 to 30.52307 a.u. The largest host–device tensor difference
 using the same fit and orbitals was 2.74e−10 a.u. for the two molecules.
+
+A repeat with `--solvers --gpu` on a second A100 in one process took
+33.93 s and 4.30 s for H₂O, 112.13 s and 6.03 s for NH₂, in Krylov
+then explicit order. There were zero dense calls for the iterative runs.
+The explicit runs made four solves each, one for the Z-vector and three
+for dipole response. The maximum tensor difference from the iterative
+CPU reference was 4.31e−10 a.u. over these four calculations.
+
+Starting the HF calculation independently on the GPU in 6-31G gave
+maximum tensor differences of 4.08e−8 a.u. (H₂O) and 1.65e−7 a.u.
+(NH₂) from CPU calculations, using $z=0,0.041,0.137i$ Eh and the same
+frozen-core SCS weights as the periodic tests. The GPU SCF convergence
+targets were 1e−11 Eh and 1e−8 on the orbital gradient. With the
+common tightly converged CPU orbitals, the GPU correlation part agreed
+with the independent directional periodic STO-3G results to 4.72e−9
+a.u. over both systems and both nonzero frequencies.
 
 ## Reproduction
 
