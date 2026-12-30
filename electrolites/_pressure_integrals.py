@@ -195,13 +195,16 @@ class GaussianBasis:
             return self.v1
         return self.u.T @ self.v1 @ self.u
 
-    def first(self, integrals):
-        """Channel integrals, moments and partial derivatives with respect to z and a."""
+    def first(self, integrals, matrices=None):
+        """Reuse channel integrals for several densities on the same surface block."""
         dm = self.dm
-        val = integrals.channels()
-        ip = integrals.channels('int3c1e_ip1')
-        va = integrals.channels('int3c1e_p2')
-        va *= -1./(4.*_WIDTH)
+        if matrices is None:
+            val = integrals.channels()
+            ip = integrals.channels('int3c1e_ip1')
+            va = integrals.channels('int3c1e_p2')
+            va *= -1./(4.*_WIDTH)
+        else:
+            val, ip, va = matrices
         m = np.einsum('ij,ijgc->gc', dm, val)
         ma = np.einsum('ij,ijgc->gc', dm, va)
         mz = np.stack([-2.*np.einsum('ij,xijgc->gcx', dm[s], ip[:, s])

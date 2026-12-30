@@ -418,3 +418,59 @@ python -m benchmarks.udlpno_f12 --native-dir "$SCRATCH/udlpno-f12-boundary" \
     --orca "$ORCA_PATH/orca" --native-only --kind both h2_rhf h2_uhf h3_rohf h3_uhf \
     h3_rohf_preset h4_rohf h4_uhf h4_singlet h5_quartet h5_rohf ch_quartet
 ```
+
+## Diagnosing a stationary DIIS history
+
+A rotated H₆⁺ quartet once failed to converge in the 50 iterations allowed
+for the **parent** solver. Its octahedral radius was 0.71 Å. Five complete
+replays and 480 additional orbital starts at that radius did not reproduce
+the failure. There was no recorded iteration history for that original
+case, so its cause remains unassigned.
+
+There is a reproducible failure at other radii. If the newest residual has
+the largest norm, removing it leaves exactly the subspace which generated
+the current amplitudes. The next extrapolation returns the same point.
+The CCSD energy becomes stationary while the residual can still be large.
+Both host and device DIIS now retire the oldest entry in this case. They
+retain the largest-error rule in all other cases. This changes the path of
+the iteration and leaves the energy and residual tests intact. Device,
+pinned memory and scratch restarts follow the same rule, including the
+policy for writing large vectors to disk. Reducing the history below the
+saved length restarts the extrapolation from the saved amplitudes.
+
+[Replay the old and new rules](../benchmarks/dlpno_diis.py) with STO-3G,
+cc-pVDZ-RI, untruncated spaces, ROHF, one BLAS thread, PySCF 2.13 and
+a seeded orthogonal rotation of each occupied block. The magnitudes below
+are absolute differences from canonical DF-UCCSD on the same determinant.
+
+| Radius (Å) | Seed | Vectors | Previous steps | Revised steps | Difference (Eh) |
+|---:|---:|---:|---:|---:|---:|
+| 1.080 | 220 | 8 | >50 | 21 | 3.80e−12 |
+| 1.267 | 220 | 8 | >50 | 26 | 3.52e−12 |
+| 1.003 | 240 | 8 | >50 | 21 | 3.99e−12 |
+| 1.212 | 240 | 8 | >50 | 22 | 2.01e−12 |
+| 1.212 | 230 | 4 | >50 | 11 | 2.01e−12 |
+| 0.710 | 220 | 8 | 17 | 17 | 1.11e−11 |
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m benchmarks.dlpno_diis --replay
+for i in 0 1 2 3 4 5; do
+    python -m benchmarks.dlpno_diis --replay --series "$i"
+done
+python -m pytest tests/test_dlpno_diis.py
+```
+
+The six series include 78 radii from 0.420 to 1.267 Å and two repeated
+0.710 Å controls each. All 480 solves converged in at most 26 steps for
+the revised rule. The remaining 475 controls had identical step counts
+with both rules. The maximum absolute energy error across all 480 was
+1.13e−10 Eh. Rotation phases and the failing subset can depend on the
+eigensolver. A separate two-dimensional linear fixed-point test exercises
+the history update independently of orbital phases.
+
+A slowly converging system can still need a better preconditioner.
+[Cu(H₂O)₂]²⁺ from the [metal controls](DLPNO_OPEN_GRADIENT.md#coupled-singles-in-the-cu-doublet)
+still failed to meet the diagonal-update thresholds in 115 steps with
+either 6 or 24 vectors. Use the independently checked coupled-singles
+option for that case.

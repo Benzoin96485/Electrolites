@@ -57,7 +57,8 @@ possible invariant subspace.
 `radc_count.below` takes a completed real molecular PySCF or Electrolites
 RHF parent, a scalar or sequence of thresholds in hartree and optional
 `tolerance`, `block_size` and `max_memory`. It supports valence
-ADC(2) with frozen orbital lists, conventional or fitted integrals.
+ADC(2) and the [CVS projections](#core-projections) with frozen orbital
+lists, conventional or fitted integrals.
 Use a fresh solver for any change to orbitals, fit, molecule or model.
 It regenerates integrals from the parent. It does not use custom
 integrals passed only to the parent kernel. It reuses the reference
@@ -180,3 +181,56 @@ The peroxide commands use the optional basis loader described in the
 [geometry study](M3_ADC_PEROXIDE.md). The adcc control is optional.
 The automated tests include an invariant exact second-state guess
 and a hidden lower pair in all three valence sectors.
+
+## Core projections
+
+For IP-CVS in PySCF the single-hole block already uses the first
+`ncvs` *active* occupied orbitals. For [RHF GPU projections](M1_RADC_CVS.md)
+use the selected original MO numbers, converted through the frozen
+mask. For singlet or UHF neutral core states from
+[`adc_ops.core_states`](M3_ADC_CORE_VALENCE.md) the CPU counter retains
+the expanded parent orbitals and zero-padded valence amplitudes. A new
+transform must agree with the saved first-order doubles. In all three
+cases retain only core singles. In the doubles block retain pairs with
+exactly one core hole or at least one, according to `include_double_core`.
+If there are no such pairs the singles block alone determines the count.
+
+The hole filter commutes with exchanging the two hole indices.
+Consequently the same spin metric, exchange terms, joint-pair
+multiplicities and pole signs apply as for the valence case. With RI,
+reconstruct only the required virtual blocks. This method still
+transforms the parent integrals, so the memory check conservatively
+uses the unprojected dimensions.
+
+```python
+from electrolites import radc_count
+
+# core = adc_ops.core_states(valence, (0,), nroots=4)
+r = radc_count.audit(core, nroots=3, margin=1.e-6)
+print(r['complete'], r['expected'], r['observed'])
+```
+
+`audit` sorts the parent spectrum and brackets groups formed by
+overlapping intervals of half-width `margin` (Eh). The optional
+`nroots` audits a low-energy prefix, extended through all reported
+members of its last group. A truncated group can still fail the upper
+count. The ranks alone cannot diagnose the accuracy of individual
+eigenvectors in that group. Use the [spin-orbital counter](M1_UADC_COUNT.md)
+for UHF spectra and the odd-spin RHF projection.
+
+### Independent tests
+
+In H₂O and NH₂/STO-3G the determinant tests remove the calculated
+eigenpairs before evaluating the thresholds. Each run checks both
+outer intervals and all resolved interior gaps, including gaps within
+the doubles spectrum. The 16 host cases give 426 levels and 430 cuts.
+The 36 A100 cases give 488 levels and 480 cuts. Every count agrees.
+The latter include nonadjacent core orbitals, frozen occupied and
+virtual orbitals, independent ground correlation and double-core
+options. Separate tests remove the entire doubles space.
+
+```sh
+python -m benchmarks.adc_core_count
+python -m benchmarks.adc_core_count --gpu
+python -m pytest -q tests/test_adc_core_count{,_gpu}.py
+```

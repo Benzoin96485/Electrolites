@@ -73,9 +73,9 @@ def result(adc):
                            f=es.P, mp2=adc.e_corr)
 
 
-def external(mf, nroots, frozen=0, eri=None):
+def external(mf, nroots, frozen=0, eri=None, *, core=0):
     from .radc_cvs import external_states
-    ad = external_states(mf, 0, nroots, eri, triplet=True, frozen=frozen)
+    ad = external_states(mf, core, nroots, eri, triplet=True, frozen=frozen)
 
     def ao(ops):
         return np.array([[a.to_ndarray() for a in op.to_ao_basis()]
@@ -86,7 +86,7 @@ def external(mf, nroots, frozen=0, eri=None):
     # Test the difference-density convention independently, without
     # changing the raw comparison. The subtracted ground MP2 contribution
     # in adcc 0.17.0 carries the weight of the singles component.
-    p0 = ad.ground_state.mp2_diffdm
+    p0 = ad.matrix.intermediates.cvs_p0 if core else ad.ground_state.mp2_diffdm
     corr = np.array([a.to_ndarray() for a in p0.to_ao_basis(ad.reference_state)])
     weight = np.array([np.sum(v.pphh.to_ndarray()**2) for v in ad.excitation_vector])
     ref.doubles_correction = corr[:, None] * weight[None, :, None, None]

@@ -165,17 +165,18 @@ class Root:
         self.rank, self.gap, self.vector = rank, gap, x
         self.x, self.y = space.split(x), space.split(y)
 
-    def relax(self, td, solvent, block_size, root_tol):
+    def relax(self, td, solvent, block_size, root_tol, *, extra_source=None):
         xp = self.space.xp
         private = td.copy()
         private.xy = [(tuple(x.T for x in self.x), 0 if self.tda else tuple(y.T for y in self.y))]
         private.converged, private.nstates = np.ones(1, dtype=bool), 1
         private.e = xp.asarray([self.energy])
         fixed, c, occ, keep, amps, tda = excited_population._fixed(private, 1)
+        source = None if extra_source is None else extra_source(fixed['transition'].sum(axis=0))
         z, residual, err, w = _utd_response.correction(
             private, 1, c, occ, keep, amps, tda, fixed, solvent=solvent, derivatives=True,
             separate_weights=True, orbital_solver=self.space.solve, block_size=block_size,
-            root_tol=root_tol)
+            root_tol=root_tol, extra_source=source)
         self.d, self.delta = fixed['ground'], fixed['difference']+z
         self.p, self.w = _t(fixed['transition']), w
         self.orbital_residual, self.root_residual = residual, err
