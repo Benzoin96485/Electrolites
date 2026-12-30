@@ -1,4 +1,4 @@
-"""Fixed-orbital state populations from closed-shell EE-ADC(2) singlets.
+"""Fixed-orbital state populations from closed-shell ADC(2).
 
 Use solve(adc, indices=(0, 1)) after a PySCF or Electrolites RADC kernel
 with compute_properties=True and approx_trans_moments=False.
@@ -7,12 +7,15 @@ from copy import copy
 from numbers import Integral
 
 import numpy as np
-from pyscf.adc import radc, radc_ee
+from pyscf import scf
+from pyscf.adc import radc, radc_ee, radc_ip_cvs
 
 from ._population import array_module
+from ._radc_charged import ChargedState, states as _charged_states
 from ._state_population import NDO, NTO, State
+from .uadc_population import _groups
 
-__all__ = ['solve', 'State', 'NDO', 'NTO']
+__all__ = ['solve', 'State', 'ChargedState', 'NDO', 'NTO']
 
 
 def _reference(es, xp):
@@ -25,22 +28,29 @@ def _reference(es, xp):
     return xp.vstack((xp.hstack((oo, singles)), xp.hstack((singles.T, vv))))
 
 
-def _check_roots(es, indices):
+def _isolated_ee(es, indices):
     if not indices or any(isinstance(i, bool) or not isinstance(i, Integral) or
                           i < 0 or i >= len(es.E) for i in indices):
         raise ValueError('select one or more computed zero-based ADC roots')
     if len(set(indices)) != len(indices):
         raise ValueError('select each ADC index once')
-    if any(not np.isrealobj(x) or not np.isfinite(x).all() for x in (es.E, es.P, es.U, es.X)):
-        raise ValueError('expected finite real EE eigenpairs and moments')
     tolerance = getattr(es, 'cvs_group_tol', 1.e-9)
     for i in indices:
         if (np.count_nonzero(abs(es.E-es.E[i]) <= tolerance) > 1
                 or (i == len(es.E)-1 and getattr(es, 'truncated_multiplet', False))):
             raise ValueError('state populations require isolated EE roots')
+
+
+def _check_roots(es, indices):
+    if not np.isfinite(es.tol_residual) or es.tol_residual <= 0.:
+        raise ValueError('use a finite positive ADC residual tolerance')
     if hasattr(es, 'conv'):
         if not np.atleast_1d(es.conv)[list(indices)].all():
-            raise RuntimeError('requested EE-ADC roots did not converge')
+            raise RuntimeError('requested ADC roots did not converge')
+        if hasattr(es, 'residual'):
+            r = es.residual[list(indices)]
+            if not np.isfinite(r).all() or np.any(r > es.tol_residual):
+                raise RuntimeError('requested ADC root exceeds the residual tolerance')
     else:
         # PySCF 2.13 logs the convergence flags without storing them.
         action, _ = es.gen_matvec(eris=es.transform_integrals())
@@ -48,17 +58,11 @@ def _check_roots(es, indices):
             v = es.U[:, i]
             residual = np.linalg.norm(action(v.copy()) - es.E[i]*v)
             if not np.isfinite(residual) or residual > es.tol_residual * max(1., np.linalg.norm(v)):
-                raise RuntimeError('requested EE-ADC root exceeds the residual tolerance')
+                raise RuntimeError('requested ADC root exceeds the residual tolerance')
 
 
-def solve(adc, indices=(0,)):
-    """Analyze selected roots without changing the stored Davidson vectors.
-
-    Return a tuple of State objects in the requested order on the ADC
-    backend. Each state uses the full AO basis, including any frozen core.
-    The transition density is spin adapted to reproduce the oscillator
-    strength of the singlet. No orbital response is included.
-    """
+def _spectrum(adc):
+    """Common full-moment RADC input checks for populations and tracking."""
     if not isinstance(adc, radc.RADC):
         raise TypeError('use a restricted ADC object')
     if not adc._scf.converged:
@@ -66,14 +70,72 @@ def solve(adc, indices=(0,)):
     es = getattr(adc, '_adc_es', None)
     if es is None or es.E is None:
         raise RuntimeError('run the ADC kernel first')
-    if (es.method.lower() != 'adc(2)' or es.method_type.lower() != 'ee'
-            or es.mol.spin or es._scf.istype('KohnShamDFT')):
-        raise NotImplementedError('only closed-shell EE-ADC(2) singlets are supported')
-    if es.P is None or es.X is None or es.t1[0] is None or es.t2[1] is None:
+    if es is adc:
+        raise TypeError('pass the parent RADC solver')
+    if (es.method.lower() != 'adc(2)' or es.method_type not in ('ee', 'ip', 'ea')
+            or str(adc.method).lower() != es.method or str(adc.method_type).lower() != es.method_type
+            or es.mol.spin or not isinstance(es._scf, scf.hf.RHF)
+            or es._scf.istype('KohnShamDFT') or es._scf.istype('ROHF')
+            or hasattr(es.mol, 'lattice_vectors')):
+        raise NotImplementedError('use a completed molecular RHF ADC(2) solve')
+    if (es.P is None or es.X is None or es.approx_trans_moments or es.t1[0] is None
+            or (es.method_type == 'ee' and es.t2[1] is None)):
         raise ValueError('run with compute_properties=True and approx_trans_moments=False')
-    indices = tuple(indices)
-    _check_roots(es, indices)
+    if any(not np.isrealobj(x) or not np.isfinite(x).all() for x in
+           (es.E, es.P, es.U, es.X, es.mo_coeff, es.mo_coeff_hf)):
+        raise ValueError('expected finite real ADC eigenpairs, moments and orbitals')
+    active = adc.get_frozen_mask()
+    if not np.array_equal(es.mo_coeff_hf[:, active], es.mo_coeff):
+        raise ValueError('frozen selection changed after the ADC solve')
+    n = es._nocc + es._nvir
+    shape = (len(es.E), n, n) if es.method_type == 'ee' else (n, len(es.E))
+    if (es.E.ndim != 1 or not es.E.size or es.P.shape != es.E.shape or es.X.shape != shape
+            or es.U.ndim != 2 or es.U.shape[1] != len(es.E)):
+        raise ValueError('inconsistent ADC spectrum dimensions')
     xp = array_module(es.t2[0])
+    if es.method_type != 'ee':
+        if xp is np and (getattr(adc, 'with_df', None) is not None
+                         or getattr(adc._scf, 'with_df', None) is not None):
+            raise NotImplementedError('CPU charged ADC residuals require conventional integrals')
+        if not np.allclose(2.*np.sum(es.X**2, axis=0), es.P, rtol=1.e-7, atol=1.e-8):
+            raise ValueError('ADC Dyson amplitudes disagree with the reported strengths')
+    if isinstance(es, radc_ip_cvs.RADCIPCVS):
+        ncvs = es.ncvs
+    elif hasattr(es, 'cvs_core_orbitals'):
+        ncvs = adc._selector
+    else:
+        ncvs = None
+    if adc.ncvs != ncvs:
+        raise ValueError('CVS selection changed after the solve')
+    return xp, es
+
+
+def solve(adc, indices=(0,), *, component=None, group_degenerate=False, degeneracy_tol=None):
+    """Analyze selected roots without changing the stored Davidson vectors.
+
+    Return a tuple of State (EE) or ChargedState (IP, EA, CVS-IP) objects
+    in the requested order. The AO densities include any frozen core.
+    For charged states select the removed or added electron spin with
+    component='alpha' or 'beta'. The default 'average' averages both
+    doublet densities and sums both intensities. To average a complete
+    degenerate spatial group, request all members with group_degenerate=True.
+    The default clustering tolerance is 1.e-8 hartree. EE requires isolated
+    singlets. All densities are fixed-orbital.
+    """
+    xp, es = _spectrum(adc)
+    if es.method_type != 'ee':
+        tol = 1.e-8 if degeneracy_tol is None else degeneracy_tol
+        groups = _groups(es.E, indices, group_degenerate, tol)
+        selected = [i for group in groups for i in group]
+        if getattr(es, 'truncated_multiplet', False) and len(es.E)-1 in selected:
+            raise ValueError('incomplete degenerate CVS group, increase nroots')
+        _check_roots(es, selected)
+        return _charged_states(adc, es, xp, _reference(es, xp), groups, component)
+    if component is not None or group_degenerate or degeneracy_tol is not None:
+        raise ValueError('component and degenerate groups are for charged roots only')
+    indices = tuple(indices)
+    _isolated_ee(es, indices)
+    _check_roots(es, indices)
     if xp is np:
         kernel = radc_ee
     else:
