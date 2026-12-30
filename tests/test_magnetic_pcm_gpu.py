@@ -36,7 +36,7 @@ def test_backend(spin, xc, point):
 
     cpu, gpu = wet(base), wet(base.to_gpu())
     cpu.run(conv_tol=1e-12, conv_tol_grad=1e-7)
-    gpu.run(conv_tol=1e-12, conv_tol_grad=1e-7, dm0=cp.asarray(cpu.make_rdm1()))
+    gpu.run(cp.asarray(cpu.make_rdm1()), conv_tol=1e-12, conv_tol_grad=1e-7)
     a, b = magnetizability(cpu), magnetizability(gpu)
     assert b['backend'] == 'gpu' and b['magnetic_residual'] < 1e-8
     for key in ('total', 'explicit', 'response', 'diamagnetic'):

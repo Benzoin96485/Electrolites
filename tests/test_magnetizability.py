@@ -267,7 +267,7 @@ def test_pcm_finite_field(xc, spin, point, surface):
     else:
         mf = base.PCM()
         mf.with_solvent.set(**kw)
-    mf.run(dm0=base.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-8, max_cycle=150)
+    mf.run(base.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-8, max_cycle=150)
     assert mf.converged
     q = mf.with_solvent._intermediates['q_sym'].copy()
     m = mag.magnetizability(mf)

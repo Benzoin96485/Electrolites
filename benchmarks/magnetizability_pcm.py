@@ -66,7 +66,7 @@ def solve(row, *, gpu=False, point=True):
     else:
         mf = mf.PCM()
         mf.with_solvent.set(**kw)
-    mf.run(dm0=dm0, conv_tol=1.e-12, conv_tol_grad=1.e-7, max_cycle=150)
+    mf.run(dm0, conv_tol=1.e-12, conv_tol_grad=1.e-7, max_cycle=150)
     if not mf.converged:
         raise RuntimeError('solvated SCF did not converge')
     return mf
