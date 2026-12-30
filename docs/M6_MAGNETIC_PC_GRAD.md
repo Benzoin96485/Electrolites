@@ -57,7 +57,9 @@ a spin density by a bare Fermi-contact factor would change this observable.
   `scalar_relativistic` before `density_fit`. Both PySCF and GPU4PySCF
   one-electron HF representations are supported in vacuum. Use an
   iterative `scf.uhf.UHF` reference for one electron in solution.
-* There is no orbital hyperfine term from SOC response, diamagnetic correction,
+* For DKH1/2, [`dkh_hfc.gradients`](M6_DKH_HFC_GRAD.md) adds the
+  orbital and explicit mixed derivatives in vacuum and equilibrium C-PCM.
+  This spin-only route excludes orbital SOC response, diamagnetic correction,
   two-electron picture change, ROHF response, frozen solvent support,
   nonlocal functional, or applied field. Molecular one-center
   decoupling is unavailable at nonzero magnetic order. The original

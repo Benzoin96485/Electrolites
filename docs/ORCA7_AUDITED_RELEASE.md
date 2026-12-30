@@ -19,9 +19,9 @@ and a reproduction of an experiment are separate claims.
 |---|---|---|
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
-| Solution magnetizability | [GIAO curvature with C-PCM and the meta-GGA current term](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry) on CPU and GPU | Static cavity and real HF/KS determinant. [Explicit scalar ECP paths](M3_MAGNETIC_ECP.md) yield valence-only results. The spin-rotation and rotational g drivers require vacuum. |
+| Solution magnetizability | [GIAO curvature with C-PCM and the meta-GGA current term](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry) on CPU and GPU | Static cavity and real HF/KS determinant. [Explicit scalar ECP paths](M3_MAGNETIC_ECP.md) yield valence-only results. [Spin-rotation and rotational g](M3_SPINROT_PCM.md) use a co-rotating electrostatic cavity and all-electron solute. The ORCA g control combines the raw quadrupole with magnetizability. |
 | Point groups in solution | [Equilibrium CASCI and CASSCF with finite Abelian groups](M3_CAS_CPCM_SYMMETRY.md), including roots with different spins | Real scalar AOs. No vertical or nonequilibrium response in the combined driver. |
-| DKH hyperfine response | [One-electron spin, explicit mixed and orbital terms](M6_DKH_HFC.md) for DKH1/2 UHF and UKS, either response order | No two-electron SOC or independent gauge term. Differences with ORCA 7.0.0 at second order are documented. |
+| DKH hyperfine response | [One-electron spin, explicit mixed and orbital terms](M6_DKH_HFC.md) for DKH1/2 UHF and UKS, either response order, with [nuclear derivatives](M6_DKH_HFC_GRAD.md) in vacuum or equilibrium C-PCM | No two-electron SOC or independent gauge term. See the [NOC discrepancy and RKB control](M6_DKH_NOC_AUDIT.md). |
 | Magnetic properties | [Scalar DKH, X2C and ZORA hyperfine operators](M6_MAGNETIC_PC.md) and the spin tensor with point or Gaussian magnetization | One-electron terms only. The ket derivative agrees with independent four-component checks. [The full-text and covariance checks](M6_MAGNETIC_PC_SANDHOEFER.md) identify specific ORCA 7.0.0 output differences. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
@@ -116,7 +116,8 @@ python -m benchmarks.fic_nevpt_core
 python -m benchmarks.fic_nevpt_nuclear
 python -m benchmarks.fic_nevpt_nuclear_orca --resolve
 python -m benchmarks.fic_nevpt_eri
-python -m pytest -q -rs tests/test_magnetizability*.py tests/test_magnetic_pcm*.py tests/test_magnetic_ecp*.py
+python -m pytest -q -rs tests/test_magnetizability*.py tests/test_magnetic_pcm*.py tests/test_magnetic_ecp*.py tests/test_spin_rotation_pcm.py
+python -m benchmarks.spin_rotation_pcm --tensors
 python -m benchmarks.magnetizability_ecp
 python -m pytest -q -rs tests/test_dso_radial.py tests/test_nmr_pcm*.py tests/test_nmr_j_pcm.py
 python -m benchmarks.nmr_pcm benzene-pbe0 benzene-cam-b3lyp
@@ -160,7 +161,11 @@ python -m pytest -q -rs tests/test_nuclear_response.py tests/test_electric_pc_gr
 python -m benchmarks.electric_pc_grad --gpu --spectra
 python -m pytest -q tests/test_magnetic_pc_sandhoefer.py
 python -m benchmarks.magnetic_pc_sandhoefer
-python -m pytest -q -rs tests/test_dkh_hfc*.py
+python -m pytest -q -rs tests/test_dkh_hfc*.py tests/test_dkh_operator_grad.py tests/test_dkh_noc_audit.py
+python -m benchmarks.dkh_noc_audit
+python -m benchmarks.dkh_operator_grad
+python -m benchmarks.dkh_hfc_grad
+python -m benchmarks.dkh_hfc_grad_orca --predict
 python -m benchmarks.dkh_hfc
 python -m benchmarks.dkh_hfc_field
 python -m benchmarks.dkh_hfc_orca

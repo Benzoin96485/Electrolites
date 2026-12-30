@@ -130,6 +130,26 @@ the range-separated curvature in a four-hydrogen test.
 python -m benchmarks.magnetizability_pcm --diagnose h2o2_pbe0 h2o2_pbe0_shift h2o2_camb3lyp h2o2_camb3lyp_shift
 ```
 
+## Nuclear spin-rotation and rotational g in C-PCM
+
+In [12 solution controls](M3_SPINROT_PCM.md#orca-700-controls) the
+printed ORCA spin-rotation convention is $M=-C$. After sign conversion
+the nuclear terms agree to 0.000493 kHz. For HO₂ UHF the largest
+electronic discrepancy falls from 153.57 to 0.000504 kHz if the
+shielding indices are exchanged before the contraction with inverse
+inertia. Isotropic results alone would miss this. The independent
+[finite angular velocity tests](M3_SPINROT_PCM.md#finite-angular-velocities)
+support contracting the field index, keeping the nuclear moment first.
+They agree within 7.12e−5 kHz and err by over 0.01 kHz in every case
+after the index exchange.
+
+The rotational $g$ reconstructed from ORCA's raw quadrupole and
+magnetizability inherits the CAM-B3LYP translation dependence above.
+Translating H₂O₂ changes $g_{zz}$ from 0.890359 to 2.935704 with a
+quadrupole change below 1.18e−11 a.u. The maximum PBE0 change in $g$
+is 2.78e−8. The [reproduction instructions](M3_SPINROT_PCM.md#reproduction)
+distinguish the reconstructed tensor from direct native output.
+
 ## CIM threshold and pair energies in ORCA 7.0.0
 
 The [CIM controls](M5_CIM.md#the-parameter-in-the-executable) record
@@ -3700,6 +3720,26 @@ NOC discrepancy. The origin inside ORCA is unknown. Electrolites keeps
 the parent Hamiltonian derivatives. Run `python -m benchmarks.dkh_hfc_orca`
 for the stored comparisons and see the [reproduction steps](M6_DKH_HFC.md#reproduction)
 for both response density exports.
+
+### Separating the NOC and SOC0 effects
+
+The [radial and speed controls](M6_DKH_NOC_AUDIT.md) cover 48
+converged calculations at four speeds of light. With momenta in
+ascending order, copy the upper triangle of the odd electric block
+to the lower and negate the resulting NOC correction. With half the
+mixed term, the largest fixed SOC0 density error across the nine
+molecular PC2 matrices falls to 1.04e−14 bohr⁻³. The reverse route
+requires a separate SOC factor $(0.00729735253327\,c)^2$ and agrees
+within 1.06e−14 bohr⁻³. The exported SOC0 density already includes it.
+
+On [72 additional displacements](M6_DKH_HFC_GRAD.md#displaced-orca-700-controls)
+the same prescription reproduces the observed matrices to 8.55e−15
+bohr⁻³ and the five-point derivatives to 8.95e−13 bohr⁻⁴ using the
+exported densities. The independent negative-energy state sum on the
+tight radial control gives a maximum NOC error of 2.79e−12 bohr⁻³ for
+the parent formula and 5.22e−2 bohr⁻³ for the upper-triangle rule.
+The latter remains a diagnostic. These observations constrain the
+observed contractions and leave ORCA's internal implementation unknown.
 
 ## DKH hyperfine spin-dipole term for two radial functions
 

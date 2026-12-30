@@ -24,9 +24,10 @@ print(a['A_orb'][0], a['A_mixed'][0], a['A_iso'][0])
 ```
 
 Use a converged all-electron `scalar_rel` DKH1 or DKH2 UHF or UKS
-reference in vacuum. Conventional HF and LDA, GGA, global and range-separated
+reference in vacuum or equilibrium C-PCM. Conventional HF and LDA,
+GGA, global and range-separated
 hybrid KS kernels are supported. The calculation needs integer occupations,
-real orbitals and positive excitation gaps. The one-electron HF limit uses
+real orbitals and positive excitation gaps. In vacuum one-electron HF uses
 the virtual spectrum of the core Hamiltonian and a zero induced kernel.
 A single occupied s function with no excitations gives zero relaxation.
 Degenerate references require a different treatment.
@@ -49,11 +50,14 @@ Degenerate references require a different treatment.
   libcint. Transformations, contractions and the coupled response run on
   the reference backend. For GPU use `gpu4pyscf.scf.UHF` or
   `gpu4pyscf.dft.UKS` before applying `scalar_relativistic`.
+* [`dkh_hfc.gradients`](M6_DKH_HFC_GRAD.md) gives analytic nuclear
+  derivatives of all three terms in MHz/bohr. See the same page for
+  the equilibrium C-PCM reference and cavity response.
 * The model excludes two-electron SOC and two-electron picture change,
   an independent Pauli gauge term, field-dependent fπFW decoupling,
-  multireference state mixing and nuclear derivatives of the SOC response.
+  and multireference state mixing.
   Molecular one-centre decoupling, density fitting, applied fields,
-  solvents and meta-GGAs are outside this implementation. No gauge
+  other solvent models and meta-GGAs are outside this implementation. No gauge
   completeness is implied. The [Breit–Pauli response](M3_EPR_RESPONSE.md)
   is a separate model.
 
@@ -298,6 +302,13 @@ The PH₂ and PHF controls above rule out
 this sign reversal as a general explanation. These observations concern
 the tested ORCA 7.0.0 outputs. They do not establish an error in a
 particular source line. The implementation retains the derivatives of A5.
+
+The [multi-shell NOC audit](M6_DKH_NOC_AUDIT.md) resolves the PH₂
+and PHF residuals numerically. It uses the negative of a symmetric
+copy of the upper triangle of the odd electric block for NOC only,
+and tests the SOC normalization independently at four speeds of light.
+The same rule predicts the [displaced cases](M6_DKH_HFC_GRAD.md#displaced-orca-700-controls)
+without adjusting any parameters.
 
 ## Reproduction
 
