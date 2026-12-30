@@ -51,6 +51,8 @@ and follows the displacement convention of the
 [ORCA 7 VPT2 module](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vpt2.html).
 
 - `step=0.05` is $h$. `extrapolate=True` adds $2h$ and removes the $h^2$ error.
+- [Restart](M3_VPT2_RESTART.md) with `checkpoint=directory` to save each
+  completed Hessian, recover after interruption or add more displacements.
 - $\phi_{ijkl}$ with four different indices does not affect $x_{ij}$, the
   zero-point energy or fundamentals. It couples levels with two quanta.
   `pairs='degenerate'` computes it for degenerate mode pairs, which symmetric
@@ -210,7 +212,7 @@ cancel in $B_0$. `mean_q` holds $\langle q_i\rangle_0$.
 - [Zero-point and thermal property averages](M3_VIBRATIONAL_AVERAGE.md)
   use the same modes. [Mixed-state averages](M3_VIBRATIONAL_RESONANCE.md)
   also reuse the GVPT2 Hamiltonian and require all four-mode quartics.
-  Centrifugal distortion and a restart of partial force fields remain open.
+  Centrifugal distortion remains open.
 - The basis has all states up to `quanta` + 3 quanta. The oscillator matrices and
   level diagonalization use host NumPy/SciPy, including for GPU electronic
   references. The largest tested molecule has 9 modes.
