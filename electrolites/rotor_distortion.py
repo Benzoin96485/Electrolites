@@ -10,9 +10,11 @@ import numpy as np
 from pyscf.data import nist
 
 from . import anharmonic as an
-from ._harmonic_modes import _normal_modes
+from ._harmonic_modes import _internal, _normal_modes
+from ._nuclear_response import _nuclear, _origin
+from ._polar_response import _orbitals
 from ._population import host
-from .vibrational_average import _array, _compact_field, _directions, _gradient, _omega
+from .vibrational_average import _array, _directions, _gradient, _omega
 from .vibrational_rotor import _constants
 
 __all__ = ['from_hessian', 'from_scf', 'tensor', 'block']
@@ -43,21 +45,52 @@ def from_hessian(coords, mass, hessian):
     return tensor(dict(coords=x, mass=mass, omega=w, displacement=d))
 
 
+def _response_hessian(mf, xp):
+    """Build a Hessian with the residual-checked orbital response of VPT2."""
+    driver = mf.Hessian()
+    orbitals = _orbitals(mf, xp)
+    restricted = orbitals[3]
+    coeff, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
+    h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+    kwargs = dict(h1ao=h1) if xp is np else dict(h1mo=h1)
+    if restricted:
+        coeff, occ, energy, h1 = coeff[None], occ[None], energy[None], [h1]
+    ei = [e[w > 0] for e, w in zip(energy, occ)]
+    ds = -xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+    mo, de, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, 1.e-11, 80)
+    if restricted:
+        mo, de = mo[0], de[0]
+    h = host(driver.hess_elec(mo1=mo, mo_e1=de, **kwargs))+driver.hess_nuc(mf.mol)
+    if mf.do_disp():
+        h += driver.get_dispersion()
+    return h, residual
+
+
 def from_scf(mf, *, mass=None, gradient_tol=1.e-5):
     """Evaluate a gradient and one equilibrium Hessian on the SCF backend.
 
-    Uses the same harmonic field as vibrational_average.scf_surfaces.
+    The returned response_residual is the maximum absolute error in
+    the projected orbital response equations (atomic units).
     """
     from .multipole import _reference
 
-    _reference(mf, 1.e-10, 80)
+    xp = _reference(mf, 1.e-11, 80)
     if (mf.mol.natm < 2 or mf.mol.symmetry or hasattr(mf, 'field_components')
             or getattr(mf, 'with_df', None) is not None):
         raise NotImplementedError('use a molecule without symmetry, external fields or density fitting')
     if mf.istype('UHF') and tuple(host(mf.mo_occ).sum(axis=1)) != tuple(mf.mol.nelec):
         raise ValueError('set the molecular spin to match the unrestricted occupations')
     tol = an._number(gradient_tol, 'gradient_tol')
-    return tensor(_compact_field(mf, mass, _gradient(mf), tol))
+    x = mf.mol.atom_coords()
+    internal = _internal(x, np.ones(len(x)))
+    obj = mf.copy()
+    obj.chkfile = None
+    with _origin(obj.mol):
+        force = abs(_gradient(obj) @ internal.T @ internal).max()
+        if force > tol:
+            raise ValueError(f'optimize the geometry first (maximum force {force:.2g} Eh/bohr)')
+        h, residual = _response_hessian(obj, xp)
+    return dict(from_hessian(x, an._mass(mf.mol, mass), h), response_residual=residual)
 
 
 def tensor(ff):
