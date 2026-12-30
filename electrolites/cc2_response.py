@@ -12,6 +12,7 @@ from pyscf.lib import logger
 from . import _cc2_folded as folded
 from . import cc_triples as ct
 from . import cc_polarizability as cp
+from ._cc_spectrum import c6, response
 from ._population import host
 
 __all__ = ['CC2', 'polarizability', 'c6']
@@ -324,13 +325,6 @@ def _setup(mf, auxbasis, frozen, device, memory, space, max_cycle, tol, solver):
     return model, idx, coeff
 
 
-def _frequencies(freq):
-    z = np.atleast_1d(np.asarray(freq))
-    if z.ndim != 1 or not len(z) or z.dtype.kind not in 'ifuc' or not np.isfinite(z).all():
-        raise ValueError('expected a frequency or a one-dimensional list of finite frequencies')
-    return list(map(complex, z))
-
-
 class CC2:
     """Solve the ground and adjoint CC2 equations once for a reference.
 
@@ -365,14 +359,16 @@ class CC2:
         self.adjoint_residual = self.cc.adjoint(*self._settings)
         xp = self.cc.xp
         self.backend = 'cpu' if xp is np else 'gpu'
+        with mf.mol.with_common_orig((0., 0., 0.)):
+            ao = mf.mol.intor('int1e_r')
         self.ops = [self.cc.operator(_blocks(xp, [c.T @ h @ c for c in coeff], idx))
-                    for h in xp.asarray(mf.mol.intor('int1e_r'))]
+                    for h in xp.asarray(ao)]
         self.xi = [_source(h, self.cc.t2) for h in self.ops]
         self.dipole = mf.mol.atom_charges() @ mf.mol.atom_coords()
         dm = host(mf.make_rdm1())
         if dm.ndim == 3:
             dm = dm.sum(axis=0)
-        self.dipole -= _e('pq,xpq->x', dm, mf.mol.intor('int1e_r'))
+        self.dipole -= _e('pq,xpq->x', dm, ao)
         for i, (h, (r, s)) in enumerate(zip(self.ops, self.xi)):
             self.dipole[i] -= float(_dot(h[:self.cc.no, self.cc.no:], self.cc.t1)
                                     + _dot(self.cc.l1, r)+.25*_dot(self.cc.l2, s))
@@ -397,43 +393,13 @@ class CC2:
 
     def polarizability(self, freq=0.):
         """Length-gauge alpha in atomic units. freq is omega + 1j*gamma in Eh."""
-        single = np.ndim(freq) == 0
-        freqs = _frequencies(freq)
-        results = {}
-        for z in freqs:
-            w = complex(abs(z.real), abs(z.imag))
-            if w not in results:
-                results[w] = self._one_frequency(w)
-        data = []
-        for z in freqs:
-            a = results[complex(abs(z.real), abs(z.imag))][0]
-            data.append(a.conj() if z.real*z.imag < 0 else a)
-        alpha = np.array(data)
-        if not any(z.real and z.imag for z in freqs):
-            alpha = alpha.real
-        if single:
-            alpha = alpha[0]
-        return dict(alpha=alpha, isotropic=alpha.trace(axis1=-1, axis2=-2)/3,
-                    frequency=freq if single else np.array(freq),
-                    residual=max(x[1] for x in results.values()),
-                    adjoint_residual=self.adjoint_residual,
-                    amplitude_residual=self.cc.amplitude_error,
-                    backend=self.backend, solver=self.solver, definition='fixed-orbital CC2 linear response')
+        return response(freq, self._one_frequency,
+                        adjoint_residual=self.adjoint_residual,
+                        amplitude_residual=self.cc.amplitude_error,
+                        backend=self.backend, solver=self.solver,
+                        definition='fixed-orbital CC2 linear response')
 
 
 def polarizability(mf, freq=0., **kw):
     """Compute a polarizability from a canonical RHF or UHF reference."""
     return CC2(mf, **kw).polarizability(freq)
-
-
-def c6(a, b=None, *, npoints=16, scale=.4):
-    """Isotropic Casimir-Polder integral for two CC2 objects, in atomic units."""
-    if isinstance(npoints, bool) or not isinstance(npoints, Integral) or npoints < 2:
-        raise ValueError('npoints must be at least two')
-    if not isinstance(scale, Real) or isinstance(scale, bool) or not 0 < scale < np.inf:
-        raise ValueError('scale must be positive and finite')
-    x, w = np.polynomial.legendre.leggauss(npoints)
-    freq = 1j*scale*(1+x)/(1-x)
-    u = a.polarizability(freq)['isotropic']
-    v = u if b is None or b is a else b.polarizability(freq)['isotropic']
-    return float(3/np.pi*np.dot(2*scale*w/(1-x)**2, u*v))
