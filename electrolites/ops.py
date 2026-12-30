@@ -240,11 +240,8 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
     return result
 
 
-def _excited(roots, states, initial, point, multipoles, semiclassical, angular_points):
-    """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
-    channels, e, tda, err = states
-    if not tda:
-        raise NotImplementedError('transient spectra require CIS/TDA roots')
+def _pairs(e, initial):
+    """Choose distinct upward lines and keep the original root labels."""
     # Preserve one-based root labels even when the solver returns unsorted roots.
     all_pairs = isinstance(initial, str) and initial == 'all'
     if all_pairs:
@@ -263,7 +260,19 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
         raise ValueError('no higher excited state separated by more than 1e-8 Eh')
     skipped = np.column_stack((i[~keep], j[~keep]))+1
     idx = np.flatnonzero(keep)[np.argsort(gap[keep], kind='stable')]
-    i, j = i[idx], j[idx]
+    return i[idx], j[idx], skipped
+
+
+def _excited(roots, states, initial, point, multipoles, semiclassical, angular_points,
+             *, return_density=False):
+    """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
+    channels, e, tda, err = states
+    if not tda:
+        raise NotImplementedError("CIS/TDA roots required by default. For full restricted "
+                                  "X,Y roots use ops.transient with method='quadratic'.")
+    i, j, skipped = _pairs(e, initial)
+    all_pairs = isinstance(initial, str)
+    start = i[0]
     xp = array_module(channels[0].ci)
     coeff = [xp.hstack((ch.ci, ch.ca)) for ch in channels]
     bra = xp.asarray(i) if all_pairs else 0
@@ -287,11 +296,13 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
             total = total + ch.ca @ (x.T @ y) @ ch.ca.T - ch.ci @ (y @ x.T) @ ch.ci.T
         return total
 
-    result = _properties(roots.mol, gap[idx], point, xp, contract, density,
+    result = _properties(roots.mol, e[j]-e[i], point, xp, contract, density,
                          multipoles, semiclassical, angular_points)
     result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                   root_residual=err, singlet=bool(roots.singlet) if len(channels) == 1 else None,
-                  tda=True)
+                  tda=True, method='cis')
+    if return_density:
+        result['transition_density'] = host(xp.stack([density(n).T for n in range(len(i))]))
     if len(channels) == 2:
         # Only the sum vanishes by orthogonality. Keep the two signed
         # contributions in the same phase convention as the moments.
@@ -372,11 +383,20 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
-              angular_points=110, root_tol=1e-6):
+              angular_points=110, root_tol=1e-6, method='cis', pole_tol=1e-4,
+              block_size=4096, return_density=False):
     """Upward transitions from one excited root (one-based) or 'all'.
 
-    Pass converged all-orbital CIS/TDA roots, either restricted roots of
-    one multiplicity or spin-conserving UHF/UKS roots.
+    The default method='cis' takes converged all-orbital CIS/TDA roots,
+    either restricted roots of one multiplicity or spin-conserving UHF/UKS roots.
+    For all-orbital RHF/RKS full X,Y roots of one multiplicity use
+    method='quadratic' for the double residue or method='unrelaxed'
+    for just its OO and VV blocks. Quadratic response requires a stable
+    singlet spectrum and rejects gaps within pole_tol hartree of any
+    singlet pole. Accepted gaps closer than 1e-3 hartree trigger a warning.
+    block_size controls third-order XC quadrature.
+    See docs/M3_TD_ESA.md for the adiabatic approximation and pole risks.
+    return_density includes the spin-summed AO matrix D with <I|O|J> = Tr(O D).
     For unrestricted roots, spin_overlap gives the alpha and beta
     contributions to the overlap of each pair of excited states.
     The returned initial and final indices are one-based, ordered by the
@@ -386,8 +406,32 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
                                   excited=True)
+    if not isinstance(return_density, (bool, np.bool_)):
+        raise ValueError('return_density must be a boolean')
+    if method not in ('cis', 'quadratic', 'unrelaxed'):
+        raise ValueError("method must be 'cis', 'quadratic' or 'unrelaxed'")
+    if method != 'cis':
+        if utda is not None:
+            raise NotImplementedError('full X,Y excited-state transitions require RHF/RKS')
+        from . import _td_esa
+        e = _td_esa.validate(td, no, nmo, pole_tol, block_size)
+        i, j, skipped = _pairs(e, initial)
+        dm, diagnostics = _td_esa.density(td, no, e, i, j, method, root_tol, pole_tol, block_size)
+        xp = array_module(dm)
+
+        def contract(integrals, odd):
+            return host(xp.einsum('xij,nji->nx', xp.asarray(integrals), dm))
+
+        result = _properties(td.mol, e[j]-e[i], point, xp, contract, lambda n: dm[n].T,
+                             multipoles, semiclassical, angular_points)
+        result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
+                      singlet=bool(td.singlet), tda=False, method=method, **diagnostics)
+        if return_density:
+            result['transition_density'] = host(dm)
+        return result
     states = _all_orbitals(td, no, nmo, utda, root_tol)
-    return _excited(td, states, initial, point, multipoles, semiclassical, angular_points)
+    return _excited(td, states, initial, point, multipoles, semiclassical, angular_points,
+                    return_density=return_density)
 
 
 def spectrum(result, grid_ev, *, fwhm_ev=1., shift_ev=0., gauge='length', model='dipole'):

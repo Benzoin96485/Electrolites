@@ -99,9 +99,10 @@ spectrum. This procedure leaves the SCF reference unrelaxed.
 ## Transitions from excited states
 
 Pass `initial=1` or `initial='all'` to [`ops.transient`](../electrolites/ops.py)
-for existing, converged, all-orbital CIS/TDA states. Use `transient=1`
-or `transient='all'` in `xas.analyze` for a window. The latter returns
-the same fields in `result['transient']`. The all-orbital entry point
+for existing, converged, all-orbital CIS/TDA states. For full restricted
+TDHF or TDDFT roots, see [quadratic response](M3_TD_ESA.md).
+Use `transient=1` or `transient='all'` in `xas.analyze` for a window.
+The latter returns the same fields in `result['transient']`. The all-orbital entry point
 accepts one set of singlets or one set of triplets on a closed-shell
 reference. The core-window route uses singlets.
 
@@ -131,7 +132,7 @@ AO transition density and the energy difference between the roots.
 These are excited-state absorption lines within a common response
 space. A time-dependent pump–probe signal would additionally require
 populations, stimulated emission and ground-state bleach. Transitions
-between separately solved windows, full TDDFT quadratic response
+between separately solved windows, quadratic response in a core window
 and spin-orbit mixing are outside this interface.
 
 ## Validation

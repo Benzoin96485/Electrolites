@@ -121,7 +121,8 @@ Results are host arrays. These strengths describe spin-free absorption.
 With `multipoles=True` both routes also return `R_length` and `R_velocity`
 in atomic units and the corresponding `_cgs` arrays in 10⁻⁴⁰ esu² cm².
 See [localized cores and transient spectra](M3_TRANSIENT.md) for
-site selection and excited-state CIS/TDA intensities and
+site selection and excited-state CIS/TDA intensities,
+[quadratic response](M3_TD_ESA.md) for full X,Y state-to-state spectra and
 [ECD](M1_ADC_PROPERTIES_ECD.md) for the restricted rotatory strength conventions.
 See [finite-field MCD and magnetic response](M3_MCD.md) for restricted
 TD and CAS spin-orbit models. Spin-orbit core windows remain open.
