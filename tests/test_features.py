@@ -121,6 +121,7 @@ drivers = {
     'adld': 'interaction_density',
     'mp2_magnetic': 'shielding',
     'cc_magnetic': 'solve',
+    'dlpno_hfc': 'kernel',
     'dlpno_ump2': 'DLPNO_UMP2',
     'cosx': 'cosx',
     'cosx_mp2': 'cosx_mp2',

@@ -323,7 +323,7 @@ register('ormas', 'ormas',
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
 register('fic_mrci', 'fic_mrci',
-         doc='[H07, M5] FIC-MRCI, CEPA(0), ACPF and AQCC for small active spaces')
+         doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC for small active spaces')
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
@@ -452,6 +452,9 @@ register('mp2_magnetic', 'mp2_magnetic',
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')
+register('dlpno_hfc', 'dlpno_hfc',
+         doc='[F05] High-spin DLPNO-CCSD first-order densities, HFC and EFG '
+             'in ordinary PNO spaces, with QRO and ROHF references.')
 register('dlpno_ump2', 'dlpno_ump2',
          doc='[D05, M5] Standalone unrestricted DLPNO-MP2 for UHF or UKS, '
              'relaxed densities and analytic gradients on CPU with optional GPU pair work.')

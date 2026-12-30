@@ -106,6 +106,34 @@ grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
 It leaves a 0.0615 TightPNO difference. The latter is unresolved.
 The comparison does not establish an error in the native quantities.
 
+## FIC-DDCI3 density requests in AutoCI
+
+Four [CH₂ control inputs](M5_FIC_DDCI3.md#orca-density-discrepancy)
+separate CI convergence from density availability in ORCA 7.0.0.
+The FIC-DDCI3 energy calculation ends normally after 17 iterations.
+Requesting an unrelaxed density, with or without natural orbitals,
+reaches the same iteration count and then reports an unimplemented
+1-RDM. Both processes return zero and omit the normal termination marker.
+Changing the CI type to FIC-MRCI produces a readable density.
+
+The benchmark requires normal termination for energies and checks the
+two expected errors separately. Six DDCI3 state energies agree within
+1.0e−10 Eh. Independent determinant and finite-field tests check the
+DDCI3 density, since the failed outputs contain no usable reference.
+
+## Vanishing PNO thresholds in doublet hyperfine calculations
+
+In [NH₂ and planar CH₃ controls](DLPNO_HFC_ORCA7.md#additional-native-controls)
+lowering the ORCA 7.0.0 PNO threshold from 1e−11 to 1e−14 leaves the
+initial pair-energy deficit at 819.5087 and 577.9328 µEh. With
+`TScalePNO_Core 0` these become 806.0526 and 563.7009 µEh. Restoring a
+core pair space in an independent projection predicts 806.0509 and
+563.7016 µEh. The projected model still misses the final energies
+by −61.55 and −5.53 µEh after an MP2 correction. Its contact terms
+also differ. The initial projection explains only part of the
+final discrepancy. The [property driver](M5_DLPNO_HFC.md) implements
+ordinary pair spaces and has no special HFC1 or HFC2 settings.
+
 ## Translating a COSMO-RS solute
 
 In [two ORCA 7.0.0 controls](M6_COSMORS.md#controlled-differences),
