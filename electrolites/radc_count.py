@@ -4,7 +4,7 @@ from numbers import Integral, Real
 
 import numpy as np
 from pyscf import lib
-from pyscf.adc import radc
+from pyscf.adc import radc, radc_ip_cvs
 
 from ._population import array_module, host
 
@@ -39,28 +39,46 @@ def _coupling(ovoo, vi, vj, i, j, lo, hi, xp):
     return c
 
 
-def _blocks(es, eris, size, xp):
+def _blocks(es, eris, size, xp, selected=None, both=True):
     """Yield C, G C, D and the multiplicity filter for each doubles tile."""
     no, nv = es._nocc, es._nvir
     eps = xp.asarray(es.mo_energy)
     eo, ev = eps[:no], eps[no:]
     kind = es.method_type
+    if selected is not None:
+        mask = np.logical_or if both else np.logical_xor
+        keep = mask(selected[:, None], selected[None, :])
+        ids = xp.asarray(np.flatnonzero(selected))
     if kind == 'ip':
+        if selected is not None:
+            i, j = (xp.asarray(k) for k in np.nonzero(keep))
+            if not len(i):
+                return
         for a in range(nv):
             # The entire PySCF IP action carries a minus sign.
             c = -eris.ovoo[:, a, :, :]
-            yield c, 2*c-c.swapaxes(0, 1), ev[a]-eo[:, None]-eo, None
+            if selected is None:
+                yield c, 2*c-c.swapaxes(0, 1), ev[a]-eo[:, None]-eo, None
+            else:
+                rows = c[i, j][:, ids]
+                yield rows, 2*rows-c[j, i][:, ids], ev[a]-eo[i]-eo[j], None
         return
     for i in range(no):
+        if selected is not None and not keep[i, :i+1].any():
+            continue
         vi = _ovvv(es, eris, i, xp)
         if kind == 'ea':
             c = vi.transpose(2, 0, 1)
             yield c, 2*c-c.swapaxes(0, 1), ev[:, None]+ev-eo[i], None
             continue
         for j in range(i+1):
+            if selected is not None and not keep[i, j]:
+                continue
             vj = vi if i == j else _ovvv(es, eris, j, xp)
             for lo, hi in lib.prange(0, nv, size):
                 c = _coupling(eris.ovoo, vi, vj, i, j, lo, hi, xp)
+                if selected is not None:
+                    c = c[:, :, ids, :]
                 d = ev[lo:hi, None]+ev-eo[i]-eo[j]
                 # Joint exchange (ijab) <-> (jiba) leaves C invariant.
                 # For i>j include both orders with G=I-Pab/2. For i=j
@@ -70,12 +88,19 @@ def _blocks(es, eris, size, xp):
                     yield c, .5*c, d, unique
                 else:
                     exchange = _coupling(eris.ovoo, vj, vi, j, i, lo, hi, xp)
+                    if selected is not None:
+                        exchange = exchange[:, :, ids, :]
                     yield c, 2*c-exchange, d, None
 
 
-def _inertia(es, eris, imds, thresholds, tolerance, block_size):
+def _inertia(es, eris, imds, thresholds, tolerance, block_size, selected=None, both=True):
     sign = -1. if es.method_type == 'ip' else 1.
-    blocks = _blocks(es, eris, block_size, array_module(imds))
+    xp = array_module(imds)
+    if selected is not None and not isinstance(es, radc_ip_cvs.RADCIPCVS):
+        use = np.repeat(selected, es._nvir) if es.method_type == 'ee' else selected
+        idx = xp.asarray(np.flatnonzero(use))
+        imds = imds[idx[:, None], idx]
+    blocks = _blocks(es, eris, block_size, xp, selected, both)
     return _sweep(sign*imds, blocks, thresholds, tolerance)
 
 
@@ -116,15 +141,55 @@ def _sweep(singles, blocks, thresholds, tolerance):
                 backend='cpu' if xp is np else 'gpu')
 
 
-def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
-    """Count physical valence ADC(2) roots below each real energy in Eh.
+def _core(adc, es):
+    if isinstance(es, radc_ip_cvs.RADCIPCVS):
+        if es.ncvs != adc.ncvs or not 0 < es.ncvs <= es._nocc:
+            raise ValueError('invalid IP-CVS core selection')
+        return np.arange(es._nocc) < es.ncvs, True
+    if hasattr(es, 'cvs_core_orbitals'):
+        if es.cvs_core_orbitals != adc.core_orbitals:
+            raise ValueError('core orbitals changed after the solve')
+        selected = np.zeros(es._nocc, dtype=bool)
+        selected[adc._holes] = True
+    elif hasattr(adc, '_core_masks'):
+        selected, = adc._core_masks
+    elif adc.ncvs is not None:
+        raise ValueError('CVS selection changed after the solve')
+    else:
+        return None, True
+    occupied = np.flatnonzero(adc.get_frozen_mask())[:es._nocc]
+    if (es.method_type == 'ea' or not selected.any()
+            or set(occupied[selected]) != set(adc.core_orbitals)):
+        raise ValueError('invalid RHF core selection')
+    return selected, adc.include_double_core
 
-    Pass a completed PySCF RADC or Electrolites GPU RADC solver. The
+
+def _check_amplitudes(adc, es, eris, selected, xp):
+    e = xp.asarray(es.mo_energy)
+    gap = e[:es._nocc, None] - e[es._nocc:]
+    g = xp.asarray(eris.ovvo[:]).transpose(0, 3, 1, 2)
+    t = g / (gap[:, None, :, None] + gap[None, :, None, :])
+    if not getattr(adc, 'correlate_core', True):
+        excluded = xp.asarray(np.flatnonzero(selected))
+        t[excluded] = 0.
+        t[:, excluded] = 0.
+    if not bool(xp.allclose(t, xp.asarray(es.t2[0]), atol=1.e-9, rtol=1.e-9)):
+        raise ValueError('inconsistent MP1 doubles, orbitals or fit')
+
+
+def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
+    """Count physical valence or core ADC(2) roots below each real energy in Eh.
+
+    Pass a completed PySCF RADC, GPU RADC or adc_ops.core_states
+    solver (valence IP, EA, EE or CVS-IP and CVS-EE). The
     count is independent of the computed Ritz vectors and eigenvalues.
     The restrictions and cost are detailed in docs/M1_RADC_LOWEST.md.
     The input thresholds may lie between doubles poles. A threshold too
     close to a pole or a singular Schur complement raises ValueError.
     """
+    from ._adc_core_valence import _Projected
+    if isinstance(adc, _Projected):
+        adc = adc._count_parent()
     if not isinstance(adc, radc.RADC):
         raise TypeError('expected the restricted ADC parent solver')
     es = getattr(adc, '_adc_es', None)
@@ -132,9 +197,8 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
         raise RuntimeError('run SCF and the restricted ADC kernel first')
     kind = es.method_type
     if (str(es.method).lower() != 'adc(2)' or kind not in ('ip', 'ea', 'ee')
-            or getattr(es, 'ncvs', None) or hasattr(es, 'cvs_core_orbitals')
             or str(adc.method).lower() != 'adc(2)' or str(adc.method_type).lower() != kind):
-        raise NotImplementedError('requires unprojected RHF valence ADC(2)')
+        raise NotImplementedError('requires RHF ADC(2)')
     if (not adc._scf.istype('RHF') or adc._scf.istype('KohnShamDFT')
             or adc._scf.istype('ROHF') or adc.mol.spin or adc.mol.omega
             or hasattr(adc.mol, 'lattice_vectors') or not np.isrealobj(adc.mo_coeff)
@@ -145,6 +209,7 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
             or not np.array_equal(host(es.mo_coeff), host(adc.mo_coeff))
             or not np.array_equal(es.frozen, adc.frozen)):
         raise ValueError('reference, fit or active space changed after the ADC calculation')
+    selected, both = _core(adc, es)
     cuts = np.atleast_1d(host(thresholds))
     if (cuts.ndim != 1 or not len(cuts) or cuts.dtype.kind not in 'iuf'
             or not np.isfinite(cuts).all()):
@@ -182,12 +247,16 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
         if 1.e6*mb > available:
             raise MemoryError(f'ADC count workspace {mb:.1f} MB exceeds available device memory')
         eris = adc.transform_integrals() if adc.with_df is not None else adc._conventional(False)
+    if selected is not None:
+        _check_amplitudes(adc, es, eris, selected, xp)
     imds = es.get_imds(eris)
-    result = _inertia(es, eris, imds, cuts.astype(float), tolerance, int(block_size))
-    result.update(method_type=kind, workspace_mb=mb)
+    result = _inertia(es, eris, imds, cuts.astype(float), tolerance, int(block_size),
+                      selected, both)
+    result.update(method_type=kind, workspace_mb=mb, cvs=selected is not None)
     return result
 
-def _audit(adc, counter, margin, options):
+
+def _audit(adc, counter, margin, options, nroots=None):
     """Bracket each resolved group and compare both cumulative counts."""
     if (not isinstance(margin, Real) or isinstance(margin, bool)
             or not np.isfinite(margin) or margin <= 0.):
@@ -200,6 +269,13 @@ def _audit(adc, counter, margin, options):
     e = e[order]
     starts = np.r_[0, np.flatnonzero(np.diff(e) > 2*margin)+1]
     stops = np.r_[starts[1:], len(e)]
+    if nroots is not None:
+        if (not isinstance(nroots, Integral) or isinstance(nroots, bool)
+                or not 1 <= nroots <= len(e)):
+            raise ValueError('nroots must lie within the computed spectrum')
+        groups = int(np.searchsorted(stops, nroots)) + 1
+        starts, stops = starts[:groups], stops[:groups]
+        order = order[:stops[-1]]
     bounds = np.column_stack((e[starts]-margin, e[stops-1]+margin))
     info = counter(adc, bounds.ravel(), **options)
     observed = info['count'].reshape(-1, 2)
@@ -209,11 +285,12 @@ def _audit(adc, counter, margin, options):
                 expected=expected, observed=observed, counts=info)
 
 
-def audit(adc, *, margin=1.e-6, **kwargs):
+def audit(adc, *, margin=1.e-6, nroots=None, **kwargs):
     """Compare ranks on both sides of every resolved physical RHF ADC(2) group.
 
     Combine overlapping ±margin intervals in Eh. A match counts states
     in each interval and all lower gaps. Check eigenvector residuals
-    separately. Other keywords pass through to below().
+    separately. With nroots, audit only the lowest nroots energies and
+    any further members of the last group. Other keywords go to below().
     """
-    return _audit(adc, below, margin, kwargs)
+    return _audit(adc, below, margin, kwargs, nroots)

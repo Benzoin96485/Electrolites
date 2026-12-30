@@ -40,6 +40,8 @@ space](M1_RADC_LOWEST.md). Use `uadc_count` for
 - valence UHF EE, IP and EA with PySCF or [Electrolites GPU UADC](M1_UADC_GPU.md)
 - PySCF prefix CVS-IP, GPU [CVS-IP](M1_UADC_CVS.md) and
   [CVS-EE](M1_UADC_XAS.md) with selected active core spin orbitals
+- CPU [neutral core projections](M1_RADC_LOWEST.md#core-projections)
+  from `adc_ops.core_states` built on a UHF valence solve
 - [RHF triplet EE](M3_RADC_TRIPLET.md) in the odd spin sector.
 
 Energies and thresholds are in hartree, with the same signs as the
@@ -47,6 +49,8 @@ solver. For IP and EA the result includes separate `alpha` and `beta`
 counts, whose sum is `count`. Neutral UADC counts all spin-conserving
 states in its space. The triplet solver counts one component of each
 triplet. Repeated threshold values and the input order are preserved.
+Use `audit(a, nroots=k)` to check the lowest `k` reported energies,
+including additional reported members of the last group.
 Both conventional and RI correlation are supported. Keep the reference,
 frozen orbitals and core convention fixed. All-electron and frozen-core
 ground-state doubles lead to different singles blocks in the CVS
