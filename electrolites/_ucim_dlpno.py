@@ -38,6 +38,8 @@ class LocalCluster:
     iterations: int
     residual: float
     gpu_stats: dict
+    cc_iterations: int = 0
+    cc_residual: float = 0.
 
 
 def options(method, pno, overrides, gpu_memory):
@@ -46,6 +48,12 @@ def options(method, pno, overrides, gpu_memory):
     if overrides is not None and not isinstance(overrides, Mapping):
         raise ValueError('dlpno_options must be a mapping')
     opts = dict(overrides or {})
+    if method != 'dlpno-ump2':
+        # The whole cluster uses one metric and all occupied couplings.
+        # The first-order and nonlinear problems use the same projection.
+        if (opts.setdefault('T_CUT_MKN', 0.) != 0. or opts.setdefault('F_CUT', 0.) != 0.
+                or 'FIT_POPULATION' in opts):
+            raise ValueError('PNO-UCCSD requires complete fitting and unscreened occupied couplings')
     if 'pno' in opts or 'T_CUT_PNO_CORE_SCALE' in opts:
         raise ValueError('set pno directly, UCIM has no separate correlated-core PNO scaling')
     if gpu_memory is not None and (isinstance(gpu_memory, bool) or not isinstance(gpu_memory, Real)
@@ -129,9 +137,27 @@ def solve(job, xp):
     ledger = _ledger(mp)
     p = sum(ledger.components.values())
     pick = job.central
+    out = dict(local=ledger, mp2=p[pick].sum(axis=1))
+    if job.method != 'dlpno-ump2':
+        from ._ucim_pno_cc import amplitudes
+        from .ucim import _integrals, _pairs
+        projected = np.zeros_like(p)
+        if mp.pair:
+            # The MP2 residual buffers and its three-center transform do
+            # not enter CC. Only its PNO frames and amplitudes are needed.
+            mp.qia = mp.overlap = mp.metric = mp._padded = None
+            ov, b = _integrals(job, xp)
+            e, t1, t2, ledger.cc_iterations, ledger.cc_residual = amplitudes(job, xp, b, mp)
+            projected = _pairs(xp, job, ov, t1, t2)
+            if not np.isclose(projected.sum(), e, atol=1.e-11, rtol=1.e-10):
+                raise RuntimeError('projected UCCSD pairs do not reconstruct the cluster energy')
+        del ledger.components['iterated']
+        ledger.components['projected_ccsd'] = projected
+        p = sum(ledger.components.values())
+        out['ccsd'] = p[pick].sum(axis=1)
     if not np.isfinite(p).all():
         raise FloatingPointError('nonfinite UCIM local cluster energy')
-    out = dict(local=ledger, mp2=p[pick].sum(axis=1), pairs=p[pick])
+    out['pairs'] = p[pick]
     if job.environment is not None:
         i, j = job.environment
         out['environment'] = p[i, j]+p[j, i]

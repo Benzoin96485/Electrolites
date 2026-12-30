@@ -18,7 +18,7 @@ from . import cim
 from ._population import array_module, host, real_array
 
 __all__ = ['METHODS', 'UCIM', 'Job', 'Result', 'solve']
-_LOCAL = ('dlpno-ump2',)
+_LOCAL = ('dlpno-ump2', 'pno-uccsd')
 METHODS = ('ump2', 'uccsd', 'uccsd(t)', *_LOCAL)
 
 
@@ -89,7 +89,7 @@ class Job:
         no, nv = sum(self.nocc), sum(map(len, self.eps))-sum(self.nocc)
         if self.method == 'uccsd(t)':
             return float(no**3*nv**3*(no+nv))
-        if self.method == 'uccsd':
+        if self.method in ('uccsd', 'pno-uccsd'):
             return float(no**2*nv**4)
         return float(no**2*nv**2*(no+nv))
 
@@ -385,7 +385,10 @@ def _dipoles(x, r):
 class UCIM(cim.CIM):
     """Spin-orbital CIM on a converged molecular UHF in vacuum.
 
-    Choose ``ump2``, ``uccsd``, ``uccsd(t)``, or ``dlpno-ump2``. ``distance`` (angstrom),
+    Choose ``ump2``, ``uccsd``, ``uccsd(t)``, ``dlpno-ump2`` or ``pno-uccsd``.
+    PNO-UCCSD projects the dense UHF doubles residual into spin pair
+    spaces. Singles and the RI fitting basis remain complete.
+    ``distance`` (angstrom),
     ``doi_threshold``, ``distant``, ``virtual_threshold``,
     ``ao_cut``, ``merge`` and ``integrals`` follow CIM. ``frozen`` is a common
     count per spin or a pair of counts. ``c_lmo`` can supply a basis for

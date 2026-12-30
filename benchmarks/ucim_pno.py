@@ -13,7 +13,7 @@ from .ucim_dlpno_orca import WATER
 from electrolites.dlpno_ump2 import exact_options
 from electrolites.ucim import UCIM
 
-METHODS = {'dlpno-ump2': 'ump2'}
+METHODS = {'dlpno-ump2': 'ump2', 'pno-uccsd': 'uccsd'}
 TIGHT = dict(E_CONVERGENCE=1e-12, R_CONVERGENCE=1e-10, MAXITER=150)
 CHAIN = 'He 0 .2 0; H 1.35 0 .1; He 3.04 -.3 0; He 4.55 0 .2'
 QUARTET = 'H 0 0 0; H 0 0 1.3; H .5 0 2.3'
@@ -45,6 +45,9 @@ def _row(r):
                    mp2_residual=max(c.residual for c in ledgers),
                    elements=sum(int(a*b) for c in ledgers for a, b in c.ranks.values()),
                    gpu_pairs=sum(c.gpu_stats['pairs'] for c in ledgers))
+        if 'ccsd' in r.parts:
+            out.update(cc_iterations=max(c.cc_iterations for c in ledgers),
+                       cc_residual=max(c.cc_residual for c in ledgers))
     return out
 
 

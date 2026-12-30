@@ -231,3 +231,152 @@ Removing the interpair couplings as a diagnostic (`F_CUT=10000`) reduces
 that difference below $10^{-11}$ Eh. This control isolates the role of
 coupling in the local equations. It does not establish a particular
 internal implementation in ORCA.
+
+## PNO-projected UCCSD
+
+`pno-uccsd` is an explicit Electrolites model for a general UHF determinant.
+It retains the separate UHF PNO spaces above for the doubles and solves
+the **full cluster singles** equations. This dense Galerkin calculation
+has no DOMO/SOMO matching, QRO conversion, local singles domain or
+CC weak-pair energy model. It makes no claim to reproduce the
+[shared-spatial-orbital open-shell DLPNO-CCSD construction](https://doi.org/10.1063/1.4981521)
+or its computational scaling. The method name `dlpno-uccsd` is deliberately
+not an alias.
+
+```python
+# Continue the example above.
+cc = UCIM(mf, "pno-uccsd", dlpno_options={"T_CUT_PNO": 1e-6}, **common)
+cc.conv_tol, cc.conv_tol_normt, cc.max_cycle = 1e-11, 1e-9, 100
+z = cc.kernel()
+print(z.e_corr, z.parts, z.by_spin)
+print([(a.cc_iterations, a.cc_residual) for a in z.local_clusters])
+```
+
+All retained pairs and all nonlinear terms share the complete auxiliary
+basis. The inner MP2 solve uses `T_CUT_MKN=0` and `F_CUT=0`. Nonzero
+overrides or `FIT_POPULATION` are errors. PAO, PNO and prescreening
+thresholds still apply, and the PNO level selects **UMP2** starting
+spaces. No unverified CC accuracy preset is introduced.
+
+### Equations and energy
+
+Let $U^\sigma_{ip}$ be the transformation from quasi-canonical occupied
+orbitals $p$ to LMOs $i$. For a retained pair, $X^{ij}$ and $Y^{ij}$ are
+the left and right PNO coefficient matrices in their respective complete
+virtual spaces, obtained by overlapping the selected PAO combinations
+with the virtual MOs. The implementation checks frame orthonormality.
+The local block is
+
+$$
+ D^{ij}=X^{ij} q^{ij}(Y^{ij})^T.
+$$
+
+For like spins take $Y=X$, $q=-q^T$ and $D^{ji}=-D^{ij}$. For unlike
+spins store only the alpha-beta order, allowing rectangular $q$.
+Every other **connected** doubles block vanishes. Rotate the occupied
+indices of $D$ by $U^T$ into quasi-canonical $t_2$. The first trial vector
+comes from the coupled D05 pair amplitudes and zero singles.
+
+The [ordinary unrestricted CCSD equations](M5_PCCSD.md) use the existing
+$p$CCSD solver at coefficients $(1,1,1)$, with no adjustment to any
+diagrams. For $R=\exp(-T)H\exp(T)$ in the respective excitation sectors
+solve
+
+$$
+ R_1=0,\qquad
+ (X^{ij})^T \left[\sum_{pq} U^\sigma_{ip} U^\tau_{jq} R_2^{pq}\right]
+ Y^{ij}=0
+$$
+
+for each retained pair. This is the Galerkin condition in the pair
+subspace. The doubles engine separates out the diagonal Fock term. Restore
+it in the complete quasi-canonical basis **before** restricting $R_2$.
+Only then divide by the positive local gap and subtract the correction.
+A projected canonical Jacobi update would generally solve different
+equations because the inverse diagonal denominator and the PNO projector
+need not commute. DIIS acts on full singles and the independent pair
+coordinates, padded by spin class. After extrapolation the solver
+rechecks the actual preconditioned update norm against `conv_tol_normt`.
+`cc_residual` is the norm of the undivided final projected residual,
+including singles and one orientation per independent hole pair.
+
+Rotate both occupied indices of the integrals and $\tau=t_2+t_1\wedge t_1$
+to LMOs as in [canonical UCIM](M5_UCIM.md#cluster-uccsd-and-perturbative-triples).
+The implementation checks the sum of **all** ordered contributions
+against the solver before central selection. `projected_ccsd` includes
+the entire disconnected singles product even in pairs with zero connected
+doubles. For this model add the inner semicanonical `pno_trunc` and
+`inner_dipole` once. These are explicit second-order corrections and do
+not enter the nonlinear residual. Apply the same outer accounting as for
+MP2. `parts['mp2']` is a separate central diagnostic. `parts['ccsd']`
+includes the corrected central CC contributions. Do not sum both.
+
+The RI factors, CC intermediates and expanded doubles use the complete
+cluster virtual dimensions. The implementation estimates CC workspace
+before building these intermediates. The MP2 `gpu_memory` option does
+not cap the dense CC solver. Use small clusters with a basis that fits
+in memory. The CPU and GPU paths share the projection equations, with
+the latter performing occupied rotations, batched projections, CC
+contractions and DIIS on the device.
+
+### Independent checks on the projection
+
+```sh
+python -m pytest -q tests/test_ucim_pno_cc.py
+python -m benchmarks.ucim_pno --method pno-uccsd --gpu --json cc.json
+```
+
+The [projected CC archive](../benchmarks/data/ucim_pno_cc.json) compares
+the same seven cases and three inner-space choices on the host and A100.
+The CC driver used $10^{-11}$ Eh for energy changes and $10^{-9}$ for the
+preconditioned update norm. Complete-space runs agreed with canonical
+RI-UCIM within $1.49\times10^{-11}$ Eh in total correlation and
+$2.21\times10^{-12}$ Eh in any ordered pair. The largest host–A100
+difference across all 21 cases, including individual component entries,
+was below $3.7\times10^{-14}$ Eh. The largest final projected residual
+norm was $5.05\times10^{-10}$, with at most 22 iterations.
+
+| Cluster test | Canonical RI UCCSD, Eh | Normal UMP2 spaces, Eh | Cut $10^{-5}$ result, Eh | Doubles entries, cut / full |
+|---|---:|---:|---:|---:|
+| NH₂ | −0.162789854345 | −0.162616408962 | −0.161733894752 | 838 / 7926 |
+| CH₂ | −0.113907212448 | −0.113821619550 | −0.113073047703 | 780 / 5799 |
+| H₂O | −0.211173679232 | −0.211017814149 | −0.210273993775 | 1468 / 10108 |
+| H₃ quartet | −0.000237449020 | −0.000236703954 | −0.000236703954 | 12 / 27 |
+| Chain, distance | −0.044986330306 | −0.044983619199 | −0.044896293395 | 68 / 563 |
+| Chain, DOI | −0.044977692812 | −0.044974997713 | −0.044889323990 | 122 / 952 |
+| Chain, two tails | −0.044977066937 | −0.044974378508 | −0.044150433948 | 7 / 563 |
+
+Counts sum the products of retained ranks per unordered pair across
+all solved clusters, before padding. They do not measure total memory.
+The last cut column again changes the screening thresholds as well.
+
+Two checks specifically distinguish the implemented CC equations.
+
+* For the distorted NH₂/6-31G case in
+  [the tests](../tests/test_ucim_pno_cc.py), keep all PAOs and cut only
+  the PNOs at $10^{-5}$. Recompute the raw residual from
+  [PySCF 2.13 UCCSD](https://pyscf.org/_modules/pyscf/cc/uccsd.html)
+  using separately transformed DF integrals. Form projectors by singular
+  value decomposition of the independent semicanonical amplitudes.
+  The largest pair Frobenius norm of the full residual was $1.93\times10^{-2}$,
+  that of its projection $4.26\times10^{-12}$, and that of the doubles
+  outside the trial space $2.31\times10^{-15}$. Projecting the **divided**
+  update instead gave $8.59\times10^{-4}$. The projected CC contribution
+  was −0.099513952457 Eh before the semicanonical correction.
+* For broken-symmetry H₂/cc-pVDZ at $(0,0,0)$ and $(0,0.1,z)$ Å with
+  $z=1.55,1.65,1.80,1.95,2.30$, $\langle S^2\rangle$ ranges from
+  0.644 to 0.960. At strict $10^{-12}$ and $10^{-10}$ tolerances a
+  separate PySCF DF-UCCSD iteration did not report convergence within
+  100 cycles. The stronger independent check diagonalizes exactly all
+  alpha-beta product determinants. Its one-body part is the same UHF
+  Fock matrix minus the Coulomb and exchange fields of the **fitted**
+  two-body operator. This keeps the stationary SCF orbitals and the
+  RI fluctuation potential identical. With complete PNOs the projected
+  CC energy differed from the lowest eigenvalue relative to the reference
+  determinant by at most $7.3\times10^{-13}$ Eh. Two electrons permit this
+  exact check because singles and doubles span the entire excitation space.
+
+Additional tests cover a restricted closed-shell limit, unequal frozen
+counts, swapping spin labels with signed LMO permutations, separated
+inner and outer dipoles, all pairs screened, a worker process and false
+DIIS success flags. No unconverged iterate is used as a comparison energy.

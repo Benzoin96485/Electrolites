@@ -2,6 +2,8 @@
 
     python -m benchmarks.ucim --gpu --json /scratch/ucim.json
     python -m benchmarks.ucim --method 'uccsd(t)' --gpu --json /scratch/ucim-cc.json
+
+For local UHF pair solvers, use python -m benchmarks.ucim_pno instead.
 """
 import argparse
 import json
@@ -12,9 +14,10 @@ from pyscf import df, gto, mp, scf
 from pyscf.mp.dfump2 import DFUMP2
 
 from benchmarks.ucim_orca import DATA, SYSTEMS
-from electrolites.ucim import METHODS, UCIM
+from electrolites.ucim import UCIM
 
 AUX = 'cc-pvdz-ri'
+CANONICAL = ('ump2', 'uccsd', 'uccsd(t)')
 MODELS = dict(SYSTEMS, hehhe=(1, 'He 0 0 0; H 0 0 2.3; He 0 .1 4.6'))
 
 
@@ -59,6 +62,8 @@ def _domains(name):
 
 
 def controls(name, gpu, method='ump2'):
+    if method not in CANONICAL:
+        raise ValueError('use benchmarks.ucim_pno for local UHF pair solvers')
     spin, atom = MODELS[name]
     mf = scf.UHF(gto.M(atom=atom, basis='cc-pvdz', spin=spin, max_memory=8000, verbose=0))
     mf.run(conv_tol=1e-13)
@@ -101,7 +106,7 @@ def controls(name, gpu, method='ump2'):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--systems', nargs='+', choices=tuple(MODELS), default=list(MODELS))
-    p.add_argument('--method', choices=METHODS, default='ump2')
+    p.add_argument('--method', choices=CANONICAL, default='ump2')
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--json', type=Path)
     args = p.parse_args()
