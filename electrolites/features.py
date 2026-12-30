@@ -533,7 +533,7 @@ register('cas_pcm', 'cas_pcm',
          doc='[H03] Equilibrium CASCI and CASSCF reaction fields with optional point groups.')
 register('magnetizability', 'magnetizability',
          doc='[I04, I06] Orbital magnetizability in vacuum or C-PCM with optional scalar '
-             'ECP paths. Vacuum spin-rotation and rotational g tensors.')
+             'ECP paths. All-electron spin-rotation and rotational g in vacuum or C-PCM.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')
@@ -746,7 +746,7 @@ register('magnetic_pc', 'magnetic_pc',
 
 register('dkh_hfc', 'dkh_hfc',
          doc='[B02/I02, M6] One-electron DKH spin-orbit hyperfine response '
-             'and explicit mixed terms for open-shell HF and KS')
+             'and analytic nuclear derivatives for open-shell HF and KS in vacuum or C-PCM')
 
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '

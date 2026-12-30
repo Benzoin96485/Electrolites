@@ -56,39 +56,37 @@ def test_pcm_translation_origin_and_dielectric_limit(point):
     limit = magnetizability(_wet(mol, eps=1., point=point))
     np.testing.assert_allclose(vac['total'], limit['total'], rtol=0., atol=5.e-8)
     assert np.max(abs(m['total']-vac['total'])) > .001
-    for spin_property in (spin_rotation, rotational_g):
-        with pytest.raises(NotImplementedError):
-            spin_property(mf)
 
 
-def test_reject_frozen_unconverged_and_inconsistent_fields():
+@pytest.mark.parametrize('calculate', [magnetizability, spin_rotation, rotational_g])
+def test_reject_frozen_unconverged_and_inconsistent_fields(calculate):
     mol = gto.M(atom=ATOM, basis='sto-3g', verbose=0)
     mf = _wet(mol)
     pcm = mf.with_solvent
     pcm.method = 'IEF-PCM'
     with pytest.raises(NotImplementedError):
-        magnetizability(mf)
+        calculate(mf)
     pcm.method = 'C-PCM'
     pcm.frozen = True
     with pytest.raises(NotImplementedError):
-        magnetizability(mf)
+        calculate(mf)
     pcm.frozen = False
     pcm.eps = 8.
     with pytest.raises(ValueError, match='dielectric'):
-        magnetizability(mf)
+        calculate(mf)
     pcm.eps = 4.
     pcm.v[0, 0] += .01
     with pytest.raises(ValueError, match='charges'):
-        magnetizability(mf)
+        calculate(mf)
     pcm.kernel(.8*mf.make_rdm1())
     with pytest.raises(ValueError, match='energy'):
-        magnetizability(mf)
+        calculate(mf)
     with pytest.raises(ValueError, match='C-PCM'):
-        magnetizability(scf.RHF(mol).run().PCM())
+        calculate(scf.RHF(mol).run().PCM())
     point = _wet(mol, point=True)
     point.with_solvent.reset()
     with pytest.raises(ValueError, match='point'):
-        magnetizability(point)
+        calculate(point)
 
 
 def test_orca_grids_and_replay():
