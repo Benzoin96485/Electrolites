@@ -143,9 +143,11 @@ print(dl.fragment_energies.pairs)  # both pair orders included
 ```
 
 [Analytic fragment gradients](docs/DLPNO_FRAGMENT_GRADIENT.md) are available
-for closed-shell MP2 and CCSD. The direct calculation partitions the
-correlation gradient by fragment pair. The adjoint gives the total.
-The choice of discrete pair and orbital domains is held fixed.
+for closed-shell MP2 and CCSD and high-spin ROHF/QRO MP2. Closed-shell
+direct response also partitions the correlation gradient by fragment
+pair. The high-spin total includes the global singles contribution.
+All of these derivatives hold the choice of discrete pair and orbital
+domains fixed.
 
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
 fragments, request `led=True` on the CC driver. Supply isolated

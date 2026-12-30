@@ -654,8 +654,8 @@ register('active_space', 'active_space',
 register('dlpno_mp2', 'dlpno_mp2',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_MP2')],
          doc='[roadmap M1-4] standalone DLPNO-MP2 (no CCSD/triples): RHF '
-             'energy and analytic gradient, high-spin ROHF/QRO energy with '
-             'the RMP2 singles. Multi-level energies and RHF fragment gradients '
+             'and high-spin ROHF/QRO energies and analytic gradients, including '
+             'multi-level pair rules and open-shell RMP2 singles '
              '(dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
 
 register('somf', 'somf',

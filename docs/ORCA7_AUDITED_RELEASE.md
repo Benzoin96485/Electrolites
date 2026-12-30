@@ -37,7 +37,7 @@ and a reproduction of an experiment are separate claims.
 | Variational CAS-srDFT | [Nuclear gradients](M4_CAS_SRDFT_GRAD.md) of a stationary CASSCF total or fixed-weight state average | No frozen orbitals, CASCI or individual gradients from an average. The GPU fitted path uses device integral derivatives. Direct ERI derivatives and short-range libxc use the host. ORCA controls use reoptimized energies. |
 | Canonical explicit correlation | [CCSD(2)F12](M5_CCSD_F12.md) with C and D corrections and exact or fitted CCSD amplitudes | RHF and [UHF](M5_UCCSD_F12.md), conventional unscaled triples. The largest matched RHF F12 residual is 1.46e−8 Eh. The UHF comparison isolates a separate quadratic contribution in the ORCA data. |
 | Local explicit correlation | [MP2-F12](M5_DLPNO_F12.md) and [CCSD(T)-F12](M5_DLPNO_CCSD_F12.md) in pair spaces | Dense closed-shell C and D energies. Global fitting kernels, conventional triples and documented domain and singles errors. |
-| Fragment gradients | [RHF DLPNO-MP2 and CCSD](DLPNO_FRAGMENT_GRADIENT.md) with fragment-specific pair rules, direct decomposition or total adjoint. | Fixed selection, global frozen core and no triples. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
+| Fragment gradients | [RHF DLPNO-MP2 and CCSD and high-spin ROHF/QRO MP2](DLPNO_FRAGMENT_GRADIENT.md) with fragment-specific pair rules. Direct per-fragment decomposition on RHF only. | Fixed selection, global frozen core and no triples. The gross Mulliken and unordered-pair option applies only to RHF fragment MP2. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
 | Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations. Optional classical rotation for nonlinear molecules. NH₂ g-tensor corrections depend critically on magnetic origin. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
@@ -89,7 +89,9 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m pytest -q -rs tests/test_dlpno_fragment*.py tests/test_fic_nevpt*.py
 python -m benchmarks.dlpno_fragment_gradient gross
 python -m benchmarks.dlpno_fragment_gradient ccsd
+python -m benchmarks.dlpno_fragment_open nh2 --kind qro --qro-fock spin_blocks --singles
 python -m benchmarks.fic_nevpt_relax --solver-control
+python -m benchmarks.fic_nevpt_core
 python -m benchmarks.fic_nevpt_eri
 python -m pytest -q -rs tests/test_magnetizability*.py tests/test_magnetic_pcm*.py
 python -m benchmarks.magnetizability_pcm h2o2_camb3lyp h2o2_camb3lyp_shift --diagnose
