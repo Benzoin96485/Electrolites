@@ -163,28 +163,37 @@ def _symmetric(a, axes, tolerance):
     return sum(views)/len(views), error
 
 
-def _third(td, state, nuclear, origin, step, opts, *, need_hessian=False, full=False):
+def _third(td, state, nuclear, origin, step, opts, *, need_hessian=False, full=False, unrestricted=False):
     from .vibrations import _positive
 
     origin = _field_free(td, origin)
     if step is None and not hasattr(td._scf, 'xc'):
-        from . import _cis_raman
-        result = _cis_raman.response(td, state, origin=origin, nuclear=nuclear, full=full, **opts)
+        if unrestricted:
+            from . import _ucis_raman
+            result = _ucis_raman.response(td, state, origin=origin, nuclear=nuclear, **opts)
+        else:
+            from . import _cis_raman
+            result = _cis_raman.response(td, state, origin=origin, nuclear=nuclear, full=full, **opts)
         x, y = result.pop('_refined_x'), result.pop('_refined_y')
         if need_hessian:
             # Reuse the same physical root for the curvature and the Raman
             # tensors without overwriting any of the input Davidson vectors.
             other = td.copy()
-            other.e = array_module(x).asarray([result['excitation']])
+            other.e = array_module(td._scf.mo_coeff).asarray([result['excitation']])
             other.xy = [(x, y)]
             other.nstates = 1
             other.converged = np.array([True])
-            result['hessian'] = tda_hessian._second(other, 1, full=full, **opts)['hessian']
+            if unrestricted:
+                from . import utd_hessian
+                result['hessian'] = utd_hessian.kernel(other, 1, **opts)
+            else:
+                result['hessian'] = tda_hessian._second(other, 1, full=full, **opts)['hessian']
         tol = 1.e-7
     else:
         from . import _tda_field
         step = .0005 if step is None else _positive(step, 'step')
-        result = _tda_field.response(td, state, origin, nuclear, step, full=full, **opts)
+        result = _tda_field.response(td, state, origin, nuclear, step, full=full,
+                                     unrestricted=unrestricted, **opts)
         tol = 1.e-5
     beta = result['hyperpolarizability']
     result['hyperpolarizability'], result['beta_asymmetry'] = _symmetric(beta, 3, tol)
@@ -245,9 +254,10 @@ def raman(td, state=1, *, hessian=None, mass=None, laser_nm=None, temperature=29
     return _raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts, full=False)
 
 
-def _raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts, *, full):
+def _raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts, *, full=False, unrestricted=False):
     from .vibrations import raman_modes
-    result = _third(td, state, True, origin, step, opts, need_hessian=hessian is None, full=full)
+    result = _third(td, state, True, origin, step, opts, need_hessian=hessian is None,
+                    full=full, unrestricted=unrestricted)
     if hessian is not None:
         result['hessian'] = host(hessian)
     result.update(raman_modes(td._scf.mol, result['hessian'], result['derivative'],

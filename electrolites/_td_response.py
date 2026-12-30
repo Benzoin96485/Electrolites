@@ -150,7 +150,7 @@ def _charge_response(mf, solvent=None):
 
 def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-10,
               max_cycle=80, root_tol=1e-6, solvent=None, orbital_solver=None,
-              window=None):
+              window=None, extra_source=None):
     """Evaluate the response for one root or (I ± F)/sqrt(2).
 
     The adjoint and weighted density are quadratic forms. For a superposition
@@ -214,6 +214,8 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     f0 = 2*response(diff)
     if kind:
         f0 += 2*k
+    if extra_source is not None:
+        f0 += 2*extra_source
     rhs = v.T @ f0 @ o
     for a, f in channels:
         rhs += (v.T @ f @ v).T @ a - a @ (o.T @ f @ o).T

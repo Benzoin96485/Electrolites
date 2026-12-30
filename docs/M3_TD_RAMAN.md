@@ -3,7 +3,8 @@
 Use `td_response` for a stable, spin-adapted singlet or triplet with
 both X and Y amplitudes. `td_response.raman` predicts harmonic
 nonresonant scattering **on the excited surface itself**.
-For CIS and TDA use [tda_response](M3_TDA_RAMAN.md). For scattering
+For restricted CIS and TDA use [tda_response](M3_TDA_RAMAN.md).
+For both unrestricted models use [utd_response](M3_UTD_RAMAN.md). For scattering
 through a resonant electronic intermediate see [resonance Raman](M3_RRAMAN.md).
 
 ## Example at the first LiH singlet minimum

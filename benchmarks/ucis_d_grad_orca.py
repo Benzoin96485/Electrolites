@@ -120,6 +120,14 @@ def _read(folder, inp, method, label, mol):
     scales = re.findall(r'CTss\s+CTos\s+CUss\s+CUos\s*\n\s*([\d. ]+)', text)
     if [list(map(float, x.split())) for x in scales] != ([SCALING[method]] if scaled else []):
         raise ValueError(f'{folder}: incorrect response scaling parameters')
+    weights, pairs, s2, labels = _states(folder, text, exc)
+    return dict(orbital=orbital, reference=ref, excitation=exc.tolist(), residual=float(norms[-1]), pairs=pairs,
+                cycles=len(norms), stop=stop[0], weight=min(weights), s2=s2, labels=labels,
+                gap=float(np.min(np.diff(np.sort(exc)))))
+
+
+def _states(folder, text, exc):
+    """Verify state order and read dominant pairs in one UHF or UKS block."""
     pattern = (r'^STATE\s+(\d+):\s+E=\s+([\d.]+) au.*<S\*\*2> =\s+([\d.]+) Mult (\d+)'
                r'\s*\n((?:[ \t]*\d+[ab] ->[ \t]*\d+[ab][ \t]*:[ \t]*[\d.]+.*\n)+)')
     states = re.findall(pattern, text, re.M)
@@ -135,9 +143,7 @@ def _read(folder, inp, method, label, mol):
         pairs.append([occ, vir])
         s2.append(float(spin))
         labels.append(int(mult))
-    return dict(orbital=orbital, reference=ref, excitation=exc.tolist(), residual=float(norms[-1]), pairs=pairs,
-                cycles=len(norms), stop=stop[0], weight=min(weights), s2=s2, labels=labels,
-                gap=float(np.min(np.diff(np.sort(exc)))))
+    return weights, pairs, s2, labels
 
 
 def collect(path, energy_check=False):

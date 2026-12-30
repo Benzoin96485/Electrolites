@@ -1,11 +1,12 @@
 """Analytic total double-hybrid TDA and TDDFT gradients and static dipoles.
 
-Real canonical RKS, conventional reference integrals and Coulomb RI
-ground-state correlation. See docs/M3_DH_TD_GRAD.md.
+Real canonical RKS or UKS, conventional reference integrals and Coulomb RI
+ground-state correlation. See docs/M3_DH_TD_GRAD.md and docs/M3_UDH_TD_GRAD.md.
 """
 import numpy as np
 
 from . import _td_grid, _td_response, cis_d_grad, dh_td, triplet_grad
+from ._population import host
 from .soc_td import _action_ab, _diagonalize
 
 __all__ = ['analyze', 'kernel', 'dipole']
@@ -56,8 +57,8 @@ def _adjoint(td, omega, x, y, mask, db, backward, xp, root_tol, min_gap):
     return zx, zy, dict(root_gap=gap, root_residual=err, cis_residual=res, cis_response_norm=norm)
 
 
-class _Hybrid:
-    """Hybrid response contractions for one call to the shared doubles driver."""
+class _Model:
+    """Hybrid parent, doubles weights and polarization of nuclear derivatives."""
 
     def __init__(self, td, model, projection, doubles, grid_block, moving):
         self.name, self.xc, self.omega, self.hf, self.rs = dh_td._settings(td, model, projection, doubles)
@@ -67,6 +68,24 @@ class _Hybrid:
         self.scale = dh_td._model(self.name, doubles)[2]
         self.ground_scale = self.scale[:2]
         self._zero = None
+
+    def nuclear(self, td, d0, diff, weighted, transitions, xp):
+        """Keep the SCF and linear density terms once under polarization."""
+        zero = xp.zeros_like(d0)
+        w = zero if d0.ndim == 2 else zero[0]
+        if transitions is None:
+            return self.contract(td, d0, diff, weighted, zero, zero, xp)
+        grad, grid = self.contract(td, d0, diff, weighted, *transitions[0], xp)
+        if len(transitions) == 1:
+            return grad, grid
+        if self._zero is None:
+            self._zero = self.contract(td, d0, zero, w, zero, zero, xp)
+        gm, wm = self.contract(td, d0, zero, w, *transitions[1], xp)
+        return grad+(self._zero[0]-gm), grid+(self._zero[1]-wm)
+
+
+class _Hybrid(_Model):
+    """Restricted singlet or triplet response."""
 
     def project(self, td, state, xp, tda):
         x, y = td.xy[state-1]
@@ -117,21 +136,10 @@ class _Hybrid:
                 orbital[:, no:] += 2*sign*c.T @ f @ o @ amp
         return do, dv, orbital, transitions, info
 
-    def nuclear(self, td, d0, diff, weighted, transitions, xp):
-        """Keep the RKS and linear density terms once under polarization."""
-        zero = xp.zeros_like(d0)
-
-        def contract(d, w, p, m):
-            r = _td_response.Response(d0, d, p, m, w, 0., 0., self.kind, self.exchange, 0., False)
-            return triplet_grad._contract(td, r, self.grid_block, self.moving)
-
-        if transitions is None:
-            return contract(diff, weighted, zero, zero)
-        grad, grid = contract(diff, weighted, *transitions[0])
-        if self._zero is None:
-            self._zero = contract(zero, zero, zero, zero)
-        gm, wm = contract(zero, zero, *transitions[1])
-        return grad+(self._zero[0]-gm), grid+(self._zero[1]-wm)
+    def contract(self, td, d0, diff, weighted, plus, minus, xp):
+        r = _td_response.Response(d0, diff, plus, minus, weighted, 0., 0., self.kind,
+                                  self.exchange, 0., False)
+        return triplet_grad._contract(td, r, self.grid_block, self.moving)
 
 
 def analyze(td, model, state=1, *, auxbasis=None, projection='x+y', doubles='coulomb',
@@ -139,26 +147,32 @@ def analyze(td, model, state=1, *, auxbasis=None, projection='x+y', doubles='cou
             gap_tol=1.e-7, canonical_tol=1.e-6, tol=1.e-10, max_cycle=80,
             max_memory=None, gradient=True, origin=None, decompose=False,
             grid_response=True, grid_block=4096):
-    """Differentiate E(RKS) + E(RI-PT2) + omega + Delta for one isolated root.
+    """Differentiate E(KS) + E(RI-PT2) + omega + Delta for one isolated root.
 
     Pass a response from dh_td.reference and the same model, projection
     and doubles options as dh_td.analyze. The original root is one-based.
     The applied CTss and CTos also weight ground MP2 on the orbital lists.
     A pair mask only affects singles. Static moments include the nuclei,
     with origin in bohr. Set gradient=False for density and dipoles only.
-    decompose=True adds separate rks, mp2, uncorrected and correction parts.
+    decompose=True adds separate KS, MP2, uncorrected and correction parts.
+    UKS densities carry a leading alpha/beta dimension. A full UKS response
+    has no assigned excited-state spin square.
     Set grid_response=False to hold quadrature points and weights fixed.
     """
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     if getattr(td._scf, 'with_solvent', None) is not None:
         raise NotImplementedError('double-hybrid derivatives require vacuum')
-    model = _Hybrid(td, model, projection, doubles, grid_block, grid_response)
-    out = cis_d_grad._driver(td, state, auxbasis=auxbasis, scaling=model.scale,
-                             block_size=block_size, denom_tol=denom_tol, root_tol=root_tol,
-                             min_gap=min_gap, gap_tol=gap_tol, canonical_tol=canonical_tol,
-                             tol=tol, max_cycle=max_cycle, max_memory=max_memory, gradient=gradient,
-                             origin=origin, decompose=decompose, dh=model)
+    if host(td._scf.mo_occ).ndim == 2:
+        from . import ucis_d_grad, udh_td_grad
+        hybrid, driver = udh_td_grad._Hybrid, ucis_d_grad._driver
+    else:
+        hybrid, driver = _Hybrid, cis_d_grad._driver
+    model = hybrid(td, model, projection, doubles, grid_block, grid_response)
+    out = driver(td, state, auxbasis=auxbasis, scaling=model.scale, block_size=block_size,
+                 denom_tol=denom_tol, root_tol=root_tol, min_gap=min_gap, gap_tol=gap_tol,
+                 canonical_tol=canonical_tol, tol=tol, max_cycle=max_cycle, max_memory=max_memory,
+                 gradient=gradient, origin=origin, decompose=decompose, dh=model)
     out.update(uncorrected=out.pop('cis'), projection=projection, doubles=doubles,
                model=model.name, parent_xc=model.xc, omega=model.omega, hf=model.hf,
                tda=model.y is None, ground_scaling=model.ground_scale.copy(),

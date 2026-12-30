@@ -89,7 +89,7 @@ def _perturb(mf, probe):
 def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optical=1.3328**2,
           order=11, surface='ISWIG', frozen=None, level=0, roots=4, gpu=False, action=False,
           iterative=False, probe=None, point=False, width_table='jcp2005',
-          switch_cutoff=None):
+          switch_cutoff=None, prepare=None):
     """Build a fresh solvent, SCF reference and spin-conserving TD problem."""
     hf = method in ('uhf', 'fc')
     if method == 'fc':
@@ -100,6 +100,8 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
         if frozen is not None:
             raise NotImplementedError('no native GPU frozen TD solver')
         mf = mf.to_gpu()
+    if prepare is not None:
+        mf = prepare(mf)
     if not hf:
         mf.grids.level = level
         mf.small_rho_cutoff = 0
@@ -118,7 +120,19 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
         mf.with_solvent.set(eps=eps, lebedev_order=order, surface_discretization_method=surface)
     if probe is not None:
         _perturb(mf, probe)
-    mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9, max_cycle=180)
+    # A nearly dependent DIIS history can fail LAPACK's small symmetric
+    # eigenproblem on a displaced geometry. Restart with a shorter
+    # history and retain all SCF and polishing thresholds.
+    for size in (8, 6, 5):
+        mf.diis_space = size
+        try:
+            mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9, max_cycle=180)
+        except np.linalg.LinAlgError:
+            if size == 5:
+                raise
+            continue
+        if mf.converged:
+            break
     if not mf.converged:
         raise RuntimeError('SCF not converged')
     _polish(mf, tol=2.e-12)

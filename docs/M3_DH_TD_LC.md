@@ -13,7 +13,8 @@ restricts the singles in these lists. Build the GPU parent before the SCF to
 keep the device and host range parameters consistent.
 The correction changes the excitation energies in the original root
 order. [Analytic gradients and permanent dipoles](M3_DH_TD_GRAD.md)
-are available for conventional RKS parents with either doubles operator.
+are available for conventional RKS and [spin-conserving UKS](M3_UDH_TD_GRAD.md)
+parents with either doubles operator.
 Corrected transition moments remain outside the validated scope.
 
 ## Which calculation to run

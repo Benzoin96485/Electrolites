@@ -2,7 +2,8 @@
 from . import tda_response, utd_hessian
 from ._population import array_module, host
 
-__all__ = ['operators', 'analyze', 'polarizability', 'vibrational']
+__all__ = ['operators', 'analyze', 'polarizability', 'vibrational', 'hyperpolarizability',
+           'raman_derivative', 'raman']
 
 
 def operators(td, fields, state=1, *, min_gap=1.e-6, block_size=256, root_tol=1.e-7,
@@ -49,3 +50,42 @@ def vibrational(td, state=1, *, origin=None, mass=None, cutoff=0., min_gap=1.e-6
     """
     return tda_response._vibrational(td, state, origin, mass, cutoff, min_gap, block_size,
                                      root_tol, max_memory, solver=utd_hessian._second)
+
+
+def hyperpolarizability(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                        block_size=256, root_tol=1.e-7, max_memory=None):
+    """Return static beta[i,j,k] in atomic units for an isolated UHF or UKS root.
+
+    Differentiate the two spin channels and the signed TD normalization.
+    UKS or an explicit step uses fourth-order fields applied to analytic
+    polarizabilities. The default UKS field is 0.0005 au.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._third(td, state, False, origin, step, opts, unrestricted=True)['hyperpolarizability']
+
+
+def raman_derivative(td, state=1, *, origin=None, step=None, min_gap=1.e-6,
+                     block_size=256, root_tol=1.e-7, max_memory=None):
+    """Spin-conserving excited-state polarizability derivatives in bohr².
+
+    The axes of derivative are atom, Cartesian displacement, i, j.
+    Also returns dipole, gradient, dipole derivative, polarizability and
+    first hyperpolarizability. UHF is analytic. UKS or an explicit step
+    uses 12 private field solves and a signed overlap check at each bias.
+    See docs/M3_UTD_RAMAN.md for step and state-selection diagnostics.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._third(td, state, True, origin, step, opts, unrestricted=True)
+
+
+def raman(td, state=1, *, hessian=None, mass=None, laser_nm=None, temperature=298.15,
+          origin=None, step=None, min_gap=1.e-6, block_size=256, root_tol=1.e-7, max_memory=None):
+    """Nonresonant Raman activities of an isolated unrestricted excited state.
+
+    Supply consistent isotope masses in u or a total Hessian in Eh/bohr²
+    if available. Check stationarity and signed frequencies before
+    interpreting the spectrum. laser_nm sets relative Stokes weights.
+    """
+    opts = dict(min_gap=min_gap, block_size=block_size, root_tol=root_tol, max_memory=max_memory)
+    return tda_response._raman(td, state, hessian, mass, laser_nm, temperature, origin, step, opts,
+                               unrestricted=True)
