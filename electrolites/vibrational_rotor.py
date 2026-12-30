@@ -201,12 +201,12 @@ def response(ff, temperature=0., *, rtol=1.e-10, max_j=512, spin=None):
     if spin is not None and len(b) == 3:
         # A fixed population of the odd doublet can give a cusp in the
         # T=0 free energy if the two transverse constants cross.
-        k, l = (spin.exchange_axis+1) % 3, (spin.exchange_axis+2) % 3
+        k, other = (spin.exchange_axis+1) % 3, (spin.exchange_axis+2) % 3
         eps = 16*np.finfo(float).eps*b.max()
-        tie = (abs(b[k]-b[l]) <= eps
-               and not np.allclose(db[k], db[l], atol=1.e-15, rtol=1.e-10))
+        tie = (abs(b[k]-b[other]) <= eps
+               and not np.allclose(db[k], db[other], atol=1.e-15, rtol=1.e-10))
         crossing = (frequency is not None
-                    and abs(frequency-b[spin.exchange_axis]-min(b[k], b[l])) <= eps)
+                    and abs(frequency-b[spin.exchange_axis]-min(b[k], b[other])) <= eps)
         if (tie or crossing) and np.any((result['temperature'] == 0.) & (result['energy'] > 0.)):
             raise ValueError('degenerate odd sector has no unique free-energy derivative at 0 K')
     gradient = result['mean_j2'] @ db

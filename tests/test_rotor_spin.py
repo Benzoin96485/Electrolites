@@ -14,7 +14,7 @@ from electrolites import vibrational_average as va
 from electrolites import vibrational_rotor as vr
 
 KB = nist.BOLTZMANN/nist.HARTREE2J
-H, D, O = 1.007825032, 2.014101778, 15.99491462
+H, D, MASS_O = 1.007825032, 2.014101778, 15.99491462
 AUTO = vr.SpinStatistics(electronic_parity=1, vibrational_parity=1)
 PROTON = replace(AUTO, isotope='1H')
 DEUTERON = replace(AUTO, isotope='2H')
@@ -273,7 +273,7 @@ def _water(mass=H, y=1.5, z=1.1):
     from electrolites._harmonic_modes import _internal
 
     x = np.array([[0., 0., 0.], [0., y, z], [0., -y, z]])
-    masses = np.array([O, mass, mass])
+    masses = np.array([MASS_O, mass, mass])
     v = _internal(x, masses)
     op = (v.reshape(3, 3, 3)[:, [0, 2, 1]]*[-1., -1., 1.]).reshape(3, 9)
     signs, axes = np.linalg.eigh(op @ v.T)
@@ -335,7 +335,7 @@ def test_reject_ambiguous_or_inconsistent_assignments():
     for spec in (DEUTERON, replace(PROTON, exchange_axis=0), replace(PROTON, odd_mode=1)):
         with pytest.raises(ValueError):
             vr.response(ff, 300., spin=spec)
-    for changes in (dict(atoms=[8, 1, 9]), dict(mass=[O, H, D]),
+    for changes in (dict(atoms=[8, 1, 9]), dict(mass=[MASS_O, H, D]),
                     dict(coords=ff['coords']+np.eye(3)*.01)):
         with pytest.raises(ValueError):
             vr.response(dict(ff, **changes), spin=AUTO)

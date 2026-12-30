@@ -115,11 +115,11 @@ def test_direct_free_energy_derivative_and_stretch(spec):
                                rtol=1.e-9, atol=8.e-16)
 
 
-@pytest.mark.parametrize('label,I', [('1H', .5), ('2H', 1)])
-def test_agrees_with_hydrogen_isotopes(label, I):
+@pytest.mark.parametrize('label,spin', [('1H', .5), ('2H', 1)])
+def test_agrees_with_hydrogen_isotopes(label, spin):
     for x in (None, .27):
         s = vr.SpinStatistics(label, electronic_parity=1, vibrational_parity=1, ortho_fraction=x)
-        spec = replace(N14, nuclear_spin=I, symmetric_fraction=x)
+        spec = replace(N14, nuclear_spin=spin, symmetric_fraction=x)
         ref, new = [vr.ensemble([.00025]*2, [0., 40., 1800.], spin=a) for a in (s, spec)]
         for key in ('free_energy', 'partition', 'mean_j2', 'last_j'):
             np.testing.assert_array_equal(ref[key], new[key])

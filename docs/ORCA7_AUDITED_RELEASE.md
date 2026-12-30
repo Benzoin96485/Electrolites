@@ -46,11 +46,12 @@ and a reproduction of an experiment are separate claims.
 | Doublet pair spaces | [NEV-PNOs and independent singles](DLPNO_NEV_DOUBLET.md) in CCSD, T0 and LED | One alpha SOMO and at least one active doubly occupied orbital. The [SOMO sign control](DLPNO_SOMO_SIGN.md) changes only the auxiliary pair. No analytic gradients in this mode. |
 | RHF pair ranks | [Gross populations, unordered thresholds and optional independent singles](DLPNO_CC_RANKS.md) for DLPNO-CCSD(T) and LED, plus [HFLD controls](DLPNO_CC_RANKS.md#hfld-controls) | Independent singles apply to energies. Analytic gradients require shared spaces. Pair ranks alone do not determine the virtual localization. |
 | Local gradients and pair selection | [Virtual Fock response](DLPNO_FOCK_RESPONSE.md) and [distant pair controls](DLPNO_DISTANT_AUDIT.md) for MP2, CC, HFLD and LED | Fixed selections. High-spin weights refer to shared spatial orbitals. The six original HFLD systems contain no distant pairs. |
-| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations, or [mixed GVPT2 states](M3_VIBRATIONAL_RESONANCE.md) with a finite ensemble. Optional classical rotation for nonlinear molecules or [quantum rigid rotation](M3_VIBRATIONAL_ROTOR.md) for linear and nonlinear systems, without permutation weights. NH₂ g-tensor corrections depend critically on magnetic origin. |
-| Electric response | [Static MP2 and double hybrids](M3_MP2_POLARIZABILITY.md) and [frequency-dependent RI-MP2](M3_MP2_DYNAMIC.md) including orbital relaxation | Real RHF and UHF for dynamic response. Undamped real and imaginary frequencies. Avoid poles. |
+| Vibrational averages | [Property derivatives, zero-point and thermal averages](M3_VIBRATIONAL_AVERAGE.md) from a VPT2 or compact cubic field, CPU and GPU | Fixed axes and harmonic occupations, or [mixed GVPT2 states](M3_VIBRATIONAL_RESONANCE.md) with a finite ensemble. Optional classical rotation for nonlinear molecules or [quantum rigid rotation](M3_VIBRATIONAL_ROTOR.md) for linear and nonlinear systems. [Spin weights](M3_ROTOR_SPIN.md) for hydrogen and water and [explicit nuclear spin](M3_ROTOR_PAIR.md) for homonuclear pairs. NH₂ g-tensor corrections depend critically on magnetic origin. |
+| Electric response | [Static MP2 and double hybrids](M3_MP2_POLARIZABILITY.md) and frequency-dependent [RI-MP2](M3_MP2_DYNAMIC.md) and [two-step double hybrids](M3_DH_DYNAMIC.md) including orbital relaxation | Real RHF, UHF, RKS and UKS references. Undamped real and imaginary frequencies. Avoid poles. |
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
+| CC2 electric response | [Dipole, static and dynamic polarizability and C₆](M3_CC2_RESPONSE.md), folded or Krylov solver on CPU and GPU | Fixed canonical RHF/UHF orbitals. Real, imaginary and damped frequencies. Dense spin-orbital doubles arrays. |
 | CCSD spin–orbit splitting | [One-electron and mean-field SOC](M6_CC_SOC_ZFS.md), including finite-field controls | The complete model requires an isolated two-electron or two-hole triplet. Truncated CCSD requires explicit selection of the constrained orientation derivative. |
 | CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. [Transverse FC and SD](M6_CC_TRANSVERSE.md) require a specified model. The intersite gauge term covers one-electron operators. |
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
@@ -210,6 +211,8 @@ python -m pytest -q -rs tests/test_mp5.py tests/test_ccsdtq.py tests/test_ccsdtq
 python -m pytest -q -rs tests/test_cc_triples.py tests/test_projected_triples.py
 python -m benchmarks.projected_triples --gpu
 python -m pytest -q -rs tests/test_cc_pcm.py
+python -m pytest -q -rs tests/test_cc2_response.py
+python -m benchmarks.cc2_response --dense --finite --poles
 python -m benchmarks.cc_pcm --gpu
 python -m benchmarks.cc_pcm --finite nh2 --gpu
 python -m pytest -q -rs tests/test_rpa.py tests/test_rpa_pcm*.py tests/test_rpa_grid_gpu.py
@@ -274,9 +277,10 @@ python -m benchmarks.dlpno_fock --molecule bh3 ch3 --complete --rotate --slope
 python -m benchmarks.dlpno_distant_audit --gpu
 python -m benchmarks.dlpno_ccsd_f12 --gpu
 python -m pytest -q -rs tests/test_vibrational_average.py tests/test_vibrational_resonance.py tests/test_vibrational_rotor.py
+python -m pytest -q -rs tests/test_rotor_spin.py tests/test_rotor_pair.py
 python -m benchmarks.vibrational_rotor hf hdo df --gpu
 python -m benchmarks.vibrational_average_orca --verify
-python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py tests/test_mp2_dynamic.py
+python -m pytest -q -rs tests/test_mp2_magnetic.py tests/test_mp2_polar.py tests/test_mp2_dynamic.py tests/test_dh_dynamic.py
 python -m benchmarks.mp2_magnetic
 python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
