@@ -162,7 +162,7 @@ def test_mean_field_settings():
         adld.dispersion(mf)
     with pytest.raises(ValueError, match='no dispersion model'):
         adld.decompose(mf)
-    with pytest.raises(NotImplementedError, match='D3 and D4'):
+    with pytest.raises(ValueError, match='nonlocal'):
         adld.decompose(mf, 'nl')
 
 

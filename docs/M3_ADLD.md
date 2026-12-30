@@ -2,10 +2,10 @@
 
 The D3 and D4 corrections in [EDA-NOCV](M3_EDA_NOCV.md) and
 [double-hybrid EDA](M3_EDA_DH.md) can be resolved by atoms, atom
-pairs and groups. All returned energies are in Hartree. This module
-covers molecular D3 and D4 dispersion. The nonlocal grid term and
-orbital-pair dispersion in local correlation methods are outside its
-scope.
+pairs and groups. All returned energies are in Hartree. This page
+covers the D3 and D4 correction in EDA. See [LED, DID and VV10](M3_ADLD_DID.md)
+for independent analyses of occupied orbital pairs, real-space densities
+and the nonlocal double integral.
 
 ## Definition
 
