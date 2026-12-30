@@ -90,7 +90,7 @@ def extract(path):
     return case
 
 
-def run(case, *, electronic=False, gpu=False, native=False):
+def run(case, *, electronic=False, gpu=False, native=False, spectral_backend='cpu'):
     """Select the printed-mode replay or an independent electronic calculation."""
     options = {k: case[k] for k in ('laser', 'gamma', 'sigma')}
     if not electronic:
@@ -98,16 +98,16 @@ def run(case, *, electronic=False, gpu=False, native=False):
             if key in case:
                 options[key] = case[key]
         return rraman.spectrum(case['mode_frequency'], case['displacement'], case['e00'],
-                               case['transition_dipole'], **options)
+                               case['transition_dipole'], backend=spectral_backend, **options)
     mol, h, mass = inputs(case)
     if 'es' in case:
         excited, he, _ = inputs(case['es'])
         return rraman.adiabatic_hessians(mol, h, excited, he,
                                          case['adiabatic_cm']/nist.HARTREE2WAVENUMBER,
-                                         case['transition_dipole'], mass=mass, **options)
+                                         case['transition_dipole'], mass=mass, backend=spectral_backend, **options)
     td = td_driver(case, mol, gpu=gpu)
     return rraman.resonance_raman(td, case['state'], hessian=None if native else h,
-                                  mass=mass, **options)
+                                  mass=mass, spectral_backend=spectral_backend, **options)
 
 
 def td_driver(case, mol, *, gpu):
@@ -180,6 +180,8 @@ def main():
     parser.add_argument('--case', action='append')
     parser.add_argument('--electronic', action='store_true')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--spectral-backend', choices=('cpu', 'gpu'), default='cpu',
+                        help='select the spectral integrator independently of electronic structure')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     args = parser.parse_args()
@@ -194,8 +196,10 @@ def main():
     electronic = args.electronic or args.gpu or args.native_hessian
     for name in args.case or rows:
         row = rows[name]
-        result = run(row, electronic=electronic, gpu=args.gpu, native=args.native_hessian)
+        result = run(row, electronic=electronic, gpu=args.gpu, native=args.native_hessian,
+                     spectral_backend=args.spectral_backend)
         print(json.dumps(dict(case=name, backend=result.get('backend', 'modes'),
+                              spectral_backend=result['spectral_backend'],
                               **compare(row, result))), flush=True)
 
 

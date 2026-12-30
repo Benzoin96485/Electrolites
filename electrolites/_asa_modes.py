@@ -1,4 +1,4 @@
-"""Mode rotations and resolved initial vibrational levels for ASA profiles."""
+"""Mode rotations and resolved vibrational levels for ASA and resonance Raman."""
 import heapq
 from collections import Counter
 from functools import cached_property
@@ -100,6 +100,15 @@ def changes(band, pairs, n, branches):
     if branches == 'all':
         paths += [tuple((i, -q) for i, q in path) for path in paths]
     return paths
+
+
+def quanta_change(paths, n):
+    """Signed changes per mode, including two equal increments for an overtone."""
+    result = np.zeros((len(paths), n), dtype=np.int8)
+    for line, path in enumerate(paths):
+        for i, q in path:
+            result[line, i] += q
+    return result
 
 
 def _recurrence(requests):
@@ -300,4 +309,4 @@ def blocks(ground, paths, ensemble, kt, states, moments, *, batch_scale=1):
             else:
                 group = [DipoleTransitions(*args, *moment) for moment in moments]
             if len(group[0].channels):
-                yield offset+group[0].channels, group
+                yield sl, offset+group[0].channels, group
