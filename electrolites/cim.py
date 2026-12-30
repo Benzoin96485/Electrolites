@@ -273,6 +273,10 @@ def _triples_share(job, f, t1, t2, u):
     from .cc_triples import _need, _outer
     xp, b, no = f.xp, f.B[0], f.nocc[0]
     ov, nv = b[:no, no:], b.shape[0]-no
+    if min(no, nv) < 2:
+        # Fewer than three occupied or virtual spin orbitals. The spin
+        # sum would cancel only to roundoff and need a large empty sector.
+        return np.zeros(len(u))
     _need(xp, job.max_memory, 8.*(11*no*nv**3+2*(no*nv)**2), 'Triples of a cluster')
     ovvv, ovov = _outer(ov, b[no:, no:]), _outer(ov, ov)
     ovoo = xp.ascontiguousarray(_outer(ov, b[:no, :no]).transpose(0, 2, 1, 3))  # [i, j, a, l]

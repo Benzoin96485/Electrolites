@@ -134,6 +134,8 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
     gradient, density = r.gradient(), r.make_rdm1()
     selected = _selection(parent, parent)
     changes = []
+    triples = parent.method.endswith('(t)')
+    t_values = {}
     rng = np.random.default_rng(740)
     xyz = rng.normal(size=(mol.natm, 3))
     xyz /= np.linalg.norm(xyz)
@@ -155,7 +157,10 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
         q = cls(displaced, **kw)
         if 'ccsd' in q.method:
             q.conv_tol = q.conv_tol_normt = 1e-12
-        en = q.kernel().e_tot
+        result = q.kernel()
+        en = result.e_tot
+        if triples:
+            t_values[label, h] = result.parts['t']
         current = _selection(parent, q)
         for key, a, b in zip(('cluster', 'tail', 'cd'), selected, current):
             if a != b:
@@ -179,6 +184,18 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
                steps=steps, analytic=analytic, fd_minus_analytic=residuals)
     if 'cc_clusters' in r.diagnostics:
         row['cc_clusters'] = r.diagnostics['cc_clusters']
+    if triples:
+        singles_doubles = dict(kw, method=parent.method[:-3])
+        sd = cls(mf, **singles_doubles).response()
+        dt = density-sd.make_rdm1()
+        values = dict(geometry=float(((gradient-sd.gradient())*xyz).sum()), ao=float((dt*off).sum()),
+                      field=float((dt*y).sum()))
+        if spin:
+            values['spin'] = float(((dt[0]-dt[1])*y).sum())
+        errors = {key: [(t_values[key, h]-t_values[key, -h])/(2*h)-values[key] for h in hs]
+                  for key, hs in steps.items()}
+        row['triples'] = dict(analytic=values, fd_minus_analytic=errors,
+                              replay=r.diagnostics['triples_error'])
     if gpu:
         device = cls(mf.to_gpu(), **kw).response()
         row['device'] = dict(backend=device.diagnostics['backend'],
@@ -187,6 +204,8 @@ def run(name, atom, basis, fitted, kw, spin=0, gpu=False):
                              replay_error=device.diagnostics['replay_error'])
         if 'cc_clusters' in device.diagnostics:
             row['device']['cc_clusters'] = device.diagnostics['cc_clusters']
+        if triples:
+            row['device']['triples_replay'] = device.diagnostics['triples_error']
     return row
 
 

@@ -246,3 +246,120 @@ are maxima in Eh/bohr.
 These controls identify the orbital response stopping criterion in
 these examples. The production derivative does not change PySCF or
 use the diagnostic dense solve.
+
+## Central triples
+
+Use `'ccsd(t)'` in the RHF example or `'uccsd(t)'` in the UHF example.
+These are perturbative triples on the canonical cluster amplitudes.
+The [central partition](M5_UCIM.md#cluster-uccsd-and-perturbative-triples)
+is an Electrolites extension of the conventional
+[Watts, Gauss and Bartlett expression](https://doi.org/10.1063/1.464480).
+There is no extra environmental triple estimate. The distant CCSD
+average or dipole correction keeps its CCSD definition. This interface
+does not include projected PNO or DLPNO triples.
+
+Use the connected and disconnected numerator tensors $W$ and $V$ of the
+[energy expression](M5_UCIM.md#cluster-uccsd-and-perturbative-triples)
+in a common spin-orbital notation for RHF and UHF. Let the projector
+$P=U^\mathsf T\operatorname{diag}(\text{central})U$ act on the **first**
+occupied slot, separately for each spin. In the fixed working frame
+write $D=F_i+F_j+F_k-F_a-F_b-F_c$, with each operator acting only on
+the indicated index. At the evaluation point $D$ is diagonal. Then
+
+$$
+ D A=W,\quad Z=W+V,\quad
+ E_{(T)}=\tfrac1{36}\langle A,P Z\rangle.
+$$
+
+The [reverse calculation](../electrolites/_cim_cc_triples.py) uses
+
+$$
+ D\Lambda_T=P Z/36,\quad
+ \mathrm dE_{(T)}=
+ \langle\Lambda_T+P A/36,\mathrm dW\rangle
+ +\langle P A/36,\mathrm dV\rangle
+ -\langle\Lambda_T,(\mathrm dD)A\rangle.
+$$
+
+$P$ is constant in this description because the frame moves with
+the localized orbitals. Those orbitals contribute their usual
+localization and HF response. In general $P$ and $D$ do not commute.
+Even when $A$ vanishes at repeated holes, the corresponding entries
+of $\Lambda_T$ can contribute to off-diagonal Fock derivatives.
+For $M_i=\operatorname{mat}_i(\Lambda_T)\operatorname{mat}_i(A)^\mathsf T$
+with all other indices flattened into columns, the occupied source is
+$-\operatorname{sym}(M_i+2M_j)$ and the virtual source is
+$3\operatorname{sym}(M_a)$. Only $j,k$ are equivalent after projection.
+The $W,V$ sources feed the same CCSD transpose solve used above,
+including the singles and doubles amplitudes and all three integral
+sectors. This avoids divisions by **internal** orbital splittings.
+The code excludes spin-forbidden denominators before division.
+
+The response streams one fixed $k$ at a time. The largest numerator
+and denominator blocks scale as $O(n_o^2 n_v^3)$ in combined spin
+dimensions. Additional storage includes the spin-expanded
+$ooov$, $oovv$, $ovvv$ blocks and their adjoints. A memory estimate is
+checked before this expansion. When less than three spin-conserving
+excitations are possible the triples contribution is exactly zero.
+`r.diagnostics['cc_clusters']` reports each cluster's central
+`triples` scalar. Both the individual and summed values must agree
+with the energy calculation within $2\times10^{-9}$ Eh. The summed
+difference is `r.diagnostics['triples_error']`.
+
+## Triples checks
+
+```sh
+python -m pytest -q tests/test_cim_triples_grad.py
+python -m benchmarks.cim_cc_grad --gpu --triples --json /scratch/cim_triples_grad.json
+python -m benchmarks.cim_cc_grad --gpu --triples --unrestricted --json /scratch/ucim_triples_grad.json
+python -m benchmarks.cim_cc_grad --native --json /scratch/cim_cc_native.json
+```
+
+The independent complete-domain controls use exact integrals, one
+frozen core and separately converged PySCF CCSD plus `ccsd_t()` at
+each geometry. Total energy differences are below $5.1\times10^{-13}$
+Eh and isolated triples differences below $3.4\times10^{-15}$ Eh.
+The following directional derivatives are in Eh/bohr.
+
+| Model | Analytic | .0004 bohr | .0002 bohr | .0001 bohr |
+|---|---:|---:|---:|---:|
+| H₂O–He, RHF | −.0025549778880 | −.0025549802807 | −.0025549788063 | −.0025549786642 |
+| NH₂–He, UHF | .0071966083376 | .0071966065462 | .0071966077897 | .0071966085002 |
+
+Across the [five RHF](../benchmarks/data/cim_triples_grad.json) and
+[six UHF](../benchmarks/data/ucim_triples_grad.json) split geometries
+above, all 156 nonzero displacements retained matched selections.
+To resolve the small triples increment, the benchmark compares the
+difference of the two analytic responses, CCSD(T) minus CCSD, to a
+difference quotient of `result.parts['t']` alone. Each table entry
+is the maximum absolute discrepancy over both step sizes.
+
+| Quantity | Geometry, Eh/bohr | Off-diagonal AO | Electric field, au | Spin field, au |
+|---|---:|---:|---:|---:|
+| RHF total | 2.86e−9 | 9.41e−9 | 3.39e−8 | — |
+| RHF (T) | 1.01e−11 | 3.75e−10 | 2.11e−9 | — |
+| UHF total | 3.26e−9 | 6.50e−9 | 4.08e−8 | 1.92e−8 |
+| UHF (T) | 1.29e−11 | 7.55e−11 | 1.54e−10 | 4.33e−10 |
+
+With the RI He₄ chain's AO cutoff, the central (T) directional
+derivative was $-8.396\times10^{-6}$ Eh/bohr, within $2.05\times10^{-12}$
+of the displaced energies. For the alpha-only H₃ quartet, the
+correction was $-3.51\times10^{-11}$ Eh and its slope
+$-2.72\times10^{-11}$ Eh/bohr, within $2.61\times10^{-17}$ of the
+differences. The maximum total translation residual was
+$2.07\times10^{-14}$ Eh/bohr. On the same determinants A100 and host
+gradients agreed within $1.88\times10^{-13}$ Eh/bohr and AO densities
+within $5.44\times10^{-12}$. Separate tests rediagonalize exactly
+degenerate occupied and virtual blocks under off-diagonal perturbations,
+including a zero spin-forbidden gap. They also check the closed-shell
+limit and the frozen-core (T) density against PySCF energy differences
+in electric and opposite-spin fields.
+
+The [eight independent GPU4PySCF SCFs](../benchmarks/data/cim_cc_native.json)
+cover both CCSD and CCSD(T), RI and exact, on H₂O–He and NH₂–He with a
+1.95 Å cutoff and dipole tail. The maximum GPU occupied–virtual Fock
+residual was $3.55\times10^{-8}$ Eh. Relative to independently
+converged PySCF determinants the total energies, gradients and relaxed
+densities differed by at most $5.48\times10^{-11}$ Eh,
+$4.67\times10^{-8}$ Eh/bohr and $1.54\times10^{-7}$, respectively.
+These figures include reference differences as well as backend errors.
