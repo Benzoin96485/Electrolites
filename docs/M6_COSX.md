@@ -1,10 +1,12 @@
-# M6: seminumerical exchange, RIJCOSX (A01, D02)
+# M6 seminumerical exchange with RI-J (A01, D02)
 
-This covers row A01 of the [development plan](Electrolites_Next_Development_Plan.md)
-(COSX and RIJCOSX, not COSX26 or COS-BUPO/J) and row D02 (RI-MP2 gradients on
-a RIJCOSX reference). One function turns a mean-field object into its RIJCOSX
-version: the Coulomb matrix by density fitting without stored three-center
-integrals, the exchange matrix by integration over a grid.
+Rows A01 and D02 of the [development plan](Electrolites_Next_Development_Plan.md)
+cover chain-of-spheres exchange and RI-MP2 gradients on a RIJCOSX reference.
+The SCF uses direct density fitting for Coulomb and grid integration for exchange.
+The [fit and screening audit](M6_COSX_AUDIT.md) gives the new variational
+option and independent CPU engine. The [RI-MP2 response](M6_COSX_MP2.md)
+and [ORCA energy/gradient controls](M6_COSX_ORCA7.md) cover the new CPU
+solver, its GPU comparison and measured limits of the external reference.
 
 ```python
 import electrolites
@@ -16,7 +18,8 @@ g = mf.nuc_grad_method().kernel()
 electrolites.enable('dfmp2_grad')                  # D02, GPU
 from gpu4pyscf.mp.dfmp2 import DFMP2
 pt = DFMP2(cosx(mol.RHF().to_gpu()).run(), auxbasis='def2-tzvp-ri')
-pt.kernel(); pt.Gradients().kernel()
+pt.kernel()
+pt.Gradients().kernel()
 ```
 
 | argument of `cosx` | default | meaning |
@@ -24,15 +27,18 @@ pt.kernel(); pt.Gradients().kernel()
 | `auxbasis` | `def2-universal-jfit` | Coulomb fitting basis |
 | `level`, `final_level` | 1, 2 | grid of the first iterations, grid on which the SCF converges (0 to 7) |
 | `tol` | 1e-12 | screening threshold (GPU) |
-| `fit_ovlp` | `True` | overlap fitting |
+| `fit_ovlp` | `True` | `'symmetric'`, `'variational'` or `'none'` |
+| `relative_tol` | `False` | normalize small density increments for K screening |
+| `grid_switch` | `None` | use the backend threshold, or set 0 to converge both grids |
+| `rebuild_every` | `None` | use the backend interval, or set 1 for full builds |
 
 `Exchange(mol, level)` is the GPU engine by itself, with `get_k`, `grad` and
 `fit_error` (max of the overlap error on the grid). `energy_on_grid(mf, level)`
 adds a one-step K on another grid to a converged energy.
 
-On the CPU, `cosx` configures PySCF's `pyscf.sgx` (`pjs=True`), which is already
-complete. GPU4PySCF 1.8.1 has no seminumerical exchange. The GPU engine and its
-kernels are new here.
+The CPU SCF uses PySCF 2.13 `pyscf.sgx` with `pjs=True` and a local driver.
+`HostExchange` uses blocked libcint integrals independently. The GPU engine
+uses the bundled CUDA kernels on GPU4PySCF 1.8.1.
 
 ## Equations
 
@@ -47,16 +53,17 @@ A_{\mu\nu}(g)=(\mu|v(|r-g|)|\nu),$$
 $$K_{\mu\nu}=\mathrm{sym}\sum_g w_g X_\mu(g)G_\nu(g).$$
 
 The factor $1/2$ in $P$ puts the fit on both sides of K in a symmetric way.
-Then $T(D)=\mathrm{tr}(D\,K[D])$ is quadratic in $D$ and K is its derivative. The SCF
+Then $T(D)=\mathrm{tr}(D\,K[D])$ is quadratic in $D$ and its derivative is $2K$. The SCF
 is therefore variational on a fixed grid, and the gradient needs no orbital
 response. For a general matrix, $K[D^T]=K[D]^T$ is enforced.
 
-This is PySCF's form and not the published one. Helmich-Paris and co-workers
+This default agrees with PySCF's symmetric fit. Helmich-Paris and co-workers
 fit one side only, $K=\mathrm{sym}\sum_g w_g (R^T\phi)_\mu G_\nu$ with $R=(S^n)^{-1}S$ and
-$F$ from the unfitted orbitals. This reproduces the overlap exactly, ours to first
-order in $S^n-S$. The energies agree to first order, but the published K is
-not exactly the derivative of its energy. At a fixed density, def2-TZVP, the
-one-sided form gives these energy errors:
+$F$ from the unfitted orbitals. This reproduces the overlap exactly. The
+default reproduces it to first order in $S^n-S$. The energies agree to first
+order. For the published K the scalar derivative includes an adjoint term,
+implemented by `fit_ovlp='variational'`. These historical fixed-density
+def2-TZVP energy errors also apply to that scalar.
 
 | level | H2CO, symmetric | H2CO, one-sided | glycine, symmetric | glycine, one-sided |
 |---|---|---|---|---|
@@ -100,11 +107,11 @@ the shells by spheres outside which a basis function is negligible.
 **Incremental builds.** The errors of the skipped terms add up. With `tol` 1e-10 one K matrix
 has an energy error of 1e-9 Eh, but the SCF of penicillin V in def2-TZVPD stalled
 at an orbital gradient of 3e-4. Full builds or `tol` 1e-12 removed this (12
-cycles, as with exact K), so 1e-12 is the default. K is also rebuilt in full every 10 cycles
-and when the grid changes.
+cycles, as with exact K), so 1e-12 is the GPU default. By default K is
+rebuilt in full every 10 cycles on GPU, every 5 on CPU and on grid changes.
 
-**RI-MP2 gradient.** `electrolites.dfmp2_grad` works on the COSX object without
-changes: its response equations use `gen_response`, and its
+**GPU RI-MP2 gradient.** The response equations in `electrolites.dfmp2_grad`
+use `gen_response` on the COSX object, and the
 derivative of $\mathrm{tr}(D\,K[P])$ comes from the bilinear form of `Exchange.grad`.
 The CPSCF, the orbitals and the gradient all use the final SCF grid. ORCA uses separate
 grids for these steps.
@@ -179,7 +186,7 @@ after the SCF. DEFGRID2 and DEFGRID3 use the angular schemes 1, 2, 3 and 2, 3, 4
 iterations, the converged SCF and the final energy, so level 2 and level 3 match the final one. The effect of each of these was not separated. For RI-MP2 the reference on our side is level 7
 and not exact K. ORCA printed "legacy implementation" for these COSX runs, so its newer code was not compared.
 
-## Timings
+## Historical timings from the original implementation
 
 One A100 (80 GB) with `patch_all()`, `benchmarks/cosx.py time`. Seconds for one K build of an RHF
 density. The DF column is DF K with stored integrals on the GPU.
@@ -237,9 +244,10 @@ and for the SCF. An exact SCF was not timed.
 - `energy_on_grid` is not variational on the new grid and has no gradient. Helmich-Paris and
   co-workers left this step out for the binding energies of a complex of 320 atoms, because it caused large errors.
 - TDDFT, NMR, coupled cluster and other modules on a COSX object were not tested. Neither were heavy
-  elements with ECPs, meta-GGA hybrids, NLC functionals, or frozen-core RI-MP2.
-- D02 has no separate grids for the MP2 response and runs on the GPU only. A full double-hybrid energy expression was not
-  tested; the UKS test adds the plain PT2 energy.
+  elements with ECPs, meta-GGA hybrids or NLC functionals.
+- D02 uses the converged grid for the MP2 response. The [dense CPU path](M6_COSX_MP2.md)
+  covers molecular RHF and UHF. The GPU UKS test adds plain PT2 energy.
+  A full double-hybrid energy expression remains untested.
 - COSX26 and COS-BUPO/J are not implemented.
 
 ## Sources
@@ -252,6 +260,8 @@ stages and options. The working equations and the CPU path are those of PySCF's 
 - B. Helmich-Paris, B. de Souza, F. Neese, R. Izsák, J. Chem. Phys. 155, 104109 (2021), [10.1063/5.0058766](https://doi.org/10.1063/5.0058766): improved grids, one-sided overlap fitting.
 - H. Laqua, J. Kussmann, C. Ochsenfeld, J. Chem. Phys. 149, 204111 (2018), [10.1063/1.5049435](https://doi.org/10.1063/1.5049435): grid partition.
 
-The article of 2021 was read and compared: overlap fitting, grids and
-screening are described above. It has no one-center correction, and neither has this module. The other articles were
-not read; they are cited for the origin of the methods.
+The 2009 and 2021 articles were checked for this audit. The 2021 article
+specifies the one-sided placement, grids and shell screening. It has no
+one-center correction, and neither has this module. The 2011 and 2018
+references here identify prior work. Their full texts were not used for
+this release. See the [audit](M6_COSX_AUDIT.md) for the exact scope.

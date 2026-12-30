@@ -60,10 +60,10 @@ def test_grids_have_the_published_angular_schemes():
     assert got == table
 
 
-def test_overlap_fit_against_the_published_form():
-    """The published fit puts S Sn^-1 on one side of K only.  Both forms give
-    the same energy to first order in Sn - S, but only the symmetric one is
-    the derivative of its energy."""
+def test_pyscf_overlap_fit_scalar_and_derivative():
+    """PySCF's inner-only fit has the scalar energy of the outer-only fit.
+    Among these two PySCF settings, only the symmetric fit is self-adjoint.
+    The independent matrix comparison is in test_cosx_variational.py."""
     mol = mole(H2CO)
     mf = mol.RHF().run()
     dm, exact = mf.make_rdm1(), mf.get_k()

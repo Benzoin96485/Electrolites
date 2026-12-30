@@ -8,10 +8,10 @@ See ``docs/M6_COSX.md`` for the equations.  In short, with the fitted orbitals
     G_m(g) = sum_n A_mn(g) F_n(g),   A_mn(g) = (m| v(|r - g|) |n)
     K_mn   = sym sum_g w_g X_m(g) G_n(g)
 
-The energy is quadratic in D and K is its derivative, so the SCF is
-variational on a fixed grid and the gradient needs no orbital response.  It is
-the formulation of ``pyscf.sgx`` with ``pjs=True``, which is also the CPU path
-here.
+For the default symmetric fit the derivative of tr(D K[D]) is 2 K.
+This is the formulation of PySCF SGX with pjs=True.  The alternative
+fit_ovlp='variational' preserves the one-sided energy exactly while using
+the self-adjoint part of its K in SCF. See docs/M6_COSX_AUDIT.md.
 
     from electrolites.cosx import cosx
     mf = cosx(mol.RKS(xc='wb97x').to_gpu()).run()
@@ -26,7 +26,14 @@ import numpy as np
 from pyscf import lib
 from pyscf.gto.mole import ANG_OF, ATOM_OF, NPRIM_OF, PTR_COEFF, PTR_EXP, cart2sph
 
+from ._cosx_common import (check_level, check_relative, check_tol, cosx_grids,
+                           densities, fit_mode, get_grid, operators,
+                           positive_int, weight_response)
+from ._cosx_cpu import HostExchange, cpu_cosx
 from ._paths import CUDA_DIR, DATA_DIR
+
+__all__ = ['cosx', 'Exchange', 'HostExchange', 'cosx_grids', 'energy_on_grid',
+           'exchange_factors', 'tile_order']
 
 NPT = 64                        # grid points per tile, cosx.cu
 LMAX = 4
@@ -35,21 +42,10 @@ AO_CUT = 1e-10                  # sqrt(w) |phi| below this is dropped
 
 
 # ------------------------------------------------------------------ grids
-def cosx_grids(mol, level):
-    """PySCF's pruned COSX grid (levels 0, 1, 2, ... are the angular schemes
-    1, 2, 3, ... of J. Chem. Phys. 155, 104109 (2021)) as (coords, weights, atom index, grids)
-    without its padding points."""
-    from pyscf.sgx.sgx_jk import SGX_RAD_GRIDS, get_gridss
-    if not 0 <= level < len(SGX_RAD_GRIDS):
-        raise ValueError(f'COSX grid level must be 0..{len(SGX_RAD_GRIDS) - 1}')
-    grids = get_gridss(mol, level, 1e-10, use_opt_grids=True)
-    keep = grids.atm_idx >= 0
-    return grids.coords[keep], grids.weights[keep], grids.atm_idx[keep], grids
-
-
 def tile_order(coords, size=NPT):
     """A permutation that splits points into compact tiles of ``size``
     neighbours, by recursive bisection along the longest box edge."""
+    size = positive_int(size, 'tile size')
     order = np.arange(len(coords))
     todo, done = [(0, len(coords))], np.empty_like(order)
     while todo:
@@ -127,22 +123,27 @@ class Exchange:
     """Seminumerical K, and the derivative of tr(D K[D]), on one grid.
 
     ``tol`` is the screening threshold: a shell pair is skipped on a tile when
-    a rigorous bound of its integrals times max_g w |phi| |F| is below it."""
+    an estimate based on its primitive potential bound and max_g w |phi| |F|
+    is below it. With relative_tol=True small matrices are normalized before
+    screening. This keeps the K error proportional to the density increment.
+    The one-sided mode is provided for fixed-density diagnostics only."""
 
-    def __init__(self, mol, level=2, tol=1e-12, fit_ovlp=True, grids=None):
+    def __init__(self, mol, level=2, tol=1e-12, fit_ovlp=True, grids=None,
+                 relative_tol=False):
         import cupy as cp
         from gpu4pyscf.dft.numint import _GDFTOpt
-        if mol.has_ecp_soc():
-            raise NotImplementedError('COSX with a spin-orbit ECP')
-        self.mol, self.level, self.tol = mol, level, tol
-        self.fit_ovlp = fit_ovlp
+        if mol.has_ecp_soc() or hasattr(mol, 'lattice_vectors'):
+            raise NotImplementedError('COSX needs a scalar molecular Hamiltonian')
+        self.mol, self.level, self.tol = mol, level, check_tol(tol, 'tol')
+        self.mode = fit_mode(fit_ovlp)
+        self.fit_ovlp = self.mode != 'none'
+        self.relative_tol = check_relative(relative_tol)
         self.opt = _GDFTOpt.from_mol(mol)
         smol = self.smol = self.opt._sorted_mol
         self.ls = smol._bas[:, ANG_OF]
         if self.ls.max() > LMAX:
             raise NotImplementedError(f'COSX on the GPU supports l <= {LMAX}')
-        coords, weights, atm, self.grids = (
-            cosx_grids(mol, level) if grids is None else grids)
+        coords, weights, atm, self.grids = get_grid(mol, level, grids, self.fit_ovlp)
         idx = tile_order(coords)
         npad = -len(idx) % NPT
         idx = np.append(idx, np.repeat(idx[-1:], npad))
@@ -276,8 +277,14 @@ class Exchange:
         self.sn = sn = .5 * (sn + sn.T)
         s = self.ovlp = self.opt.sort_orbitals(
             cp.asarray(self.mol.intor_symmetric('int1e_ovlp')), axis=[0, 1])
-        self.sns = cp.linalg.solve(sn, s)
+        import cupyx
+        with cupyx.errstate(linalg='raise'):
+            self.sns = cp.linalg.solve(sn, s)
+        if not cp.isfinite(self.sns).all():
+            raise np.linalg.LinAlgError('COSX numerical overlap is singular')
         self.proj = .5 * (self.sns + cp.eye(nao))
+        if self.mode in ('variational', 'one-sided'):
+            self.delta = self.proj - cp.eye(nao)
 
     def fit_error(self):
         """max |Sn - S|, a cheap check of the grid."""
@@ -377,47 +384,50 @@ class Exchange:
         return lib.prange(0, self.npts, min(max(n, AO_BLOCK), 65536))
 
     # -------------------------------------------------------------- public
-    def _ops(self, omega, lr_factor, sr_factor):
-        """v = sr erfc(w r)/r + lr erf(w r)/r = sr/r + (lr - sr) erf(w r)/r."""
-        from gpu4pyscf.scf.jk import _check_rsh_factors
-        omega, lr, sr = _check_rsh_factors(self.mol, omega, lr_factor, sr_factor)
-        return float(sr), float(lr - sr), abs(float(omega))
-
     def get_k(self, dms, hermi=1, omega=None, lr_factor=None, sr_factor=None):
         """K_mn = sum_kl (mk|nl) D_kl for real AO densities (n, nao, nao) or
         (nao, nao); omega > 0 alone gives the erf, omega < 0 the erfc part."""
         import cupy as cp
-        ops = self._ops(omega, lr_factor, sr_factor)
-        dms = cp.asarray(dms)
-        if dms.dtype.kind == 'c':
-            raise NotImplementedError('COSX needs real density matrices')
-        shape = dms.shape
-        nao = shape[-1]
-        dms = dms.reshape(-1, nao, nao)
+        ops = operators(self.mol, omega, lr_factor, sr_factor)
+        dms, shape = densities(cp, dms, self.mol.nao, hermi)
+        if self.relative_tol:
+            # Each density can have a different scale, including in UHF.
+            scale = cp.minimum(1., abs(dms).max(axis=(1, 2), keepdims=True))
+            scale = cp.where(scale == 0., 1., scale)
+            dms = dms / scale
         if hermi == 0:                  # keeps K[D^T] = K[D]^T
             dms = cp.concatenate((dms, dms.transpose(0, 2, 1)))
         out = cp.empty_like(dms)
         for i in range(0, len(dms), 2):
-            out[i:i + 2] = self._get_k(dms[i:i + 2], ops)
+            batch = dms[i:i + 2]
+            if self.mode == 'one-sided':
+                out[i:i + 2] = self._get_k(batch, ops, self.sns, None)
+            else:
+                out[i:i + 2] = self._get_k(batch, ops, self.proj, self.proj)
+                if self.mode == 'variational':
+                    # B(P,P)-B(P-I,P-I) = [B(R,I)+B(I,R)]/2.
+                    out[i:i + 2] -= self._get_k(batch, ops, self.delta, self.delta)
         if hermi == 0:
             n = len(out) // 2
             out = .5 * (out[:n] + out[n:].transpose(0, 2, 1))
         else:
             sign = -1 if hermi == 2 else 1
             out = .5 * (out + sign * out.transpose(0, 2, 1))
+        if self.relative_tol:
+            out *= scale
         return out.reshape(shape)
 
-    def _fitted_dm(self, dms):
+    def _fitted_dm(self, dms, proj):
         """F = sum_l dt[:, l] phi_l with the fitted orbitals."""
         import cupy as cp
         d = cp.stack([self.opt.sort_orbitals(x, axis=[0, 1]) for x in dms])
         dt = d.transpose(0, 2, 1)
-        return d, dt if self.proj is None else dt @ self.proj.T
+        return d, dt if proj is None else dt @ proj.T
 
-    def _get_k(self, dms, ops):
+    def _get_k(self, dms, ops, outer, inner):
         import cupy as cp
         n, nao = dms.shape[:2]
-        _, dt = self._fitted_dm(dms)
+        _, dt = self._fitted_dm(dms, inner)
         k = cp.zeros((n, nao, nao))
         for p0, p1 in self._chunks(n, 5):
             f = cp.empty((n, nao, p1 - p0))
@@ -434,23 +444,38 @@ class Exchange:
             for (q0, q1), (ao, idx) in zip(lib.prange(p0, p1, AO_BLOCK), aos):
                 for i in range(n):
                     k[i][idx] += ao @ g[i, :, q0 - p0:q1 - p0].T
-        if self.proj is not None:
-            k = self.proj.T @ k
+        if outer is not None:
+            k = outer.T @ k
         return cp.stack([self.opt.unsort_orbitals(x, axis=[0, 1]) for x in k])
 
     def grad(self, dms, omega=None, lr_factor=None, sr_factor=None):
         """d/dR sum_n tr(D_n K[D_n]) at fixed symmetric D, (natm, 3), with the
         response of the grid points, their weights and the overlap fit."""
         import cupy as cp
-        ops = self._ops(omega, lr_factor, sr_factor)
-        dms = cp.asarray(dms)
-        nao = dms.shape[-1]
-        dms = dms.reshape(-1, nao, nao)
-        if len(dms) > 2:
-            return sum(self.grad(dms[i:i + 2], omega, lr_factor, sr_factor)
-                       for i in range(0, len(dms), 2))
-        n = len(dms)
-        d, dt = self._fitted_dm(dms)
+        ops = operators(self.mol, omega, lr_factor, sr_factor)
+        dms, _ = densities(cp, dms, self.mol.nao, gradient=True)
+        result = np.zeros((self.mol.natm, 3))
+        for i in range(0, len(dms), 2):
+            batch = dms[i:i + 2]
+            if self.relative_tol:
+                scale = float(abs(batch).max())
+                if scale == 0.:
+                    continue
+                scale = min(scale, 1.)
+                batch = batch / scale
+            else:
+                scale = 1.
+            g = self._grad(batch, ops, self.proj)
+            if self.mode in ('variational', 'one-sided'):
+                # Both have the same scalar at symmetric D. d(P-I)=dP.
+                g -= self._grad(batch, ops, self.delta)
+            result += (scale ** 2) * g
+        return result
+
+    def _grad(self, dms, ops, proj):
+        import cupy as cp
+        n, nao = dms.shape[:2]
+        d, dt = self._fitted_dm(dms, proj)
         eg = cp.zeros(self.npts)               # dE/dw_g
         xg = cp.zeros((3, self.npts))          # dE/dr_g
         eao = cp.zeros((3, nao))
@@ -508,20 +533,7 @@ class Exchange:
         for ang, g in self.groups.items():
             np.add.at(de, g['atm'], esh[ang].get())
         np.add.at(de, self.atm_idx, xg.T.get())
-        return de + self._weight_response(eg.get())
-
-    def _weight_response(self, eg):
-        """sum_g (dw_g/dR) eg."""
-        from pyscf.grad.rks import get_dw_partition_sorted
-        de = np.zeros((self.mol.natm, 3))
-        blk = max(NPT, int(2e8 / self.mol.natm / 24))
-        for p0, p1 in lib.prange(0, self.npts, blk):
-            w1 = get_dw_partition_sorted(
-                self.mol, self.atm_idx[p0:p1], self.coords[p0:p1],
-                self.weights[p0:p1], self.grids.radii_adjust,
-                self.grids.atomic_radii)
-            de += np.einsum('xag,g->ax', w1, eg[p0:p1])
-        return de
+        return de + weight_response(self, eg.get())
 
 
 # -------------------------------------------------------------------- SCF
@@ -533,41 +545,53 @@ class _COSXHF:
 
     __name_mixin__ = 'COSX'
     _keys = {'with_df', 'level', 'final_level', 'cosx_tol', 'grid_switch',
-             'rebuild_every', 'fit_ovlp'}
+             'rebuild_every', 'fit_ovlp', 'relative_tol'}
 
-    def __init__(self, mf, with_df, level, final_level, tol, fit_ovlp):
+    def __init__(self, mf, with_df, level, final_level, tol, fit_ovlp,
+                 relative_tol, grid_switch, rebuild_every):
         self.__dict__.update(mf.__dict__)
         self.with_df = with_df
         self.level, self.final_level = level, final_level
         self.cosx_tol, self.fit_ovlp = tol, fit_ovlp
-        self.grid_switch = .02
-        self.rebuild_every = 10
+        self.relative_tol = relative_tol
+        self.grid_switch = .02 if grid_switch is None else grid_switch
+        self.rebuild_every = 10 if rebuild_every is None else rebuild_every
         self.direct_scf = True
         self._eri = None
         self._engines = {}
         self._coarse, self._nbuild = False, 0
+        self._last_grid = None
 
     def engine(self, level=None):
         """The ``Exchange`` object of a grid level (the current one)."""
         if level is None:
             level = self.level if self._coarse else self.final_level
-        key = level, self.cosx_tol, self.fit_ovlp
+        key = level, self.cosx_tol, self.fit_ovlp, self.relative_tol
         if key not in self._engines:
+            if fit_mode(self.fit_ovlp) == 'one-sided':
+                raise ValueError('one-sided COSX is not self-adjoint in SCF')
             self._engines.clear()
             self._engines[key] = Exchange(self.mol, level, self.cosx_tol,
-                                          self.fit_ovlp)
+                                          self.fit_ovlp, relative_tol=self.relative_tol)
         return self._engines[key]
 
     def reset(self, mol=None):
         super().reset(mol)
         self.with_df.reset(self.mol)
         self._engines = {}
+        self._last_grid = None
         return self
 
     def scf(self, dm0=None, **kwargs):
         self._coarse, self._nbuild = self.level != self.final_level, 0
+        self._last_grid = None
         try:
-            return super().scf(dm0, **kwargs)
+            e = super().scf(dm0, **kwargs)
+            if self.converged and self._coarse:
+                self._coarse, self._nbuild = False, 0
+                self._last_grid = None
+                e = super().scf(self.make_rdm1(), **kwargs)
+            return e
         finally:
             self._coarse = False
     kernel = scf
@@ -579,12 +603,18 @@ class _COSXHF:
         if not full and self._coarse and float(
                 abs(dm - dm_last).max()) < self.grid_switch:
             self._coarse, full = False, True
+        key = (self.level if self._coarse else self.final_level,
+               self.cosx_tol, self.fit_ovlp, self.relative_tol)
+        if key != self._last_grid:
+            full = True
         self._nbuild = 0 if full else self._nbuild + 1
         if self._nbuild >= self.rebuild_every:
             self._nbuild, full = 0, True
         if full:
             dm_last = vhf_last = None
-        return super().get_veff(mol, dm, dm_last, vhf_last, hermi)
+        result = super().get_veff(mol, dm, dm_last, vhf_last, hermi)
+        self._last_grid = key
+        return result
 
     def get_j(self, mol=None, dm=None, hermi=1, omega=None):
         if omega:
@@ -618,7 +648,7 @@ class _COSXHF:
     def undo_cosx(self):
         """The parent mean-field object with exact integrals."""
         obj = lib.view(self, lib.drop_class(self.__class__, _COSXHF))
-        for key in (*self._keys, '_engines', '_coarse', '_nbuild'):
+        for key in (*_COSXHF._keys, '_engines', '_coarse', '_nbuild', '_last_grid'):
             obj.__dict__.pop(key, None)
         return obj
 
@@ -661,23 +691,36 @@ def _j_grad(mf, dm):
 
 
 def cosx(mf, auxbasis='def2-universal-jfit', level=1, final_level=2, tol=1e-12,
-         fit_ovlp=True):
+         fit_ovlp=True, *, relative_tol=False, grid_switch=None,
+         rebuild_every=None):
     """RIJCOSX version of an RHF, UHF, RKS or UKS object of PySCF or GPU4PySCF.
 
     The SCF starts on grid ``level`` and converges on ``final_level``, so its
-    energy is variational there and the gradient is its exact derivative.  The
-    screening errors of incremental builds add up: ``tol`` = 1e-10 is enough
-    for one K matrix, but stalls the SCF of larger molecules.  On the CPU this configures PySCF's own ``pyscf.sgx``."""
+    energy is stationary there up to SCF and screening errors. The default
+    symmetric overlap fit agrees with PySCF SGX. 'variational' gives the
+    energy of the published one-sided fit and its self-adjoint Fock operator.
+    Set relative_tol=True to normalize small K increments before screening.
+    tol controls CUDA screening. CPU uses PySCF's direct_scf_tol and SGX.
+    rebuild_every=1 forces full builds. grid_switch=0 forces two SCFs
+    when the coarse and fine grids differ.
+    """
     from pyscf import scf as cpu_scf
+    level, final_level = check_level(level), check_level(final_level)
+    tol = check_tol(tol, 'tol')
+    mode = fit_mode(fit_ovlp)
+    if mode == 'one-sided':
+        raise ValueError("one-sided COSX is not self-adjoint, use 'variational' for SCF")
+    if grid_switch is not None:
+        grid_switch = check_tol(grid_switch, 'grid_switch')
+    if rebuild_every is not None:
+        rebuild_every = positive_int(rebuild_every, 'rebuild_every')
+    relative_tol = check_relative(relative_tol)
     if level > final_level:
         raise ValueError('final_level must not be below level')
     if isinstance(mf, cpu_scf.hf.SCF):
         _check_method(mf, cpu_scf)
-        from pyscf.sgx.sgx import sgx_fit
-        out = sgx_fit(mf, auxbasis, pjs=True)
-        out.with_df.grids_level_i, out.with_df.grids_level_f = level, final_level
-        out.with_df.fit_ovlp = fit_ovlp
-        return out
+        return cpu_cosx(mf, auxbasis, level, final_level, mode, relative_tol,
+                        grid_switch, rebuild_every)
     if not type(mf).__module__.startswith(('gpu4pyscf', 'electrolites', 'pyscf')) \
             or not hasattr(mf, 'get_veff'):
         raise TypeError('expected a PySCF or GPU4PySCF mean-field object')
@@ -688,7 +731,8 @@ def cosx(mf, auxbasis='def2-universal-jfit', level=1, final_level=2, tol=1e-12,
     if isinstance(mf, _COSXHF):
         raise ValueError('COSX is already applied')
     _check_method(mf, scf)
-    new = _COSXHF(mf, DF(mf.mol, auxbasis), level, final_level, tol, fit_ovlp)
+    new = _COSXHF(mf, DF(mf.mol, auxbasis), level, final_level, tol, fit_ovlp,
+                  relative_tol, grid_switch, rebuild_every)
     return lib.set_class(new, (_COSXHF, mf.__class__))
 
 
@@ -727,14 +771,17 @@ def energy_on_grid(mf, level):
     if not gpu and not hasattr(mf, 'undo_sgx'):
         raise TypeError('expected an object made by cosx()')
     if gpu:
-        new = Exchange(mf.mol, level, mf.cosx_tol, mf.fit_ovlp)
+        new = Exchange(mf.mol, level, mf.cosx_tol, mf.fit_ovlp,
+                       relative_tol=mf.relative_tol)
         old = mf.engine()
         dm = dm.view(type(new.w))
         diff = [new.get_k(dm, 1, w) - old.get_k(dm, 1, w)
                 for _, w in exchange_factors(mf)]
     else:
-        new = cosx(mf.undo_sgx(), mf.auxbasis, level, level)
-        new.with_df.fit_ovlp = mf.with_df.fit_ovlp
+        fit = ('variational' if getattr(mf.with_df, 'variational', False)
+               else mf.with_df.fit_ovlp)
+        new = cosx(mf.undo_sgx(), mf.auxbasis, level, level, fit_ovlp=fit,
+                   relative_tol=getattr(mf.with_df, 'relative_tol', False))
         new.with_df.build(level)
         diff = [new.with_df.get_jk(dm, 1, with_j=False, omega=w or None)[1]
                 - mf.with_df.get_jk(dm, 1, with_j=False, omega=w or None)[1]
