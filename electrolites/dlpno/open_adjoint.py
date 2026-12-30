@@ -182,7 +182,7 @@ class OpenAdjoint(RefUDLPNO2):
         co = inputs.c[:, :inputs.n[0]]
         l = inputs.lmo
         p = np.eye(len(s)) - co @ (co.T @ s)
-        p = p / np.sqrt(np.diag(p.T @ s @ p))[None, :]
+        p = su.normalize_paos(p, s)
         fa, fb = inputs.f[0], inputs.f[1]
         fav = .5*(fa+fb)
         self.orb = SimpleNamespace(C_lmo=l, C_pao=p, S_pao=p.T @ s @ p,

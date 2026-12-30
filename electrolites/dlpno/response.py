@@ -35,7 +35,7 @@ def _values(x):
 
 
 def orthocanonicalize(s, f, cut):
-    nrm = 1 / np.sqrt(np.diag(s))
+    nrm = su.domain_scale(s)
     sn = s * nrm[:, None] * nrm[None, :]
     piv = sorted(su.pivoted_cholesky(_host(primal(sn)), cut))
     e, u = eigh(sn[np.ix_(piv, piv)])
@@ -168,7 +168,7 @@ class ResponseDLPNO(RefDLPNO):
         s, f = self._dual(r.s, d.ds), self._dual(r.f, d.df)
         co, cl = self._dual(r.co, d.dc), self._dual(r.l, d.dl)
         p = np.eye(len(s)) - co @ co.T @ s
-        p = p / np.sqrt(np.diag(p.T @ s @ p))[None, :]
+        p = su.normalize_paos(p, s)
         self.orb = SimpleNamespace(S=s, F=f, C_lmo=cl, C_pao=p, S_pao=p.T @ s @ p,
                                    F_pao=p.T @ f @ p, F_lmo=cl.T @ f @ cl,
                                    nbf=len(s), ncore=base.orb.ncore, naocc=self.n, mol=self.mol)

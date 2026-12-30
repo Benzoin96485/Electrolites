@@ -881,7 +881,7 @@ def orbital_pullback(base, coefficient_bars, primitive_bars):
                    cl=ad.Variable(orb.C_lmo), r=ad.Variable(r0))
     s, f, co, cl, r = [inputs[k] for k in ('s', 'f', 'co', 'cl', 'r')]
     p = np.eye(len(s))-co@co.T@s
-    p = p/np.sqrt(np.diag(p.T@s@p))[None, :]
+    p = su.normalize_paos(p, s)
     sp, fp, fl = p.T@s@p, p.T@f@p, cl.T@f@cl
     objective = (np.sum(p*coefficient_bars['pao'])+np.sum(cl*coefficient_bars['lmo'])
                  + np.sum(sp*primitive_bars['s_pao'])+np.sum(fp*primitive_bars['f_pao'])
