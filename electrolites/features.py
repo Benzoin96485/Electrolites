@@ -234,6 +234,9 @@ register('dfueom', 'dfueom',
 register('ueom_sf_density', 'ueom_sf_density',
          doc='[G09, G15] Spin-flip EOM-CCSD state densities, spin transition '
              'orbitals and same-sector interstate absorption')
+register('ueom_sf_spin', 'ueom_sf_spin',
+         doc='[G09, G15] Biorthogonal spin-square matrices and group traces '
+             'for DF-EOM-SF-CCSD with an optional UCCSD parent')
 register('ueom_sf_tracking', 'ueom_sf_tracking',
          doc='[G10, M3] Follow isolated EOM spin-flip states across geometries '
              'using both ordered spin-changing transition densities')
