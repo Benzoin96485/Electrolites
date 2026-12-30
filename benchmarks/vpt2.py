@@ -49,15 +49,17 @@ def orca_moment(ff, i, j, phases, two_mode):
     return np.linalg.norm(value)/(np.sqrt(2) if i == j else 1)
 
 
-def overtone_control(ff):
-    """Diagnostic for the two archived molecules, with high partners omitted.
+def overtone_control(ff, *, historical=False):
+    """Diagnostic only. See the read-Hessian tests in nearir_xtb_orca.
 
-    The empirical split at 1.8 w_i is not an identified ORCA setting.
+    The old ratio fit agreed on H2O and H2CO. The signed gap also agrees
+    on the independent external Hessians. Neither enters an.nearir.
     """
     w = ff['omega']
     out = []
     for i, wi in enumerate(w):
-        k = w <= 1.8*wi
+        k = w <= 1.8*wi if historical else 2*wi-w >= .002
+        k[i] = True
         scale = .5*ff['cubic'][i, i, k]*(1/(2*wi-w[k])-1/(2*wi+w[k]))
         mu = .5*(ff['dipole2'][i, i]+scale @ ff['dipole1'][k])/np.sqrt(2)
         out.append(np.linalg.norm(mu))
@@ -88,13 +90,15 @@ def compare(name, row):
         near = an.nearir(ff)
         mine = {k: np.linalg.norm(m) for k, m in zip(near['modes'], near['moment'])}
         omitted = overtone_control(ff)
+        old = overtone_control(ff, historical=True)
         for q in ('0.5', '0.1'):
             d = {(i, j): m-mine[i, j] for i, j, _, m in row[f'nearir_{q}']}
             err = max(abs(omitted[i]-m) for i, j, _, m in row[f'nearir_{q}'] if i == j)
             print(f'  NEARIR Delq {q}: combinations %.1e, overtones' % max(
                 abs(v) for k, v in d.items() if k[0] != k[1]),
                 ' '.join(f'{v:.1e}' for k, v in d.items() if k[0] == k[1]),
-                f'max with high partners omitted {err:.1e}')
+                f'max with signed-gap diagnostic {err:.1e}, '
+                f'change from old ratio fit {abs(old-omitted).max():.1e}')
     if 'fermi_200' in row:
         deperturbed(ff, row['fermi_200'])
 
