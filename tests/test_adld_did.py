@@ -193,6 +193,11 @@ def test_qro_orbital_control_keeps_the_occupied_subspace():
     mf, _, _ = two_fragment_input('H2O-OH', case['input'])
     c, nd, _ = qro(mf)
     q = beta_core_qro(mf).mo_coeff
+    spin, _, _ = qro(mf, qro_fock='spin_blocks')
+    checked(q[:, :2] @ q[:, :2].T, spin[:, :2] @ spin[:, :2].T, 1e-11)
+    from benchmarks.adld_did import driver
+    with pytest.raises(ValueError, match='either'):
+        driver(case, beta_core=True, qro_fock='spin_blocks')
     for n in mf.mol.nelec:
         checked(c[:, :n] @ c[:, :n].T, q[:, :n] @ q[:, :n].T, 1e-11)
     checked(c[:, nd:], q[:, nd:], 1e-11)
@@ -308,3 +313,15 @@ def test_gpu_vs_orca_and_native_sum(key, device):
         t = adld.local(d, triples='scaled')
         checked(t.details['triples'].sum(), s.e['t'], 1e-11)
         assert abs(t.energy-a.energy) > 1e-7
+
+
+def test_gpu_spin_blocks_and_open_shell_density(device):
+    import json
+    from benchmarks.adld_did import DATA, driver, points, relative_error
+    case = json.loads(DATA.read_text())['cases']['oh2']
+    d = driver(case, gpu=True, qro_fock='spin_blocks')
+    assert d.solver.qro_fock == 'spin_blocks'
+    cube = case['cube']
+    v = adld.interaction_density(d, points(cube), weak=False)
+    assert relative_error(cube, v, cube['values']) < 2e-4
+    assert abs(adld.local(d, weak=False).energy-case['strong']) < 5e-8

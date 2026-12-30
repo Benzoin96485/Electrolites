@@ -222,3 +222,26 @@ def test_zero_and_one_electron_isolated_fragments():
     close([h.ccsd, h.triples, proton.energy], 0.)
     atom = gto.M(atom='H 0 0 0', spin=1, basis='def2-svp', verbose=0)
     close(h.energy, scf.RHF(atom).kernel())
+
+
+def test_projection_respects_the_open_shell_frozen_core():
+    from electrolites.dlpno.ref_uhf import qro
+
+    mol = gto.M(atom='O 0 0 0; H .8 .4 .4', spin=1, basis='def2-svp', verbose=0)
+    mf = scf.UHF(mol).run(conv_tol=1e-12)
+    assert mf.converged
+    ref, nd, ns = qro(mf, qro_fock='spin_blocks')
+    n = nd + ns - 1
+    occ = ref[:, 1:n+1]
+    plan = SimpleNamespace(lmo_fragments=np.zeros(n, dtype=int))
+    s = SimpleNamespace(fragment_plan=plan, mol=mol, n=n, nda=nd-1, reference='qro',
+                        frozen_core=True, localizer='boys_checked', qro_fock='spin_blocks',
+                        orb=SimpleNamespace(C_lmo=occ))
+    projected = led._projected_lmos(s, 0, mf, 1e-11)
+    close(projected @ projected.T, occ @ occ.T)
+    assert led._method(s, {}, None, 1)[-1] == {'qro_fock': 'spin_blocks'}
+    assert led._method(s, {}, None, 0)[-1] == {}
+    s.qro_fock = 'average'
+    other = led._projected_lmos(s, 0, mf, 1e-11)
+    assert np.linalg.norm(other @ other.T - occ @ occ.T) > 1.e-5
+    assert led._method(s, {}, None, 1)[-1] == {}

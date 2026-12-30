@@ -157,11 +157,15 @@ def host_hfld(mf, groups, opts, loc='boys_scdm'):
     return SimpleNamespace(solver=s, excitations=exc, weak=s.fragment_plan.weak_dispersion)
 
 
-def driver(case, gpu=False, beta_core=False):
+def driver(case, gpu=False, beta_core=False, *, qro_fock='average'):
     """Use the common SCF, occupation and basis controls of benchmarks.hfld_led."""
     from electrolites.dlpno import led
+    if qro_fock not in ('average', 'spin_blocks') or (beta_core and qro_fock != 'average'):
+        raise ValueError('use either the beta-core control or a supported QRO convention')
     deck = case['input']
     mf, groups, opts = two_fragment_input('DID', deck)
+    if mf.mol.spin and not beta_core:
+        opts['qro_fock'] = qro_fock
     loc = 'boys_scdm'
     if 'HFLD' in deck:
         if not gpu:
@@ -214,9 +218,9 @@ def relative_error(cube, value, ref):
     return float(np.linalg.norm(value-ref)/np.linalg.norm(ref))
 
 
-def compare(name, case, *, gpu=False, raw=None, beta_core=False):
+def compare(name, case, *, gpu=False, raw=None, beta_core=False, qro_fock='average'):
     """Report signed energy shifts and relative L2 errors for alternative density models."""
-    d = driver(case, gpu, beta_core)
+    d = driver(case, gpu, beta_core, qro_fock=qro_fock)
     s, mol = d.solver, d.solver.mol
     if raw is None:
         cube = case['cube']
@@ -228,6 +232,7 @@ def compare(name, case, *, gpu=False, raw=None, beta_core=False):
     a = adld.local(d, weak=False)
     b = adld.local(d)
     row = dict(system=name, gpu=gpu, points=len(y), beta_core=beta_core,
+               qro_fock=qro_fock if mol.spin and not beta_core else None,
                strong=a.energy, weak=b.details['weak'],
                delta_strong=a.energy-case['strong'], delta_weak=b.details['weak']-case['weak'])
     for scheme in ('mulliken', 'loewdin'):
@@ -272,8 +277,11 @@ def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('cases', nargs='*')
     args.add_argument('--gpu', action='store_true')
-    args.add_argument('--beta-core', action='store_true',
-                      help='test beta-Fock DOMOs for the open-shell controls')
+    qro = args.add_mutually_exclusive_group()
+    qro.add_argument('--beta-core', action='store_true',
+                     help='independently test beta-Fock DOMOs for open-shell CC')
+    qro.add_argument('--qro-fock', choices=('average', 'spin_blocks'), default='average',
+                     help='actual open-shell solver setting for CC and HFLD')
     args.add_argument('--raw', type=Path)
     args.add_argument('--generate', type=Path)
     args.add_argument('--orca', default='orca')
@@ -284,7 +292,8 @@ def main():
         generate(data, ns.generate, ns.orca)
         return
     for name, case in data['cases'].items():
-        row = compare(name, case, gpu=ns.gpu, raw=ns.raw, beta_core=ns.beta_core)
+        row = compare(name, case, gpu=ns.gpu, raw=ns.raw,
+                      beta_core=ns.beta_core, qro_fock=ns.qro_fock)
         print(json.dumps(row), flush=True)
 
 

@@ -118,6 +118,7 @@ drivers = {
     'ccsd_f12': 'CCSDF12',
     'dlpno_f12': 'DLPNOF12',
     'vibrational_average': 'average',
+    'adld': 'interaction_density',
     'cc_magnetic': 'solve',
     'dlpno_ump2': 'DLPNO_UMP2',
     'cosx': 'cosx',

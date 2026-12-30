@@ -20,6 +20,10 @@ from benchmarks.hfld_pair_domains import run
 row = run('he2_limit')
 assert row['passed'], row
 assert abs(row['iter1'] - row['orca_iter1']) < 1e-8, row
+from benchmarks.hfld_led import run as components
+for name in ('he2_limit_pm', 'heh'):
+    row = components(name, localizer='boys_scdm' if name == 'heh' else None)
+    assert row['components_passed'], row
 """
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='', OMP_NUM_THREADS='1',
                MKL_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1')

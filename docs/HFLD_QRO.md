@@ -27,6 +27,14 @@ beta electrons. Pass the same keyword to
 `CPUUDLPNO(mf, reference='qro', ...)` and the UHF DLPNO energy drivers.
 For an optimized ROHF reference keep the original orbitals.
 
+In [LED](M2_LED.md), `DLPNO_CCSD_T(mf, led=True, fragments=groups,
+qro_fock='spin_blocks')` passes the same convention to automatic
+open-shell monomers, including the polar projection used for the
+checked Boys start. Closed-shell fragments keep their RHF setup.
+`led.interaction` rejects explicit open-shell monomers or snapshots
+made with the other convention. [DID controls](M3_ADLD_DID.md) test
+the resulting orbital shapes on the full grid.
+
 HFLD always uses the QRO determinant for correlation on a UHF input.
 The independent `reference` keyword controls the additive energy.
 `'scf'` adds dispersion to UHF, while `'qro'` uses QRO for the complex

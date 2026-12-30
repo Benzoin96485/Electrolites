@@ -4,13 +4,29 @@ import json
 from pathlib import Path
 import re
 from time import perf_counter
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf import gto, scf
 
-from electrolites.dlpno import led
+from electrolites.dlpno import led, reference_cpu, setup
 from electrolites.dlpno.ref_rhf import RefDLPNO
 from electrolites.dlpno.ref_uhf2 import RefUDLPNO2
+
+
+# Keep the canonical starting orbitals and checked Boys/Jacobi localization
+# of the original controls. Only the DOI and dipole kernels need replacing.
+_host = SimpleNamespace(**vars(setup))
+_host.compute_doi = reference_cpu.compute_doi
+_host.dipole_pair_energies = reference_cpu.dipole_pair_energies
+
+
+class _HostRestricted(RefDLPNO):
+    setup = reference_cpu.rebind(RefDLPNO.setup, su=_host)
+
+
+class _HostOpen(RefUDLPNO2):
+    setup = reference_cpu.rebind(RefUDLPNO2.setup, su=_host)
 
 
 CASES = json.loads((Path(__file__).parent / 'data/hfld_led_orca7.json').read_text())['cases']
@@ -67,9 +83,9 @@ def calculate(mf, groups, opts, *, gpu, localizer, model='pair_domain'):
     else:
         if mf.mol.spin:
             ref = 'qro' if mf.mo_occ.ndim == 2 else 'rohf'
-            s = RefUDLPNO2(mf, fragments=groups, triples=None, reference=ref, **opts)
+            s = _HostOpen(mf, fragments=groups, triples=None, reference=ref, **opts)
         else:
-            s = RefDLPNO(mf, fragments=groups, triples=None, **opts)
+            s = _HostRestricted(mf, fragments=groups, triples=None, **opts)
         s.fragment_plan.restrict_doubles(strong_model=model)
         s.kernel()
         if s.fragment_plan.weak_only:

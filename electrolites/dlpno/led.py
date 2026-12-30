@@ -519,12 +519,22 @@ def _bases(s, atoms):
     return _basis(s.mol, atoms), _basis(s.auxmol, atoms), jk
 
 
+def _open_reference(s, spin):
+    """Carry the actual frozen-core convention into an open monomer."""
+    if spin and s.reference == 'qro':
+        fock = getattr(s, 'qro_fock', 'average')
+        if fock != 'average':
+            return {'qro_fock': fock}
+    return {}
+
+
 def _method(s, opt, triples, spin):
     # Convergence criteria can be tighter on the monomer. The model,
     # its truncation thresholds, and its localization convention must match.
     ignored = {'PNO', 'MAXITER', 'E_CONVERGENCE', 'R_CONVERGENCE',
                'R_CONVERGENCE_MAX', 'R_NORM', 'DIIS_MAX_VECS', 'LOCAL_CONVERGENCE'}
     cuts = {k: v for k, v in opt.items() if k not in ignored}
+    cuts.update(_open_reference(s, spin))
     localizer = 'boys' if s.localizer in ('fb', 'boys_checked') else s.localizer
     return (s.reference if spin else 'rhf', s.frozen_core, localizer,
             't1' if triples == 't' else triples, cuts)
@@ -565,7 +575,7 @@ def _projected_lmos(s, f, mf, tol):
     c = mf.mo_coeff
     if c.ndim == 3:
         from .ref_uhf import qro
-        c, _, _ = qro(mf)
+        c, _, _ = qro(mf, **_open_reference(s, mol.spin))
     nc = count_frozen_core(mol) if s.frozen_core else 0
     na, nb = mol.nelec
     nd = getattr(s, 'nda', s.n)
@@ -653,6 +663,7 @@ def isolated(driver, charges, *, scf_threads=1):
             continue
         from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
         kw = dict(opt)
+        kw.update(_open_reference(s, spin))
         pno = kw.pop('PNO')
         stability = driver.uhf_stability
         if spin and s.reference == 'qro' and stability == 'follow':

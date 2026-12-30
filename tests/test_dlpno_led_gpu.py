@@ -234,3 +234,20 @@ def test_localizer_preserves_interfragment_ledger(name, localizer):
     close(x.local_dipole + x.cross, x.dispersion, 1e-11)
     close(sum(pair.energy for pair in x.interfragment.values()), x.pairs[0, 1], 1e-11)
     close(d.led.e_tot, d.e_tot)
+
+
+def test_spin_block_monomer_convention_is_carried_and_checked():
+    mf, groups = make_case('oh')
+    d = DLPNO_CCSD_T(mf, fragments=groups, led=True, triples=None,
+                     qro_fock='spin_blocks', **KW)
+    d.kernel()
+    x = led.interaction(d, charges=[0, 0])
+    closed, radical = x.monomers
+    close(x.e_int, d.e_tot-closed.energy-radical.energy)
+    assert 'qro_fock' not in closed.method[-1]
+    assert radical.method[-1]['qro_fock'] == 'spin_blocks'
+    cuts = dict(radical.method[-1])
+    cuts.pop('qro_fock')
+    mismatch = replace(radical, method=(*radical.method[:-1], cuts))
+    with pytest.raises(ValueError, match='matching reference'):
+        led.interaction(d, [closed, mismatch])

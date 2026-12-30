@@ -654,6 +654,10 @@ register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
              'electric dipole and quadrupole transitions')
 
+register('adld', 'adld',
+         doc='[J04/F04, M3] LED dispersion interaction densities, atom and '
+             'fragment dispersion energies from LED, HFLD, VV10 and D3/D4')
+
 register('eda_nocv', 'eda_nocv',
          doc='[J03, M3] Energy decomposition and NOCV pairs for HF, KS and '
              'double hybrids including relaxed RI-MP2 densities')

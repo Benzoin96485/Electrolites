@@ -67,6 +67,26 @@ outputs alone do not reveal the cause. The production energy preserves
 the RHF limit. See the [inputs, term definition and spin-exchange
 controls](M5_UCCSD_F12.md#native-orca-700-evidence).
 
+## What enters the LED dispersion cube
+
+The [native cube and density controls](M3_ADLD_DID.md) use the same systems
+with and without triples. For both H₂O···H₂O and H₂O···OH the ORCA
+7.0.0 TightPNO CCSD and CCSD(T) dispersion cubes are byte-identical
+on 60³ points. Atomic dispersion energies do change. Scaling each
+atomic contribution using the two atomic correlation energies reproduces
+the changed values within 5.5e−20 Eh. In six calculations the overlap
+trace of the exported `ded21` density agrees with the strong-pair
+dispersion to 7e−18 Eh, even when the weak ledger is nonzero.
+
+This evidence supports a different definition for the cube and the
+atomic table. Use `weak=False` for the strong-only comparison and
+`adld.local(driver, triples='scaled')` for atomic scaling. The default
+density also distributes the weak ledger. The [spin-block QRO
+control](HFLD_QRO.md) reduces the small-cutoff H₂O···OH relative
+grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
+It leaves a 0.0615 TightPNO difference. The latter is unresolved.
+The comparison does not establish an error in the native quantities.
+
 ## Atom order and frame dependence in Brueckner triples
 
 In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)

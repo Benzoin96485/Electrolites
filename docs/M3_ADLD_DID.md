@@ -124,6 +124,7 @@ python -m benchmarks.adld_did --generate "$SCRATCH/did-new" --orca /path/to/orca
 python -m benchmarks.adld_did --gpu --raw "$SCRATCH/did-new"
 python -m benchmarks.adld_did --raw "$SCRATCH/did-new" he2 hfld water oh2
 python -m benchmarks.adld_did --gpu --beta-core --raw "$SCRATCH/did-new" oh2 toh
+python -m benchmarks.adld_did --gpu --qro-fock spin_blocks --raw "$SCRATCH/did-new" oh2 toh
 python -m pytest -q tests/test_adld_did.py tests/test_adld_vv10.py
 ```
 
@@ -231,6 +232,16 @@ energy difference becomes +1.89e−8 Eh. For `toh` the error stays at
 0.0615. Thus this control isolates one effect in the small-cutoff case
 and leaves the TightPNO differences unresolved. The test is specific
 to these inputs and makes no change to the library's QRO defaults.
+
+**Solver control.** The public [spin-block QRO](HFLD_QRO.md) choice
+diagonalizes the virtual α Fock block as well. On the A100 the 216,000
+points give relative errors of 3.6714e−5 and 0.061535 for `oh2` and
+`toh` using full-precision positions. On `oh2` the frozen overlap is
+7.24e−10 and the strong shift +1.895e−8 Eh. Evaluating the rounded
+cube coordinates instead gives 1.0552e−4. Keep the spatial grids fixed
+when comparing conventions. The command-line switch exercises both
+the CC and HFLD solvers. The separate `--beta-core` experiment only
+changes the open-shell CC controls.
 
 ## VV10 on atom-centred grids
 
