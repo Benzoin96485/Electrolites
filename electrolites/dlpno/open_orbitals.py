@@ -12,6 +12,7 @@ from pyscf import scf
 
 from . import reverse as ad
 from .orbital_response import one_center_derivatives, three_center_derivatives
+from .setup import asnumpy
 
 
 def _check_adjoint(name, info, status, product, seed, iterations, start):
@@ -313,7 +314,9 @@ class OrbitalInputs:
         self.det_coeff = np.stack((c0, c0))
         self.occ = np.array([np.arange(c0.shape[1]) < no for no in self.n], dtype=float)
         self.det_dm = np.array([_density(c0, no) for no in self.n])
-        s = ad.Variable(np.asarray(mf.get_ovlp()))
+        # The direct solver can retain a GPU4PySCF reference. Move the
+        # matrices needed by the host orbital response explicitly.
+        s = ad.Variable(asnumpy(mf.get_ovlp()))
         fixed = ad.Variable(np.stack([base.Fa_ao, base.Fb_ao]))
         with mol.with_common_orig((0., 0., 0.)):
             r = ad.Variable(mol.intor('int1e_r', comp=3))
@@ -332,8 +335,8 @@ class OrbitalInputs:
             diagnostics['fixed_frame'] = True
             return
         if base.reference == 'qro':
-            self.uhf_coeff = np.asarray(mf.mo_coeff)
-            uf = ad.Variable(np.asarray(mf.get_fock(dm=mf.make_rdm1())))
+            self.uhf_coeff = asnumpy(mf.mo_coeff)
+            uf = ad.Variable(asnumpy(mf.get_fock(dm=mf.make_rdm1())))
             self.leaves['uf'] = uf
             densities, canonical = _uhf(self.uhf_coeff, s, mu, uf, self.n, diagnostics)
             c = _quasi_restricted(c0, s, densities, self.n)

@@ -1,10 +1,10 @@
 """Fixed-branch high-spin fragment gradients and selection guards."""
 import numpy as np
 import pytest
-from pyscf import gto
+from pyscf import gto, scf
 
 from benchmarks.dlpno_fragment_gradient import CONVERGENCE, STRESS, TAIL, topology
-from benchmarks.dlpno_fragment_open import differences, problem, solve
+from benchmarks.dlpno_fragment_open import differences, orbitals, problem, solve
 from electrolites.dlpno.reference_cpu import CPUUDLPNO, dipole_pair_energies
 
 
@@ -153,3 +153,31 @@ def test_gpu_global_singles(kind):
     assert abs(fd['singles']) > 1e-9
     assert abs(np.sum((g-gd)*direction)-fd['singles']) < 2e-8
     assert abs(np.sum(g*direction)-fd['tot']) < 2e-8
+
+
+@pytest.mark.parametrize('kind', ['rohf', 'qro'])
+def test_gpu_scf_held_by_direct_solver(kind):
+    _device()
+    import cupy as cp
+    from electrolites.dlpno.uhf import UDLPNO
+
+    # The public driver converts its SCF object for the solver. Exercise
+    # the direct path with a real GPU reference throughout the calculation.
+    m, opts = problem('doublet')
+    opts['qro_fock'] = 'average' if kind == 'rohf' else 'spin_blocks'
+    mf = (scf.ROHF if kind == 'rohf' else scf.UHF)(m).to_gpu()
+    mf.run(conv_tol=1e-12, conv_tol_grad=1e-8, max_cycle=100)
+    assert mf.converged
+    host = mf.to_cpu()
+    cl = orbitals(host, kind, opts, None)
+    kw = dict(opts, c_lmo=cl, triples=None, reference=kind)
+    cpu = CPUUDLPNO(host, **kw)
+    gpu = UDLPNO(mf, **kw)
+    for s in (cpu, gpu):
+        s.stop_after = 'mp2'
+        s.kernel()
+    atoms = [m.natm-1, 0]
+    g = gpu.nuc_grad_method(backend='cupy', ri_backend='gpu').kernel(atoms)
+    assert gpu.mf is mf and isinstance(mf.mo_coeff, cp.ndarray)
+    assert gpu.e['tot'] == pytest.approx(cpu.e['tot'], abs=2e-9, rel=0.)
+    np.testing.assert_allclose(g, cpu.nuc_grad_method().kernel(atoms), atol=2e-8, rtol=0.)

@@ -10,7 +10,7 @@ from scipy.optimize import linear_sum_assignment
 from benchmarks.dlpno_fragment_gradient import CONVERGENCE, STRESS, TAIL, TRIMER, topology
 from electrolites.dlpno.reference_cpu import CPUUDLPNO, minimum_boys
 from electrolites.dlpno.ref_uhf import qro
-from electrolites.dlpno.setup import count_frozen_core
+from electrolites.dlpno.setup import asnumpy, count_frozen_core
 
 
 def problem(case):
@@ -39,7 +39,7 @@ def problem(case):
 
 def orbitals(mf, kind, opts, previous):
     if kind == 'rohf':
-        c, nd, ns = mf.mo_coeff, mf.mol.nelec[1], mf.mol.spin
+        c, nd, ns = asnumpy(mf.mo_coeff), mf.mol.nelec[1], mf.mol.spin
     else:
         c, nd, ns = qro(mf, qro_fock=opts['qro_fock'])
     nc = count_frozen_core(mf.mol) if opts.get('frozen_core', True) else 0
@@ -68,14 +68,20 @@ def orbitals(mf, kind, opts, previous):
 
 def solve(mol, opts, *, kind='rohf', driver='cpu', previous=None, singles=False):
     mf = (scf.ROHF if kind == 'rohf' else scf.UHF)(mol)
+    if driver == 'gpu-scf':
+        mf = mf.to_gpu()
     mf.run(conv_tol=5e-13, conv_tol_grad=2e-9, max_cycle=150)
     if not mf.converged:
         raise RuntimeError(f'{kind} reference failed to converge')
     cl = orbitals(mf, kind, opts, previous)
-    if driver == 'cpu':
+    if driver in ('cpu', 'gpu-scf'):
         if singles:
             raise ValueError('Use the public GPU parent for global singles')
-        obj = CPUUDLPNO(mf, reference=kind, triples=None, c_lmo=cl, **opts)
+        engine = CPUUDLPNO
+        if driver == 'gpu-scf':
+            from electrolites.dlpno.uhf import UDLPNO
+            engine = UDLPNO
+        obj = engine(mf, reference=kind, triples=None, c_lmo=cl, **opts)
         obj.stop_after = 'mp2'
     elif driver == 'gpu':
         from electrolites.dlpno_mp2 import DLPNO_MP2
@@ -113,7 +119,7 @@ def check(case, kind, driver, qro_fock='average', singles=False, steps=(8e-4, 4e
     signature = topology(s)
     dense = obj.nuc_grad_method(integral_backend='dense')
     g = dense.kernel()
-    gpu = driver == 'gpu'
+    gpu = driver != 'cpu'
     local = obj.nuc_grad_method(integral_backend='local', ri_backend='gpu' if gpu else 'cpu',
                                  backend='cupy' if gpu else 'numpy')
     gl = local.kernel()
@@ -138,7 +144,7 @@ def main():
     p.add_argument('case', choices=('doublet', 'triplet', 'nh2'))
     p.add_argument('--kind', choices=('rohf', 'qro'), default='rohf')
     p.add_argument('--qro-fock', choices=('average', 'spin_blocks'), default='average')
-    p.add_argument('--driver', choices=('cpu', 'gpu'), default='cpu')
+    p.add_argument('--driver', choices=('cpu', 'gpu', 'gpu-scf'), default='cpu')
     p.add_argument('--singles', action='store_true')
     p.add_argument('--steps', nargs='+', type=float, default=(8e-4, 4e-4, 2e-4))
     p.add_argument('--output', type=Path)
