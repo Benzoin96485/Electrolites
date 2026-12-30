@@ -20,7 +20,7 @@ __all__ = ['attach', 'scf_gradient']
 
 def _unsupported(self, *args, **kwargs):
     raise NotImplementedError('unsupported point-potential driver, use scf_gradient, '
-                              'td_cpcm or utd_cpcm on the original backend')
+                              'td_cpcm, utd_cpcm or restricted tda_hessian on the original backend')
 
 
 def _options(obj):
@@ -406,6 +406,8 @@ def attach(mf, *, eps=80.151, lebedev_order=17, surface_discretization_method='I
 
     Supply a conventional RHF, UHF, RKS or UKS driver on the desired
     backend. Rerun SCF before using its TDA, TDHF or TDDFT method.
+    For an isolated restricted TDA root, use tda_hessian.analyze on
+    the converged TD object for the total energy, gradient and Hessian.
     The default uses the backend's JCP 2005 widths and screening. Set
     width_table='jpcb2005' for the earlier table and switch_cutoff=1.e-7
     to screen on the final switch weight instead of the weighted area.
