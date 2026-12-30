@@ -132,6 +132,13 @@ reduces the initial loss but increases the final energy difference.
 The IP deficit persists when IJ is complete, and a smaller singles
 threshold alone leaves the printed initial loss unchanged.
 
+The orbital treatment also matters. Using average-Fock QROs yields
+819.401289 and 576.670483 µEh for NH₂ and planar CH₃. Keeping spin-block
+QROs but localizing the core with the valence instead gives 828.298458
+and 585.035792 µEh. Both interventions preserve a large IP contribution
+and degrade agreement with the native values. They do not remove the
+reflection constraint.
+
 ## Limits on inference about the final density
 
 [The second control](../benchmarks/dlpno_hfc_pair_cc.py) imposes the IP
@@ -175,16 +182,24 @@ The two CH₃ calculations differ in geometry as specified above.
 | CH₃, planar | A100 | 6.24e−9 | 0.00189 | 0.00221 | 3.88e−7 |
 | CH₃, out of plane | CPU | 5.01e−9 | 0.00227 | 0.00257 | 6.15e−7 |
 | CH₃, out of plane | A100 | 4.91e−9 | 0.00227 | 0.00257 | 6.15e−7 |
+| H₂CO⁺ | A100, external reuse up to rank 64 | 1.19e−7 | 0.000884 | 0.000932 | 1.49e−6 |
+| H₂CO⁺ | A100, external reuse up to rank 77 | 1.19e−7 | 0.000884 | 0.000932 | 1.49e−6 |
 
-Across these three systems CPU and A100 agree within 1.05e−10 Eh,
-9.50e−7 MHz and 5.35e−10 a.u. in energy, HFC matrix and EFG matrix.
+For NH₂ and both CH₃ structures CPU and A100 agree within 1.05e−10 Eh,
+9.50e−7 MHz and 7.48e−10 a.u. in energy, HFC matrix and EFG matrix.
 The conventional all-electron [PySCF UCCSD and Lambda
 control](../benchmarks/dlpno_hfc_fields.py) for H₂CO⁺ gives
 −113.905156303228 Eh and isotropic C, O and H couplings of
 −102.496802, −36.249966 and 275.894084 MHz. ORCA gives
 −113.905156422115 Eh and −102.4965, −36.2498 and 275.8932 MHz.
 
-**Resource boundary.** H₂CO⁺ has 46 AOs and 336 auxiliary functions.
+The H₂CO⁺ local calculations agree with conventional UCCSD within
+3.67e−12 Eh, 3.79e−8 MHz in the HFC matrix and 7.10e−11 a.u. in
+the EFG. Their disagreement with native ORCA at zero cutoff is
+larger. The initial Viab loss at positive cutoff does not explain
+these zero-cut differences.
+
+**Earlier resource boundary.** H₂CO⁺ has 46 AOs and 336 auxiliary functions.
 A first full-space device run exhausted the 57,472 MiB host allocation
 while other checks shared it. An isolated A100 repeat with the four
 fused settings below obtained −113.905156303231 Eh for the parent
@@ -193,10 +208,13 @@ CC iteration 34 near 12.1 GiB RSS. By 361 seconds the process reached
 41.0 GiB. A 49 GiB guard stopped it at 49.30 GiB before the density
 was available. Neither trial produced a local H₂CO⁺ tensor. These are
 host RSS measurements and cannot establish a device memory limit.
+The [memory audit](DLPNO_HFC_MEMORY.md) isolates the packing and
+upload peaks. With early ring reduction and staged uploads the new
+rank-64 and rank-77 runs finished at 33.25 and 25.62 GiB peak host RSS.
 
 ## Reproduction
 
-The first four commands need no ORCA installation. The last command
+The first five commands need no ORCA installation. The last command
 writes and runs new inputs in fresh subdirectories. Use a scratch
 directory with sufficient space and an absolute ORCA 7.0.0 executable
 path. Omit the executable to parse existing results. The parser checks
@@ -205,6 +223,7 @@ each full input, the program version and normal termination.
 ~~~bash
 python -m benchmarks.dlpno_hfc nh2 ch3 ch3_pyramidal --driver cpu
 python -m benchmarks.dlpno_hfc nh2 ch3 ch3_pyramidal --driver gpu
+python -m benchmarks.dlpno_hfc h2co --driver canonical
 python -m benchmarks.dlpno_hfc_projection
 python -m benchmarks.dlpno_hfc_pair_cc
 python -m benchmarks.dlpno_hfc nh2 ch3 ch3_pyramidal h2co --controls \
@@ -215,12 +234,6 @@ python -m benchmarks.dlpno_hfc nh2 ch3 ch3_pyramidal h2co --controls \
 The projection benchmark also accepts `--mix-core` to localize the core
 and valence together, `--core-ratio 0` to retain every core IP direction,
 and `--qro-fock average` for the standard spin-average QRO choice.
-The H₂CO⁺ trial used a separate job, a process RSS guard sampled every
-100 ms, and the following settings. Allow adequate host memory before
-running that case.
-
-~~~bash
-export DLPNO_OPEN_CCSD_FUSED_VJP=1 DLPNO_OPEN_CCSD_FUSED_RING=1
-export DLPNO_OPEN_SPIN_RI_PULLBACK=1 DLPNO_OPEN_OVERLAP_GROUPS=1
-python -m benchmarks.dlpno_hfc h2co --driver gpu --strict
-~~~
+For the local H₂CO⁺ runs use the [guarded commands](DLPNO_HFC_MEMORY.md#reproduction-and-checks)
+in a separate allocation with enough host memory. The first two fused
+settings lines there describe the earlier four-control trial.
