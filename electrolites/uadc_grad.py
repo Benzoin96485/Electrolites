@@ -168,7 +168,7 @@ def _vectors(adc, es, module, xp, positions, tol):
     if not abs(spin.correlation(t, g, xp)-float(es.e_corr)) < 1.e-8:
         raise ValueError('inconsistent UADC correlation energy')
     imds = module.get_imds(es, eris)
-    if xp is np and es.method_type == 'ee':
+    if xp is np and es.method_type in ('ee', 'ea'):
         from . import _uadc_ee
         sigma = _uadc_ee.matvec(es, imds, eris)
     else:

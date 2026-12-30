@@ -210,7 +210,7 @@ def _groups(energies, indices, group_degenerate, tol):
     return tuple(dict.fromkeys(groups[i] for i in indices))
 
 
-def _backend(adc, *, allow_ee_df=False, energy_only=False):
+def _backend(adc, *, allow_ee_df=False, allow_charged_df=False, energy_only=False):
     if isinstance(adc, uadc.UADC):
         xp = np
         es = getattr(adc, '_adc_es', None)
@@ -238,7 +238,8 @@ def _backend(adc, *, allow_ee_df=False, energy_only=False):
         raise NotImplementedError('use a molecular UHF reference')
     # The device solver retains residuals in the solved Hamiltonian. A
     # CPU residual check below must not rebuild a different fit.
-    if (xp is np and not energy_only and not (allow_ee_df and es.method_type == 'ee')
+    allow_fit = allow_ee_df if es.method_type == 'ee' else allow_charged_df
+    if (xp is np and not energy_only and not allow_fit
             and (getattr(adc, 'with_df', None) is not None
                  or getattr(adc._scf, 'with_df', None) is not None)):
         raise NotImplementedError('CPU UADC populations require conventional integrals')
