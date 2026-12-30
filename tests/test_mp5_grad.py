@@ -16,7 +16,7 @@ def _run(mol, fitted, dm0=None, field=None):
     if field is not None:
         h = mf.get_hcore() + np.einsum("x,xij->ij", field, mol.intor_symmetric("int1e_r"))
         mf.get_hcore = lambda *args: h
-    mf.run(conv_tol=1e-13, conv_tol_grad=1e-9, dm0=dm0, max_cycle=200)
+    mf.run(dm0, conv_tol=1e-13, conv_tol_grad=1e-9, max_cycle=200)
     assert mf.converged
     return mf
 

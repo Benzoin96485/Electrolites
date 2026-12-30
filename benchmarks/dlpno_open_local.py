@@ -63,7 +63,7 @@ def reference(dimers, spacing, dz=0.):
             dm = np.asarray(scf.RHF(frag).run(**opts).make_rdm1())
             blocks.append(dm if spin else (dm/2, dm/2))
         dm0 = np.array([block_diag(*channel) for channel in zip(*blocks)])
-        mf = scf.ROHF(mol).run(dm0=dm0, **opts)
+        mf = scf.ROHF(mol).run(dm0, **opts)
         if not mf.converged:
             mf = _polish(mf)
     if not mf.converged:

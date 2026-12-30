@@ -13,7 +13,7 @@ from electrolites import _adft_hessian as hess
 
 def solve(mol, dm0=None, **options):
     mf = adft.ADFT(mol, fit_tol=4e-13, **options)
-    mf.run(dm0=dm0, conv_tol=1e-13, conv_tol_grad=5e-10, max_cycle=150)
+    mf.run(dm0, conv_tol=1e-13, conv_tol_grad=5e-10, max_cycle=150)
     assert mf.converged
     _polish(mf, tol=8e-12)
     return mf

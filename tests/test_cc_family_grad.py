@@ -32,7 +32,7 @@ def _run(mol, kind, fitted=False, field=None, dm0=None):
     if field is not None:
         h = scf.hf.get_hcore(mol)+np.einsum('x,xij->ij', field, mol.intor('int1e_r'))
         mf.get_hcore = lambda *args: h
-    mf.run(conv_tol=1e-13, conv_tol_grad=1e-9, max_cycle=200, dm0=dm0)
+    mf.run(dm0, conv_tol=1e-13, conv_tol_grad=1e-9, max_cycle=200)
     assert mf.converged
     return mf
 

@@ -390,11 +390,12 @@ elements in PySCF order are as follows.
 
 | Fragment and zero-based AO indices | ORCA `T` | Z-vector | Forward response | SCF finite field |
 | --- | ---: | ---: | ---: | ---: |
-| Li⁺ (0, 36) | −2.19168e-5 | 5.51881e-5 | 5.51886e-5 | 5.51439e-5 at $10^{-8}$ |
-| H₂ (2, 24) | −3.56163e-6 | 6.85410e-6 | 6.85410e-6 | 6.83590e-6 at $10^{-7}$ |
+| Li⁺ (0, 36) | −2.19168e-5 | 5.51881e-5 | 5.51886e-5 | 5.51561e-5 at $10^{-8}$ |
+| H₂ (2, 24) | −3.56163e-6 | 6.85410e-6 | 6.85410e-6 | 6.83550e-6 at $10^{-7}$ |
 
 The perturbation adds $h/2$ to each of two symmetric core-Hamiltonian
-entries. At $h=10^{-3}$ the lithium finite difference instead yields
+entries. Both signs start from the unperturbed density passed to
+the SCF kernel. At $h=10^{-3}$ the lithium finite difference yields
 −2.01504e-5. The very small density on distant ghost centers makes this
 test sensitive to the step and XC integration grid. The forward and
 small-step checks support the derivative on the chosen grid. They do

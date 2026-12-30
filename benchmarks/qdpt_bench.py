@@ -31,7 +31,7 @@ def reference(system):
         n = data['spin']
         mol = gto.M(atom=data['atom_bohr'], unit='Bohr', spin=n, basis='def2-tzvp', verbose=0)
         dm0, roots = None, {n/2: 1, n/2-1: 3}
-    mf = scf.ROHF(mol).run(dm0=dm0, conv_tol=1e-11)
+    mf = scf.ROHF(mol).run(dm0, conv_tol=1e-11)
     if not mf.converged:
         mf = mf.newton().run(mf.mo_coeff, mf.mo_occ)
     if not mf.converged:

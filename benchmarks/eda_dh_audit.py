@@ -194,7 +194,7 @@ def ghost_response(folder, name, fragment, indices):
         obj = mf.copy()
         obj.chkfile = None
         obj.get_hcore = lambda *args: mf.get_hcore() + h * field
-        obj.run(dm0=mf.make_rdm1(), conv_tol=1e-14, conv_tol_grad=5e-11, max_cycle=75)
+        obj.run(mf.make_rdm1(), conv_tol=1e-14, conv_tol_grad=5e-11, max_cycle=75)
         if not obj.converged:
             raise RuntimeError(f"{name} field {h:g} did not converge")
         return energy(obj.mo_coeff, obj.mo_energy)
