@@ -14,7 +14,7 @@ def molecule(spin=0, basis='def2-svp'):
 
 def solve(mol, dm=None, **opts):
     mf = adft.ADFT(mol, fit_tol=5e-13, **opts).run(
-        conv_tol=1e-12, conv_tol_grad=2e-9, max_cycle=100, dm0=dm)
+        dm, conv_tol=1e-12, conv_tol_grad=2e-9, max_cycle=100)
     assert mf.converged
     return mf
 
@@ -128,7 +128,7 @@ def test_response_through_third_order(spin, alpha):
     h = 4e-5
     rows = []
     for sign in (1, -1):
-        trial = multipole.with_field(mf, efield=sign*h*field).run(dm0=mf.make_rdm1())
+        trial = multipole.with_field(mf, efield=sign*h*field).run(mf.make_rdm1())
         assert trial.converged
         _polish(trial, tol=5e-12)
         rows.append(np.r_[-trial.e_tot, multipole.moments(trial)['dipole'],
@@ -174,7 +174,7 @@ def test_rpa_relaxed_field_geometry_and_plasmon(spin, opts):
     np.testing.assert_allclose(gradient.sum(0), 0., atol=1e-9)
     def energy(step, field):
         if field:
-            trial = multipole.with_field(mf, efield=[0., 0., step]).run(dm0=mf.make_rdm1())
+            trial = multipole.with_field(mf, efield=[0., 0., step]).run(mf.make_rdm1())
         else:
             coords = mol.atom_coords()
             coords[1, 2] += step

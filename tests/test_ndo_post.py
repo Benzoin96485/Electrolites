@@ -135,7 +135,7 @@ def test_transition_strengths_independent_of_geometry_origin(key, mode):
     mol = mf.mol
     d = _position(mf, mode)
     other = mol.set_geom_(mol.atom_coords()+np.array([11., -7., 1.2]), unit='Bohr', inplace=False)
-    m2 = NDO(other, mf.method).run(dm0=mf.make_rdm1())
+    m2 = NDO(other, mf.method).run(mf.make_rdm1())
     assert_allclose(_position(m2, mode), d, atol=3.e-13)
     a, b = mf.cis(dipole=mode), m2.cis(dipole=mode)
     assert_allclose(a.energies, b.energies, atol=4.e-9)

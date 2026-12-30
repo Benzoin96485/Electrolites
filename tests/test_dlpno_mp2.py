@@ -222,7 +222,7 @@ def section4():
     mf.max_cycle = 200
     mf.run(conv_tol=1e-10)
     mf.level_shift = 0
-    mf.run(dm0=mf.make_rdm1(), conv_tol=1e-11)
+    mf.run(mf.make_rdm1(), conv_tol=1e-11)
     report('Ni dithiolene ROHF converged', mf.converged, f'{mf.e_tot:.8f}')
     errs = []
     ref = None

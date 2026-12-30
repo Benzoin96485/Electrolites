@@ -313,7 +313,7 @@ def check_fe(gpu):
                 charge=-1, spin=5, verbose=0)
     uhf = scf.UHF(mol).run(conv_tol=1e-10)
     assert uhf.converged
-    mf = scf.ROHF(mol).run(dm0=uhf.make_rdm1(), conv_tol=1e-11)
+    mf = scf.ROHF(mol).run(uhf.make_rdm1(), conv_tol=1e-11)
     if not mf.converged:
         mf = mf.newton().run(mf.mo_coeff, mf.mo_occ)
     assert mf.converged

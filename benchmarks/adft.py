@@ -259,8 +259,8 @@ def compare(name, row, backend='cpu'):
     opts = dict(fit_backend=backend, **_options(row))
 
     def solve(m, guess=None):
-        mf = adft.ADFT(m, **opts).run(conv_tol=1e-12, conv_tol_grad=2e-9,
-                                      max_cycle=100, dm0=guess)
+        mf = adft.ADFT(m, **opts).run(guess, conv_tol=1e-12, conv_tol_grad=2e-9,
+                                      max_cycle=100)
         if not mf.converged:
             raise RuntimeError(f'{name}: SCF failed')
         return mf
