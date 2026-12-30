@@ -290,6 +290,7 @@ class _Response:
     margin: float
     orbital_gap: float | None
     pair: np.ndarray | None
+    weighted: np.ndarray | None
 
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
@@ -353,13 +354,13 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     density = np.zeros((m+1, n+f, n+f))
     density[0, :f, :f] = 2 * np.eye(f)
     density[:, f:, f:] = host(dm)
-    orbital_gap, gamma = None, None
+    orbital_gap = gamma = weighted = None
     if pairs:
         from electrolites._fic_nevpt_orbitals import _two_body
         gamma = _two_body(r, q, one, norms, delta, cv, z, embed, links, density)
     if reference != 'casci':
         from electrolites._fic_nevpt_orbitals import orbital_response
-        orbital, orbital_gap, change = orbital_response(
+        orbital, orbital_gap, change, weighted = orbital_response(
             r, mc, reference, resolvent, gap_tol, density, gamma)
         density += orbital
         gamma += change
@@ -367,7 +368,7 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
         raise ArithmeticError('nonfinite two-electron derivative')
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
-    return _Response(density, gap, margin, orbital_gap, gamma)
+    return _Response(density, gap, margin, orbital_gap, gamma, weighted)
 
 
 class RelaxedProperties(Properties):
@@ -421,6 +422,19 @@ class RelaxedProperties(Properties):
             dm = dm.sum(axis=0)
         c = self._result.mo_coeff
         return c @ dm @ c.T if ao_repr else dm
+
+    def nuclear_gradient(self, *, by_order=False, components=False):
+        """Analytic Cartesian energy gradient in Eh/bohr for RHF or CASSCF.
+
+        Return a host (natm, 3) array. With by_order=True, prepend an
+        order axis (0 = reference including nuclei, 1 = zero). With
+        components=True, return the one_body, two_body, pulay, nuclear
+        and total arrays in a dictionary. Requires the matching, unchanged
+        reference and a field-free all-electron point-nucleus Hamiltonian.
+        See docs/M5_FIC_NEVPT_NUCLEAR.md for the orbital conventions.
+        """
+        from electrolites._fic_nevpt_nuclear import nuclear_gradient
+        return nuclear_gradient(self, by_order=by_order, components=components)
 
     def eri_density(self, ao_repr=False, *, by_order=False):
         """Return Gamma for dE = Gamma : dg / 2 in chemists' ERI notation.

@@ -72,10 +72,15 @@ def _two_body(r, q, one, norms, delta, cv, z, embed, links, density):
     return _sym8(full)
 
 
+def _weighted(h, g, d, gamma):
+    """Half the coefficient of C' = C U before antisymmetrizing."""
+    n = len(h)
+    return h @ d + g.reshape(n, -1) @ gamma.reshape((-1, n, n**3)).swapaxes(1, 2)
+
+
 def _orbital_gradient(h, g, d, gamma):
     """Antisymmetric coefficient of C' = C kappa on independent pairs."""
-    n = len(h)
-    a = h @ d + g.reshape(n, -1) @ gamma.reshape((-1, n, n**3)).swapaxes(1, 2)
+    a = _weighted(h, g, d, gamma)
     return 2 * (a - a.swapaxes(1, 2))
 
 
@@ -269,10 +274,14 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
 
 def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma):
     h, g, s = _integrals(r, mc)
-    gradient = _orbital_gradient(h, g, density, gamma)
+    weighted = _weighted(h, g, density, gamma)
+    gradient = 2 * (weighted - weighted.swapaxes(1, 2))
     for part in (slice(0, r.nfrozen), slice(r.nfrozen, mc.ncore),
                  slice(mc.ncore, mc.ncore + mc.ncas), slice(mc.ncore + mc.ncas, None)):
         _check_close(gradient[:, part, part], 0., 'orbital gauge invariance', 2e-7)
     if reference == 'casscf':
-        return _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent)
-    return _rhf(r, mc, h, g, s, gradient, gap_tol)
+        dm, gap, pair = _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent)
+    else:
+        dm, gap, pair = _rhf(r, mc, h, g, s, gradient, gap_tol)
+    # Preserve the relaxed overlap multiplier without keeping or rebuilding g.
+    return dm, gap, pair, weighted + _weighted(h, g, dm, pair)
