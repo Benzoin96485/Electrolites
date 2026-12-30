@@ -16,10 +16,14 @@ from ._cc_spectrum import c6, response
 __all__ = ['Response', 'Krylov', 'estimate', 'estimate_krylov', 'polarizability', 'c6']
 
 
-def _method(calc):
+def _method(calc, *, derivatives=False):
     if not isinstance(calc, CCSDTQ):
         raise TypeError('a ProjectedTriples or CCSDTQ calculation is required')
     method = getattr(calc, 'method', 'ccsdtq')
+    if derivatives:
+        from .projected_triples import _METHODS
+        if method in _METHODS:
+            return method
     if method not in ('cisdt', 'ccsdt', 'ccsdtq'):
         raise ValueError('supported methods are CISDT, CCSDT and CCSDTQ')
     return method
@@ -102,8 +106,8 @@ def _cc(h, t, alg):
 class _State:
     """Validated projected state with optional AO moment operators."""
 
-    def _prepare(self, calc, tol, ground_tol, max_memory, fields):
-        self.method = _method(calc)
+    def _prepare(self, calc, tol, ground_tol, max_memory, fields, *, derivatives=False):
+        self.method = _method(calc, derivatives=derivatives)
         for val in (tol, ground_tol):
             if isinstance(val, bool) or not isinstance(val, Real) or not 0 < val < 1:
                 raise ValueError('response and ground-state tolerances must be between zero and one')

@@ -246,6 +246,9 @@ class TriplesProjection(Projection):
         self.triples = slice(sum(layout.by_rank[:3]), layout.rows)
         self.doubles = slice(sum(layout.by_rank[:2]), self.triples.start)
         if method not in ('ccsdt-4', 'ccsdt', 'cisdt'):
+            # Keep the active spin Fock matrices used in the source terms.
+            # Their off-diagonal entries matter for the ROHF adjoint.
+            self.fock = tuple(fock)
             self.blocks = {(b.alpha, b.beta): b for b in layout.blocks}
             self.one = [self._normal_fock(s, f) for s, f in enumerate(fock)]
 

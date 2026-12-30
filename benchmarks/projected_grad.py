@@ -19,6 +19,7 @@ from benchmarks.ccsdtq_orca import CASES, molecule
 from electrolites import projected_grad as grad
 
 METHODS = ('cisdt', 'ccsdt', 'ccsdtq')
+APPROX = ('cc3', 'ccsdt-1a', 'ccsdt-1b', 'ccsdt-2', 'ccsdt-3', 'ccsdt-4')
 
 
 def active_densities(calc):
@@ -117,13 +118,15 @@ def check(name, methods=METHODS, *, fit=False, jfit=False, full=False, differenc
         r = grad.kernel(calc, tol=1.e-10, ground_tol=1.e-10, z_tol=1.e-11)
         err = {'energy': abs(r.e_density-r.e_corr),
                'net': abs(r.de.sum(axis=0)).max()}
-        if calc.estimate().amplitudes < 8000:
+        if method in METHODS and calc.estimate().amplitudes < 8000:
             err['fixed'] = abs(r.fixed_dipole-fixed.Response(calc).dipole).max()
-        if not jfit and calc.estimate().fci_size <= 800:
+        if method in METHODS and not jfit and calc.estimate().fci_size <= 800:
             err['one'], err['two'] = check_density(calc)
-        if not (fit or jfit) and bare == name and bare in native.SYSTEMS and method != 'ccsdtq':
+        if not (fit or jfit) and bare == name and bare in native.SYSTEMS and method in (
+                'cisdt', 'ccsdt', 'cc3'):
             ref = 'UHF' if m.spin or method == 'cisdt' else 'RHF'
             row = data[native.key(name, method, ref, True)]
+            err['native_fixed'] = abs(r.fixed_dipole-native.dipole(row)).max()
             err['native_grad'] = abs(r.de-row['gradient']).max()
             err['native_dipole'] = abs(r.dipole-native.dipole(row, 'relaxed')).max()
         if differences:
@@ -144,8 +147,11 @@ if __name__ == '__main__':
     parser.add_argument('--fit', action='store_true')
     parser.add_argument('--jfit', action='store_true')
     parser.add_argument('--cases', nargs='+', default=[*native.SYSTEMS, 'nh2_rohf', 'ch2_rohf'])
-    parser.add_argument('--methods', nargs='+', choices=METHODS, default=METHODS)
+    parser.add_argument('--methods', nargs='+', choices=METHODS+APPROX, default=METHODS)
+    parser.add_argument('--approx', action='store_true', help='all six approximate triples models')
     a = parser.parse_args()
+    if a.approx:
+        a.methods = APPROX
     for name in a.cases:
         check(name, a.methods, fit=a.fit, jfit=a.jfit, full=a.full,
               differences=a.finite or a.full, device='cuda' if a.gpu else 'cpu')
