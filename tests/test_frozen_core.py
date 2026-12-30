@@ -14,10 +14,13 @@ from electrolites.fic_nevpt import fic_nevpt
 from electrolites.frozen_core import check_frozen, core_mixing, separate_core
 
 
-def _caspt2(mc, nf):
+def _caspt2(mc, nf, *, koopmans=False, backend='cpu'):
     from electrolites.caspt2_gpu import CASPT2
-    pt = CASPT2(mc, nfrozen=nf)
+    from electrolites.caspt2k import CASPT2K
+    pt = (CASPT2K if koopmans else CASPT2)(mc, nfrozen=nf)
+    pt.backend = backend
     pt.kernel()
+    assert pt.converged
     return pt.e_tot
 
 
@@ -27,7 +30,11 @@ METHODS = {
     'fic_nevpt': lambda mc, nf: fic_nevpt(mc, 2, nfrozen=nf).e_tot,
     'dcdcas2': lambda mc, nf: dcdcas2(mc, nfrozen=nf).blocks[0].e_tot[0],
     'ac0': lambda mc, nf: ac0.analyze(mc, nfrozen=nf)['total'],
-    'caspt2': _caspt2}
+    'caspt2': _caspt2,
+    'caspt2k': lambda mc, nf: _caspt2(mc, nf, koopmans=True),
+    'caspt2_gpu': lambda mc, nf: _caspt2(mc, nf, backend='gpu'),
+    'caspt2k_gpu': lambda mc, nf: _caspt2(mc, nf, koopmans=True, backend='gpu'),
+}
 
 
 def _rotate(mc, i, j, angle):
@@ -70,13 +77,13 @@ def references():
 
 @pytest.mark.parametrize('method', METHODS)
 def test_detection_and_repair(references, method):
-    if method == 'caspt2':
+    if method.endswith('_gpu'):
         cp = pytest.importorskip('cupy')
         try:
             if not cp.cuda.runtime.getDeviceCount():
-                pytest.skip('CASPT2 requires a CUDA device')
+                pytest.skip('GPU regression requires a CUDA device')
         except cp.cuda.runtime.CUDARuntimeError:
-            pytest.skip('CASPT2 requires a CUDA device')
+            pytest.skip('GPU regression requires a CUDA device')
     clean, mixed = references
     f = METHODS[method]
     assert abs(clean.e_tot - mixed.e_tot) < 1e-7      # invisible in the CASCI energy

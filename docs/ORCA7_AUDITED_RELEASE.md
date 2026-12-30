@@ -41,6 +41,7 @@ and a reproduction of an experiment are separate claims.
 | RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
 | Composite SCF | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) on CPU or GPU | Install `.[composite]`. Host D3, gCP and SRB, analytic gradients and differenced correction Hessians. HF-3c lacks Tl–Rn def-ECPs and differs from ORCA for In–Xe. |
 | Anharmonic vibrations | [VPT2, GVPT2 and NEARIR](M3_VPT2.md) with analytic electronic Hessians and dipole derivatives on CPU or GPU | Real vacuum HF and LDA/GGA/global hybrid references or a supplied field. Host oscillator matrices. Validate resonances, phase consistency and displacement size. |
+| Koopmans CASPT2 | [CASPT2-K and plain FIC-CASPT2](M5_CASPT2K.md) on CPU and GPU, using the same convergence checks | Fixed-orbital and determinant controls. The class A denominator in ten of twelve ORCA records is below the bound for the fitted operator used here. Coupled energies can differ. |
 | Restricted active spaces | [ORMAS SC, FIC and QD-NEVPT2](M4_ORMAS_NEVPT2.md), [frozen-core diagnosis](M5_FROZEN_CORE.md) and [HF and N₂ curves](M5_FIC_MRCI.md) | One common orthonormal root set for QD. Core repair requires full CI vectors. Published constants depend on the fit window and degree. |
 | Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. DMRG is outside this release. |
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md), [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md) | Single-root derivatives freeze the orbitals, CI and contracted space. The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
@@ -129,6 +130,10 @@ python tests/test_mrpt2_multistate.py
 python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
 python -m pytest -q -rs tests/test_selected_ci.py tests/test_sci_nevpt2.py
+python -m pytest -q -rs tests/test_caspt2k.py tests/test_qd_nevpt2_host.py tests/test_fic_nevpt2_host.py
+python -m benchmarks.caspt2k_reference
+python -m benchmarks.caspt2k_reference --gpu
+python -m benchmarks.caspt2k
 python -m pytest -q -rs tests/test_ormas*.py tests/test_frozen_core.py tests/test_fic_mrci_curves.py
 python -m benchmarks.fic_mrci_curves
 python -m benchmarks.sci_audit selection

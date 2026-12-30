@@ -291,9 +291,12 @@ register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
+register('caspt2k', 'caspt2k',
+         doc='[H04] Koopmans FIC-CASPT2 energies on CPU and GPU, with '
+             'regularization, per-class denominators and convergence checks.')
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
-             'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+             'CPU and GPU (caspt2_gpu.CASPT2), ORCA-validated')
 register('ailft', 'ailft',
          doc='[H14, M4] Single d or f shell ligand fields from CASSCF and NEVPT2.')
 register('ailft_shells', 'ailft_shells',

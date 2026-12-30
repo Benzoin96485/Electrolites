@@ -106,6 +106,22 @@ grid norm error from 3.02e−3 to 3.67e−5 on the reconstructed grid.
 It leaves a 0.0615 TightPNO difference. The latter is unresolved.
 The comparison does not establish an error in the native quantities.
 
+## Class A denominators in CASPT2-K
+
+Re-solve CASCI on the inactive and active orbitals from 11 ORCA 7.0.0
+checkpoints. For the 12 states, both packed coefficient spectra agree to
+5.05e−7, and classes B through H agree within 6.3e−10 Eh on the diagonal.
+For N₂ at 1.12 Å the class A one-body lower bound is +1.038466 Eh, while
+the reported ITUV minimum is −756.4397 Eh. Ten reported values fall below
+the [conditional bound](M5_CASPT2K.md#a-conditional-bound-on-class-a).
+At 2.2 Å the N₂ coupled correction differs by −0.01865 Eh.
+
+The bound assumes identical fitted operators, offsets, retained metric
+and unshifted denominators. Agreement of the spectra alone cannot establish
+these assumptions. The [checkpoint replay](../benchmarks/caspt2k_reference.py),
+ordinary CASPT2 controls and determinant sums motivate keeping the
+symmetrized Eq. 19 implementation. The precise cause remains open.
+
 ## Magnetic tensors in RI-MP2 and double-hybrid calculations
 
 Three controls on ORCA 7.0.0 give different signatures.

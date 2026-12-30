@@ -143,6 +143,7 @@ drivers = {
     'nmr': 'orbital_shielding', 'pnmr': 'from_tensors',
     'nmr_spectrum': 'simulate', 'cas_magnetic': 'CASReference',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
+    'caspt2': 'CASPT2', 'caspt2k': 'CASPT2K',
     'ormas': 'restrict', 'frozen_core': 'separate_core', 'fic_mrci': 'fic_mrci',
     'selected_ci': 'SelectedCI', 'sci_nevpt2': 'SCIQDNEVPT2',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
