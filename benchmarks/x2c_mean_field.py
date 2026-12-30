@@ -16,7 +16,7 @@ from electrolites._population import host
 from . import magnetic_pc, x2c_coulomb as ref, x2c_gradient as base
 
 
-def dense(mol, c, h, *, rkb):
+def dense(mol, c, h, *, rkb, conv_tol_grad=2.e-9):
     """Generalized RKB UHF using full Pauli tensors and PySCF's SCF driver."""
     n = mol.nao
     mf = scf.uhf.UHF(mol)
@@ -39,9 +39,9 @@ def dense(mol, c, h, *, rkb):
     mf.get_veff = veff
     # Use the generalized one-electron eigenvectors as initial guesses.
     coeff = [la.eigh(a, rkb.metric)[1] for a in h]
-    dm0 = np.array([p[:, n:n+k] @ p[:, n:n+k].T
+    dm0 = np.array([p[:, n:n+k] @ p[:, n:n+k].conj().T
                     for p, k in zip(coeff, mol.nelec, strict=True)])
-    mf.run(dm0, conv_tol=1.e-13, conv_tol_grad=2.e-9, max_cycle=160)
+    mf.run(dm0, conv_tol=1.e-13, conv_tol_grad=conv_tol_grad, max_cycle=160)
     if not mf.converged:
         raise RuntimeError('dense scalar RKB benchmark failed to converge')
     return mf
