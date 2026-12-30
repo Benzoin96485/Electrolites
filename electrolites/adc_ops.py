@@ -4,6 +4,7 @@ Use analyze(adc) for ground-state absorption and transient(adc, initial)
 for excited-state absorption after an RHF or UHF valence or CVS-EE solve.
 Results are host arrays compatible with ops.spectrum and ecd.spectrum.
 Use core_states and core_valence for mixed neutral XAS and emission.
+Use adc_rixs with these same roots for coherent resonant scattering.
 See docs/M3_ADC_OPS.md, M3_ADC_ESA.md and M3_ADC_CORE_VALENCE.md.
 """
 from itertools import product
@@ -154,7 +155,8 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
     if np.any(e[selected] <= 0.):
         raise ValueError('optical absorption requires positive transition energies')
     if getattr(es, 'truncated_multiplet', False) and len(e)-1 in selected:
-        raise ValueError('incomplete degenerate CVS group, increase nroots')
+        label = 'triplet' if hasattr(es, 'triplet_dimension') else 'CVS'
+        raise ValueError(f'incomplete degenerate {label} group, increase nroots')
     if restricted:
         adc_population._check_roots(es, selected)
     else:
@@ -346,7 +348,7 @@ def core_states(valence, core_orbitals, nroots=3, *, include_double_core=False):
     orbitals are spectators in both solves. The ground amplitudes exclude
     selected cores in both cases. Include two-core-hole doubles only with
     include_double_core=True. The CPU result provides E and U for mixed
-    lines only. On GPU the corresponding native CVSEE solver is returned.
+    lines and adc_rixs. On GPU the native CVSEE solver is returned.
     """
     from . import _adc_core_valence
     return _adc_core_valence.solve(valence, core_orbitals, nroots, include_double_core)

@@ -142,6 +142,16 @@ def _reference(mf, frozen, device):
     if frozen > min(nocc) or frozen >= max(nocc):
         raise ValueError('invalid doubly occupied frozen core')
     if device == 'gpu' and not gpu:
+        if mf.mol.nelectron == 1 and any(t.__name__ == 'HF1e' for t in type(mf).__mro__):
+            # PySCF uses a special core-only solver. GPU4PySCF 1.8.1
+            # has no matching uhf.HF1e class. Transfer the converged
+            # two-spin arrays through the ordinary UHF interface.
+            from pyscf import lib
+            from pyscf.scf import uhf
+            fit = getattr(mf, 'with_df', None)
+            mf = lib.view(mf.undo_df() if fit is not None else mf, uhf.UHF)
+            if fit is not None:
+                mf = mf.density_fit(with_df=fit)
         mf = mf.to_gpu()
     elif device == 'cpu' and gpu:
         mf = mf.to_cpu()

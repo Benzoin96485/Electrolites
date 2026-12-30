@@ -82,7 +82,7 @@ def _gram(left, right, overlap):
 
 
 def _frame(adc):
-    xp, es, _, label = _backend(adc)
+    xp, es, _, label = _backend(adc, allow_ee_df=True)
     e = host(es.E)
     if (e.ndim != 1 or not e.size or e.dtype.kind != 'f' or not np.isfinite(e).all()
             or es.U.ndim != 2 or es.U.shape[1] != len(e) or es.P.shape != e.shape
