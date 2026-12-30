@@ -97,6 +97,7 @@ and a reproduction of an experiment are separate claims.
 | Orbital X-ray spectra | [SGS-DFT](M3_SGSDFT.md) with SOMF, multipole strengths and resonant RIXS | 14 ORCA cases and independent frame and map checks. The core-hole spectrum is unrelaxed and has no empirical alignment. |
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
 | Open-shell multiplets | [Three UHF/UKS TDA sectors](M3_SOC_MULTIPLETS.md), 21 spin projections checked against a determinant calculation. CPU and CUDA. | Rejects incomplete degenerate groups and excessive spin contamination. Finite spin tolerance changed one CH₂ SOC element by 0.53 cm⁻¹ relative to explicit projection. |
+| Spin projection | [Single-angle spin integration](M3_SOC_PROJECTION.md). Signed SOC, E1 and projected Hamiltonian matrices checked against 3003 determinants. | Projection removes spin contamination in the supplied space. CH₂ still differs from FCI by 0.03625 Eh in the expanded singles model. |
 | Restricted orbital windows | [Analytic parent gradients and densities](M3_TD_WINDOW_GRAD.md) for TDA or full X/Y, including LR-C-PCM, core windows, frozen orbitals and pair masks | Fixed canonical selection, without localization or derivatives of perturbative corrections. Verify reported gradients against reoptimized energies. |
 | RHF RI-CIS(D) gradients | [Nuclear gradients and static permanent dipoles](M3_CIS_D_GRAD.md) with independent spin scales, frozen spaces and masks | Isolated conventional RHF CIS parents in vacuum. The matched reference includes the pair correlation energy. Transition moments remain open. |
 | Doubles shifts in optical spectra | [Absorption and ECD](M3_DH_TD_STRENGTH.md) for RI-CIS(D) and double hybrids | Parent transition densities, corrected gaps. The native control has 322 roots, of which 312 use matched fits. |
@@ -192,6 +193,8 @@ python -m pytest -q -rs tests/test_sgsdft.py
 python -m benchmarks.sgsdft_controls
 python -m benchmarks.sgsdft_map
 python -m pytest -q -rs tests/test_soc_response.py tests/test_rocis_soc_gpu.py
+python -m pytest -q -rs tests/test_soc_multiplets.py tests/test_soc_projection.py
+python -m benchmarks.soc_projection
 python tests/test_soc_td.py
 python -m benchmarks.soc_response
 python -m benchmarks.soc_formaldehyde
