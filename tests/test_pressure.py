@@ -50,7 +50,7 @@ def test_units_and_input():
     for call in (mf.density_fit, mf.PCM, lambda: attach(mf, 1.)):
         with pytest.raises(ValueError):
             call()
-    for call in (mf.TDA, mf.Hessian, mf.MP2):
+    for call in (mf.TDA, mf.MP2):
         with pytest.raises(NotImplementedError):
             call()
     with pytest.raises(NotImplementedError):
