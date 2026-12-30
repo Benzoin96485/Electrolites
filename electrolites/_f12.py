@@ -253,7 +253,11 @@ def cabs_orbitals(s, c_obs, tol=1e-8):
     n, nmo = c_obs.shape
     w, u = scipy.linalg.eigh(s)
     x = u[:, w > tol] / np.sqrt(w[w > tol])
-    _, sv, vt = scipy.linalg.svd(c_obs.T @ s[:n] @ x)
+    m = c_obs.T @ s[:n] @ x
+    try:
+        _, sv, vt = scipy.linalg.svd(m)
+    except np.linalg.LinAlgError:       # gesdd can fail for equal singular values
+        _, sv, vt = scipy.linalg.svd(m, lapack_driver='gesvd')
     if sv.size < nmo or abs(sv - 1).max() > 1e-5:
         raise ValueError('the RI basis does not span the orbital basis; lower the CABS threshold')
     c = x @ vt[nmo:].T
