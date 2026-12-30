@@ -3,15 +3,13 @@
 Fixed real canonical RHF or UHF orbitals. See docs/M6_CC2_QUADRATIC.md
 for conventions, validation and limits. All contractions are bilinear.
 """
-import itertools
 
 import numpy as np
 
 from . import cc2_response as lr
-from ._cc_spectrum import _frequencies
+from ._cc_spectrum import _frequencies, _lookup, _pairs
 from ._population import host
 from .cc2_response import _dot, _e, _one
-from .ccsd_quadratic import _pairs
 
 __all__ = ['hyperpolarizability', 'polarizability_derivative']
 
@@ -270,25 +268,6 @@ class _Solver:
                     derivative_residual=float(self.errors[1].max()),
                     adjoint_residual=self.q.adjoint_residual,
                     amplitude_residual=self.cc.amplitude_error)
-
-
-def _lookup(cache, shifts):
-    """Transport both tensor axes and the three independent leg derivatives."""
-    for order in itertools.permutations(range(3)):
-        for conj in (False, True):
-            p = tuple(shifts[i].conjugate() if conj else shifts[i] for i in order)
-            for sign in (1, -1):
-                key = tuple(sign*z for z in p)
-                if key in cache:
-                    b, d = cache[key]
-                    inv = np.argsort(order)
-                    b = b.transpose(inv)
-                    if d is not None:
-                        d = sign*d[inv].transpose(0, *(inv+1))
-                    if conj:
-                        return b.conj(), None if d is None else d.conj()
-                    return b, d
-    return None
 
 
 def _reference(obj, options):
