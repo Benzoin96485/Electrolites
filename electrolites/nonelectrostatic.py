@@ -67,7 +67,8 @@ def _parameters(solvent, density, sigma, solvent_radius):
 
 
 def solvation(mol, solvent='water', *, density=None, sigma=None, solvent_radius=None,
-              temperature=298.15, pressure=101325., points=POINTS, gradient=False):
+              temperature=298.15, pressure=101325., points=POINTS, gradient=False,
+              hessian=False):
     """Cavitation and dispersion energies (hartree) of a molecule.
 
     solvent : key of ``SOLVENTS``, or any name with ``solvent_radius`` and ``sigma``.
@@ -76,7 +77,8 @@ def solvation(mol, solvent='water', *, density=None, sigma=None, solvent_radius=
     sigma : surface tension by element symbol (1e-5 hartree/bohr^2).
     solvent_radius (Angstrom), temperature (K), pressure (Pa), points per sphere.
     Returns a dictionary with both energies, their sum ``energy``, the accessible
-    areas (bohr^2) of the atoms and, if asked for, the nuclear ``gradient``.
+    areas (bohr^2) of the atoms and, if requested, the nuclear gradient
+    (atom, xyz) and analytic Hessian (atom, atom, xyz, xyz) in atomic units.
     """
     if hasattr(mol, 'lattice_vectors'):
         raise NotImplementedError('molecular systems only')
@@ -99,4 +101,26 @@ def solvation(mol, solvent='water', *, density=None, sigma=None, solvent_radius=
     out['energy'] = out['cavitation']+out['dispersion']
     if gradient:
         out['gradient'] = surface.pullback(area=(cave+tension)[owner])
+    if hessian:
+        out['hessian'] = _hessian(surface, owner, cave+tension)
     return out
+
+
+def _hessian(surface, owner, cost):
+    # On each fixed-radius accessible sphere only the anchor switch varies.
+    from . import _pressure_drop as model
+    level = drop.SvdW(surface['atom_coords'], surface['R_J'])
+    w, xi, active = model._anchors(level, surface['ng'])
+    n = len(cost)
+    out = np.zeros((3*n, 3*n))
+    step = max(1, 500_000//(3*n)**2)
+    if len(active) != len(owner):
+        raise ValueError('inconsistent accessible surface')
+    for start in range(0, len(active), step):
+        b = slice(start, start+step)
+        ids = active[b]
+        a = [model._coordinate(x, owner[b], i, 3*n)
+             for i, x in enumerate(surface['grid_coords'][b].T)]
+        f = model._switch(level, a, owner[b], xi[ids])
+        out += np.einsum('g,gij->ij', cost[owner[b]]*w[ids], f.h)
+    return out.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)

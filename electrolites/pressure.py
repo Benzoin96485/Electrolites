@@ -172,11 +172,15 @@ class Pressure(lib.StreamObject):
         return volume_hessian(self)
 
     def fixed_derivatives(self, dm):
-        """Static, fixed AO density pressure Hessian and nuclear Fock derivative.
+        """Fixed AO density pressure Hessian and nuclear Fock derivative.
 
         Returns host arrays (atom, atom, xyz, xyz) and (atom, xyz, AO, AO).
         Use mf.Hessian().kernel() for the total, orbitally relaxed Hessian.
         """
+        if self.follows_density:
+            from .isodensity_hessian import fixed_derivatives
+            data = fixed_derivatives(dm, load=self, max_memory=self.max_memory)
+            return data['hessian'], data['fock1']
         if self.gostshyp:
             from ._pressure_gostshyp import fixed
             return fixed(self, dm)
@@ -309,7 +313,7 @@ class Pressure(lib.StreamObject):
     def response(self, dm, dm1):
         """Potential response for one total first-order density or a batch."""
         if self.follows_density:
-            raise NotImplementedError('no second-order response of an isodensity surface')
+            raise NotImplementedError('for an isodensity surface use isodensity_hessian.fixed_derivatives')
         xp, dm = self._total(dm)
         dm1 = xp.asarray(dm1)
         if dm1.dtype.kind == 'c':
@@ -479,7 +483,7 @@ class SCFWithPressure:
         if mo_occ is None:
             mo_occ = self.mo_occ
         if self.with_pressure.follows_density:
-            raise NotImplementedError('no second-order response of an isodensity surface')
+            raise NotImplementedError('isodensity SCF response is restricted to the Hessian driver')
         uhf = getattr(mo_occ, 'ndim', 2) == 2 or isinstance(self, scf.rohf.ROHF)
         if uhf:
             vind = self.undo_pressure().gen_response(mo_coeff, mo_occ, *args, **kwargs)
@@ -529,7 +533,10 @@ class SCFWithPressure:
     x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
 
     def Hessian(self):
-        """Total analytic nuclear Hessian including static pressure."""
+        """Total analytic nuclear Hessian including pressure."""
+        if self.with_pressure.follows_density:
+            from .isodensity_hessian import Hessian
+            return Hessian(self)
         from ._pressure_hessian import PressureHessian
         return PressureHessian(self)
 

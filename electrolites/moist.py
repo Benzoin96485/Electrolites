@@ -668,7 +668,7 @@ class _Continuum:
     def _B_dot_x(self, dms):
         """First-order solvent potential; SLIC refers to the last density of ``kernel``."""
         if self.follows_density:
-            raise NotImplementedError('no second-order response of an isodensity cavity')
+            raise NotImplementedError('for an isodensity cavity use isodensity_hessian.fixed_derivatives')
         if self._fields is None:
             raise RuntimeError('evaluate the solvent at the reference density first')
         nao = self.mol.nao
@@ -860,7 +860,7 @@ def _mixin(base):
             vind = self.undo_solvent().gen_response(*first, *args, **kwargs)
             solvent = self.with_solvent
             if solvent.follows_density:
-                raise NotImplementedError('no second-order response of an isodensity cavity')
+                raise NotImplementedError('isodensity SCF response is restricted to the Hessian driver')
 
             def with_solvent(dm1):
                 v = vind(dm1)
@@ -883,8 +883,11 @@ def _mixin(base):
         x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
 
         def Hessian(self):
-            """Total analytic Hessian only for equilibrium EEQ DRACO conductors."""
-            from .draco_hessian import Hessian
+            """Total analytic Hessian for isodensity models or EEQ DRACO conductors."""
+            if self.with_solvent.follows_density:
+                from .isodensity_hessian import Hessian
+            else:
+                from .draco_hessian import Hessian
             return Hessian(self)
 
         TDA = TDHF = TDDFT = CasidaTDDFT = _missing('linear-response TDDFT', where)
