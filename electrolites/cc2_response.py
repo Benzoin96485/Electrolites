@@ -360,6 +360,11 @@ class CC2:
         self._settings = tol, max_cycle, max_space, self.log
         self.cc, idx, coeff = _setup(mf, auxbasis, frozen, device, max_memory,
                                      max_space, max_cycle, tol, solver)
+        # Use the identical active basis (including any one-electron
+        # recanonicalization) for later operators, e.g. the static MCD leg.
+        self._active_coeff, self._index = tuple(coeff), idx
+        self._mol = mf.mol.copy()
+        self._unrestricted = host(mf.mo_occ).ndim == 2
         self.solver = 'direct' if self.cc.direct is not None else 'krylov'
         self.e_tot = self.cc.e_tot
         self.adjoint_residual = self.cc.adjoint(*self._settings)
