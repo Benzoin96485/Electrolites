@@ -8,6 +8,8 @@ For an open-shell reference use [CVS-IP-UADC(2)](M1_UADC_CVS.md) or
 [CVS-EE-UADC(2)](M1_UADC_XAS.md).
 Use [`adc_ops.analyze`](M3_ADC_OPS.md) to obtain both absorption
 gauges, ECD and full plane waves from full-moment CVS-EE roots.
+For permanent dipoles, relaxed densities and nuclear derivatives of
+either core spectrum, see [restricted ADC gradients](M3_RADC_GRAD.md).
 
 ## Oxygen K edge in water
 

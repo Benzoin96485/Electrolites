@@ -8,6 +8,8 @@ The same population entry point continues to accept
 [isolated EE singlets](M3_EOM_POPULATION.md). For UHF references see
 [UADC populations](M3_UADC_POPULATION.md) and
 [UADC tracking](M3_UADC_TRACKING.md).
+For energy derivatives including orbital relaxation, see
+[restricted ADC gradients](M3_RADC_GRAD.md).
 
 ## Choosing a spin component
 
