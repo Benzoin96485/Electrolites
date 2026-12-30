@@ -2947,7 +2947,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | Method | Observation | Control |
 | --- | --- | --- |
 | [Orbital-optimized RI-MP2](M3_OOMP2.md#comparison-with-orca-700) | The optimized energies are 5e-8 to 1.4e-6 Eh above ours. One group of terms in the orbital gradient has the weight ½ (`OO-RI-MP2`) or 0 (`RIJK-OO-MP2`). Analytic gradients differ by up to 3e-4 Eh/Bohr. | Changing only this weight reproduces the ORCA numbers. Finite differences of ORCA energies agree with our dipoles and gradient. |
-| [UHF κ-MP2](M3_OOMP2.md#comparison-with-orca-700) | Closed-shell water differs by 2.4e-4 Eh between UHF and RHF. | Both must agree. The opposite-spin part does. |
+| [UHF κ-MP2](M3_OOMP2.md#comparison-with-orca-700) | Closed-shell water differs by 2.4e-4 Eh between UHF and RHF. Four O₂ orientations at κ = 0.81 span 681.60 µEh. | [A same-spin exchange diagnostic](M3_REGMP2_RESPONSE.md#same-spin-κ-exchange) matches 100 total energies within 1.30e−9 Eh. Varying a rigid orientation affects the printed same-spin terms. |
 | [UHF AUTOCI with `Conv`](M5_CC_FAMILY.md#orca-700) | Stored integrals change the MP3 energy by −0.058 Eh for closed-shell H₂O and −0.036 Eh for NH₂. | RHF and UHF must agree. Without `Conv` they do. |
 | [CEPA/1 with correlated core](M5_CC_FAMILY.md#orca-700) | Core and valence orbitals are localized separately in some spin blocks and together in others. | Repeating the choice reproduces ORCA within 1e-8 Eh. |
 | [B2PLYP polarizability](M3_MP2_POLARIZABILITY.md#orca-700) | With the default response grid the tensor differs from finite fields of ORCA's own dipoles by 3.6e-4 a.u. | The same finite fields differ from ours by 4.7e-5. |

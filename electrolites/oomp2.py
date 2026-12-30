@@ -16,6 +16,7 @@ are in ``docs/M3_OOMP2.md``.
 
     from electrolites.oomp2 import MP2, OOMP2
     mp = MP2(mf, auxbasis='def2-svp-ri', kappa=1.1).run()
+    mp.make_rdm1(), mp.dipole(), mp.gradient()
     oo = OOMP2(mf, auxbasis='def2-svp-ri', kappa=1.45).run()
     oo.e_tot, oo.dipole(), oo.gradient()
 
@@ -84,6 +85,28 @@ def _one_body(xp, reg, k, d, h, gram):
     return m
 
 
+def _gaussian_body(xp, sigma, k, d, *, budget=1 << 20):
+    """Contract f[D1, D2] for sigma^2 without a full rank-five array.
+
+    The shift in D^2 also depends on the contracted indices. For a <= b
+    use (exp(-sigma b^2)-exp(-sigma a^2))/(b-a) =
+    exp(-sigma a^2) (a+b) phi(sigma, b^2-a^2), including equality.
+    """
+    n, m = k.shape
+    out = xp.zeros((n, n), dtype=k.dtype)
+    rows = max(1, min(n, budget // (n*min(m, 64))))
+    width = max(1, budget // (rows*n))
+    for i, j in lib.prange(0, n, rows):
+        for p, q in lib.prange(0, m, width):
+            x, y = d[i:j, None, p:q], d[None, :, p:q]
+            a, b = xp.minimum(x, y), xp.maximum(x, y)
+            z = -sigma*a*a
+            phi = _phi(xp, sigma, (b-a)*(b+a))
+            div = (-xp.expm1(z)/a + xp.exp(z)*(a+b)*phi)/b
+            out[i:j] += xp.einsum('ip,jp,ijp->ij', k[i:j, p:q], k[:, p:q], div)
+    return out
+
+
 def _pair_terms(xp, reg, bk, ek, ec, b, eo, ev, scale, same, blk, density=True):
     """One spin pair (kc|ia). Return the energy and, for spin (i, a), the
     derivatives with respect to F_ij, F_ab and B[i, a, Q]."""
@@ -121,8 +144,14 @@ def _pair_terms(xp, reg, bk, ek, ec, b, eo, ev, scale, same, blk, density=True):
         gam += 2*scale*(t.reshape(-1, no*nv).T @ bb)
         t = None
         k, d = k.reshape(-1, no, nv), d.reshape(-1, no, nv)
-        poo -= part*_one_body(xp, reg, k, d, ho, occ)
-        pvv += part*_one_body(xp, reg, k, d, hv, vir)
+        if reg.kind == 'sigma2':
+            ko, do = (z.transpose(1, 0, 2).reshape(no, -1) for z in (k, d))
+            poo -= part*_gaussian_body(xp, reg.value, ko, do)
+            kv, dv = (z.reshape(-1, nv).T for z in (k, d))
+            pvv += part*_gaussian_body(xp, reg.value, kv, dv)
+        else:
+            poo -= part*_one_body(xp, reg, k, d, ho, occ)
+            pvv += part*_one_body(xp, reg, k, d, hv, vir)
     poo = xp.where(ho >= 0, poo, poo.T)
     pvv = xp.where(hv >= 0, pvv, pvv.T)
     return e, poo, pvv, gam.reshape(b.shape)
@@ -280,6 +309,7 @@ class MP2(lib.StreamObject):
         self.c_os, self.c_ss = c_os, c_ss
         self._check()
         self.converged = False
+        self.response_diagnostics = None
         self.e_ref = self.e_os = self.e_ss = self.mo_coeff = self.mo_energy = None
 
     def _check(self):
@@ -421,18 +451,82 @@ class MP2(lib.StreamObject):
 
     def kernel(self):
         """Correlation energy at the SCF orbitals."""
+        self.converged = False
+        self.response_diagnostics = None
         if not self._scf.converged:
             raise ValueError('converge the SCF first')
+        self.mol = self._scf.mol
+        self._check()
         self._setup()
         r = self._evaluate(self._c0, density=False)
         for f, n in zip(r['fock'], self.nocc):
             if min(n, len(f)-n) and float(abs(f[n:, :n]).max()) > 1e-4:
                 raise ValueError('the orbitals do not satisfy the SCF equations')
         self._store(r)
+        self._reference = self._state()
         self.converged = True
         lib.logger.note(self, 'E(DF-MP2) = %.12f  E_corr = %.12f (os %.12f, ss %.12f)',
                         self.e_tot, self.e_corr, self.e_os, self.e_ss)
         return self.e_corr
+
+    def _state(self):
+        mf = self._scf
+        return (id(mf), id(mf.mol), mf.mol.atom_coords().tobytes(), mf.mol.atom_charges().tobytes(),
+                mf.e_tot, host(mf.mo_occ).tobytes(), id(getattr(mf, 'with_df', None)),
+                repr(self.auxbasis), self.frozen, self.c_os, self.c_ss, self.reg.kind, self.reg.value)
+
+    def _solution(self):
+        """Solve once for the stationary Lagrangian at the SCF reference."""
+        from ._regmp2_response import relax
+
+        if not self.converged:
+            raise ValueError('run MP2 before requesting a relaxed property')
+        mf, xp = self._scf, self.xp
+        if not mf.converged or mf.mo_coeff is None or self._reference != self._state():
+            raise ValueError('reference or MP2 parameters changed, rerun SCF and MP2')
+        co = mf.mo_coeff if self.uhf else [mf.mo_coeff]
+        occ = host(mf.mo_occ) if self.uhf else [host(mf.mo_occ)]
+        for c, o, c0 in zip(co, occ, self._c0):
+            if not bool(xp.array_equal(c[:, xp.asarray(np.argsort(o == 0, kind='stable'))], c0)):
+                raise ValueError('orbitals changed, rerun MP2')
+        if self.response_diagnostics is None:
+            r = self._evaluate(self._c0)
+            diagnostics = relax(self, r)
+            self._store(r)
+            self.response_diagnostics = diagnostics
+        return self._r
+
+    def make_rdm1(self):
+        """One-particle density in the AO basis, per spin for UHF. It is the
+        derivative of the energy with respect to the core Hamiltonian,
+        including the SCF response for fixed-orbital MP2."""
+        r = self._solution()
+        dm = [self.weight*(c[:, :n] @ c[:, :n].T + c @ p @ c.T)
+              for c, p, n in zip(r['c'], r['p'], self.nocc)]
+        return self.xp.stack(dm) if self.uhf else dm[0]
+
+    def dipole(self, unit='Debye'):
+        """Electric dipole moment from the relaxed density."""
+        dm = host(self.make_rdm1())
+        from pyscf.scf import hf
+        return hf.dip_moment(self.mol, dm.sum(axis=0) if self.uhf else dm, unit=unit, verbose=0)
+
+    def gradient(self):
+        """Analytic nuclear gradient in Hartree/Bohr, (natm, 3)."""
+        r, xp, w = self._solution(), self.xp, self.weight
+        if getattr(self._scf, 'with_x2c', None) or getattr(self._scf, 'only_dfj', False) \
+                or getattr(getattr(self._scf, 'with_df', None), 'only_dfj', False):
+            raise NotImplementedError('gradient with X2C or with fitted Coulomb only')
+        d = xp.stack([c[:, :n] @ c[:, :n].T for c, n in zip(r['c'], self.nocc)])
+        p = xp.stack([c @ x @ c.T for c, x in zip(r['c'], r['p'])])
+        lag = sum(w*.25*c @ (y+y.T) @ c.T for c, y in zip(r['c'], r['y']))
+        g = self._scf.nuc_grad_method()
+        ref = (_reference_gradient_cpu if xp is np else _reference_gradient_gpu)
+        de = ref(self, g, d, p, lag) + host(g.grad_nuc())
+        nf = int(self.frozen)
+        for c, n, b, gam in zip(r['c'], self.nocc, r['b'], r['gam']):
+            de = de + w*host(self.ints.grad(c[:, nf:n], c[:, n:], b, gam))
+        return de
 
 
 class OOMP2(MP2):
@@ -558,38 +652,6 @@ class OOMP2(MP2):
         if not self.converged:
             raise ValueError('converge the orbital optimization first')
         return self._r
-
-    def make_rdm1(self):
-        """One-particle density in the AO basis, per spin for UHF. It is the
-        derivative of the energy with respect to the core Hamiltonian; the
-        stationary energy needs no further relaxation."""
-        r = self._solution()
-        dm = [self.weight*(c[:, :n] @ c[:, :n].T + c @ p @ c.T)
-              for c, p, n in zip(r['c'], r['p'], self.nocc)]
-        return self.xp.stack(dm) if self.uhf else dm[0]
-
-    def dipole(self, unit='Debye'):
-        """Electric dipole moment from the relaxed density."""
-        dm = host(self.make_rdm1())
-        from pyscf.scf import hf
-        return hf.dip_moment(self.mol, dm.sum(axis=0) if self.uhf else dm, unit=unit, verbose=0)
-
-    def gradient(self):
-        """Analytic nuclear gradient in Hartree/Bohr, (natm, 3)."""
-        r, xp, w = self._solution(), self.xp, self.weight
-        if getattr(self._scf, 'with_x2c', None) or getattr(self._scf, 'only_dfj', False) \
-                or getattr(getattr(self._scf, 'with_df', None), 'only_dfj', False):
-            raise NotImplementedError('gradient with X2C or with fitted Coulomb only')
-        d = xp.stack([c[:, :n] @ c[:, :n].T for c, n in zip(r['c'], self.nocc)])
-        p = xp.stack([c @ x @ c.T for c, x in zip(r['c'], r['p'])])
-        lag = sum(w*.25*c @ (y+y.T) @ c.T for c, y in zip(r['c'], r['y']))
-        g = self._scf.nuc_grad_method()
-        ref = (_reference_gradient_cpu if xp is np else _reference_gradient_gpu)
-        de = ref(self, g, d, p, lag) + host(g.grad_nuc())
-        nf = int(self.frozen)
-        for c, n, b, gam in zip(r['c'], self.nocc, r['b'], r['gam']):
-            de = de + w*host(self.ints.grad(c[:, nf:n], c[:, n:], b, gam))
-        return de
 
 
 def _reference_gradient_cpu(oo, g, d, p, lag):

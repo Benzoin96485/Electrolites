@@ -2,8 +2,9 @@
 
 `electrolites.oomp2` provides density-fitted MP2 for RHF and UHF
 references with κ, σ and σ² regularization and spin-component scaling.
-`OOMP2` also optimizes the orbitals. It returns the energy, the one-particle
-density, the dipole moment and the analytic nuclear gradient.
+Both `MP2` and `OOMP2` return an energy, relaxed one-particle density,
+dipole moment and analytic nuclear gradient. [The fixed-orbital method](M3_REGMP2_RESPONSE.md)
+relaxes the HF constraint through an adjoint. `OOMP2` optimizes the orbitals.
 
 ## Use
 
@@ -16,6 +17,7 @@ mf = scf.RHF(mol).run(conv_tol=1e-12)            # or UHF, or .density_fit()
 
 mp = MP2(mf, auxbasis='def2-svp-ri', kappa=1.1).run()
 print(mp.e_tot, mp.e_corr, mp.e_os, mp.e_ss)
+print(mp.dipole(), mp.gradient(), mp.response_diagnostics)
 
 oo = OOMP2(mf, auxbasis='def2-svp-ri', kappa=1.45, frozen=0).run()
 print(oo.converged, oo.e_tot, oo.e_ref)
@@ -97,7 +99,7 @@ energy backtracking. With a frozen core the energy also depends on the
 core-active rotations. They are optimized too, so the energy is fully
 stationary with a frozen core.
 
-**Properties.** At the stationary point the density
+**Properties of OOMP2.** At the stationary point the density
 $`\gamma=\gamma_\mathrm{ref}+D`$ is the derivative with respect to the core
 Hamiltonian, without a response equation. The nuclear gradient contracts
 $`\gamma`$, the two-electron reference terms, $`\Gamma`$ and the
@@ -152,7 +154,9 @@ agrees. The same-spin part of ORCA violates two identities:
 * For triplet H2 at 1.5 Å the damped energy (-0.000857 Eh) exceeds the
   undamped one (-0.000753 Eh) in magnitude. The definition above cannot do that.
 
-The expression that ORCA evaluates there was not identified.
+[An extra damping factor on one exchange product](M3_REGMP2_RESPONSE.md#same-spin-κ-exchange)
+accounts for the differences in 100 single points within 1.30e−9 Eh.
+The rotation control also distinguishes the two energy expressions.
 
 **Optimized orbitals.** The present energies are lower by 5e-8 Eh
 (`OO-RI-MP2`), 2e-7 Eh (`RIJK-OO-MP2`) and 1.4e-6 Eh (κ, RHF). The energy
@@ -202,9 +206,9 @@ and 5e-5 a.u. This remainder is not explained.
 * RHF and UHF only. ROHF, Kohn-Sham orbitals (double hybrids), solvent,
   QM/MM, periodic systems, complex orbitals, fractional occupations and frozen
   virtual orbitals raise an error.
-* `MP2` with a regularizer gives energies only. For relaxed densities and
-  gradients of unregularized fixed-orbital MP2 use
-  [`dfmp2_grad`](M2_DFUMP2_GRAD.md).
+* [Fixed-orbital response](M3_REGMP2_RESPONSE.md) requires separated occupied
+  and virtual levels, a separated frozen core and tightly converged HF.
+  [`dfmp2_grad`](M2_DFUMP2_GRAD.md) also supports unregularized calculations.
 * σ² is available for fixed orbitals only. Its divided difference does not
   factorize as above.
 * A nonpositive $`\Delta`$ raises an error. During the optimization the step is

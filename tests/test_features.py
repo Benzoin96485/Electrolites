@@ -120,7 +120,7 @@ drivers = {
     'dlpno_f12': 'DLPNOF12',
     'vibrational_average': 'average',
     'adld': 'interaction_density',
-    'mp2_magnetic': 'shielding',
+    'mp2_magnetic': 'shielding', 'oomp2': 'MP2',
     'cas_ramsey': 'spin_spin',
     'cc_magnetic': 'solve',
     'dlpno_hfc': 'kernel',
