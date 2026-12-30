@@ -36,7 +36,7 @@ def scanner(mol, index, *, gpu=False, fit=False, jk=False, frozen=None):
         mf = mf.density_fit(auxbasis=adc_df.JK)
     return Scanner(mf, index, nroots=index+3, backend='gpu' if gpu else 'cpu', frozen=frozen,
                    auxbasis=adc_df.RI if fit else None, origin=ORIGIN,
-                   verify_count=not mol.spin)
+                   verify_count=True)
 
 
 def _reference(mol, index, *, fit, jk, frozen=None, field=None, adcc=False):

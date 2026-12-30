@@ -4,7 +4,9 @@ The two eigensystems share one ground-state wavefunction. No core-hole
 configuration occurs in a valence vector. The ISR property operator acts
 in the union of the two spaces. See docs/M3_ADC_CORE_VALENCE.md.
 """
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, field
+from functools import partial
 from numbers import Integral
 
 import numpy as np
@@ -207,7 +209,25 @@ class _Projected:
     include_double_core: bool
     residual: np.ndarray
     _next: float
+    _parent: object = field(repr=False, compare=False)
     correlate_core = False
+
+    def _count_parent(self):
+        """Rebuild this projection with the same padded ground amplitudes."""
+        restricted = isinstance(self._parent, radc.RADC)
+        a = copy(self._parent)
+        a._adc_es = self._adc_es
+        a.include_double_core = self.include_double_core
+        a.correlate_core = self.correlate_core
+        a.core_orbitals = self.core_orbitals
+        core = _tuple(self.core_orbitals, restricted)
+        active = _tuple(a.get_frozen_mask(), restricted)
+        occ = _tuple(a._nocc, restricted)
+        a._core_masks = tuple(np.isin(np.flatnonzero(m)[:n], group)
+                              for m, n, group in zip(active, occ, core, strict=True))
+        ao2mo = radc_ao2mo if restricted else uadc_ao2mo
+        a.transform_integrals = partial(_integrals, copy(self._parent), ao2mo, restricted)
+        return a
 
     @property
     def E(self):
@@ -257,7 +277,7 @@ def solve(valence, core_orbitals, nroots, include_double_core):
     es = ee(adc)
     eris = _integrals(adc, ao2mo, restricted)
     residual, edge = _project(es, eris, channels, include_double_core, nroots)
-    return _Projected(es, core, include_double_core, residual, edge)
+    return _Projected(es, core, include_double_core, residual, edge, adc)
 
 
 def _same_molecule(a, b):

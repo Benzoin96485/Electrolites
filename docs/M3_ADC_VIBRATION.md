@@ -113,12 +113,12 @@ and the selected vector is rechecked by the gradient code. Keep a buffer
 of higher roots. `nroots` defaults to `index+2`. If the selected state
 reaches the last candidate, increase the window and retry.
 
-For RHF, `verify_count=True` checks the inertia of two shifted
-[Schur complements](M1_RADC_LOWEST.md). The number of roots below the
+For both [RHF](M1_RADC_LOWEST.md) and [UHF](M1_UADC_COUNT.md),
+`verify_count=True` checks the inertia of two shifted Schur complements. The number of roots below the
 lower and upper cuts must be $i$ and $i+1$ for the tracked root $i$.
 Cuts are midpoints to neighboring roots, with zero as the lower cut
 for the first root. This adds integral and memory cost and can fail
-near a doubles pole. The UHF solver has no such count option. For
+near a doubles pole. For
 iterative solutions check sensitivity to a wider window. A small
 residual alone cannot certify the absence of missing lower roots.
 
