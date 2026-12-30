@@ -175,6 +175,11 @@ python -m benchmarks.cc_magnetic --gpu water-j-all n2-j-all nh2-epr-unrelaxed cn
 python -m benchmarks.cc_magnetic_origins --verify
 ```
 
+The release audit passed all 22 CPU tests and 6 A100 tests above. A rigid rotation and
+translation of H₂O preserved every J and K contribution after transforming both tensor axes.
+Reversing one nuclear g factor reversed J and left K unchanged. The NH₂ intersite hyperfine
+gauge tensor transformed with the same rotation.
+
 The main reference uses a complex SCF in a finite field with London orbitals, followed by
 PySCF's complex GCCSD iterations on the transformed integrals. It uses no Λ, response or Z-vector equations.
 The limits below are those of the tests.
@@ -230,10 +235,17 @@ all electrons correlated because ORCA's second derivatives require it. Correlati
 |---|---|---:|
 | GIAO shielding, relaxed | H₂O, H₂CO, NH₂ cc-pVDZ, HF, H₂O and NH₃ cc-pVTZ | dia 6e-7, para 2.2e-5 ppm (correlation parts up to 190 ppm) |
 | g: mass, one-electron gauge and both spin–orbit terms | NH₂ and NH GIAO relaxed, NH₂ and CN unrelaxed | 0.05 ppm (ORCA prints 0.1 ppm) |
-| A(FC), A(SD) | the same | 2.3e-4 MHz, but A(FC) of CN 1.3e-3 MHz |
+| A(FC), A(SD) | the same | 2.3e-4 MHz except A(FC) of CN at 1.32e-3 MHz |
 | A(ORB) | the same | 5e-5 MHz (ORCA prints 1e-4) |
 | Spin–spin D | NH cc-pVTZ, O₂ and CH₂ relaxed, CH₂ unrelaxed | 4e-8 cm⁻¹ |
 | J(FC), unrelaxed | HF cc-pVTZ, N₂ and H₂O cc-pVDZ | 7.4e-6 Hz |
+
+All nineteen archived inputs were regenerated and all comparisons were run on A100s.
+Native ORCA 7.0.0 reruns of `water-nmr`, `ch2-ss-relaxed`, both NH₂ EPR cases,
+`cn-epr-unrelaxed`, and the four H₂O and N₂ coupling jobs reproduced the nine corresponding
+archive records including their extracted numbers. To generate inputs, run
+`python -m benchmarks.cc_magnetic --write DIR`. After running ORCA on each `calc.inp`
+with output in `calc.out`, use `--extract DIR --data rerun.json`.
 
 #### What the ORCA coupling output covers
 
@@ -247,8 +259,8 @@ The archive extractor checks this scope. Only FC below has a direct ORCA CC comp
 | System, cc-pVDZ | Pair | ORCA ssall AUTOCI, Hz | CCSD FC, Hz | DSO | PSO | SD | CCSD total, Hz |
 |---|---|---:|---:|---:|---:|---:|---:|
 | N₂ | 0–1 | −0.811764 | −0.811764 | −0.011449 | −2.093276 | 1.117555 | −1.798934 |
-| H₂O | 0–1 | −63.147901 | −63.147902 | −0.175210 | −10.958453 | 0.041961 | −74.239604 |
-| H₂O | 0–2 | −62.239056 | −62.239057 | −0.174784 | −10.994830 | 0.096297 | −73.312375 |
+| H₂O | 0–1 | −63.147901 | −63.147902 | −0.175211 | −10.958453 | 0.041961 | −74.239604 |
+| H₂O | 0–2 | −62.239056 | −62.239057 | −0.174786 | −10.994830 | 0.096297 | −73.312376 |
 | H₂O | 1–2 | −5.969030 | −5.969031 | −6.914282 | 6.973353 | 0.748413 | −5.161547 |
 
 #### Why the g-tensor origin matters
@@ -312,8 +324,11 @@ $P=134.1903$ MHz bohr³ on the nucleus line and $A_\text{FC}=1184.8426$ MHz.
 Here the PySCF isotope and physical constants give $P=134.19058234$ MHz bohr³. With the same
 computed spin density of 1.053952302 bohr⁻³, changing only $P$ in
 $A_\text{FC}=(8\pi/3)P\rho_s/(2S)$ changes 1184.845161 to 1184.842668 MHz.
-The last digits are limited by the printed precision of $P$. The benchmark reports both
-conversions at SCF and CCSD. Production calculations retain the isotope table and physical constants.
+At unrelaxed CCSD the corresponding change is 603.038716 to 603.037447 MHz, compared with
+603.0374 MHz from ORCA. Across all four EPR cases using the printed isotope prefactors for
+¹³C, ¹⁴N and ¹H reduces the largest FC difference to 5.6e-5 MHz. The last digits are limited by
+the printed precision of $P$. The benchmark reports both conversions at SCF and CCSD.
+Production calculations retain the isotope table and physical constants.
 
 ## Cost
 
@@ -321,7 +336,9 @@ All integrals and densities over spin orbitals are kept, also for RHF. With $n$ 
 about $13n^4$ numbers are needed on the CPU and $19n^4$ on the GPU, and `solve` checks this against `max_memory` or the free device memory.
 Time scales as $n^4 n_{occ}^2$ for each iteration. The code is meant for small molecules.
 The NH₃/cc-pVTZ example has 144 spin orbitals and an estimated GPU requirement of 65.4 GB.
-Select individual cases on 40 GB devices. The starting amplitude iterations, generation of AO
+The 80 GB A100 rerun gave absolute differences of 7.38e-11 Eh for the correlation energy and
+1.34e-6 ppm for the paramagnetic shielding. Select individual cases on 40 GB devices.
+The starting amplitude iterations, generation of AO
 integrals, final tensor assembly and radial quadratures run on the host. CuPy handles the correlated
 response equations, orbital relaxation and density construction.
 
