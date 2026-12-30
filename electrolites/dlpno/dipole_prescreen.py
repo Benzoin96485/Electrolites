@@ -1,7 +1,6 @@
-"""Sparse, conservative discovery of the existing dipole preselection.
+"""Sparse, conservative discovery of the collinear dipole preselection.
 
-This does not change the preselection formula and does not remove any
-distant-pair energy. Spatial hashing enumerates all pairs that *could*
+Spatial hashing enumerates all pairs that *could*
 exceed its threshold; only those require an explicit virtual-index sum.
 The optional hierarchical-tail driver uses this adapter. DOI/domain
 construction still uses dense tables and is separate remaining work.
@@ -35,8 +34,8 @@ def excitation_strength(dipoles, gaps):
 def bound_pairs(centers, strengths, threshold):
     """Discover candidate unordered pairs without an all-pairs table.
 
-    For the original B_ij=-16/R**6 sum_ab (d_ia.d_jb)**2/(g_ia+g_jb),
-    Cauchy-Schwarz and x+y >= 2 sqrt(x*y) give
+    For B_ij=-16/R**6 sum_ab ||d_ia||**2 ||d_jb||**2/(g_ia+g_jb),
+    x+y >= 2 sqrt(x*y) gives
     |B_ij| <= 8*a_i*a_j/R**6. The largest such radius sets hash-cell
     width. Under bounded density, strengths, inverse threshold and gap,
     enumerating the 27 neighboring cells costs O(N). The original
@@ -86,15 +85,16 @@ def bound_pairs(centers, strengths, threshold):
 
 
 def select_dipole_pairs(centers, dipoles, gaps, threshold):
-    """Return retained unordered pairs and exact legacy B_ij values.
+    """Return retained unordered pairs and their signed collinear bounds.
 
     This selector is independent of DOI. Union its result with the DOI
-    pairs and the diagonal to obtain the original prescreen mask.
+    pairs and the diagonal to obtain the dense prescreen mask.
     Unselected pairs still contribute their complete dipole energy.
     """
     if len(centers) != len(dipoles) or len(dipoles) != len(gaps):
         raise ValueError('One local excitation space per orbital is required')
     strengths = np.array([excitation_strength(d, g) for d, g in zip(dipoles, gaps)])
+    norm2 = [np.sum(np.square(d), axis=0) for d in dipoles]
     candidates, info = bound_pairs(centers, strengths, threshold)
     retained = {}
     for i, j in candidates:
@@ -102,11 +102,11 @@ def select_dipole_pairs(centers, dipoles, gaps, threshold):
         if distance < 1e-12:
             retained[i, j] = -np.inf
             continue
-        dot = np.asarray(dipoles[i]).T@np.asarray(dipoles[j])
         denominator = np.asarray(gaps[i])[:, None]+np.asarray(gaps[j])[None, :]
-        value = float(-16/distance**6*np.sum(dot**2/denominator))
+        value = float(-16/distance**6*np.sum(np.outer(norm2[i], norm2[j])/denominator))
         if abs(value) > threshold:
             retained[i, j] = value
     info.update(retained_pairs=len(retained), dense_pair_storage=False,
-                unchanged_legacy_selection=True, all_energy_tails_retained=True)
+                unchanged_legacy_selection=False, bound='collinear_norms',
+                all_energy_tails_retained=True)
     return retained, info

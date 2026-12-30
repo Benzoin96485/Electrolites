@@ -219,12 +219,32 @@ def test_open_shell_canonical_limit():
 @pytest.mark.parametrize('options', [{}, dict(integral_backend='local',
                                               dipole_tail_options=dict(order=7, theta=.3))])
 def test_open_shell_gradient_with_distant_pairs(options):
+    from scipy.optimize import linear_sum_assignment
+
     d = _open_mp2(_open_reference(AMINO, 2, 8.), **options)
     dense = _open_mp2(d.mf, c_lmo=d.orb.C_lmo)
     assert d.e['dipole'] < -7e-7 and abs(d.e['dipole']-dense.e['dipole']) < 1e-11
     force = OpenShellGradients(d, level='mp2').kernel()[3:, 2].sum()
     values = []
-    for h in (.04, .02):
+    # At R=7.98 A the largest distant-pair bound crosses T_CUT_PRE.
+    # Differentiate one branch and verify that both stencils stay on it.
+    def tail_mask(obj):
+        if hasattr(obj, '_initial_pair_mask'):
+            mask = ~np.eye(obj.n, dtype=bool)
+            for i, j in obj._dipole_tail_exclusions:
+                mask[i, j] = mask[j, i] = False
+            return mask
+        return _distant(obj)
+
+    mask = tail_mask(d)
+    assert np.count_nonzero(np.triu(mask, 1)) == 13
+    for h in (.008, .004):
         e = [_open_mp2(_open_reference(AMINO, 2, 8.+s*h), **options) for s in (1, -1)]
+        for moved in e:
+            cross = gto.intor_cross('int1e_ovlp', d.mol, moved.mol)
+            overlap = abs(d.orb.C_lmo.T @ cross @ moved.orb.C_lmo)
+            row, idx = linear_sum_assignment(-overlap)
+            assert np.min(overlap[row, idx]) > .99
+            np.testing.assert_array_equal(tail_mask(moved)[np.ix_(idx, idx)], mask)
         values.append(np.subtract(*[x.e['tot'] for x in e])/(2*h/BOHR))
     assert abs((4*values[1]-values[0])/3-force) < 1e-8

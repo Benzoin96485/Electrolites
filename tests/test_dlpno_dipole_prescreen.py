@@ -1,4 +1,4 @@
-"""No false negatives in the original pair screen, including edge cases."""
+"""No false negatives in the collinear pair screen, including edge cases."""
 import numpy as np
 import pytest
 
@@ -23,15 +23,20 @@ def test_sparse_selector_matches_dense_ragged_virtual_oracle(threshold):
             if radius < 1e-12:
                 reference[i, j] = -np.inf
                 continue
-            dot = dipoles[i].T@dipoles[j]
-            value = -16/radius**6*np.sum(dot**2/(gaps[i][:, None]+gaps[j][None, :]))
+            den = gaps[i][:, None]+gaps[j][None, :]
+            norms = np.outer(np.linalg.norm(dipoles[i], axis=0),
+                             np.linalg.norm(dipoles[j], axis=0))
+            value = -16/radius**6*np.sum(norms**2/den)
+            r = (centers[i]-centers[j])/radius
+            actual = dipoles[i].T@(np.eye(3)-3*np.outer(r, r))@dipoles[j]
+            assert 4/radius**6*np.sum(actual**2/den) <= abs(value)*(1+1e-14)
             upper = 8*strengths[i]*strengths[j]/radius**6
             assert abs(value) <= upper*(1+1e-14)
             if abs(value) > threshold:
                 reference[i, j] = value
     assert retained.keys() == reference.keys()
     for key in retained:
-        assert retained[key] == reference[key]
+        assert retained[key] == pytest.approx(reference[key], abs=0., rel=2e-14)
     assert info['virtual_pair_candidates'] <= len(centers)*(len(centers)-1)//2
 
 
@@ -68,7 +73,8 @@ def test_doi_coverage_requires_both_directions():
 def test_fixed_density_bound_discovery_has_linear_operation_counts():
     records = []
     for n in (256, 512, 1024):
-        centers = np.zeros((n, 3)); centers[:, 0] = 2*np.arange(n)+.1
+        centers = np.zeros((n, 3))
+        centers[:, 0] = 2*np.arange(n)+.1
         _, info = bound_pairs(centers, np.full(n, .1), 1e-6)
         records.append(info)
     for before, after in zip(records, records[1:]):

@@ -97,7 +97,10 @@ def boys_curvature(mol, coefficients):
         return dict(scaled_curvature=0., mode_curvature=0., residual=0.,
                     stationary_residual=0.), np.empty(0)
     scale = 1/np.sqrt(np.maximum(abs(diagonal), 1.))
-    action = lambda x: scale*hop(scale*x)
+
+    def action(x):
+        return scale*hop(scale*x)
+
     operator = LinearOperator((len(g), len(g)), matvec=action, dtype=float)
     if len(g) == 1:
         mode = np.ones(1)
@@ -211,6 +214,7 @@ def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
         ds.append(lp[i][:, dom] @ x)
         es.append(e)
     energy, bound = np.zeros((orb.naocc, orb.naocc)), np.zeros((orb.naocc, orb.naocc))
+    norm2 = [np.sum(d*d, axis=0) for d in ds]
     for i in range(orb.naocc):
         for j in range(i + 1, orb.naocc):
             rij = centers[i] - centers[j]
@@ -223,8 +227,14 @@ def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
             dot = ds[i].T @ ds[j]
             dip = dot - 3 * np.outer(direction @ ds[i], direction @ ds[j])
             den = es[i][:, None] + es[j][None, :] - orb.F_lmo[i, i] - orb.F_lmo[j, j]
+            if np.any(den <= 0) or not np.isfinite(den).all():
+                # No positive-denominator bound. Require explicit treatment.
+                bound[i, j] = bound[j, i] = -np.inf
+                continue
             energy[i, j] = energy[j, i] = -4 / distance**6 * np.sum(dip**2 / den)
-            bound[i, j] = bound[j, i] = -4 / distance**6 * np.sum((2 * dot)**2 / den)
+            # ||I - 3 rr^T||_2 = 2 even for mutually orthogonal transitions.
+            bound[i, j] = bound[j, i] = -16 / distance**6 * np.sum(
+                np.outer(norm2[i], norm2[j]) / den)
     return energy, bound
 
 
