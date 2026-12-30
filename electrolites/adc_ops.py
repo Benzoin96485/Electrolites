@@ -4,6 +4,7 @@ Use analyze(adc) for ground-state absorption and transient(adc, initial)
 for excited-state absorption after an RHF or UHF valence or CVS-EE solve.
 Results are host arrays compatible with ops.spectrum and ecd.spectrum.
 Use core_states and core_valence for mixed neutral XAS and emission.
+Use adc_rixs with these same roots for coherent resonant scattering.
 See docs/M3_ADC_OPS.md, M3_ADC_ESA.md and M3_ADC_CORE_VALENCE.md.
 """
 from itertools import product
@@ -346,7 +347,7 @@ def core_states(valence, core_orbitals, nroots=3, *, include_double_core=False):
     orbitals are spectators in both solves. The ground amplitudes exclude
     selected cores in both cases. Include two-core-hole doubles only with
     include_double_core=True. The CPU result provides E and U for mixed
-    lines only. On GPU the corresponding native CVSEE solver is returned.
+    lines and adc_rixs. On GPU the native CVSEE solver is returned.
     """
     from . import _adc_core_valence
     return _adc_core_valence.solve(valence, core_orbitals, nroots, include_double_core)
