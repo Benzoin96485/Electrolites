@@ -185,6 +185,23 @@ energy is below $1.3\times10^{-9}$ Eh. These tests distinguish the four
 candidate estimates for these inputs. They establish no unique internal
 implementation in ORCA.
 
+### Reproducible two-column PAO selection
+
+The shared Cholesky preordering broke a tie before the pivot comparison
+itself. In a real two-function overlap matrix both off-diagonal row sums
+are exactly $|S_{12}|$. Computing the row sums including the diagonal and
+subtracting it can leave a one-ulp difference. A rank-one H₂ domain in
+the CH₂⁺ + H₂ ROHF test at 9 Å then retained different columns under
+a ±0.0001 bohr displacement. The energy was stable to 1e−12 Eh while
+the explicit column check correctly rejected the gradient comparison.
+
+The scalar and padded CUDA paths now leave two-function inputs in their
+original order for this presort. Both still compare the actual residual
+diagonals at every Cholesky step and use the original rank threshold.
+`tests/test_dlpno_pivot_ties.py` includes unequal diagonal and mixed-size
+controls. The separate displaced-energy check still detects real changes
+of retained columns at constant rank.
+
 ## Validation
 
 `tests/test_dlpno_ump2.py` checks against PySCF DF-UMP2 in the complete-space

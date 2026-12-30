@@ -154,6 +154,10 @@ def orthonormal_domain(S, nn, s_cut, method='pivchol'):
         od = cp.sum(cp.abs(Sn), axis=2) - cp.abs(cp.diagonal(Sn, axis1=1, axis2=2))
         od = cp.where(m, od, cp.inf)
         order = cp.argsort(od, axis=1)
+        # Two real functions have equal off-diagonal sums by symmetry.
+        # Use their original order even when the batch is padded. The
+        # pivot comparison itself still uses the actual residual norm.
+        order = cp.where(cp.asarray(nn)[:, None] == 2, cp.arange(n), order)
         bi = cp.arange(b)[:, None]
         Sp = Sn[bi[:, :, None], order[:, :, None], order[:, None, :]]
         selp = pivoted_cholesky_batched(Sp, nn, s_cut)
