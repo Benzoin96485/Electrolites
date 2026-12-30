@@ -51,7 +51,20 @@ def _spin_free(xp, a):
     return xp.kron(xp.eye(2), a)
 
 
-class _System(fixed._MolecularSystem):
+def _orthogonalizer(xp, s):
+    """Scale before Cholesky so tight kinetic functions retain their partners."""
+    norm = xp.sqrt(s.diagonal())
+    a = s/norm[:, None]/norm
+    if not float(xp.linalg.eigvalsh(a)[0]) > 1.e-12:
+        raise ValueError('use linearly independent spatial AOs')
+    c = xp.linalg.cholesky(a).T
+    b = xp.linalg.inv(c)/norm[:, None]
+    if not float(xp.max(abs(b.T@s@b-xp.eye(len(s))))) < 1.e-7:
+        raise ValueError('inaccurate metric in the RKB orthogonalization')
+    return b, c*norm
+
+
+class _Core(fixed._MolecularSystem):
     """Orthogonal RKB Hamiltonian with the full small-component Pauli terms."""
     block_size = None
 
@@ -69,27 +82,39 @@ class _System(fixed._MolecularSystem):
             raise ValueError('invalid electron count for the spinor space')
         if any(mol.bas_kappa(i) for i in range(mol.nbas)):
             raise NotImplementedError('use common spatial AOs with kappa=0')
-        maps = fixed._Maps(helper)
-        tr = maps.tr
-        self.c = tr.c
-        if not tr.full:
-            raise ValueError('use linearly independent spatial AOs')
-        ao, h, _ = dhf.kinetic_basis(mol, maps)
-        self.binv = _spin_free(xp, tr.binv)
-        self.overlap = _spin_free(xp, maps.overlap)
-        self.ao = dhf.blocks(_spin_free(xp, ao[:n, :n]), xp.zeros((m, m)),
-                             _spin_free(xp, ao[n:, n:]))
+        self.c = c = helper.light_speed
         self.q = eri.quaternion(xp)
-        so = mol.intor_asymmetric('int1e_pnucxp', comp=3)
+        # The molecular spinor problem does not need an intermediate
+        # spin-free one-electron projector. Rotate the original metric
+        # blocks independently and subtract the rest mass in that frame.
+        s = xp.asarray(mol.intor_symmetric('int1e_ovlp'))
+        t = 2*xp.asarray(mol.intor_symmetric('int1e_kin'))
+        left, back = _orthogonalizer(xp, s)
+        right, _ = _orthogonalizer(xp, t)
+        self.binv = _spin_free(xp, back)
+        self.overlap = _spin_free(xp, s)
+        self.ao = dhf.blocks(_spin_free(xp, left), xp.zeros((m, m)), _spin_free(xp, right))
+        v = mol.intor_symmetric('int1e_nuc')
+        w = mol.intor('int1e_spnucsp').reshape(4, n, n)
         if np.any(field):
-            so += np.cross(field, mol.intor('int1e_ipovlp', comp=3), axis=0)
-        core = ao[n:, n:].T @ xp.asarray(so) @ ao[n:, n:]
-        ss = _spin_free(xp, h[n:, n:])+eri.matrix(self.q[1:], core)
-        self.h = _hermitian(dhf.blocks(_spin_free(xp, h[:n, :n]),
-                                       _spin_free(xp, h[:n, n:]), ss))
+            with mol.with_common_orig(origin):
+                v += np.einsum('x,xij->ij', field, mol.intor_symmetric('int1e_r'))
+                a = mol.intor('int1e_sprsp').reshape(3, 4, n, n)
+                w += np.einsum('x,xkij->kij', field, a)
+        ll = _spin_free(xp, left.T@xp.asarray(v)@left)
+        ls = _spin_free(xp, c*(left.T@t@right))
+        core = right.T@xp.asarray(w[[3, 0, 1, 2]])@right
+        self.h = _hermitian(dhf.blocks(ll, ls, eri.matrix(self.q, core)-2.*c*c*xp.eye(m)))
         self.nuclear = float(mol.energy_nuc() -
                              mol.atom_charges() @ (mol.atom_coords()-origin) @ field)
-        self.g = eri.Coulomb(mol, xp, max_memory)
+
+
+class _System(_Core):
+    """Dirac-Coulomb mean field in the kinetic-balance basis."""
+
+    def __init__(self, helper, field, origin, max_memory):
+        super().__init__(helper, field, origin, max_memory)
+        self.g = eri.Coulomb(self.mol, self.xp, max_memory)
 
     def guess(self, dm0, paired):
         xp, n, m = self.xp, self.n, self.m

@@ -6,7 +6,8 @@ function, without a sum over states. mix(singlets, triplets) builds the
 state interaction from response matrix elements of X and Y.
 open_shell(td) treats spin-pure UHF/UKS TDA states of one multiplicity.
 multiplets(mf, ...) combines highest-weight spin-conserving and spin-flip sectors.
-See docs/M3_SOC_RESPONSE.md and docs/M3_SOC_MULTIPLETS.md for the tested range.
+projected_multiplets(mf, ...) applies exact spin projection before mixing.
+See docs/M3_SOC_RESPONSE.md, docs/M3_SOC_MULTIPLETS.md and docs/M3_SOC_PROJECTION.md.
 """
 from dataclasses import dataclass
 from numbers import Integral, Real
@@ -17,10 +18,12 @@ from pyscf.data import nist
 from . import soc_td, somf
 from ._population import array_module, host
 from ._soc_multiplets import Multiplets, MultipletSpace, Sector, multiplets, multiplet_space
+from ._soc_projection import ProjectedMultiplets, projected_multiplets
 from .qdpt import _spin
 
 __all__ = ['Moments', 'OpenShell', 'moments', 'mix', 'open_shell',
-           'Multiplets', 'MultipletSpace', 'Sector', 'multiplets', 'multiplet_space']
+           'Multiplets', 'MultipletSpace', 'Sector', 'multiplets', 'multiplet_space',
+           'ProjectedMultiplets', 'projected_multiplets']
 
 #: Atomic unit of time in s
 _TIME = nist.PLANCK/(2.*np.pi*nist.HARTREE2J)

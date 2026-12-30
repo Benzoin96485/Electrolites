@@ -1,4 +1,6 @@
 """CPU and device checks in the same spatial spin frame."""
+from dataclasses import replace
+
 import pytest
 from numpy.testing import assert_allclose
 
@@ -50,7 +52,14 @@ def test_newton_and_schur(device):
     assert_allclose(y.e_tot, x.e_tot, rtol=0., atol=1.e-11)
     s = y.stability()
     assert s['unstable'] == 1
-    assert_allclose(s['electronic'], x.stability()['electronic'], rtol=0., atol=1.e-10)
+    # The two 10^-8 Eh spin modes amplify roundoff in the SCF density.
+    # Compare the entire spectrum on one density, then compare independent
+    # solutions with a separate absolute test on the soft modes.
+    same = replace(x, rkb_density=y.rkb_density.get()).stability()
+    assert_allclose(s['electronic'], same['electronic'], rtol=0., atol=1.e-11)
+    ref = x.stability()['electronic']
+    assert_allclose(s['electronic'][:2], ref[:2], rtol=0., atol=1.e-12)
+    assert_allclose(s['electronic'], ref, rtol=5.e-10, atol=1.e-10)
     a = y.stabilize(conv_tol_grad=2.e-10)
     assert a['state'].backend == 'gpu' and a['curvature']['unstable'] == 0
     assert_allclose(a['state'].e_tot, -3.24848818523596, atol=1.e-11, rtol=0.)
