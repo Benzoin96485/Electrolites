@@ -1,4 +1,4 @@
-"""HF-3c, PBEh-3c and B3LYP-3c (A06)."""
+"""HF-3c, PBEh-3c, HSE-3c and B3LYP-3c (A06)."""
 import json
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from electrolites.composite_3c import (  # noqa: E402
 
 DATA = json.loads((Path(__file__).parents[1]/'benchmarks'/'data'
                    / 'composite_3c_orca7.json').read_text())['rows']
-METHODS = ('HF-3c', 'PBEh-3c', 'B3LYP-3c')
+METHODS = ('HF-3c', 'PBEh-3c', 'HSE-3c', 'B3LYP-3c')
 WATER = 'O 0 0 0; H 0 .757 .587; H 0 -.757 .6'
 PH3 = 'P 0 0 0; H 1.1 .2 .8; H -.6 1.1 .75; H -.55 -1.05 .8'
 SIH4 = 'Si 0 0 0; H .87 .87 .85; H -.85 -.86 .86; H -.85 .86 -.85; H .86 -.85 -.86'
@@ -89,9 +89,14 @@ def test_pbeh_functional():
 
 @pytest.mark.parametrize('method,atom,spin', [
     ('HF-3c', WATER, 0), ('HF-3c', 'O 0 0 0; H 0.1 0 .98', 1), ('PBEh-3c', PH3, 0),
-    ('PBEh-3c', 'O 0 0 0; H 0.1 0 .98', 1), ('B3LYP-3c', WATER, 0)])
+    ('PBEh-3c', 'O 0 0 0; H 0.1 0 .98', 1), ('B3LYP-3c', WATER, 0),
+    ('HSE-3c', WATER, 0), ('HSE-3c', 'N 0 0 0; H .3 .8 .4; H -.2 -.7 .6', 1)])
 def test_gradient(method, atom, spin):
     mf = tight(composite(molecule(atom, spin=spin), method))
+    if method == 'HSE-3c':
+        # Reduce the residual orbital gradient before testing the
+        # extrapolated directional derivative in open shells.
+        mf.conv_tol_grad, mf.max_cycle = 1e-8, 120
     mf.kernel()
     assert mf.converged and abs(mf.get_grad(mf.mo_coeff, mf.mo_occ)).max() < 1e-6
     grad = mf.nuc_grad_method()
@@ -257,7 +262,7 @@ def test_errors():
         with pytest.raises(ValueError, match='step'):
             correction_hessian(molecule(WATER), 'HF-3c', step=step)
     with pytest.raises(ValueError, match='unknown composite'):
-        composite(molecule(WATER), 'HSE-3c')
+        composite(molecule(WATER), 'HSE-unknown')
     with pytest.raises(ValueError, match='def-ECP'):
         composite(molecule('Pb 0 0 0; O 0 0 1.9'), 'HF-3c')
     with pytest.raises(ValueError, match='H-Rn'):

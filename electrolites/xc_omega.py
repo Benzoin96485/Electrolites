@@ -13,9 +13,11 @@ The SCF converges to a wrong energy without a warning: 0.24 Eh off for
 water with the wB2PLYP string above. Built-in RSH functionals (CAM-B3LYP,
 wB97X, LC-BLYP, ...) are not affected: their omega is libxc's default.
 
-``apply()`` wraps ``_init_xcfuns`` so that every device functional that has
-an ``_omega`` parameter gets the omega of the xc string, as PySCF's
-``LIBXC_xc_func_set_params`` does on the host. Functionals evaluated on the
+``apply()`` wraps ``_init_xcfuns`` so that a device functional with an
+``_omega`` parameter gets the omega of the xc string, as PySCF's
+``LIBXC_xc_func_set_params`` does on the host. A functional carrying an
+explicit component range keeps that value (HSE-3c has two different
+ranges for its HJS terms). Functionals evaluated on the
 host (no device kernel) already go through PySCF and are left alone.
 ``apply()`` is idempotent; ``electrolites.fixes`` and
 ``electrolites.dhdft`` call it.
@@ -42,6 +44,9 @@ def _omega_index(lx, p):
 def _set_omega(xcfun, omega):
     """Set libxc's ``_omega`` on one device functional if it has one."""
     from gpu4pyscf.dft import libxc
+    # An explicit multi-range parameterization (HSE-3c) uses a full
+    # HJS component and a short-range component in the same XC code.
+    omega = getattr(xcfun, '_electrolites_fixed_omega', omega)
     lx = libxc._libxc
     p = xcfun.xc_func
     if _omega_index(lx, p) is None:
@@ -89,8 +94,9 @@ def check_device(ni, xc, spin):
         # particular object, since it may predate the process-wide patch.
         value = (getattr(fun, '_electrolites_omega', None)
                  if get is None else get(fun.xc_func, i))
-        if value is None or not abs(value-omega) < 1e-12:
-            raise ValueError(f'device XC omega={value}, expected {omega}. Rebuild the SCF '
+        expected = getattr(fun, '_electrolites_fixed_omega', omega)
+        if value is None or not abs(value-expected) < 1e-12:
+            raise ValueError(f'device XC omega={value}, expected {expected}. Rebuild the SCF '
                              'with dh_td.reference(mol, model, gpu=True) before solving')
 
 

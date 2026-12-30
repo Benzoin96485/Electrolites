@@ -78,6 +78,12 @@ def test_sc_to_kr_and_mapped_elements(method):
         seen += 1
     assert seen == 32
 
+
+@pytest.mark.parametrize('method', ['HF-3c', 'PBEh-3c', 'HSE-3c', 'B3LYP-3c'])
+def test_mixed_heavy_and_homologue_gradients(method):
+    pytest.importorskip('pyscf.dispersion')
+    from electrolites.composite_3c import corrections
+
     # Contains pairs of the same element and mapped transition metals,
     # a light s,p pair, and a heteronuclear pair with near-equal decay.
     atoms = ['N', 'S', 'Br', 'Br', 'Fe', 'I', 'Ag', 'Hg', 'O', 'La', 'Ce']

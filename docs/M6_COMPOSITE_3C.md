@@ -349,13 +349,13 @@ linked library.
    from −119.96525 to −119.96532 Eh as the grid is enlarged, towards
    −119.96537 Eh here, which is stable to 4e-6 Eh for four grids.
 
-## HSE-3c is not included
+## Molecular HSE-3c
 
-The functional and all parameters are published (electronic supplement of
-doi:10.1039/c6cp01697a, Table S1). s-dftd3 evaluates its set `hse3c` with other
-gCP parameters: for the benzene example of Table S2 it gives 0.0147289540 Eh
-instead of 0.0148400663 Eh. With the published parameters in the same equation
-the result is 0.01484007 Eh. The library has no interface to set them.
+`composite(mol, 'HSE-3c')` uses the same def2-mSVP basis, a screened
+exchange functional and the published Table S1 radial parameters. See
+[HSE-3c](M6_HSE_3C.md) for the gradient, the difference from the
+s-dftd3 `hse3c` preset and the unresolved electronic energy difference
+for gas-phase benzene in Table S2.
 
 ## Not tested
 
