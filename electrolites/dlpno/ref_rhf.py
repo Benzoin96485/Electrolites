@@ -1224,13 +1224,17 @@ def _run_triples(self, t):
     """Shared spatial-triplet accounting for the RHF and ROHF/QRO drivers."""
     opt = self.opt
     plan = getattr(self, 'fragment_plan', None)
-    capture = plan is not None and not hasattr(self, 'e_ref')
+    high_spin = hasattr(self, 'e_ref')
+    capture = plan is not None and plan.subsystem is None and plan.cc_convention != 'nev_doublet'
 
     def record_ranks(key):
         # GPU chunks release their TNO bases immediately in both T0
         # passes. Preserve only their ranks, indexed by the spatial list.
         ranks = vars(self).pop('_fragment_tno_ranks', None)
-        if ranks is None:
+        if ranks is None and high_spin:
+            ranks = np.array([(self.nva(q), self.nvb(q)) for q in self.tp],
+                             dtype=np.int32).reshape(-1, 2)
+        elif ranks is None:
             ranks = np.array([x.shape[1] for x in self.X_tno], dtype=np.int32)
         plan.tno_ranks[key] = ranks
 

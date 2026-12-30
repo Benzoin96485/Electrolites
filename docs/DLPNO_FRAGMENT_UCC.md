@@ -324,13 +324,15 @@ GPU4PySCF orbitals directly to the device solver.
 
 - Real occupied-first high-spin molecular HF in vacuum, stationary Boys
   orbitals, global core freezing and iterative LMP2 are required. Use
-  `triples=None` with the standard RI energy backend. CPU and GPU follow
+  `triples=None` for CCSD alone. For T0 and iterative triples see
+  [high-spin triples response](DLPNO_FRAGMENT_UTRIPLES.md).
+  Both use the standard RI energy backend. CPU and GPU follow
   the same differentiated equations. Restricted open-shell and
   UHF-derived QRO parents are supported. Fully independent unrestricted
   occupied and virtual spaces are outside this model.
 - Only the ordinary high-spin projection convention is covered.
   Independent singles spaces, `cc_convention='nev_doublet'`, subsystem
-  projections, HFLD, triples, fixed-PNO fields and direct forward response
+  projections, HFLD, fixed-PNO fields and direct forward response
   are excluded. CC requires diagonal spaces, which rules out `'hf'`
   pairs. An empty list of spin doubles still permits nonzero diagonal
   singles. The solver continues to check singles convergence in that case.

@@ -146,8 +146,9 @@ def test_uniform_override_and_no_triples(spin):
 
 def test_unsupported_combinations():
     mf, groups = molecule(1)
+    assert DLPNO_CCSD_T(mf, triples=None, fragments=groups).nuc_grad_method().level == 'auto'
     with pytest.raises(NotImplementedError, match='gradients'):
-        DLPNO_CCSD_T(mf, triples=None, fragments=groups).nuc_grad_method()
+        DLPNO_CCSD_T(mf, triples='t0', fragments=groups).nuc_grad_method(level='ccsd')
     with pytest.raises(ValueError, match='adjoint'):
         DLPNO_MP2(mf, fragments=groups).nuc_grad_method(method='direct')
     with pytest.raises(NotImplementedError, match='integral backend'):

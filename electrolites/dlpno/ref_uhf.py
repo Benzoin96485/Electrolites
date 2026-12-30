@@ -1558,6 +1558,7 @@ class RefUDLPNO:
         self._mix = {}
         self.tp = []
         self._same_tno_ranks = getattr(self, '_reuse_tno_sources', False)
+        active = {t for t, _ in self.sot} if getattr(self, 'fragment_plan', None) is not None else None
         for t, (i, j, k) in enumerate(self.trip):
             paos = self.t_paos[t]
             Xo, occ, U, density = self._tno_spectrum(i, j, k, paos)
@@ -1573,7 +1574,11 @@ class RefUDLPNO:
                     if max(1, count) != nfin:
                         self._same_tno_ranks = False
                         break
-            Xt = Xo @ _retained_space(density, occ, U, nfin)
+            # A repeated SOMO contributes no spin triple and enters no
+            # coupling. Keep its parent rank for the ledger but do not
+            # differentiate an arbitrary cut of its unused null space.
+            Xt = Xo @ (U[:, :nfin] if active is not None and t not in active
+                       else _retained_space(density, occ, U, nfin))
             q = len(self.pao)
             self.pao.append(paos)
             self.ribfs.append(self.t_ribfs[t])
@@ -1695,6 +1700,10 @@ class RefUDLPNO:
         opt = self.opt
         order = np.argsort(-np.abs(self.e_ijk), kind='stable')
         self.tno_scale = np.full(len(self.trip), opt['T_CUT_TNO_WEAK_SCALE'])
+        if getattr(self, 'fragment_plan', None) is not None and not self.sot:
+            # Repeated SOMO indices can leave spatial entries but no
+            # spin-orbital triples when screening is disabled.
+            return
         e = 0.
         for t in order:
             self.tno_scale[t] = opt['T_CUT_TNO_STRONG_SCALE']
@@ -1739,6 +1748,8 @@ class RefUDLPNO:
     def lccsd_t_iterations(self):
         """(T) with the occupied Fock couplings (Jiang Eq. 111), spin orbital."""
         opt = self.opt
+        if getattr(self, 'fragment_plan', None) is not None:
+            self._fragment_t_frozen = False
         keys = [key for (t, key) in self.sot]
         keyset = set(keys)
         e_old = {k: 0. for k in keys}
@@ -1749,6 +1760,8 @@ class RefUDLPNO:
             rms = 0.
             for key in keys:
                 if abs(e_cur[key] - e_old[key]) < abs(e_old[key] * opt['T_CUT_ITER']):
+                    if getattr(self, 'fragment_plan', None) is not None:
+                        self._fragment_t_frozen = True
                     continue
                 D = self.D3[key]
                 R = self._triples_residual(key, keyset)
@@ -1786,12 +1799,13 @@ class RefUDLPNO:
             from electrolites.hfld_nev import run
             return run(self)
         self.setup()
+        if self.reference == 'qro':
+            self._solved_qro_fock = self.qro_fock
         t = _screen_pairs(self, plan)
         self.lmp2_pnos()
         t = self._tick('lmp2_pnos', t)
         if (plan is not None and not self.sop and
-                (getattr(self, 'stop_after', None) == 'mp2' or
-                 (plan.subsystem is None and not self.triples))):
+                (getattr(self, 'stop_after', None) == 'mp2' or plan.subsystem is None)):
             # A high-spin fragment mask can leave only SOMO diagonals.
             # Skip only the empty MP2 amplitude solve. CC must still
             # build the SOMO singles spaces and solve the T1 equations.

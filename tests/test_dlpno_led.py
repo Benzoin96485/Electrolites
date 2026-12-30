@@ -246,6 +246,9 @@ def test_projection_respects_the_open_shell_frozen_core():
     other = led._projected_lmos(s, 0, mf, 1e-11)
     assert np.linalg.norm(other @ other.T - occ @ occ.T) > 1.e-5
     assert led._method(s, {}, None, 1)[-1] == {}
+    s._solved_qro_fock = 'spin_blocks'
+    with pytest.raises(RuntimeError, match='QRO Fock convention'):
+        led._method(s, {}, None, 1)
     plan.cc_convention = 'nev_doublet'
     s.qro_fock, s.nev_somo, s.cc_singles_scale = 'spin_blocks', 'removal', .03
     projected = led._projected_lmos(s, 0, mf, 1e-11)

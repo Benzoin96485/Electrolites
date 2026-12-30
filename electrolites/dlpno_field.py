@@ -1,4 +1,4 @@
-"""Relaxed one-electron fields for fragment MP2, CCSD and RHF triples.
+"""Relaxed one-electron fields for fragment MP2, CCSD and triples.
 
 Use kernel(parent) for the total density. Select a pair or triple,
 optionally restricted to one energy term. The derivative includes all
@@ -144,7 +144,10 @@ def _open(parent, base, level, term, fragment, backend, kind, ri_backend, tol):
                                     ri_backend=ri_backend, energy_tolerance=tol)
     if term == 'reference':
         fragment = None, 'reference'
-    _, _, response, objective = method._replay(None, fragment=fragment, field=True)
+    triple = None
+    if term == 'triples' or term in base.fragment_plan.triple_terms:
+        triple, fragment = fragment, None
+    _, _, response, objective = method._replay(None, fragment=fragment, triple=triple, field=True)
     # Explicit CCSD replay compares the reference and the correlation
     # against the solver. A wrapper also has its own stored total.
     _check_energy(response.e['tot'].v, base.e['tot'], tol, 'solver total')
@@ -170,7 +173,7 @@ def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integr
 
     Without a selector the default is 'total'. With pair or triple
     it is 'pairs' or 'triples', respectively. The latter is available
-    for RHF T0 or iterative triples and counts repeated labels.
+    for T0 or iterative triples and counts repeated labels.
     'pairs' sums the pair ledger, optionally selecting one unordered
     fragment pair. A named ledger term selects just that contribution.
     'triples' includes the screened and kept T0 terms along with any
@@ -195,14 +198,14 @@ def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integr
         raise RuntimeError('A completed fragment energy is required')
     level = 'mp2' if getattr(base, 'stop_after', None) == 'mp2' else 'ccsd'
     open_shell = hasattr(base, 'e_ref')
-    if level == 'ccsd' and base.triples and not open_shell:
+    if level == 'ccsd' and base.triples:
         if base.triples not in ('t0', 't', 't1') or not plan.triple_terms:
-            raise NotImplementedError('A completed RHF fragment triples parent is required')
-        level = 'ccsd_t'
-    if ((level == 'ccsd' and base.triples) or plan.subsystem is not None
+            raise NotImplementedError('A completed fragment triples parent is required')
+        level = base.triples if open_shell else 'ccsd_t'
+    if (plan.subsystem is not None
             or plan.cc_convention == 'nev_doublet'
             or getattr(base, 'cc_singles_scale', None) is not None):
-        raise NotImplementedError('Expected ordinary iterative fragment MP2, CCSD or RHF triples '
+        raise NotImplementedError('Expected ordinary iterative fragment MP2, CCSD or triples '
                                   'without subsystem projections or independent singles')
     if pair is not None and triple is not None:
         raise ValueError('Select either a pair or a triple')
@@ -219,8 +222,8 @@ def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integr
             raise ValueError(f'{term} is a whole-system contribution')
         fragment = None
     elif term == 'triples' or term in plan.triple_terms:
-        if level != 'ccsd_t' or pair is not None:
-            raise ValueError('A triples contribution requires RHF triples and no pair selector')
+        if level not in ('ccsd_t', 't0', 't1', 't') or pair is not None:
+            raise ValueError('A triples contribution requires triples and no pair selector')
         fragment = triple, None if term == 'triples' else term
     else:
         if triple is not None:

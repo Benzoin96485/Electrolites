@@ -401,6 +401,9 @@ register('moist', 'moist',
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
          doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
+register('cc_pcm', 'cc_pcm',
+         doc='[C06] Canonical CCSD in PCM and SMD with equilibrium gradients, '
+             'including PTE, PTE(S), PTES and PTED.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')
@@ -534,6 +537,12 @@ register('cosx_mp2', 'cosx_mp2',
 register('composite_3c', 'composite_3c',
          doc='[A06, M6] HF-3c, PBEh-3c and B3LYP-3c with molecular basis sets, '
              'energy corrections, nuclear gradients and Hessians.')
+register('mp2_dynamic', 'mp2_dynamic',
+         doc='[D04, M3] Relaxed RHF and UHF RI-MP2 polarizabilities at real and '
+             'imaginary frequencies on CPU or GPU.')
+register('nearir_xtb', 'nearir_xtb',
+         doc='[I13, M3] Near-IR overtone and combination intensities from a '
+             'harmonic reference with displaced GFN2-xTB.')
 register('anharmonic', 'anharmonic',
          doc='[I13, M3] Semiquartic force fields, zero-point corrections, VPT2, GVPT2 '
              'and near-IR overtones from electronic derivatives or a supplied field.')

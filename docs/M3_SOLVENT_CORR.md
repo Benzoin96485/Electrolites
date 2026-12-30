@@ -4,7 +4,8 @@
 correction to a hybrid functional. [EDA-NOCV](M3_EDA_NOCV.md) uses
 this driver for the adduct and each fragment in a
 [double-hybrid decomposition](M3_EDA_DH.md). The reference may be in
-vacuum or a self-consistent PCM reaction field.
+vacuum or a self-consistent PCM reaction field. For canonical CCSD,
+see [CCSD in solution](M3_CC_PCM.md) for both reference and correlated fields.
 
 ```python
 from pyscf import gto, scf
