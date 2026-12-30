@@ -2,7 +2,9 @@
 
 The spatially restricted and high-spin [fragment models](M2_MULTILEVEL_DLPNO.md)
 can return a relaxed AO density and a permanent electric dipole for an
-iterative MP2 or CCSD energy. One adjoint gives the derivative with respect
+converged iterative MP2 or CCSD energy. RHF can also include
+[semicanonical or iterative triples](DLPNO_FRAGMENT_TRIPLES.md).
+One adjoint gives the derivative with respect
 to **all** real symmetric AO matrix elements for one scalar energy.
 The same density can be used for many one-electron perturbations.
 The property driver never displaces the Hamiltonian.
@@ -61,7 +63,7 @@ support inside the selected domains. They support CPU and GPU parents.
 
 | `term` | Target | Allows `pair=(a, b)` |
 |---|---|---|
-| `'total'` | Entire supersystem energy, default without `pair` | No |
+| `'total'` | Entire supersystem energy, default without `pair` or `triple` | No |
 | `'reference'` | Determinant used by the energy, including nuclei | No |
 | `'correlation'` | Total minus reference | No |
 | `'singles'` | Global high-spin MP2 singles if requested by parent | No |
@@ -71,10 +73,15 @@ support inside the selected domains. They support CPU and GPU parents.
 | `'pno_trunc'` | PNO truncation correction | Yes |
 | `'sc_lmp2'` | Removed crude semicanonical pairs | Yes |
 | `'dipole'` | Distant-pair dipole approximation to **energy** | Yes |
+| `'triples'` | RHF triples energy, default with `triple` | No |
+| `'t_screened'`, `'t0_kept'`, `'iterative_correction'` | Individual RHF triples stages | No |
 
 The pair indices are zero-based and unordered. Summing each entry once
 over the upper triangle reproduces `'pairs'`. The global MP2 singles
 term, when present, adds to `'pairs'` to give `'correlation'`.
+For RHF triples parents, `'correlation'` instead sums `'pairs'` and
+`'triples'`. A `triple=(a, b, c)` selector applies only to a triples
+term. Its labels are unordered and may repeat.
 CCSD singles already enter the CCSD energies. A selected derivative
 includes the whole system's response to the perturbation, including
 changes of orbitals assigned to other fragments. Empty contributions
@@ -418,7 +425,7 @@ checks. Every other record contains seven energies in field order.
 - RHF uses the ordinary convention or the corresponding
   `gross_unordered` MP2 or CCSD option. Open shells require positive
   spin and the existing iterative ROHF/QRO model. Independent singles
-  spaces, `nev_doublet`, HFLD, subsystem projections, triples,
+  spaces, `nev_doublet`, HFLD, subsystem projections, open-shell triples,
   fixed-PNO or frozen-orbital fields, solvent, periodicity, and
   mixed DF-J with exact exchange are outside this interface.
   An HF-only pair is an MP2 option. CCSD requires diagonal spaces.

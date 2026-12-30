@@ -8,6 +8,8 @@ In particular, an HF-only fragment can still feel a correlation force
 through the whole-system SCF orbitals, localization and fitting basis.
 For electric dipoles, relaxed AO densities and the response of a
 selected pair, see [one-electron fields](DLPNO_FRAGMENT_FIELD.md).
+RHF calculations can also include [semicanonical or iterative triples](DLPNO_FRAGMENT_TRIPLES.md),
+with gradients of the total, a triples term or a selected fragment triple.
 
 ## Using the gradient
 
@@ -151,7 +153,7 @@ stationary Boys orbitals. Core freezing is global. The energy uses the
 standard dense RI backend and iterative LMP2. A local adjoint can
 differentiate that energy with on-demand RI blocks. The separate
 sparse local **energy** backend, semicanonical-only PNO construction,
-HFLD subsystem projections and triples are outside this
+HFLD subsystem projections and open-shell triples are outside this
 gradient interface. Alternate GPU PNO batch and resident-region
 builders with global rank tests are rejected. The direct CuPy path
 still uses host AO derivatives, orbital response, primal amplitude
