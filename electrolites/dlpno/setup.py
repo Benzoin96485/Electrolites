@@ -41,7 +41,13 @@ def pivoted_cholesky(S, tol):
     # off-diagonal overlap before pivot selection. At finite S_CUT,
     # choosing another set of columns changes the retained approximate
     # subspace even when its rank is unchanged.
-    order = np.argsort(np.sum(abs(S), axis=1)-abs(np.diag(S)), kind='stable')
+    # A two-function real overlap has exactly one common off-diagonal
+    # magnitude. Summing and subtracting the diagonals can break this
+    # exact tie by an ulp and flip a rank-one domain on displacement.
+    if S.shape[0] == 2:
+        order = np.arange(2)
+    else:
+        order = np.argsort(np.sum(abs(S), axis=1)-abs(np.diag(S)), kind='stable')
     S = S[np.ix_(order, order)]
     n = S.shape[0]
     L = np.zeros((n, n))
