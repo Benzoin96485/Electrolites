@@ -209,6 +209,12 @@ register('scalar_rel', 'scalar_rel',
 register('x2c_coulomb', 'x2c_coulomb',
          doc='[B02] Projected scalar X2C Coulomb RHF and UHF, electric and spin '
              'observables and analytic nuclear forces on CPU and CUDA.')
+register('x2c_mean_field', 'x2c_mean_field',
+         doc='[B02] Molecular mean-field X2C from the scalar Dirac-Coulomb '
+             'RHF/UHF equations with nuclear gradients, fields and spin tensors')
+register('x2c_magnetic_response', 'x2c_magnetic_response',
+         doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
+             'one- and two-electron SOC and both energy branches')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],
@@ -795,7 +801,7 @@ register('stda', 'stda',
              'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
 register('stda_grad', 'stda_grad',
          doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
-             'of the selected pairs and perturbative energy shifts')
+             'of the selected pairs, perturbative energy shifts and static solvent')
 register('xas', 'xas',
          doc='[roadmap G06] K-edge pre-edge absorption with orbital windows and '
              'optional Pipek-Mezey core localization. Restricted singlets or '
