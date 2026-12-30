@@ -69,6 +69,48 @@ def test_covariance(nh3, state):
     assert np.max(abs(a @ b - b @ a)) > 1e-4
     assert max(np.max(abs(x - x.T)) for x in (a, b)) > 1e-3
 
+    slopes, axes = cpu.branching_plane()
+    new, other = rot.branching_plane()
+    assert_allclose(slopes, new, atol=2.e-9, rtol=0)
+    x, y = axes.reshape(2, -1), other.reshape(2, -1)
+    assert_allclose(x.T @ x, y.T @ y, atol=2.e-8, rtol=0)
+    for v in d:
+        assert_allclose(np.linalg.norm(slopes*(x @ v.ravel())),
+                        np.ptp(rot.slopes(v)), atol=2.e-9, rtol=0)
+
+
+def test_signed_squared_gap_modes(nh3):
+    r = deg.kernel(nh3, [1, 2])
+    # A model with a real splitting in two directions and a complex pair
+    # in a third. Keep the sign even after a nonorthogonal change of basis.
+    x, y, z = np.eye(12)[:3].reshape(3, 4, 3)
+    a = np.array([[2*x, 1.5*y+z], [1.5*y-z, -2*x]])
+    s = np.array([[2., .6], [.3, 1.1]])
+    r = replace(r, gradient_matrix=np.einsum('ia,abxy,bj->ijxy', np.linalg.inv(s), a, s))
+    w, u = r.squared_gap_modes()
+    assert_allclose(w, [16., 9., -4.], atol=1.e-12, rtol=0)
+    assert_allclose(abs(u), [x, y, z], atol=1.e-13, rtol=0)
+    with pytest.raises(ValueError, match='complex'):
+        r.branching_plane()
+    with pytest.raises(ValueError, match='not real'):
+        r.slopes(z)
+    for kw in (dict(rtol=1.), dict(atol=-1.), dict(atol=np.inf), dict(rtol=True)):
+        with pytest.raises(ValueError, match='rtol'):
+            r.squared_gap_modes(**kw)
+    with pytest.raises(ValueError, match='two degenerate'):
+        replace(r, indices=(0, 1, 2)).branching_plane()
+    with pytest.raises(ValueError, match='finite real'):
+        replace(r, gradient_matrix=a.astype(complex)).branching_plane()
+    for block, rank in ((a*0., 0), (a*x, 1)):
+        simple = replace(r, gradient_matrix=block)
+        assert simple.squared_gap_modes()[1].shape == (rank, 4, 3)
+        with pytest.raises(ValueError, match='independent'):
+            simple.branching_plane()
+    real = replace(r, gradient_matrix=a*(x+y))
+    slopes, axes = real.branching_plane()
+    assert_allclose(slopes, [4., 3.], atol=1.e-14)
+    assert_allclose(abs(axes), [x, y], atol=1.e-14)
+
 
 def test_full_multiplicity():
     mc = bench.reference('ch4')

@@ -5,6 +5,8 @@ nuclear derivatives in a degenerate subspace. Its normalized trace
 gives the mean gradient. Contracting all elements with a displacement gives a
 small eigenvalue problem for the directional slopes. The existing
 single-root gradient functions retain their isolation checks.
+For spin-flip states use [ueom_sf_degenerate](M3_UEOM_SF_DEGENERATE.md),
+which shares this matrix convention and handles each spin direction separately.
 
 ## Example
 
@@ -106,6 +108,55 @@ $S^{-1}G_a S$. Symmetrizing the state indices would break this law.
 For a simple directional eigenvalue with duals $l_k r_k=1$, the
 limiting gradient is $l_k G_a r_k$. The derivative of the mean energy
 is $\operatorname{tr}(G_a)/m$ even for directions that leave a tie.
+
+## First-order splitting of two states
+
+Two ordered response matrices give access to the local **branching plane**
+without taking a finite difference or choosing adiabatic labels. For
+$A=G_{11}-G_{22}$, $B=G_{12}$ and $C=G_{21}$, the two-state discriminant
+gives the squared first-order energy gap along any Cartesian tangent $d$,
+
+$$
+ (\Delta E^{(1)})^2=(A\cdot d)^2+4(B\cdot d)(C\cdot d)
+ =d^\mathsf{T} Q d,\quad
+ Q= A A^\mathsf{T}+(B+C)(B+C)^\mathsf{T}-(B-C)(B-C)^\mathsf{T}.
+$$
+
+This uses [Kjønstad et al., Eqs. 34–39](https://arxiv.org/pdf/1708.01252#page=6).
+Adding the reference gradient to both diagonals cancels. A simultaneous
+similarity transformation of the response blocks preserves $Q$ even if
+$B$ and $C$ differ. A thin QR of the three Cartesian vectors reduces the
+problem to a signed matrix of size at most three, with linear storage in
+the atom count.
+
+```python
+weights, axes = r.squared_gap_modes()
+components = np.einsum('kax,ax->k', axes, d)
+gap_squared = np.sum(weights * components**2)
+
+# Only when there are exactly two positive modes and no negative mode
+gap_slopes, plane = r.branching_plane()
+projection = np.einsum('kax,ax->k', plane, d)
+gap = np.linalg.norm(gap_slopes * projection)
+tangent = d - np.einsum('k,kax->ax', projection, plane)
+```
+
+The axes are orthonormal in **unweighted** Cartesian coordinates with
+shape `(nmode, natm, 3)`. Signed weights in (Eh/bohr)² are ordered from
+largest to smallest. A negative mode implies complex first-order energies
+along that axis. `branching_plane` rejects it and rejects fewer than two
+independent modes. Its two slopes are square roots in Eh/bohr. When they
+coincide, compare projectors onto the plane because the individual axes
+can rotate. Both routines discard weights at or below the largest of
+`atol=1e-16`, `rtol=1e-8` times the largest absolute weight and the
+numerical noise estimate $64\epsilon \Vert [A,B+C,B-C]\Vert_F^2$.
+This is a local first-order analysis. A zero linear splitting gives no
+information on higher orders or the possible defectiveness of the
+Jacobian away from the center.
+
+Tests cover a negative direction, rank zero and one, changes of state
+basis in five NH₃ sectors including both CVS projections, and an
+[independent two-electron check](M3_UEOM_SF_DEGENERATE.md#two-electron-limit).
 
 ## Numerical safeguards and cost
 

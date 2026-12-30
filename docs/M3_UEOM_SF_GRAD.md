@@ -163,7 +163,8 @@ ROHF energies below test this choice.
   Hartree and checks the canonical orbital conditions. A stable HF
   reference and an isolated real eigenvalue remain necessary. Near a
   defective or degenerate root an individual derivative can be ill
-  conditioned. There is no degenerate perturbation treatment.
+  conditioned. For a complete isolated semisimple cluster use the
+  [derivative matrices](M3_UEOM_SF_DEGENERATE.md) in a single spin sector.
 * The amplitude response uses `cc.max_cycle` and the tighter of
   `cc.conv_tol_normt` and $10^{-10}$. The orbital response uses the
   DF-UCCSD solver with `z_tol=1e-9`. The underlying PCG solver can
