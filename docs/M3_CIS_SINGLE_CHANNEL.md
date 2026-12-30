@@ -177,6 +177,11 @@ fixed-basis test. It leaves additional discrepancies for moving nuclei.
 The data do not identify an internal line of code or establish a
 general correction to ORCA Hessians.
 
+For tests with the nuclear basis moving, see the [compensated
+orbital paths](M3_CIS_MOVING_BASIS.md). The relation above fails
+even for displacements that leave both orbital energies and the
+specified rotation stationary to first order.
+
 ## Replay
 
 ```sh

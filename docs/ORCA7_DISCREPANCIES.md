@@ -1853,6 +1853,19 @@ a second geometry with two rings. These observations show sensitivity
 to extra perturbations with no electronic effect in this basis.
 The iteration index is a correlation. It does not establish the cause.
 
+### Compensated motion of a nucleus and two probes
+
+[124 new CIS jobs](M3_CIS_MOVING_BASIS.md) isolate paths with
+vanishing first derivatives of the two canonical RHF orbital energies
+and a chosen occupied–virtual rotation. In equal-exponent HeH⁺
+with two inline charges the singlet `Freq` curvature along the
+compensated direction is −0.1028543626 Eh/bohr². A scalar energy model
+gives −0.1026310384, agreeing with ORCA gradient differences to
+8.57e−11. A fixed-basis null direction in the same system has a
+`Freq` discrepancy below 3.32e−12. This rules out explaining the
+moving-basis differences solely by the rotation and gap-derivative
+product. The molecular checks also include H₂CO, LiH and H₂O.
+
 ### Reproduce the Hessian comparisons
 
 Run the [ORCA-only replay](../benchmarks/tda_hessian_orca.py) from the
