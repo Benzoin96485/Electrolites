@@ -3,7 +3,7 @@
 The optional block2 Python package is used in a separate process. See
 docs/M4_DMRG.md for conventions, approximation checks and examples.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 from math import comb
 from numbers import Integral
@@ -21,7 +21,7 @@ from pyscf.lib import logger
 
 from electrolites._population import host, real_array
 
-__all__ = ['DMRGCI', 'MPS', 'SweepHistory']
+__all__ = ['DMRGCI', 'MPS', 'RootMatch', 'SweepHistory']
 
 
 @dataclass(frozen=True)
@@ -81,6 +81,24 @@ class MPS:
     @property
     def tag(self):
         return self._batch.tags[self.root]
+
+
+@dataclass(frozen=True)
+class RootMatch:
+    """Root indices, applied signs and aligned states in the reference order."""
+    overlap: np.ndarray
+    permutation: tuple
+    phases: tuple
+    states: tuple
+
+
+def _as_roots(group):
+    v = (group,) if isinstance(group, MPS) else tuple(group)
+    if not v or not all(isinstance(x, MPS) for x in v):
+        raise ValueError('provide one or more MPS roots')
+    if not all(x.phase in (-1, 1) for x in v):
+        raise ValueError('a real MPS phase must be +1 or -1')
+    return v
 
 
 def _int(x, name, lo=1):
@@ -153,6 +171,8 @@ def _operate(solver, space, memory, settings, sources=(), integrals=None):
     script = Path(__file__).with_name('_dmrg_worker.py').resolve()
     executable = solver.executable or sys.executable
     scratch = solver.scratch or os.environ.get('PYSCF_TMPDIR')
+    if scratch is not None:
+        scratch = Path(scratch).resolve()
     with TemporaryDirectory(prefix='el-dmrg-', dir=scratch) as work:
         path = Path(work)
         for batch, tag in sources:
@@ -386,6 +406,62 @@ class DMRGCI(lib.StreamObject):
         """Measured physical spin expectation and the SU(2) multiplicity."""
         self._check_state(ci, norb, nelec)
         return ci.spin_square, ci.spin + 1
+
+    def overlap(self, bra, ket):
+        """Contract normalized MPS in a common ordered spatial orbital basis.
+
+        The caller supplies that same basis on both sides. With two single
+        states return a scalar, otherwise a matrix in the two input orders.
+        """
+        left, right = _as_roots(bra), _as_roots(ket)
+        space = left[0]._batch.space
+        if any(v._batch.space != space for v in left + right):
+            raise ValueError('MPS overlaps require the same active space and spin')
+        sources = {v.tag: (v._batch, v.tag) for v in left + right}
+        settings = dict(action='overlap', left=[v.tag for v in left], right=[v.tag for v in right])
+        out = _operate(self, space, self.max_memory, settings, sources.values())
+        s = out['overlap'] * np.outer([v.phase for v in left], [v.phase for v in right])
+        if np.max(np.abs(s)) > 1 + 1e-8:
+            raise ArithmeticError('MPS overlap exceeds one')
+        return float(s[0, 0]) if isinstance(bra, MPS) and isinstance(ket, MPS) else s
+
+    def match_roots(self, previous, current, *, min_overlap=.7, min_margin=.05, gap_tol=1e-7):
+        """Maximize total absolute overlap in the *same* ordered orbital basis.
+
+        Reject poorly separated, unconverged or ambiguous assignments. New
+        handles carry the phase alignment. The original solver state, energy
+        ordering, checkpoint and state-average weights are unchanged.
+        """
+        from scipy.optimize import linear_sum_assignment
+
+        old, new = _as_roots(previous), _as_roots(current)
+        if len(old) != len(new):
+            raise ValueError('root groups must have equal lengths')
+        min_overlap = _positive(min_overlap, 'minimum overlap')
+        min_margin = _positive(min_margin, 'minimum assignment margin')
+        gap_tol = _positive(gap_tol, 'gap tolerance')
+        for group in (old, new):
+            batch = group[0]._batch
+            if (not all(v._batch is batch and v.converged for v in group)
+                    or len(set(v.tag for v in group)) != len(group)
+                    or len(group) != len(batch.tags)):
+                raise ValueError('each group must contain every converged root once')
+            if np.any(np.diff(np.sort([v.energy for v in group])) <= gap_tol):
+                raise ValueError('unresolved energy gap within the root group')
+        s = self.overlap(old, new)
+        a = np.abs(s)
+        i, j = linear_sum_assignment(-a)
+        matched = a[i, j]
+        if np.min(matched) < min_overlap:
+            raise ValueError('insufficient overlap for root tracking')
+        if len(old) > 1:
+            a[i, j] = 0.
+            competitor = np.maximum(a.max(axis=1)[i], a.max(axis=0)[j])
+            if np.min(matched - competitor) < min_margin:
+                raise ValueError('ambiguous root assignment')
+        phases = tuple(int(np.sign(x)) for x in s[i, j])
+        aligned = tuple(replace(new[k], phase=p*new[k].phase) for k, p in zip(j, phases))
+        return RootMatch(s, tuple(map(int, j)), phases, aligned)
 
     def _rdms(self, bra, ket, norb, nelec, order, reorder):
         self._check_state(bra, norb, nelec)

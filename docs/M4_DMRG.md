@@ -120,3 +120,139 @@ for optimization, root extraction, MPO expectation values and normal
 density tensors. [Sharma and Chan](https://arxiv.org/pdf/1408.5039#page=9)
 discuss SU(2) adaptation and discarded weights. [Ghosh et al., pp. 5–6](https://arxiv.org/pdf/0712.2475#page=5)
 discuss density evaluation for orbital optimization.
+
+## Root tracking at fixed orbitals
+
+For a pair of Hamiltonians in an identical ordered orbital frame,
+`solver.overlap(previous, current)` contracts the MPS directly. It
+includes the signs carried by the handles. An overlap between states
+in different orbital frames would require a separate basis transformation.
+The solver receives only integrals and cannot verify that the frames match.
+
+`match = solver.match_roots(previous, current)` assigns complete sets
+of converged roots by maximizing the sum of absolute overlaps. Each
+chosen overlap must exceed its row and column competitors by `min_margin`
+(default 0.05), have magnitude at least `min_overlap` (0.7), and the
+energies must be separated by more than `gap_tol` (1e−7 Eh) within each
+set. These checks cannot detect a missing state outside both sets.
+`match.states` carries the signs aligned to `previous` in that order.
+`match.permutation` maps previous indices into the supplied `current`
+list. The wavefunctions on disk, the solver's native energy ordering and
+the weights for state averaging remain unchanged. Supply the native
+complete solve order to `ci0` for a restart.
+
+## Independent checks
+
+Run `python -m pytest -q tests/test_dmrg.py tests/test_dmrg_orbitals.py`
+with the optional package installed in the test environment. The CASCI
+controls cover a two-root singlet, two doublets and a triplet against
+spin-pure FCI energies, state and transition RDMs. A separate four-H
+test constructs every $E_{pq}$ directly on a determinant product basis,
+forms their ordered products through rank four and compares both density
+conventions for a state and a transition. A perturbed one-body integral
+at fixed orbitals, deliberately exchanged roots and a reversed sign test
+overlap matching against independently diagonalized FCI roots.
+
+For LiH at 1.60 Å, STO-3G CAS(2,2), the absolute energy discrepancies
+in Eh against FCI with the same integral approximation were
+
+| Orbital iteration | Host | A100 orbital step |
+| --- | ---: | ---: |
+| Single root, one step, exact integrals | 5.71e−12 | 6.86e−12 |
+| Roots weighted 0.6 and 0.4, two step | 3.56e−15 | 2.67e−14 |
+
+The second row uses exact integrals on the host and fitted integrals on
+the GPU. The device tests check the orbital integral builder statistics,
+AO densities and state energies. Only the orbital integral and J/K work
+uses the device. Independent CPU workers perform all MPS operations.
+
+### Bond dimension and cutoff
+
+Reproduce the uniform 1.15 Å H₁₆ chain in STO-3G with Löwdin orbitals
+ordered along the chain. The CAS(16,16) space would have 165,636,900
+determinants at zero spin projection. Each row uses a fresh MPS, nine
+two-site sweeps followed by five one-site sweeps, and two CPU threads.
+
+```sh
+python -m benchmarks.dmrg --bonds 16 32 64 128
+python -m benchmarks.dmrg --bonds 64 --cutoff 1e-8
+python -m benchmarks.dmrg --bonds 64 --cutoff 1e-5
+```
+
+| M | Cutoff | MPS energy (Eh) | Last two-site weight | Final error check (Eh) |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 1e−18 | −8.469496095475 | 3.67e−5 | 3.12e−10 |
+| 32 | 1e−18 | −8.469786336647 | 1.04e−6 | 5.99e−11 |
+| 64 | 1e−18 | −8.469795744188 | 1.44e−8 | 2.74e−11 |
+| 128 | 1e−18 | −8.469795863558 | 8.81e−11 | 4.94e−13 |
+| 64 | 1e−8 | −8.469794738534 | 7.70e−8 | 3.68e−10 |
+| 64 | 1e−5 | −8.469405243959 | 4.38e−5 | 1.01e−9 |
+
+The last point narrowly failed the 1e−9 Eh sweep threshold and is
+reported as unconverged. The M=64 to 128 change at 1e−18 was 1.19e−7 Eh.
+For M=32 the lowest value on the final two-site sweep was −8.469787753794
+Eh, 1.42e−6 below the final MPS expectation. Across the six points the
+independent one- and two-body contraction reproduced the final energy
+within 1.2e−13 Eh.
+
+### Orbital optimization beyond fourteen active orbitals
+
+```sh
+python -m benchmarks.dmrg_scf
+python -m benchmarks.dmrg_scf --gpu
+```
+
+These tests add three p functions to the terminal hydrogen of a chain
+of eight H₂ pairs, bond length 0.80 Å, pair spacing 3.10 Å. The active
+orbitals start as the sixteen s columns of the symmetrically orthogonalized
+19-AO basis. Thus there are three external orbitals and nonzero rotations.
+DMRG-CASSCF(16,16) with M=16 used seven sweeps per solve. Both host and
+A100 integral routes converged in eight macroiterations, reducing the
+energy from −8.993150318409 Eh to −9.070751644633 Eh. The final total
+energies agree to 2.8e−13 Eh. The orbital gradient norm was 7.22e−6 and
+the Frobenius norm of the overlap of the original external and optimized
+active orbitals was 0.422. The A100 run recorded ten integral builds.
+A fresh CPU M=32 evaluation in each optimized frame gave
+−9.070751648932 Eh, 4.30e−9 Eh lower. This controls the MPS error at
+fixed orbitals. New orbital optimization at higher M could further lower
+the energy.
+
+### ORCA 7.0.0 comparison
+
+```sh
+for mode in angstrom bohr shared
+do
+    python -m benchmarks.dmrg_orca run "$SCRATCH/dmrg-$mode" \
+        --orca /path/to/orca --mode "$mode"
+done
+```
+
+Use new directories. `collect` accepts a previous directory and its
+original mode, checks input text, normal termination and actual BLOCK
+sweeps, and repeats the PySCF and block2 calculations. The molecules
+are small asymmetric H₄ and H₅ chains in STO-3G with every orbital
+active. `MaxIter 1` and `CIStep DMRGCI` select the BLOCK CASCI route.
+We set `StartM 64` and `MaxM 64` explicitly. Setting only `MaxM 128`
+raised it to the default start value of 250. With both values set to
+32, ORCA printed a warning about `StartM` below 50, reset it to 250 and
+raised `MaxM` accordingly. The comparison reads actual M values.
+
+The shared-coordinate, explicit-basis results below are in Eh. The
+BLOCK column uses the state table printed to ten decimals.
+
+| System and targeted roots | PySCF FCI | block2 | ORCA CASCI | ORCA BLOCK |
+| --- | ---: | ---: | ---: | ---: |
+| H₄ singlet, one | −2.143990558871 | −2.143990558871 | −2.143990558868 | −2.1439905588 |
+| H₄ singlet, first of two | −2.143990558871 | −2.143990558871 | −2.143990558868 | −2.1439905589 |
+| H₄ singlet, second of two | −1.684737920187 | −1.684737920187 | −1.684737920182 | −1.6847379202 |
+| H₄ triplet, one | −1.940841106257 | −1.940841106257 | −1.940841106254 | −1.9408411062 |
+| H₅ doublet, one | −2.631494073629 | −2.631494073629 | −2.631494073626 | −2.6314940735 |
+
+The two FCI controls initially differed by up to 3.29e−9 Eh with
+the same input in Å. Supplying ORCA with Bohr coordinates converted
+using the PySCF constant reduced that maximum to 4.25e−12 Eh. Also
+specifying PySCF's hydrogen STO-3G primitives explicitly left all ORCA
+state energies unchanged at the printed precision. The tests therefore
+point primarily to coordinate conversion. They do not establish an
+error in either DMRG algorithm. At shared coordinates the largest
+difference between block2 and the ORCA BLOCK table was 1.29e−10 Eh.
