@@ -19,6 +19,8 @@ and a reproduction of an experiment are separate claims.
 |---|---|---|
 | Symmetry | [SCF, CI, CASSCF and unique shell quartets](M4_SYMMETRY.md) in D2h subgroups | Standard integrals remain the default. The optional petite list is in-core, with host shell integrals and NumPy or CUDA contractions for conventional J/K. |
 | SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [SmartSCF finalizers](M1_SMARTSCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) and [scaled orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) | Both solvers are opt-in. SmartSCF uses the same projected DIIS opening for each mixed route. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
+| Solution magnetizability | [GIAO curvature with C-PCM and the meta-GGA current term](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry) on CPU and GPU | Static cavity and real HF/KS determinant. The spin-rotation and rotational g drivers require vacuum. |
+| Point groups in solution | [Equilibrium CASCI and CASSCF with finite Abelian groups](M3_CAS_CPCM_SYMMETRY.md), including roots with different spins | Real scalar AOs. No vertical or nonequilibrium response in the combined driver. |
 | Magnetic properties | [Scalar DKH, X2C and ZORA hyperfine operators](M6_MAGNETIC_PC.md) and the spin tensor with point or Gaussian magnetization | One-electron terms only. The ket derivative agrees with independent four-component checks. [The full-text and covariance checks](M6_MAGNETIC_PC_SANDHOEFER.md) identify specific ORCA 7.0.0 output differences. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
@@ -82,6 +84,10 @@ controls. Some tests require an actual CUDA device.
 ```bash
 export PYTHONPATH="$PWD"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q -rs tests/test_magnetizability*.py tests/test_magnetic_pcm*.py
+python -m benchmarks.magnetizability_pcm h2o2_camb3lyp h2o2_camb3lyp_shift --diagnose
+python -m pytest -q -rs tests/test_cas_pcm*.py
+python -m benchmarks.cas_pcm_symmetry --orders 17 29
 python -m pytest -q -rs tests/test_eom_ccsd2_left*.py
 python tests/test_eom_ccsd2_gpu.py
 python -m benchmarks.eom_ccsd2_left_nitrogen

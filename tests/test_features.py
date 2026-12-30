@@ -147,6 +147,7 @@ drivers = {
     'ac0': 'analyze',
     'ct_mcpdft_grad': 'response',
     'nbo': 'npa', 'ncs': 'ncs',
+    'magnetizability': 'magnetizability', 'cas_pcm': 'SolvatedCAS',
     'nmr': 'orbital_shielding', 'pnmr': 'from_tensors',
     'nmr_spectrum': 'simulate', 'cas_magnetic': 'CASReference',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',

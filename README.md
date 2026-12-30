@@ -410,7 +410,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets; STEOM dipoles and core excitations |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas.restrict` [E] | CI and CASSCF with occupation restrictions, [SC, FIC and QD-NEVPT2](docs/M4_ORMAS_NEVPT2.md) |
 | [Mixed core diagnosis and CASCI repair](docs/M5_FROZEN_CORE.md) | `frozen_core.check_frozen`, `frozen_core.separate_core` [E] | For full-CI references, recheck roots and energy after separating the frozen shell |
-| [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
+| [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling and vertical excitations, plus [equilibrium C-PCM with point groups](docs/M3_CAS_CPCM_SYMMETRY.md) |
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies and [one-electron properties](docs/M5_FIC_NEVPT_PROPERTIES.md) at fixed orbitals and reference CI, up to eight active orbitals |
 | [FIC-DDCI3](docs/M5_FIC_DDCI3.md) | `fic_mrci.fic_ddci3` [E] | CPU and GPU energies, unrelaxed 1-RDM and state selection by reference weight or lowest Ritz energy. |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals. [HF and N₂ curves](docs/M5_FIC_MRCI.md#hf-and-n₂-spectroscopic-constants) |
@@ -434,7 +434,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Paramagnetic NMR](docs/M3_PNMR.md) | `pnmr.shielding`, `pnmr.from_tensors`, `pnmr.state_shielding` [E] | Thermal spin response of a split multiplet or specified states. Combine with orbital shielding where appropriate |
 | [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum.simulate` [E] | Coherent intensities for coupled spins, equivalent nuclei and isotope satellites. CPU or GPU |
 | [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA |
-| [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | GIAO response for HF, LDA to range-separated hybrids (CPU/GPU) and meta-GGA (CPU) |
+| [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including equilibrium C-PCM magnetizabilities |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |

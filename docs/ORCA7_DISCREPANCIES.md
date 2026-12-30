@@ -7,6 +7,36 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## CAM-B3LYP magnetizability in C-PCM
+
+The [magnetizability controls](M3_MAGNETIZABILITY.md#independent-finite-fields-and-native-results)
+extend the vacuum translation test to C-PCM water. Compare the same
+H₂O₂ geometry before and after a translation by (2, −3, 1.5) bohr.
+All eight ORCA 7.0.0 jobs terminate normally. The two positions give
+the same surface count, 302 at 110 points per sphere or 1323 at 590.
+Isotropic orbital magnetizabilities are in atomic units.
+
+| Method | Points per sphere | ORCA original | ORCA translated | Electrolites at both positions |
+|---|---:|---:|---:|---:|
+| PBE0 | 110 | −3.677168 | −3.677168 | −3.677169 |
+| PBE0 | 590 | −3.677337 | −3.677337 | −3.677338 |
+| CAM-B3LYP | 110 | −4.075156 | −6.106969 | −3.667207 |
+| CAM-B3LYP | 590 | −4.075511 | −6.107380 | −3.667378 |
+
+The CAM-B3LYP change of about 2.03 persists with a finer surface.
+Electrolites changes by less than 4e-8 on the host. With the converged
+density, charges and orbital response held fixed, replacing only the
+explicit exchange curvature by full unscaled exchange reproduces the four
+ORCA CAM-B3LYP tensors to 3.12e-5 per element. The replacement increases
+the PBE0 maximum error from 1.36e-6 to 3.07. This is evidence for an
+exchange scaling issue in these runs. It does not establish the internal
+code path. An independent complex SCF with fully updated charges supports
+the range-separated curvature in a four-hydrogen test.
+
+```bash
+python -m benchmarks.magnetizability_pcm --diagnose h2o2_pbe0 h2o2_pbe0_shift h2o2_camb3lyp h2o2_camb3lyp_shift
+```
+
 ## CIM threshold and pair energies in ORCA 7.0.0
 
 The [CIM controls](M5_CIM.md#the-parameter-in-the-executable) record

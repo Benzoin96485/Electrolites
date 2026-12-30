@@ -505,6 +505,11 @@ register('nbo', 'nbo',
          doc='[J02] Natural populations, bond orbitals and NLMOs, deletion energies and .47 export.')
 register('ncs', 'ncs',
          doc='[J02] GIAO chemical shielding contributions by natural bond orbital and atom.')
+register('cas_pcm', 'cas_pcm',
+         doc='[H03] Equilibrium CASCI and CASSCF reaction fields with optional point groups.')
+register('magnetizability', 'magnetizability',
+         doc='[I04, I06] Orbital magnetizabilities with vacuum or C-PCM and vacuum '
+             'spin-rotation and rotational g tensors.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level.')

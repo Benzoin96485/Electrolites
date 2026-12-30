@@ -89,10 +89,10 @@ def test_mixed_blocks_against_all_spatial_determinants(aligned, method):
     tol = 2.e-8 if method == 'CI' else 2.e-5
     np.testing.assert_allclose(x.e_states, y.e_states, atol=tol, rtol=0.)
     np.testing.assert_allclose(x.dm, y.dm, atol=tol, rtol=0.)
-    assert [l['irrep'] for l in x.labels] == ['A1', 'A2', 'A2']
-    assert [l['multiplicity'] for l in x.labels] == pytest.approx([1., 1., 3.], abs=1.e-7)
+    assert [label['irrep'] for label in x.labels] == ['A1', 'A2', 'A2']
+    assert [label['multiplicity'] for label in x.labels] == pytest.approx([1., 1., 3.], abs=1.e-7)
     assert x.e_tot == pytest.approx(x.weights @ x.e_states, abs=1.e-12)
-    assert [l['irrep'] for l in symmetry.ci_labels(x.mc)] == ['A1', 'A2', 'A2']
+    assert [label['irrep'] for label in symmetry.ci_labels(x.mc)] == ['A1', 'A2', 'A2']
     assert all(s.orbsym is None for s in a.fcisolver.fcisolvers)
 
 
