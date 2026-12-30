@@ -297,6 +297,19 @@ def _assemble(groups, z, r, nelec, spins):
     return host(sx), host(mu)
 
 
+def _integrals(space, method, auxbasis, zeff, somf_device):
+    mol, (ca, cb) = space._mol, space._coeff
+    xp, nelec = array_module(ca), mol.nelec
+    device = somf.resolve_device(mol, somf_device) if method == 'exact' else 'cpu'
+    oa, ob = ca[:, :nelec[0]], cb[:, :nelec[1]]
+    dm = host(oa @ oa.T+ob @ ob.T)
+    z = xp.asarray(somf.somf_integrals(mol, dm, method, auxbasis, device=device, zeff=zeff))
+    charge = mol.atom_charges()
+    with mol.with_common_orig(charge @ mol.atom_coords()/charge.sum()):
+        r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
+    return z, r, device
+
+
 @dataclass(frozen=True)
 class MultipletSpace:
     """Reusable dense spectra and orbital snapshot for a single reference."""
@@ -306,6 +319,11 @@ class MultipletSpace:
     _mol: object = field(repr=False)
     _coeff: tuple = field(repr=False)
     _plus: tuple = field(repr=False)
+
+    def project(self, states=(), *, lower=(), higher=(), **options):
+        """Project selected states to exact spin. See soc_response.projected_multiplets."""
+        from ._soc_projection import project
+        return project(self, states, lower=lower, higher=higher, **options)
 
     def mix(self, states=(), *, lower=(), higher=(), method='exact',
             auxbasis='def2-universal-jfit', zeff=None, somf_device='auto',
@@ -365,13 +383,7 @@ class MultipletSpace:
         if len(roots) == 1:
             raise ValueError('select at least one excited or spin-flip root')
 
-        device = somf.resolve_device(mol, somf_device) if method == 'exact' else 'cpu'
-        oa, ob = ca[:, :nelec[0]], cb[:, :nelec[1]]
-        dm = host(oa @ oa.T+ob @ ob.T)
-        z = xp.asarray(somf.somf_integrals(mol, dm, method, auxbasis, device=device, zeff=zeff))
-        charge = mol.atom_charges()
-        with mol.with_common_orig(charge @ mol.atom_coords()/charge.sum()):
-            r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
+        z, r, device = _integrals(self, method, auxbasis, zeff, somf_device)
         so, mu = _assemble(groups, (ca.T @ z @ ca, cb.T @ z @ cb, ca.T @ z @ cb),
                            (ca.T @ r @ ca, cb.T @ r @ cb), nelec, spins)
         if (not np.allclose(so, so.conj().T, atol=1e-10, rtol=0)
@@ -431,7 +443,9 @@ def multiplet_space(mf, changes=None, *, collinear='col', samples=20, root_tol=1
     sectors = {k: _sector(mf, td, k, collinear, samples, plus, root_tol) for k in changes}
     info = dict(reference_spin=.5*mol.spin, backend='cpu' if xp is np else 'gpu',
                 collinear=collinear, samples=samples, root_tol=root_tol,
-                canonical_residual=max(residuals))
+                canonical_residual=max(residuals), scf_energy=float(mf.e_tot),
+                reference_model='uks' if hasattr(mf, 'xc') else 'uhf',
+                density_fit=getattr(mf, 'with_df', None) is not None)
     return MultipletSpace(sectors, ref, info, mol.copy(), (ca, cb), plus)
 
 

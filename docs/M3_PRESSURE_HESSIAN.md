@@ -115,8 +115,9 @@ principal curvatures in a varying gate. A pruned branch with an open
 gate in a multiple-projection MOIST2 family is also rejected. The code
 does not prove that the lattice search found every stationary point.
 In comparisons at finite displacement, check the branch set at each
-geometry. The density-dependent `'ISODENSITY'` model and a solvent
-with a DROP surface require additional response terms and are excluded.
+geometry. A solvent with a static DROP surface is excluded.
+The [isodensity driver](M3_ISODENSITY_HESSIAN.md) includes the
+additional response terms needed for a density-dependent surface.
 
 ## Static GOSTSHYP
 
@@ -239,8 +240,8 @@ test does not prove electronic stability.
   The solver inherits the inner method's electronic Hessian limitations.
   The pressure derivatives require real orbitals and, for GOSTSHYP,
   scalar Gaussian AOs of angular momentum up to 10.
-  ROHF/ROKS, frozen PCM, MOIST solvent Hessians, density-dependent cavities
-  and geometry-dependent radii are outside this implementation.
+  ROHF/ROKS, frozen PCM, MOIST solvents, density-dependent cavities
+  and geometry-dependent radii are outside this static implementation.
 - The default KS Hessian includes atomic grid motion. For PySCF 2.13,
   the semilocal derivatives in the inner Hessian use fixed grid coordinates.
   We add the missing mixed nuclear/spatial derivative to the grid owner's

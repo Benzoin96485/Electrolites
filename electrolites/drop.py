@@ -673,7 +673,11 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
     geo = _evaluate(level, a[row], u[row], r, lam, scheme)
     # Constrained minima; in the compositing, a closed gate removes the branch.
     keep = (geo['margin'] > 0.) & (geo['jac'] > 0.)
+    closed = np.empty(0, dtype=int)
     if 'window' in scheme:
+        # A closed MOIST2 gate removes the solution before compositing.
+        # Distinguish that smooth removal from a failed projection.
+        closed = np.unique(index[row[keep & (geo['gate'] == 0.)]])
         keep &= geo['gate'] > 0.
     row, r = row[keep], r[keep]
     geo = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
@@ -701,7 +705,7 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
     kkt[:, :3, 3] = kkt[:, 3, :3] = state['g']
     state.update(kkt=kkt, owner=owner[row], a=a[row], u=u[row], w0=w0[row], xi0=xi0[row],
                  fa=fa[row], shares=shares, branches=branches, kept=keep, bare=bare,
-                 scheme=scheme)
+                 scheme=scheme, closed_anchors=closed)
     mean = .5*state['tr']
     curved = np.where(abs(mean) > 1e-12, mean, 1e-12)
     ends = np.searchsorted(state['owner'], np.arange(len(centers)+1))

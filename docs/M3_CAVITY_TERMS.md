@@ -4,7 +4,7 @@ This page covers three additions to the [continuum models](M3_MOIST.md):
 
 - the published treatment of ambiguous projections in SvdW-DROP,
 - a cavity that is a contour of the electron density (isodensity-DROP), with
-  its response in the Fock matrix and analytic nuclear gradients,
+  its response in the Fock matrix and analytic nuclear derivatives,
 - cavitation and dispersion energies from the accessible surface.
 
 ```python
@@ -122,8 +122,11 @@ Range:
   models without $v_n$ run on the device. The projection runs on the CPU.
 - The surface is built in every SCF cycle. Water with 510 anchors takes about
   0.1 s per surface, and formamide needs 12 s for 14 cycles on 8 threads.
-- Refused: `.newton()` and stability analysis, which need the second-order
-  response of the surface, Hessians and TDDFT, a blend, and radii per atom.
+- [Analytic Hessians](M3_ISODENSITY_HESSIAN.md) for converged RHF, UHF,
+  RKS and UKS with regular stationary projections. The same page gives
+  the joint nuclear and AO density derivatives of a surface or model.
+- General SCF response, Newton optimization, stability analysis, TDDFT,
+  a blend and radii per atom are excluded for isodensity cavities.
 - The convergence can be slower than on a fixed cavity. The branch scheme can
   add noise when a local minimum appears during the SCF.
 
@@ -219,8 +222,7 @@ cavity.
 
 ## Not done
 
-- The CFC cavity, the solvent-excluded surface and its parameters, and the
-  second-order response of the isodensity surface.
+- The CFC cavity and the solvent-excluded surface and its parameters.
 - Solute classes for the surface tensions in water (use `sigma`), solutes with
   other elements, and thermal contributions of the solute.
 - Verification of additional solvent densities from the original parameters.
