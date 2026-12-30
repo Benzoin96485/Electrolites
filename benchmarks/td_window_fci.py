@@ -5,7 +5,7 @@ from pyscf import df, fci
 NH2 = 'N 0 0 0; H 0 .80 .62; H .05 -.79 .60'
 
 
-def determinants(td, root, auxbasis, *, nonunit=False, projection='x'):
+def determinants(td, root, auxbasis, *, nonunit=False, projection='x', rs=None):
     """Construct an active UHF Hamiltonian and apply it to the determinant CI.
 
     The effective one-body operator restores the original Fock matrix. This
@@ -45,6 +45,11 @@ def determinants(td, root, auxbasis, *, nonunit=False, projection='x'):
     xa, xb = (np.pad(a, ((0, 0), (0, k))) for a, k in zip((xa, xb), pad))
     aux = df.addons.make_auxmol(mol, auxbasis)
     raw = df.incore.aux_e2(mol, aux, aosym='s1')
+    if rs is not None:
+        # The optional LC control mixes only the raw three-center operator.
+        omega, hf = rs
+        with mol.with_range_coulomb(omega), aux.with_range_coulomb(omega):
+            raw = hf*raw+(1.-hf)*df.incore.aux_e2(mol, aux, aosym='s1')
     metric = aux.intor('int2c2e')
     mo = [np.einsum('pi,qj,pqP->ijP', x, x, raw, optimize=True).reshape(n*n, -1) for x in c]
 
