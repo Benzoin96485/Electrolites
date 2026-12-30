@@ -133,7 +133,8 @@ def _states(adc, indices, group_degenerate, degeneracy_tol):
     if np.any(e[selected] <= 0.):
         raise ValueError('optical absorption requires positive transition energies')
     if getattr(es, 'truncated_multiplet', False) and len(e)-1 in selected:
-        raise ValueError('incomplete degenerate CVS group, increase nroots')
+        label = 'triplet' if hasattr(es, 'triplet_dimension') else 'CVS'
+        raise ValueError(f'incomplete degenerate {label} group, increase nroots')
     if restricted:
         adc_population._check_roots(es, selected)
     else:

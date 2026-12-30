@@ -167,7 +167,12 @@ def _vectors(adc, es, module, xp, positions, tol):
             raise ValueError('inconsistent UADC doubles, orbitals or fit')
     if not abs(spin.correlation(t, g, xp)-float(es.e_corr)) < 1.e-8:
         raise ValueError('inconsistent UADC correlation energy')
-    sigma = module.matvec(es, module.get_imds(es, eris), eris)
+    imds = module.get_imds(es, eris)
+    if xp is np and es.method_type == 'ee':
+        from . import _uadc_ee
+        sigma = _uadc_ee.matvec(es, imds, eris)
+    else:
+        sigma = module.matvec(es, imds, eris)
     residual = 0.
     for i in positions:
         a = es.U[:, i]
@@ -231,7 +236,12 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     order, cluster, gap = radc_grad._cluster(energies, index, group_degenerate, degeneracy_tol)
     dim = len(adc.configuration_indices) if hasattr(adc, 'configuration_indices') else len(es.U)
     if order[-1] in cluster and len(energies) < dim:
-        raise ValueError('request a buffer root above the selected state or group')
+        if hasattr(es, 'triplet_dimension'):
+            gap = min(gap, es.next_energy - float(energies[order[-1]]))
+            if gap <= degeneracy_tol:
+                raise ValueError('increase nroots to include the complete triplet group')
+        else:
+            raise ValueError('request a buffer root above the selected state or group')
     positions = np.sort(cluster)
     vectors, t, g, den, excluded, core, res = _vectors(adc, es, module, xp, positions, root_tol)
     delta = _change(es, vectors, xp)

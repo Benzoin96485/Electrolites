@@ -143,7 +143,7 @@ def degenerate_ip(mf):
     return SimpleNamespace(energy=es.E, strength=p2, x=x2.T, mp2=ref.e_corr), diagnostic
 
 
-def external_states(mf, core=1, nroots=3, eri=None):
+def external_states(mf, core=1, nroots=3, eri=None, *, triplet=False, frozen=0):
     """Full-moment adcc valence or CVS states at the supplied orbitals."""
     import adcc
     from adcc.backends.pyscf import import_scf
@@ -164,6 +164,10 @@ def external_states(mf, core=1, nroots=3, eri=None):
 
         provider.eri_builder.compute_mo_eri = transform
     counts = dict(n_states=nroots) if np.ndim(mf.mo_occ) == 2 else dict(n_singlets=nroots)
+    if triplet:
+        counts = dict(n_triplets=nroots)
+    if frozen:
+        counts.update(frozen_core=frozen)
     if core:
         counts.update(core_orbitals=core)
     solve = adcc.cvs_adc2 if core else adcc.adc2
