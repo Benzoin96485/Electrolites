@@ -6,39 +6,7 @@ from pyscf import lib
 
 from ._population import array_module, host
 from ._pressure_hessian import _with_fock
-from ._pressure_response import checked_solver
-
-
-def _gpu_response(inner, solvent):
-    """GPU4PySCF builds the MO CPHF potential without calling SCF.gen_response."""
-    def response(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
-        v = inner(mol, dms, mo_coeff, mo_occ, hermi=hermi, **kwargs)
-        total = dms if dms.ndim == 3 else dms[0]+dms[1]
-        dv = solvent._B_dot_x(total)
-
-        def project(c, w):
-            return (c.T @ dv @ c[:, w > 0]).reshape(len(total), -1)
-
-        if mo_occ.ndim == 1:
-            return v+project(mo_coeff, mo_occ)
-        return v+solvent._xp.hstack([project(c, w) for c, w in zip(mo_coeff, mo_occ)])
-    return response
-
-
-def _gpu_rks_response(mf):
-    """Project the complete equilibrium AO response, already including solvent.
-
-    With GPU4PySCF 1.8.1 the separate Hessian MO path contracts the XC
-    kernel into its own input. Repeated TPSS products can then differ
-    for identical densities. Strip MO tags to keep the AO path throughout.
-    """
-    import cupy as cp
-    vind = mf.gen_response(hermi=1)
-
-    def response(mol, dms, mo_coeff, mo_occ, hermi=1, **kwargs):
-        v = vind(cp.asarray(dms).view(cp.ndarray))
-        return (mo_coeff.T @ v @ mo_coeff[:, mo_occ > 0]).reshape(len(dms), -1)
-    return response
+from ._pressure_response import checked_solver, gpu_response
 
 
 def _df_uks_partial(partial, mf):
@@ -110,11 +78,6 @@ def coupled(mf, fixed, response_tol, max_cycle, level_shift):
         if (xp is np and hasattr(mf, 'xc') and getattr(mf.mo_occ, 'ndim', 2) == 2
                 and not mf._numint.libxc.is_hybrid_xc(mf.xc)):
             settings['partial_hess_elec'] = _df_uks_partial(inner.partial_hess_elec, mf)
-    if xp is not np:
-        if hasattr(mf, 'xc') and mf.mo_occ.ndim == 1:
-            settings['get_veff_resp_mo'] = _gpu_rks_response(mf)
-        else:
-            settings['get_veff_resp_mo'] = _gpu_response(inner.get_veff_resp_mo, mf.with_solvent)
     grids, grid1, grid2 = {}, None, 0.
     if hasattr(mf, 'xc'):
         if xp is np:
@@ -126,6 +89,8 @@ def coupled(mf, fixed, response_tol, max_cycle, level_shift):
         else:
             settings['grid_response'] = True
             grids['cphf_grids'] = mf.grids
+    if xp is not np:
+        gpu_response(inner, mf, settings, mf.with_solvent._B_dot_x)
     settings['make_h1'] = _with_fock(inner.make_h1, mf, fixed['fock1'], grid1)
     with lib.temporary_env(inner, **settings), lib.temporary_env(mf, **grids):
         electronic = host(inner.kernel())+grid2
