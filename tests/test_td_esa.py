@@ -136,8 +136,8 @@ def _driven(td, i, j):
 
         return (4*derivative(.00015)-derivative(.0003))/3
 
-    def solve(l, z, rhs):
-        return np.linalg.solve(z*np.eye(n*n)-l, rhs.ravel()).reshape(n, n)
+    def solve(linear, z, rhs):
+        return np.linalg.solve(z*np.eye(n*n)-linear, rhs.ravel()).reshape(n, n)
 
     # Two independent Hermitian external fields. Include OO and VV components.
     rng = np.random.default_rng(12345)

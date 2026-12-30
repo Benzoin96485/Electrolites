@@ -30,7 +30,7 @@ def basis():
     # Additional uncontracted shells from Basis Set Exchange d-aug-cc-pVTZ v0.
     # https://www.basissetexchange.org/api/basis/d-aug-cc-pvtz/format/nwchem/?elements=1,8
     diffuse = {'O': [.0228, .0167, .071, .175], 'H': [.00621, .0268, .0577]}
-    return {k: gto.basis.load('aug-cc-pvtz', k) + [[l, [x, 1.]] for l, x in enumerate(v)]
+    return {k: gto.basis.load('aug-cc-pvtz', k) + [[angular, [x, 1.]] for angular, x in enumerate(v)]
             for k, v in diffuse.items()}
 
 
