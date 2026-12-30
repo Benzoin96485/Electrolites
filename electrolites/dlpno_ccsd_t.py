@@ -208,9 +208,9 @@ class DLPNO_CCSD_T:
             from electrolites.dlpno.open_gradient import OpenShellGradients
             return OpenShellGradients(self, **kwargs)
         if ('fragments' in self.opts or 'cc_convention' in self.opts) and not self._standalone_mp2:
-            if self.triples or kwargs.get('level', 'auto') not in ('auto', 'ccsd'):
-                raise NotImplementedError('Fragment gradients require standalone DLPNO-MP2 or CCSD')
-            kwargs['level'] = 'ccsd'
+            from electrolites.dlpno.fragment_response import restricted_level
+            kwargs['level'] = restricted_level(kwargs.get('level', 'auto'), mp2=False,
+                                               triples=self.triples)
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
         if method == 'adjoint':
