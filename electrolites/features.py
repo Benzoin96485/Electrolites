@@ -240,6 +240,9 @@ register('ueom_sf_tracking', 'ueom_sf_tracking',
 register('ueom_sf_grad', 'ueom_sf_grad',
          doc='[G10, M3] Analytic total energy gradients and relaxed densities of '
              'isolated DF-EOM-SF-CCSD states on UHF and high-spin ROHF')
+register('ueom_sf_degenerate', 'ueom_sf_degenerate',
+         doc='[G10, M3] Ordered analytic derivative and density matrices for '
+             'degenerate DF-EOM-SF-CCSD states in a single spin sector')
 register('ueom_sf_relaxed', 'ueom_sf_relaxed',
          doc='[G15, M3] Relaxed atomic populations and natural difference orbitals '
              'for isolated spin-flip targets relative to a DF-UCCSD parent')
@@ -396,6 +399,9 @@ register('cc_lambda', 'ccsd_lambda_gpu',
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
              'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+register('uadc_tracking', 'uadc_tracking',
+         doc='[G12, G15] Track UADC(2) roots and complete subspaces across '
+             'geometries with spin-resolved AO transition or Dyson overlaps')
 register('uadc_population', 'uadc_population',
          doc='[G15] Spin-resolved fixed-orbital UADC(2) state populations, '
              'EE transition orbitals and charged-state Dyson analysis')

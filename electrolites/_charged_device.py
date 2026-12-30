@@ -129,6 +129,11 @@ def response(mc, eris, u, sector, right, left, omega, tol, *, jr1=None, core=Non
         make = eom_grad._unrestricted if u else eom_grad._restricted
         density = eom_gpu._on_pool(make)(mc, right, left, omega, jr1=jr1)
         build = eom_gpu._on_pool(density)
+    elif sector == 'SF':
+        from . import _ueom_sf_response as sf
+
+        density = eom_gpu._on_pool(sf.density)(mc, right, left, omega)
+        build = eom_gpu._on_pool(density)
     elif sector is not None:
         density = eom_gpu._on_pool(_density)(mc, u, sector, right, left, omega, jr1=jr1)
         build = eom_gpu._on_pool(density)
