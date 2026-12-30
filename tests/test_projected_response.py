@@ -207,3 +207,37 @@ def test_device(case, method):
                         a.polarizability(.2j)['alpha'], atol=2.e-8, rtol=0)
     if case == 'h6':
         assert_allclose(b.poles()['residue'], a.poles()['residue'], atol=2.e-8, rtol=0)
+
+
+@pytest.mark.parametrize('case', ['h4', 'h6', 'h6_plus', 'nh2', 'ch2', 'water'])
+@pytest.mark.parametrize('method', ['ccsdt', 'cisdt'])
+def test_native(case, method):
+    import json
+    from hashlib import sha256
+    from benchmarks import projected_properties_orca as native
+
+    rows = json.loads(native.DATA.read_text())['runs']
+    jobs = [j for j in native.jobs() if j[:2] == (case, method)]
+    assert jobs
+    for j in jobs:
+        row = rows[native.key(*j)]
+        assert row['input_sha256'] == sha256(native.deck(*j).encode()).hexdigest()
+        if 'unavailable' in row:
+            assert row['unavailable'] == '1rdm' and method == 'cisdt' and j[2] == 'RHF'
+            assert 'energy' not in row
+            continue
+        de, dmu = native.compare(row, 'cpu')
+        assert de < 5.e-9 and dmu < 5.e-8
+
+
+def test_archive_scope():
+    import json
+    from collections import Counter
+    from benchmarks import projected_properties_orca as native
+
+    rows = json.loads(native.DATA.read_text())['runs']
+    assert set(rows) == {native.key(*j) for j in native.jobs()}
+    assert Counter(row.get('unavailable') for row in rows.values()) == {
+        None: 18, 'gradient': 18, '1rdm': 3, 'lambda': 9,
+    }
+    assert all(('unavailable' in row) != ('gradient' in row) for row in rows.values())
