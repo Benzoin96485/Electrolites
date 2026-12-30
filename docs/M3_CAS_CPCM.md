@@ -210,7 +210,10 @@ Its n orbital has occupation 1.999, and several solutions lie within
 * Electrostatics only: no cavitation, dispersion or SMD terms.
 * No nuclear gradients. No analytic response of the solvent in NEVPT2 or MP2
   (PTD, PTED). `mp2_pte` takes RHF and UHF references on the CPU.
-* No point-group symmetry in the molecule object.
+* [Equilibrium C-PCM with point-group symmetry](M3_CAS_CPCM_SYMMETRY.md)
+  supports D2h and its finite subgroups with symmetry-adapted CI and orbital
+  solvers. For vertical response, state-specific orbital following and other
+  solvent models use a molecule built without symmetry.
 * The driver does not track excited roots in CASSCF `state_specific_`. CASCI
   roots and `vertical` follow the largest overlap.
 * State averages over different spins (`state_average_mix_`) give energies only.
