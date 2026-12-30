@@ -35,6 +35,7 @@ class NEVPTResult(F._State):
     _dm0: np.ndarray = field(default=None, repr=False)
     _projected_ref: float = field(default=None, repr=False)
     _mol: object = field(default=None, repr=False)
+    thresh: float = field(default=1e-6, repr=False)
 
     # make_rdm1 is the expectation value of the normalized wave function
     _factor = 1.
@@ -118,4 +119,5 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
     if order > 4 and abs(e[-2:]).max() > abs(e[-4:-2]).max():
         log.warn('FIC-NEVPT: the last terms of the series grow, it may diverge')
     return NEVPTResult(int(order), e_ref, e, bool(renormalize), 1. / (1. + float(x @ x)),
-                       space.size, gap, mo, nfrozen, space, x, dm0, e0, mc.mol.copy())
+                       space.size, gap, mo, nfrozen, space, x, dm0, e0, mc.mol.copy(),
+                       thresh=float(thresh))
