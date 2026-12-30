@@ -52,6 +52,7 @@ def test_determinant_multipliers(spin):
     assert abs(mc.e_tot-d.energy) < 1.e-10
     # Triple excitations exist. The all-electron calculation is not FCI.
     assert len(d.a)+1 < len(d.h)
+    assert abs(d.h-d.h.T).max() < 1.e-13
     assert abs(np.linalg.eigvalsh(d.h)[0]+mf.mol.energy_nuc()-d.energy) > 1.e-6
     points = [(0., 0.), (.03, .08), (.08+.021j, .057+.027j), (.03+.01j, 0.)]
     t = beta(mc, points, tol=1.e-10)

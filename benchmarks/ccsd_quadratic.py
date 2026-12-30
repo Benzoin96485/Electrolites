@@ -50,6 +50,7 @@ def determinants():
         d = Determinants(mf)
         mc = model(mf, frozen=0, tight=True)
         print('spin', spin, 'energy error', d.energy-mc.e_tot,
+              'CCSD-FCI', d.energy-mf.mol.energy_nuc()-np.linalg.eigvalsh(d.h)[0],
               'excitations', len(d.a), 'determinants', len(d.h))
         points = [(0., 0.), (.03, .08), (.08+.021j, .057+.027j), (.03+.01j, 0.)]
         for pair in points:

@@ -101,7 +101,8 @@ class Determinants:
         else:
             raise RuntimeError('dense CCSD failed to converge')
         self.energy = hb[0, 0]+mf.mol.energy_nuc()
-        self.h = hb
+        self.h = h
+        self.hbar = hb
         self.l = ident[0]-np.linalg.solve(self.a.T, comm[:, 0, 0]) @ self.basis
         self.dip = (even-odd) @ dip @ (even+odd)
         self.xi = self.basis @ self.dip[:, :, 0].T
@@ -119,11 +120,11 @@ class Determinants:
         out = np.empty((3, 3, 3), complex)
         for axes in itertools.product(range(3), repeat=3):
             xt = [u[k] for u, k in zip(t, axes)]
-            g = self.l @ bracket(bracket(bracket(self.h, xt[0]), xt[1]), xt[2])[:, 0]
+            g = self.l @ bracket(bracket(bracket(self.hbar, xt[0]), xt[1]), xt[2])[:, 0]
             for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
                 v = self.dip
                 g += self.l @ bracket(bracket(v[axes[a]], xt[b]), xt[c])[:, 0]
-                source = (bracket(bracket(self.h, xt[b]), xt[c])
+                source = (bracket(bracket(self.hbar, xt[b]), xt[c])
                           + bracket(v[axes[b]], xt[c])+bracket(v[axes[c]], xt[b]))
                 g += left[a][axes[a]] @ source[:, 0]
             out[axes] = g
