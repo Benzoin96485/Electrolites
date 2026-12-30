@@ -27,6 +27,10 @@ st = cc_magnetic.solve(scf.UHF(nh).run(conv_tol=1e-11, conv_tol_grad=1e-8), devi
 cc_magnetic.g_tensor(st).shift_ppm
 cc_magnetic.hyperfine(st)[0]["A_total"]            # MHz, also A_iso, A_dip, A_orb
 cc_magnetic.zfs_spin_spin(st).D_cm
+j = cc_magnetic.spin_spin(st, [(0, 1)], terms=('fc', 'sd'),
+                          spin_response='longitudinal', spin_axis=(0, 0, 1))
+j["J"]["fc_sd"][0]                               # projected FC–SD cross term
+j["K_spin"][0]                                   # 7 × 7 operator response
 ```
 
 | Item | Supported |
@@ -39,7 +43,7 @@ cc_magnetic.zfs_spin_spin(st).D_cm
 | g tensor | GIAO (relaxed), or a common origin (both), operators of [epr_response](M3_EPR_RESPONSE.md) |
 | Hyperfine | contact, dipolar and second-order spin–orbit terms, separate intersite one-electron gauge term |
 | ZFS | first-order spin–spin term from the two-particle density, S ≥ 1 |
-| Nuclear coupling | FC (default), DSO, PSO, SD and the FC–SD cross term for closed shells |
+| Nuclear coupling | FC (default), DSO, PSO, SD and FC–SD for closed shells. Open-shell SD and FC–SD require [explicit longitudinal response](M6_CC_LONGITUDINAL.md) |
 | Device | NumPy, or CuPy with `device='gpu'` |
 
 The implementation excludes CCSD(T), CC2, CC3 and CCSDT, the other methods of `cc_family` (see below), ROHF,
@@ -157,8 +161,14 @@ Both $F$ and $T$ have opposite signs on the two spin blocks. The factors $1/2$ c
 electronic spin. The response sign follows from $A t^x=-\xi^x$, or independently the spectral
 denominator $E_0-E_n$. For each second nucleus the full tensor requires one contact, six symmetric
 dipolar and three orbital perturbations. Selecting both `fc` and `sd` includes both orders of
-`fc_sd`. The latter is traceless but can be large off diagonal. `sd` rejects open-shell and spin-broken
-references. For open shells the FC result is a longitudinal derivative of the selected $M_S=S$ state.
+`fc_sd`. For the sum above this cross term is traceless but can be large off diagonal.
+By default `sd` rejects open-shell and spin-broken references. The scalar FC derivative is
+taken at the selected $M_S$. Pass `spin_response='longitudinal'` to calculate the seven
+spin-conserving operator responses on either reference. The optional `spin_axis` fixes a
+common quantization direction for the two perturbations. Omitting it sums the three
+Cartesian collinear projections. Neither choice includes transverse spin flips in an
+open shell. See [longitudinal couplings](M6_CC_LONGITUDINAL.md) for the distinction
+between these projections, units, and independent finite-field checks.
 
 If $Q$ denotes a contribution before conversion and $u=E_h\alpha^4[m_e/(2m_p)]^2$ in joules,
 `J` gives $Q u g_A g_B/h$ in Hz. `K` gives $Q u/\mu_N^2$ in units of $10^{19}$ T²/J.
@@ -190,11 +200,14 @@ still leave out the two-electron gauge and mean-field response. A custom electro
 ```bash
 python -m pytest -q tests/test_cc_magnetic.py tests/test_cc_magnetic_couplings.py
 python -m pytest -q tests/test_cc_magnetic_gpu.py
+python -m pytest -q tests/test_cc_magnetic_orbitals.py tests/test_cc_magnetic_longitudinal.py
 python -m benchmarks.cc_magnetic --gpu water-j-all n2-j-all nh2-epr-unrelaxed cn-epr-unrelaxed
 python -m benchmarks.cc_magnetic_origins --verify
 ```
 
-The release audit passed all 22 CPU tests and 6 A100 tests above. A rigid rotation and
+The original release audit passed 22 CPU tests and 6 A100 tests. The
+[longitudinal extension](M6_CC_LONGITUDINAL.md) adds 11 CPU and 2 A100 tests.
+A rigid rotation and
 translation of H₂O preserved every J and K contribution after transforming both tensor axes.
 Reversing one nuclear g factor reversed J and left K unchanged. The NH₂ intersite hyperfine
 gauge tensor transformed with the same rotation.
@@ -246,7 +259,7 @@ recover a complete on-site interaction.
 
 ### ORCA 7.0.0
 
-`python -m benchmarks.cc_magnetic` compares with [nineteen AUTOCI-CCSD calculations](../benchmarks/data/cc_magnetic_orca7.json),
+`python -m benchmarks.cc_magnetic` compares with [22 AUTOCI-CCSD calculations](../benchmarks/data/cc_magnetic_orca7.json),
 all electrons correlated because ORCA's second derivatives require it. Correlation energies agree within
 2e-9 Eh. Largest absolute differences of all tensor elements or principal values:
 
@@ -258,8 +271,10 @@ all electrons correlated because ORCA's second derivatives require it. Correlati
 | A(ORB) | the same | 5e-5 MHz (ORCA prints 1e-4) |
 | Spin–spin D | NH cc-pVTZ, O₂ and CH₂ relaxed, CH₂ unrelaxed | 4e-8 cm⁻¹ |
 | J(FC), unrelaxed | HF cc-pVTZ, N₂ and H₂O cc-pVDZ | 7.4e-6 Hz |
+| J(FC), unrelaxed, [open shells](M6_CC_LONGITUDINAL.md#orca-700) | NH, NH₂ and CH₂ 6-31G | 4.1e-6 Hz |
 
-All nineteen archived inputs were regenerated and all comparisons were run on A100s.
+The 19 original controls and the three additional open-shell FC comparisons
+were run on A100s. All 22 archived inputs were regenerated.
 Native ORCA 7.0.0 reruns of `water-nmr`, `ch2-ss-relaxed`, both NH₂ EPR cases,
 `cn-epr-unrelaxed`, and the four H₂O and N₂ coupling jobs reproduced the nine corresponding
 archive records including their extracted numbers. To generate inputs, run

@@ -692,7 +692,70 @@ def _moment_response(w, b, label, ops, spin):
     return d[0]+sign*d[1], res
 
 
-def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100):
+def _spin_axis(axis):
+    """Normalize a real quantization direction without overflow or underflow."""
+    if axis is None:
+        return None
+    a = host(axis)
+    if (a.shape != (3,) or a.dtype.kind not in 'fiu' or not np.isfinite(a).all()
+            or not np.any(a)):
+        raise ValueError('spin_axis must be a finite nonzero real 3-vector')
+    a = a.astype(np.result_type(a.dtype, float))
+    a /= np.max(abs(a))
+    return np.asarray(a/np.linalg.norm(a), dtype=float)
+
+
+def _spin_pairs(w, pairs, terms, axis):
+    """Fixed-M_S scalar-operator response, with both orders of each cross term.
+
+    The first two coefficient indices are nuclear direction and electronic
+    spin direction. The last index labels a scalar spatial operator. The
+    coupled equations never mix alpha and beta spin orbitals.
+    """
+    fc, sd = 'fc' in terms, 'sd' in terms
+    names = ('fc',) if fc else ()
+    if sd:
+        names += tuple('sd_'+'xyz'[x]+'xyz'[y] for x, y in nmr._SD)
+    n = len(names)
+    select = slice(0 if fc else 1, None if sd else 1)
+    ops = {a: nmr._spin_operators(w.mol, w.mol.atom_coord(a))[select]
+           for a in {k for pair in pairs for k in pair}}
+    raw = np.empty((len(pairs), n, n))
+    residual = 0.
+    for i, (a, b) in enumerate(pairs):
+        if fc:
+            d, r = _moment_response(w, b, 'contact', ops[b][:1], True)
+            raw[i, :, 0] = np.einsum('xij,ij->x', ops[a], d[0])
+            residual = max(residual, r)
+        if sd:
+            d, r = _moment_response(w, b, 'sd', ops[b][int(fc):], True)
+            raw[i, :, int(fc):] = np.einsum('xij,yij->xy', ops[a], d)
+            residual = max(residual, r)
+
+    # I sums three independent collinear projections. A fixed quantization
+    # axis n uses n n^T. Only a spin singlet permits reconstruction by isotropy.
+    metric = np.eye(3) if axis is None else np.outer(axis, axis)
+
+    def contract(left, right):
+        return np.einsum('xpu,pq,auv,yqv->axy', left, metric, raw, right)
+
+    parts = {}
+    if fc:
+        f = np.zeros((3, 3, n))
+        f[:, :, 0] = np.eye(3)
+        parts['fc'] = contract(f, f)
+    if sd:
+        t = np.zeros((3, 3, n))
+        for i, (x, p) in enumerate(nmr._SD, start=int(fc)):
+            t[x, p, i] = t[p, x, i] = 1.
+        parts['sd'] = contract(t, t)
+        if fc:
+            parts['fc_sd'] = contract(f, t)+contract(t, f)
+    return parts, raw, names, residual
+
+
+def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100,
+              spin_response='auto', spin_axis=None):
     """Indirect nuclear spin couplings by static CC response.
 
     pairs are zero-based (default all). g_factors maps an atom to its nuclear g
@@ -700,33 +763,44 @@ def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100):
     the diamagnetic and paramagnetic spin-orbit terms, spin dipole and the
     FC–SD cross term. nquad is the radial quadrature size for DSO.
 
+    'auto' retains the usual singlet spin tensor and the open-shell scalar
+    longitudinal FC. For open-shell or broken-symmetry SD explicitly select
+    spin_response='longitudinal'. This differentiates at fixed M_S. A real
+    spin_axis projects both spin operators onto the same normalized direction.
+    Without an axis the result sums the three collinear projections, as in
+    nmr.spin_spin. Neither choice includes transverse spin-flip response.
+
     J (Hz) and K (1e19 T^2/J) are dictionaries of tensors [pair, first, second],
-    with their traces divided by three in J_iso and K_iso. J_fc and K_fc are
-    the scalar contact terms, when requested. SD requires a closed shell.
-    For open shells FC is the longitudinal response of the M_S = S state.
+    with their traces divided by three in J_iso and K_iso. J_fc and K_fc give
+    the scalar contact derivative before any axis projection. In longitudinal
+    mode J_spin and K_spin are the scalar-operator response matrices in the
+    order spin_operators on both nuclei, independent of spin_axis.
     """
     mol, w = st.mf.mol, st.work
     terms = (terms,) if isinstance(terms, str) else tuple(terms)
     if not terms or not set(terms) <= set(J_TERMS):
         raise ValueError(f'terms must be chosen from {J_TERMS}')
     _quadrature(nquad)
-    if 'sd' in terms and (mol.spin or (not w.restricted and st.mf.spin_square()[0] > 1e-8)):
-        raise NotImplementedError('SD nuclear couplings need a closed-shell reference')
+    has_spin = 'fc' in terms or 'sd' in terms
+    if spin_response not in ('auto', 'longitudinal'):
+        raise ValueError("spin_response must be 'auto' or 'longitudinal'")
+    if spin_response == 'longitudinal':
+        if not has_spin:
+            raise ValueError("spin_response='longitudinal' requires fc or sd")
+        spin_axis = _spin_axis(spin_axis)
+    elif spin_axis is not None:
+        raise ValueError("spin_axis requires spin_response='longitudinal'")
+    elif 'sd' in terms and (mol.spin or (not w.restricted and st.mf.spin_square()[0] > 1e-8)):
+        raise NotImplementedError("SD nuclear couplings need a closed-shell reference or "
+                                  "explicit spin_response='longitudinal' for fixed M_S")
     pairs = nmr._pairs(mol, pairs)
     g = nmr.atom_gyro_list(mol)
     for a, value in (g_factors or {}).items():
         g[a] = value
     coords = mol.atom_coords()
     atoms = {a for pair in pairs for a in pair}
-    spin_ops = {a: nmr._spin_operators(mol, coords[a]) for a in atoms
-                if 'fc' in terms or 'sd' in terms}
     pso = {a: nmr._pso(mol, coords[a]) for a in atoms if 'pso' in terms}
-    idx = np.empty((3, 3), dtype=int)
-    for i, (x, z) in enumerate(nmr._SD):
-        idx[x, z] = idx[z, x] = i
-    parts = {t: np.empty((len(pairs), 3, 3)) for t in terms}
-    if 'sd' in terms and 'fc' in terms:
-        parts['fc_sd'] = np.empty_like(parts['fc'])
+    parts = {t: np.empty((len(pairs), 3, 3)) for t in terms if t in ('pso', 'dso')}
     residual = st.residual
     for i, (a, b) in enumerate(pairs):
         if 'dso' in terms:
@@ -736,21 +810,10 @@ def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100):
             # i² cancels the transpose of the antisymmetric operator in Tr(hD).
             parts['pso'][i] = np.einsum('xij,yij->xy', pso[a], d)
             residual = max(residual, r)
-        if 'fc' in terms:
-            fc, r = _moment_response(w, b, 'contact', spin_ops[b][:1], True)
-            parts['fc'][i] = np.eye(3)*np.einsum('ij,ij->', spin_ops[a][0], fc[0])
-            residual = max(residual, r)
-        if 'sd' in terms:
-            sd, r = _moment_response(w, b, 'sd', spin_ops[b][1:], True)
-            residual = max(residual, r)
-            # Spin isotropy lets one use longitudinal triplet response for all
-            # three electronic spin axes. Retain both orders of the cross term.
-            h = spin_ops[a][1:]
-            parts['sd'][i] = np.einsum('xzij,yzij->xy', h[idx], sd[idx])
-            if 'fc' in terms:
-                mixed = np.einsum('ij,xij->x', spin_ops[a][0], sd)
-                mixed += np.einsum('xij,ij->x', h, fc[0])
-                parts['fc_sd'][i] = mixed[idx]
+    if has_spin:
+        spin, raw, names, r = _spin_pairs(w, pairs, terms, spin_axis)
+        parts.update(spin)
+        residual = max(residual, r)
     parts['total'] = sum(parts.values())
     unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
     gg = np.array([g[a]*g[b] for a, b in pairs])[:, None, None]
@@ -760,6 +823,12 @@ def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100):
                J_iso={t: np.trace(v, axis1=1, axis2=2)/3 for t, v in j.items()},
                K_iso={t: np.trace(v, axis1=1, axis2=2)/3 for t, v in k.items()},
                backend='cpu' if w.xp is np else 'gpu')
+    if spin_response == 'longitudinal':
+        out.update(spin_response=spin_response, spin_axis=spin_axis, spin_operators=names,
+                   J_spin=raw*unit/nist.PLANCK*gg, K_spin=raw*unit/nist.NUC_MAGNETON**2*1e-19)
     if 'fc' in terms:
-        out.update(J_fc=j['fc'][:, 0, 0], K_fc=k['fc'][:, 0, 0])
+        if spin_response == 'longitudinal':
+            out.update(J_fc=out['J_spin'][:, 0, 0], K_fc=out['K_spin'][:, 0, 0])
+        else:
+            out.update(J_fc=j['fc'][:, 0, 0], K_fc=k['fc'][:, 0, 0])
     return out

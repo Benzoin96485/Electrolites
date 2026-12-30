@@ -48,4 +48,3 @@ def test_dense_orbital_equations(atom, spin, charge, frozen):
         src.reshape(len(src), -1)[0, w.flip[0]] = 1.
         with pytest.raises(NotImplementedError, match='spin-conserving'):
             mag._vo_solve(w, src, parity)
-
