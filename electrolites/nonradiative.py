@@ -58,15 +58,17 @@ def _weights(initial, populations):
 
 def isc(frequency, displacement, e00, soc, *, initial, initial_frequency=None,
         duschinsky=None, soc_derivative=None, populations=None, temperature=298.15,
-        gamma=50., sigma=0., measure='normalized'):
+        gamma=50., sigma=0., measure='normalized', backend='cpu'):
     """Return total and component rates for one singlet-triplet pair.
 
     Supply complex SOC matrix elements (3,) in cm^-1 in M=+1,0,-1 order.
     Optional derivatives (3, modes) are per dimensionless final coordinate,
     evaluated at the final minimum. Sum over a final triplet or weight an
     initial triplet by populations (equal by default). All components share
-    a vibrational model and a signed energy gap.
+    a vibrational model and a signed energy gap. backend='gpu' selects
+    CUDA integration and returns NumPy data.
     """
+    vibronic._check_backend(backend)
     weights = _weights(initial, populations)
     result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
                             temperature, gamma, sigma, measure)
@@ -74,7 +76,7 @@ def isc(frequency, displacement, e00, soc, *, initial, initial_frequency=None,
     if coupling.shape != (3,) or not np.isfinite(coupling).all():
         raise ValueError('expected three finite SOC components')
     if soc_derivative is None:
-        integral, error, points = _golden_rule.integrate(*args, np.ones(1))
+        integral, error, points = _golden_rule.integrate(*args, np.ones(1), backend=backend)
         rates = fc = _FACTOR*integral[0]*abs(coupling)**2
         errors = _FACTOR*error[0]*abs(coupling)**2
     else:
@@ -84,12 +86,13 @@ def isc(frequency, displacement, e00, soc, *, initial, initial_frequency=None,
             raise ValueError('expected a finite SOC derivative of shape (3, modes)')
         # Include the bare overlap in the last column to separate FC and HT.
         linear = np.column_stack((d.T, np.zeros(n)))
-        integral, error, points = _golden_rule.integrate(*args, np.r_[coupling, 1.], linear)
+        integral, error, points = _golden_rule.integrate(
+            *args, np.r_[coupling, 1.], linear, backend=backend)
         rates = _FACTOR*integral[:3]
         errors = _FACTOR*error[:3]
         fc = _FACTOR*integral[-1]*abs(coupling)**2
         result['soc_derivative'] = d
-    result.update(process='isc', initial=initial, soc=coupling,
+    result.update(process='isc', spectral_backend=backend, initial=initial, soc=coupling,
                   sublevel_rates=rates, weights=weights, rate=float(weights @ rates),
                   rate_fc=float(weights @ fc), rate_ht=float(weights @ (rates-fc)),
                   fcwd=float(integral[-1]), quadrature_points=points,
@@ -98,13 +101,15 @@ def isc(frequency, displacement, e00, soc, *, initial, initial_frequency=None,
 
 
 def ic(frequency, displacement, e00, nac, *, initial_frequency=None, duschinsky=None,
-       temperature=298.15, gamma=50., sigma=0., measure='normalized'):
+       temperature=298.15, gamma=50., sigma=0., measure='normalized', backend='cpu'):
     """Return the IC rate from a constant derivative coupling.
 
     nac is <final|d/dQ_final|initial> per mass-weighted normal coordinate
     in atomic units (electron mass and bohr). The nuclear kinetic operator
     differentiates the vibrational wavefunction. Mode amplitudes interfere.
+    backend='gpu' selects CUDA integration and returns NumPy data.
     """
+    vibronic._check_backend(backend)
     result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
                             temperature, gamma, sigma, measure)
     coupling = np.asarray(host(nac))
@@ -112,8 +117,8 @@ def ic(frequency, displacement, e00, nac, *, initial_frequency=None, duschinsky=
         raise ValueError('expected one finite derivative coupling per final mode')
     linear = coupling*np.sqrt(result['frequency']*vib._WN)
     integral, error, points = _golden_rule.integrate(
-        *args, np.zeros(1), linear[:, None], momentum=True)
-    result.update(process='ic', nac=coupling, rate=float(_FACTOR*integral[0]),
+        *args, np.zeros(1), linear[:, None], momentum=True, backend=backend)
+    result.update(process='ic', spectral_backend=backend, nac=coupling, rate=float(_FACTOR*integral[0]),
                   quadrature_points=points, quadrature_error=float(_FACTOR*error[0]))
     return result
 
@@ -126,7 +131,7 @@ def _levels(offsets, n, name):
 
 def ic_subspace(frequency, displacement, e00, nac, *, initial_offsets=None, final_offsets=None,
                 electronic_temperature=None, initial_frequency=None, duschinsky=None,
-                temperature=298.15, gamma=50., sigma=0., measure='normalized'):
+                temperature=298.15, gamma=50., sigma=0., measure='normalized', backend='cpu'):
     """Golden-rule IC between two electronic groups with one oscillator model per group.
 
     Supply nac in (final, initial, mode) order, in the units of ic().
@@ -135,7 +140,9 @@ def ic_subspace(frequency, displacement, e00, nac, *, initial_offsets=None, fina
     uniformly unless an electronic temperature in K is supplied. Pair
     arrays use ascending energies within each group. Only the weighted
     total is invariant to changes of basis within degenerate eigenspaces.
+    backend='gpu' batches compatible quadratures on CUDA.
     """
+    vibronic._check_backend(backend)
     result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
                             temperature, gamma, sigma, measure)
     d = _ic_vibronic.couplings(nac, len(result['frequency']))
@@ -147,18 +154,25 @@ def ic_subspace(frequency, displacement, e00, nac, *, initial_offsets=None, fina
     # Keep all mode interference inside each energy-resolved matrix element.
     linear = uf.conj().T @ np.moveaxis(d, -1, 0) @ ui
     linear = linear.reshape(len(linear), -1)*np.sqrt(result['frequency'][:, None]*vib._WN)
-    rates = np.empty(gaps.size)
-    errors = np.empty_like(rates)
-    points = 0
-    for gap in np.unique(gaps):
-        columns = gaps.ravel() == gap
-        integrals, error, count = _golden_rule.integrate(
-            args[0], gap, *args[2:], np.zeros(columns.sum()), linear[:, columns], momentum=True)
-        rates[columns] = _FACTOR*integrals
-        errors[columns] = _FACTOR*error
-        points += count
+    if backend == 'gpu':
+        # Batch independent gaps on compatible grids, sharing propagation
+        # while retaining separate complex shifts for pure Gaussian tails.
+        integrals, error, points = _golden_rule.integrate(
+            args[0], gaps.ravel(), *args[2:], np.zeros(gaps.size), linear, momentum=True, backend=backend)
+        rates, errors = _FACTOR*integrals, _FACTOR*error
+    else:
+        rates = np.empty(gaps.size)
+        errors = np.empty_like(rates)
+        points = 0
+        for gap in np.unique(gaps):
+            columns = gaps.ravel() == gap
+            integrals, error, count = _golden_rule.integrate(
+                args[0], gap, *args[2:], np.zeros(columns.sum()), linear[:, columns], momentum=True)
+            rates[columns] = _FACTOR*integrals
+            errors[columns] = _FACTOR*error
+            points += count
     rates = rates.reshape(gaps.shape)
-    result.update(process='ic_subspace', nac=d, initial_levels=ei, final_levels=ef,
+    result.update(process='ic_subspace', spectral_backend=backend, nac=d, initial_levels=ei, final_levels=ef,
                   initial_vectors=ui, final_vectors=uf, weights=weights,
                   electronic_temperature=electronic_temperature, pair_gaps=gaps, pair_rates=rates,
                   rate=float(rates.sum(axis=0) @ weights), quadrature_points=points,
@@ -210,7 +224,7 @@ def _model(mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
 
 def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutoff=0.,
                initial_mol=None, initial_hessian=None, adiabatic_energy=None,
-               e00=None, **options):
+               e00=None, spectral_backend='cpu', **options):
     """Compute same-spin IC from a restricted TDA or full TD response.
 
     final=0 uses the ground minimum. With two excited roots, the default
@@ -218,10 +232,12 @@ def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutof
     For distinct curvatures, use td at the final minimum and supply its
     Hessian, the initial minimum and Hessian, and the signed electronic
     difference in Hartree. e00 in cm^-1 only overrides the vibrational gap.
+    spectral_backend selects the quadrature independently of td.
     """
     from ._td_nac import excited_response, response
     from ._raman import reference
 
+    vibronic._check_backend(spectral_backend)
     mf = td._scf
     pair = _excited(final)
     native_curvature = hessian is None
@@ -251,7 +267,7 @@ def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutof
     model, info = _model(mf.mol, hessian, mass, initial_mol, initial_hessian,
                          adiabatic_energy, cutoff, e00, vertical)
     nac = np.einsum('mia,ia->m', info['modes'], cart)/np.sqrt(nist.AMU2AU)
-    result = ic(**model, nac=nac, **options)
+    result = ic(**model, nac=nac, backend=spectral_backend, **options)
     result.update(info, state=int(state), final=int(final), etf=bool(etf), cartesian_nac=cart,
                   response_residual=residual, backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
     if pair:
@@ -264,16 +280,18 @@ def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutof
 
 def ic_subspace_from_td(td, initial, final, *, hessian=None, mass=None, etf=True, min_gap=0.,
                         cutoff=0., e00=None, electronic_temperature=None, temperature=298.15,
-                        gamma=50., sigma=0.):
+                        gamma=50., sigma=0., spectral_backend='cpu'):
     """Approximate IC between isolated groups using the two trace-average gradients.
 
     A common Hessian relaxes the two centroids. Individual electronic
     splittings survive in the vibrational gaps. The traceless gradient
     matrices are reported but omitted from the dynamics. See
     docs/M3_IC_SUBSPACE.md for degeneracy and validity checks.
+    spectral_backend selects the quadrature independently of td.
     """
     from ._td_nac import excited_curvature
 
+    vibronic._check_backend(spectral_backend)
     blocks = ic_blocks(td, initial, final, etf=etf, min_gap=min_gap)
     native = hessian is None
     if native:
@@ -299,7 +317,7 @@ def ic_subspace_from_td(td, initial, final, *, hessian=None, mass=None, etf=True
     nac = np.einsum('max,fiax->fim', modes, blocks['cartesian_nac'])
     result = ic_subspace(**model, nac=nac, initial_offsets=np.diag(ei-ei.mean()),
                          final_offsets=np.diag(ef-ef.mean()), electronic_temperature=electronic_temperature,
-                         temperature=temperature, gamma=gamma, sigma=sigma)
+                         temperature=temperature, gamma=gamma, sigma=sigma, backend=spectral_backend)
     result.update(blocks, **info, curvature_source='ground' if native else 'supplied',
                   surface_model='centroid_gradients')
     return result
@@ -336,16 +354,18 @@ def _soc_gradient(channels, roots, initial, frequency, modes, step, mix_options)
 def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
                 hessian=None, mass=None, cutoff=0., initial_mol=None,
                 initial_hessian=None, adiabatic_energy=None, e00=None, ht_step=None,
-                method='exact', somf_device='auto', **options):
+                method='exact', somf_device='auto', spectral_backend='cpu', **options):
     """Use spin-free SOC matrix elements evaluated at the final minimum.
 
     Root numbers are one-based, except singlet=0 for the reference. The
     gradient model applies to Tn -> S0. Other pairs need both minima with
     Hessians and a signed electronic gap (Hartree, excluding ZPE). Supply
     ht_step for central differences in dimensionless final coordinates.
+    spectral_backend selects the quadrature independently of SOC and TD.
     """
     from . import soc_td, triplet_grad
 
+    vibronic._check_backend(spectral_backend)
     if initial not in ('singlet', 'triplet'):
         raise ValueError("initial must be 'singlet' or 'triplet'")
     if (initial != 'triplet' or singlet != 0) and (initial_mol is None or hessian is None):
@@ -377,21 +397,24 @@ def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
             ht_step, mix_options)
         info.update(tracking)
     soc = _soc_elements(mixed, singlet, triplet, initial)
-    result = isc(**model, soc=soc, initial=initial, **options)
+    result = isc(**model, soc=soc, initial=initial, backend=spectral_backend, **options)
     result.update(info, singlet=int(singlet), triplet=int(triplet), backend=mixed.metadata['backend'],
                   somf_device=mixed.metadata['somf_device'])
     return result
 
 
 def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
-        lindep=None, spin=None, **options):
+        lindep=None, spin=None, spectral_backend='cpu', **options):
     """Solve both spin blocks for ISC, or the selected block for IC (default singlet).
 
     For process='ic_subspace', give initial and final root lists and
     request at least one higher root in a truncated TD calculation.
+    spectral_backend selects the integrator independently of the
+    electronic backend. Both choices are recorded in the result.
     """
     from . import soc_td
 
+    vibronic._check_backend(spectral_backend)
     drivers = {'isc': isc_from_td, 'ic': ic_from_td, 'ic_subspace': ic_subspace_from_td}
     if process not in drivers:
         raise ValueError("process must be 'isc', 'ic' or 'ic_subspace'")
@@ -405,6 +428,6 @@ def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cy
         raise ValueError('spin selection applies only to IC')
     channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep,
                                             singlet_only=spin == 'singlet', triplet_only=spin == 'triplet')
-    result = drivers[process](*channels, **options)
+    result = drivers[process](*channels, spectral_backend=spectral_backend, **options)
     result['response'] = meta
     return result

@@ -27,7 +27,10 @@ def test_electronic(name, native):
     electrolites.enable('nonradiative')
     row = CASES[name]
     cpu = run(row, native=native, measure='normalized')
-    gpu = run(row, gpu=True, native=native, measure='normalized')
+    # Keep both electronic GPU + CPU integration cases in the matrix.
+    backend = 'cpu' if name in ('ic-tddft', 'isc-cf2') else 'gpu'
+    gpu = run(row, gpu=True, native=native, measure='normalized', spectral_backend=backend)
+    assert gpu['spectral_backend'] == backend
     assert gpu['backend'] == gpu['response']['response_backend'] == 'gpu'
     np.testing.assert_allclose(gpu['rate'], cpu['rate'], rtol=5e-5)
     np.testing.assert_allclose(gpu['e00'], cpu['e00'], rtol=0., atol=.04)
@@ -44,7 +47,8 @@ def test_electronic(name, native):
 
 
 def test_device_inputs():
-    options = dict(frequency=cp.array([600.]), displacement=cp.array([.2]), e00=cp.asarray(-150.))
+    options = dict(frequency=cp.array([600.]), displacement=cp.array([.2]), e00=cp.asarray(-150.),
+                   backend='gpu')
     r = nr.isc(**options, soc=cp.asarray([1., 2j, 3.]), initial='triplet',
                soc_derivative=cp.ones((3, 1)), populations=cp.ones(3))
     assert isinstance(r['sublevel_rates'], np.ndarray)

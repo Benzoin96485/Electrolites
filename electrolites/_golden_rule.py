@@ -4,6 +4,18 @@ from scipy.optimize import brentq
 
 from . import _vibronic as vib
 
+_PANEL_LIMIT = 65536
+_FAILURE = f'nonradiative quadrature failed to converge within {16*_PANEL_LIMIT} points'
+
+
+def _estimate(integral, old, magnitude, xp):
+    """Apply the same relative criterion and cancellation floor to both backends."""
+    change = abs(integral-old)
+    floor = 1.e-13*magnitude
+    if bool(xp.all((change <= 1.e-9*abs(integral)+floor) & (integral >= -floor))):
+        return xp.maximum(integral, 0.), xp.maximum(floor, change)
+    return None
+
 
 def _shift(freq, k, gap, sigma, q):
     """Translate a Gaussian Fourier contour through its real saddle.
@@ -63,21 +75,34 @@ def _mixed(t, final, initial, q, overlap, constant, linear, momentum, exponent):
     return vacuum[:, None]*(product+connected)
 
 
-def integrate(modes, gap, kt, gamma, sigma, constant, linear=None, *, momentum=False):
+def integrate(modes, gap, kt, gamma, sigma, constant, linear=None, *, momentum=False, backend='cpu'):
     """Return one broadened |matrix element|² sum per column and error estimates."""
     final, initial, k, overlap = modes
     q = np.exp(-initial/kt) if kt else np.zeros_like(initial)
     if np.any(q == 1.):
         raise ValueError('temperature too high for the supplied frequencies')
-    shift = _shift(final, k, gap, sigma, q) if overlap is None and not gamma else 0.
     stop = 84/(gamma + np.hypot(gamma, np.sqrt(84.)*sigma))
     span = abs(gap)+(3+.5*k @ k)*max(final.max(), initial.max())+gamma+sigma
-    panels = max(4, int(np.ceil(stop*span/16)))
+    panels = np.maximum(4., np.ceil(stop*span/16))
+    if not np.all(panels <= _PANEL_LIMIT):
+        raise RuntimeError(_FAILURE)
+    translate = overlap is None and not gamma
+    if backend == 'gpu':
+        from . import _golden_rule_gpu as gpu
+        gaps = np.broadcast_to(gap, (len(constant),))
+        shifts = np.zeros_like(gaps, dtype=float)
+        if translate:
+            unique, index = np.unique(gaps, return_inverse=True)
+            shifts = np.array([_shift(final, k, x, sigma, q) for x in unique])[index]
+        return gpu.integrate(modes, gaps, q, gamma, sigma, constant, linear, momentum, shifts,
+                             stop, np.broadcast_to(panels, gaps.shape))
+    shift = _shift(final, k, gap, sigma, q) if translate else 0.
+    panels = int(panels)
     nodes, weights = np.polynomial.legendre.leggauss(16)
     n = len(k)
     block = max(1, 262144//n if overlap is None else 65536//(n*n))
     old = None
-    while panels <= 65536:
+    while panels <= _PANEL_LIMIT:
         width = stop/panels
         t = (width*(np.arange(panels)[:, None]+.5*(1+nodes))).ravel()-1j*shift
         exponent = -(gamma+1j*gap)*t-.5*(sigma*t)**2
@@ -93,10 +118,9 @@ def integrate(modes, gap, kt, gamma, sigma, constant, linear=None, *, momentum=F
         values = integrand*(width/(2*np.pi)*np.tile(weights, panels))[:, None]
         integral = values.sum(axis=0)
         if old is not None:
-            change = abs(integral-old)
-            floor = 1e-13*abs(values).sum(axis=0)
-            if np.all(change <= 1e-9*abs(integral)+floor) and np.all(integral >= -floor):
-                return np.maximum(integral, 0.), np.maximum(floor, change), len(t)
+            estimate = _estimate(integral, old, abs(values).sum(axis=0), np)
+            if estimate is not None:
+                return (*estimate, len(t))
         old = integral
         panels *= 2
-    raise RuntimeError('nonradiative quadrature failed to converge within 1048576 points')
+    raise RuntimeError(_FAILURE)
