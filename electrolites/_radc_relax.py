@@ -145,7 +145,7 @@ def _projectors(d, x, e, n, occ, vir, core):
             _cvs_orbitals.relax(d, x, e, (fixed, space))
 
 
-def _orbital(mf, active, core, oo, vv, x, tol, xp):
+def _orbital(mf, active, core, oo, vv, x, tol, xp, *, expected_skew=None):
     """Spin-summed relaxed density and energy-weighted density beyond RHF."""
     c, e = xp.asarray(mf.mo_coeff), xp.asarray(mf.mo_energy)
     n, o = mf.mol.nelectron//2, len(oo)
@@ -160,7 +160,14 @@ def _orbital(mf, active, core, oo, vv, x, tol, xp):
     total = x + 2*e[:, None]*d
     total[:, :n] += 4*gop(d)[:, :n]
     w = .25*(total+total.T)
-    skew = float(abs(total-total.T).max())
+    # In a fixed, parallel-transported excitation basis a superposition of
+    # different roots has a known antisymmetric orbital derivative. Only
+    # the residual of this identity should vanish. The symmetric overlap
+    # response above remains unchanged.
+    skew = total-total.T
+    if expected_skew is not None:
+        skew -= expected_skew
+    skew = float(abs(skew).max())
     return d, c @ w @ c.T, residual, skew
 
 
@@ -180,8 +187,13 @@ def _separable(mf, dm, d, w, xp):
 
 
 def response(adc, mf, g, denominator, excluded, core, vectors, gradient, z_tol, xp,
-             reference_t=None):
-    """Return spin-summed AO response densities, gradient and diagnostics."""
+             reference_t=None, *, expected_skew=None):
+    """Return spin-summed AO response densities, gradient and diagnostics.
+
+    expected_skew targets X-X.T in the full MO basis for a mixed
+    Rayleigh derivative. It affects only the orbital residual. Gradients
+    always use the symmetric AO metric connection.
+    """
     active = np.flatnonzero(adc.get_frozen_mask())
     add, contract = _two_body(adc, mf, active, gradient, xp)
     t = xp.asarray(adc._adc_es.t2[0])
@@ -192,7 +204,8 @@ def response(adc, mf, g, denominator, excluded, core, vectors, gradient, z_tol, 
     eps = xp.asarray(adc._adc_es.mo_energy)
     o = len(oo)
     energy = ev + float(eps[:o] @ oo.diagonal() + eps[o:] @ vv.diagonal())
-    d, w, residual, skew = _orbital(mf, active, core, oo, vv, x, z_tol, xp)
+    d, w, residual, skew = _orbital(mf, active, core, oo, vv, x, z_tol, xp,
+                                    expected_skew=expected_skew)
     dm = mf.mo_coeff @ d @ mf.mo_coeff.T
     if gradient:
         de += _separable(mf, dm, d, w, xp)

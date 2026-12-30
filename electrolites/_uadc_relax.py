@@ -37,7 +37,7 @@ def _uhf_response(mf, c, nelec, xp):
     return gop, vop
 
 
-def _orbital(mf, active, core, oo, vv, xs, tol, xp):
+def _orbital(mf, active, core, oo, vv, xs, tol, xp, *, expected_skew=None):
     nocc = mf.nelec
     c, e = [list(map(xp.asarray, data)) for data in (mf.mo_coeff, mf.mo_energy)]
     ds = []
@@ -65,11 +65,16 @@ def _orbital(mf, active, core, oo, vv, xs, tol, xp):
     for n, d, block in zip(nocc, ds, unpack(z)):
         d[n:, :n], d[:n, n:] = block, block.T
     w, skew = 0., 0.
-    for x, eps, d, a, v, n in zip(xs, e, ds, c, gop(ds), nocc):
+    for s, (x, eps, d, a, v, n) in enumerate(zip(xs, e, ds, c, gop(ds), nocc)):
         q = x + 2*eps[:, None]*d
         q[:, :n] += 2*v[:, :n]
         w += .25*a @ (q+q.T) @ a.T
-        skew = max(skew, float(abs(q-q.T).max()))
+        # Root mixtures require the spin-specific commutator for active
+        # orbital rotations. Ordinary stationary roots have zero target.
+        error = q-q.T
+        if expected_skew is not None:
+            error -= expected_skew[s]
+        skew = float(np.maximum(skew, float(abs(error).max())))
     return ds, w, residual, skew
 
 
@@ -87,8 +92,14 @@ def _separable(mf, dm, d, w, xp):
     return de
 
 
-def response(adc, mf, t, g, den, excluded, core, vectors, gradient, z_tol, xp, reference_t):
-    """Return relaxed AO spin densities, nuclear gradient and diagnostics."""
+def response(adc, mf, t, g, den, excluded, core, vectors, gradient, z_tol, xp, reference_t,
+             *, expected_skew=None):
+    """Return relaxed AO spin densities, nuclear gradient and diagnostics.
+
+    expected_skew targets X-X.T in each full spin MO basis for a mixed
+    Rayleigh derivative. It affects only the orbital residual. Gradients
+    always use the symmetric AO metric connection.
+    """
     active = [np.flatnonzero(a) for a in adc.get_frozen_mask()]
     add, contract = _two_body(adc, mf, active, gradient, xp)
     oo, vv = densities(t, g, den, excluded, adc._adc_es.method_type, vectors,
@@ -97,7 +108,8 @@ def response(adc, mf, t, g, den, excluded, core, vectors, gradient, z_tol, xp, r
     del add, contract
     for eps, h, p in zip((adc._adc_es.mo_energy_a, adc._adc_es.mo_energy_b), oo, vv):
         energy += float(eps[:len(h)] @ h.diagonal() + eps[len(h):] @ p.diagonal())
-    ds, w, residual, skew = _orbital(mf, active, core, oo, vv, xs, z_tol, xp)
+    ds, w, residual, skew = _orbital(mf, active, core, oo, vv, xs, z_tol, xp,
+                                     expected_skew=expected_skew)
     dm = xp.stack([a @ d @ a.T for a, d in zip(mf.mo_coeff, ds)])
     if gradient:
         de += _separable(mf, dm, ds, w, xp)
