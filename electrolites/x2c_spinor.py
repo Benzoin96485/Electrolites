@@ -258,6 +258,12 @@ class Result:
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
                       density=density, max_memory=max_memory)
 
+    def raman(self, frequency=0., *, damping=0., atoms=None, translation=True, max_memory=None):
+        """Analytic static dipole and dispersive polarizability gradients per bohr."""
+        from .spinor_raman import kernel
+        return kernel(self, frequency, damping=damping, atoms=atoms, translation=translation,
+                      max_memory=max_memory)
+
     def gradient(self, atoms=None, *, components=False, translation=True):
         """Stationary Dirac-Coulomb nuclear derivatives in Eh/bohr.
 
