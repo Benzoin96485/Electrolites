@@ -185,6 +185,11 @@ strengths. Unresolved labels are flagged at repeated energies and slopes.
 moment from its projection contributions and gives arbitrary-axis
 torque scans and the magnetotropic susceptibility tensor.
 
+[Magnetocaloric response](M3_ANISO_MAGNETOCALORIC.md) gives magnetic
+entropy, heat capacity, isothermal entropy changes and reversible
+adiabatic temperatures for crystals and powders, with optional
+field-independent lattice heat capacity.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
