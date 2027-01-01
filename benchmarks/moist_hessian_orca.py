@@ -16,7 +16,9 @@ import numpy as np
 from pyscf import scf
 
 from benchmarks.draco_hessian_orca import _read
-from benchmarks.isodensity_orca import KEYWORDS, OFFSETS, STEP, _direction, _geometry, _prepare, deck
+from benchmarks.isodensity_orca import (
+    KEYWORDS, OFFSETS, STEP, _direction, _geometry, _prepare, deck, pressure_scan,
+)
 from benchmarks.moist import model
 from electrolites import moist, moist_hessian, pressure
 
@@ -32,8 +34,9 @@ class Case:
         job = 'NumFreq' if step else 'EnGrad'
         return deck(self.key, k, job, step, full=True, cavity=cavity, point=self.point, points=110)
 
-    def scf(self, gpu, source=None):
-        mol = _geometry(self.key)
+    def scf(self, gpu, source=None, mol=None):
+        if mol is None:
+            mol = _geometry(self.key)
         name, eps, other, load = model(dict(keywords=KEYWORDS[self.key]))
         mf = scf.UHF(mol) if mol.spin else scf.RHF(mol)
         if gpu:
@@ -55,26 +58,42 @@ CASES = {key: Case(key) for key in ('cpcm', 'cosmo', 'iefpcm', 'ssvpe', 'dpcm', 
 CASES.update({'ief-iswig': Case('iefpcm', 'ISWIG'), 'slic-point': Case('slic', point=True),
               'dpcm-iswig': Case('dpcm', 'ISWIG', True), 'nle-iswig': Case('nle', 'ISWIG')})
 STEPS = (.005, .0025, .00125)
+UNITS = dict(engrad='Eh and Eh/bohr', hessian='Eh/bohr^2', dipole='e', frequency='cm^-1',
+             ir='km/mol', mass='amu', step='bohr')
 DATA = Path(__file__).with_name('data')/'moist_hessian_orca7.json'
 
 
 def save(path, cases):
     data = dict(program='ORCA 7.0.0', direction=_direction().tolist(), step=STEP,
-                units=dict(engrad='Eh and Eh/bohr', hessian='Eh/bohr^2', dipole='e',
-                           frequency='cm^-1', ir='km/mol', mass='amu', step='bohr'),
-                cases=cases)
+                units=UNITS, cases=cases)
     path.write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
 
 
 def read(path=DATA):
     data = json.loads(path.read_text())
-    if (data['program'] != 'ORCA 7.0.0' or data['step'] != STEP
+    if (data['program'] != 'ORCA 7.0.0' or data['step'] != STEP or data['units'] != UNITS
             or not np.allclose(data['direction'], _direction(), atol=1.e-14, rtol=0.)):
         raise ValueError('unexpected ORCA reference settings')
     for name, case in data['cases'].items():
-        if (case['input'] != CASES[name].deck()
+        if (name not in CASES or case['input'] != CASES[name].deck()
                 or [r['offset'] for r in case['engrad']] != list(OFFSETS)):
             raise ValueError(f'unexpected ORCA input or stencil for {name}')
+        for row in case['engrad']:
+            if (np.shape(row['values']) != (10,) or row['points'] <= 0
+                    or not np.isfinite([*row['values'], row['orbital']]).all()):
+                raise ValueError(f'invalid EnGrad record for {name}')
+        previous = np.inf
+        for row in case['numfreq']:
+            if (not 0. < row['step'] < previous
+                    or row['mass'] != case['numfreq'][0]['mass'] or len(row['mass']) != 3
+                    or min(row['mass']) <= 0. or np.shape(row['dipole']) != (9, 3)
+                    or [len(r) for r in row['hessian']] != list(range(9, 0, -1))
+                    or np.shape(row['frequency']) != (3,) or np.shape(row['ir']) != (3,)
+                    or not np.isfinite(np.concatenate([*row['hessian'], *row['dipole'],
+                                                        row['mass'], row['frequency'],
+                                                        row['ir']])).all()):
+                raise ValueError(f'invalid NumFreq record for {name}')
+            previous = row['step']
     return data['cases']
 
 
@@ -137,7 +156,7 @@ def reference(case, directory, exe, steps, workers):
                     numfreq=[f.result() for f in frequencies])
 
 
-def compare(case, data, gpu=False, source=None):
+def compare(case, data, gpu=False, source=None, axis=None):
     """Compare individual Cartesian derivatives and two independent energy stencils."""
     if case.deck() != data['input']:
         raise ValueError('the ORCA reference uses a different input')
@@ -150,6 +169,15 @@ def compare(case, data, gpu=False, source=None):
     direct = {r['offset']: np.array(r['values']) for r in data['engrad']}
     out = dict(energy=float(mf.e_tot)-direct[0][0], gradient=abs(g-direct[0][1:]).max(),
                points=result['points'], response=result['response_residual'])
+    if axis is not None:
+        if case.key != 'mix' or not samples:
+            raise ValueError('the pressure scan needs mix with NumFreq references')
+
+        def reference(key, gpu, mol):
+            return case.scf(gpu, source, mol)
+
+        out['scan'] = pressure_scan(case.key, mf, h, gpu, axis, reference=reference,
+                                    steps=[s['step'] for s in samples])
     v = _direction().ravel()
     for k in (2, 1):
         p, m, pp, mm = (direct[i*k]-direct[0] for i in (1, -1, 2, -2))
@@ -184,12 +212,16 @@ def main():
     cli.add_argument('--orca', type=Path)
     cli.add_argument('--workers', type=int, default=1)
     cli.add_argument('--gpu', action='store_true')
+    cli.add_argument('--axis', type=int, choices=range(9),
+                     help='repeat the mix pressure switch scan for one Cartesian coordinate')
     cli.add_argument('--numfreq', action='store_true')
     cli.add_argument('--steps', nargs='+', type=float, default=STEPS)
     cli.add_argument('--orca-only', action='store_true')
     cli.add_argument('--select', nargs='+', choices=CASES)
     cli.add_argument('--save', type=Path)
     args = cli.parse_args()
+    if args.axis is not None and (args.select != ['mix'] or args.orca_only):
+        cli.error('--axis requires --select mix and a local comparison')
     if args.data and args.folder:
         cli.error('choose either an extracted reference file or a raw calculation directory')
     if not args.folder and (args.orca or args.save or args.numfreq or args.orca_only):
@@ -209,7 +241,7 @@ def main():
         record = dict(case=name, gpu=args.gpu, orbital=max(z['orbital'] for z in data['engrad']),
                       orca_points=sorted({z['points'] for z in data['engrad']}))
         if not args.orca_only:
-            record.update(compare(case, data, args.gpu))
+            record.update(compare(case, data, args.gpu, axis=args.axis))
             if case.key == 'nle':
                 record['mixed'] = compare(case, data, args.gpu, 'mixed')
         print(json.dumps(record), flush=True)

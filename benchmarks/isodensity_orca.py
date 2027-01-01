@@ -125,7 +125,8 @@ def _reference(key, gpu, mol=None, nle_source=None):
     return mf
 
 
-def pressure_scan(key, mf, h, gpu, axis):
+def pressure_scan(key, mf, h, gpu, axis, *, reference=_reference,
+                  steps=(.005, .0025, .00125, .000625, .0003125)):
     """Second differences from gradients across the upper GOSTSHYP area switch."""
     if not hasattr(mf, 'with_pressure') or not mf.with_pressure.gostshyp:
         raise ValueError('--axis is for cases with GOSTSHYP')
@@ -134,7 +135,7 @@ def pressure_scan(key, mf, h, gpu, axis):
     near = np.argmin(abs(center['area']-upper))
     anchor = int(center['anchor'][near])
     out = dict(axis=axis, anchor=anchor, upper=upper, area=float(center['area'][near]))
-    for step in (.005, .0025, .00125, .000625, .0003125):
+    for step in steps:
         values = []
         areas = []
         changes = []
@@ -142,7 +143,7 @@ def pressure_scan(key, mf, h, gpu, axis):
             x = mf.mol.atom_coords()
             x.flat[axis] += sign*step
             mol = mf.mol.set_geom_(x, unit='Bohr', inplace=False)
-            other = _reference(key, gpu, mol)
+            other = reference(key, gpu, mol)
             values.append(_values(other)[1:10])
             surface = other.with_pressure.surface
             changes.append(iso._change(center, surface))
