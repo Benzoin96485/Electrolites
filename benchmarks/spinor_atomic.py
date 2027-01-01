@@ -8,7 +8,7 @@ from .atomic_properties import CASES, converge, molecule
 from .spinor_raman import maximum
 
 
-def run(name='water', gpu=False, level=5, axis='static'):
+def run(name='water', gpu=False, level=5, axis='static', speed=160.):
     mol = molecule(name)
     mf = converge(mol)
     # An open-shell optical response can amplify the usual SCF tolerance.
@@ -34,7 +34,7 @@ def run(name='water', gpu=False, level=5, axis='static'):
         return dict(name=name, gpu=gpu, level=level, axis=axis, c=speed, orca=errors,
                     independent={k: maximum(x-ref[k]) for k, x in values.items()})
 
-    for c in (None, 160., 320., 640.):
+    for c in (None, speed, 2.*speed, 4.*speed):
         s = x2c_spinor.solve(mol, light_speed=c, gpu=gpu, conv_tol=1.e-13,
                              conv_tol_grad=5.e-10, dm0=mf.make_rdm1(), max_cycle=200)
         r = spinor_multipole.atomic(s, freq.real, damping=freq.imag, level=level)
@@ -59,9 +59,10 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--axis', choices=['static', 'r', 'i'], default='static')
+    p.add_argument('--speed', type=float, default=160., help='first of three doubled speeds')
     p.add_argument('--level', type=int, default=5)
     p.add_argument('--names', nargs='+', default=['water', 'lif'])
     args = p.parse_args()
     for label in args.names:
-        for r in run(label, args.gpu, args.level, args.axis):
+        for r in run(label, args.gpu, args.level, args.axis, args.speed):
             print(json.dumps(r), flush=True)
