@@ -38,12 +38,12 @@ def _workspace(n, size, width, target):
     return 8*((2*size+10*width+5*target+8)*n+12*size**2)
 
 
-def _layout(adc, controls, n, target, xp):
+def _layout(adc, controls, n, target, xp, *, extra=0, name='Lanczos'):
     width = min(n, int(controls.block_size or max(target, 2)))
     cap = min(n, int(controls.max_space or max(80, 20*target, target+2*width)))
     minimum = min(n, target+width)
     if cap < minimum:
-        raise ValueError(f'Lanczos max_space must allow {minimum} rows for this root window')
+        raise ValueError(f'{name} max_space must allow {minimum} rows for this root window')
     if xp is np:
         from pyscf import lib
         free = max(0., adc.max_memory-lib.current_memory()[0])*1.e6
@@ -55,8 +55,9 @@ def _layout(adc, controls, n, target, xp):
     budget = .5*free
     if controls.max_memory is not None:
         budget = min(budget, controls.max_memory*1.e6)
+    budget -= extra
     if _workspace(n, minimum, width, target) > budget:
-        raise MemoryError('insufficient Lanczos workspace for the retained roots and one block')
+        raise MemoryError(f'insufficient {name} workspace for the retained roots and one block')
     lo, hi = minimum, cap
     while lo < hi:
         mid = (lo+hi+1)//2
@@ -64,7 +65,7 @@ def _layout(adc, controls, n, target, xp):
             lo = mid
         else:
             hi = mid-1
-    return width, lo, _workspace(n, lo, width, target)
+    return width, lo, _workspace(n, lo, width, target)+extra
 
 
 def _orthogonalize(block, basis, xp):
