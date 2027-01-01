@@ -463,7 +463,8 @@ def test_model_input():
                  lambda: moist.attach(pressure.attach(mf, 1.))):
         with pytest.raises(ValueError):
             call()
-    for call in (wet.TDA, wet.Hessian, wet.MP2):
+    assert wet.Hessian().base is wet
+    for call in (wet.TDA, wet.MP2):
         with pytest.raises(NotImplementedError):
             call()
     assert type(wet.undo_solvent()) is type(mf)
