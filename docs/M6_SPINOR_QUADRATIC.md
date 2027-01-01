@@ -134,3 +134,22 @@ Both spinor rows ran on an A100. The full finite-speed calculation
 solves 4440 coupled coordinates, compared with 2120 for the frozen
 negative sector. The small-basis tests extrapolate the complete
 spinor tensor to spatial RHF at both frequencies.
+
+On an A100, extending the extrapolation to the diffuse 58-AO water
+case gives the same six printed decimals as the spatial 5d level-4
+calculation. Both the frozen and full negative-energy treatments give
+−9.039349914 and −9.675485182 in the nonrelativistic limit. This
+independent calculation resolves the role of the speed of light in
+the comparison. It leaves the geometric and rounding sensitivity above.
+
+```bash
+for c in 200 400 800
+do
+  python -m benchmarks.spinor_quadratic_water --gpu --speed "$c"
+  python -m benchmarks.spinor_quadratic_water --gpu --speed "$c" --freeze-negative
+done
+```
+
+For each frequency and treatment apply weights $(1,-20,64)/45$ in
+increasing order of the speed of light. The full 9400 cm⁻¹ values in
+that order are −9.694462755, −9.680221015 and −9.676668605 a.u.

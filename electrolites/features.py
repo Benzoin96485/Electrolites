@@ -232,6 +232,24 @@ register('aniso', 'aniso',
          doc='[I10] SINGLE_ANISO magnetism and principal axes in crystal cells')
 register('soc_phonon', 'soc_phonon',
          doc='[I10] Spin-phonon derivatives of spin-projected unrestricted TDA')
+register('spinor_efg', 'spinor_efg',
+         doc='[B02, I02, I08] Four-component field-gradient, contact and quadrupole derivatives.')
+register('spinor_multipole', 'spinor_multipole',
+         doc='[B02, I11] Spinor electric multipoles, mixed response and atomic partitions.')
+register('aniso_data', 'aniso_data',
+         doc='[I10] Joint fits on independent magnetic temperature and field grids.')
+register('aniso_zeeman', 'aniso_zeeman',
+         doc='[I10] Finite-field Zeeman blocks and thermal response under energy cutoffs.')
+register('aniso_torque', 'aniso_torque',
+         doc='[I10] Magnetic torque, field rotations, stiffness, harmonics and principal directions.')
+register('aniso_zeem', 'aniso_zeem',
+         doc='[I10] Field-dependent levels, transition strengths and tracked crossings.')
+register('uadc_cvs_resolvent', 'uadc_cvs_resolvent',
+         doc='[G06, G12] Spin-resolved full CVS-EE-UADC(2) absorption and resonant scattering.')
+register('adc_cvs_resolvent', 'adc_cvs_resolvent',
+         doc='[G06, G12] Full CVS-ADC(2) response for absorption and resonant scattering.')
+register('moist_electric', 'moist_electric',
+         doc='[C02, C03, I11-I13] MOIST and EEQ DRACO electric and Raman response.')
 register('spinor_noci', 'spinor_noci',
          doc='[B02, I01] Kramers-paired nonorthogonal CI in a common '
              'positive-energy space with spin and Zeeman observables')

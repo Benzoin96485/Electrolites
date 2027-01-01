@@ -96,7 +96,8 @@ first spatial derivative of a displaced test potential and evaluates
 the point density from spinor AO values at the nucleus. In the
 Gaussian-nucleus HBr/STO-3G example the electronic field-gradient and
 averaged-contact slope discrepancies against that calculation are
-4.59e−8 and 2.79e−8. The benchmark also checks the combined derivative
+4.59e−8 and 2.79e−8 on CPU. The corresponding A100 discrepancies were
+5.63e−8 and 3.66e−8 or smaller. The benchmark also checks the combined derivative
 under translation. Unit tests cover rotations, probe widths, singular
 principal axes and direction projections.
 
