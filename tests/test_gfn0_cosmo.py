@@ -153,8 +153,8 @@ def test_ions_and_distant_pairs(driver):
 
 def test_specific_backend_and_metadata(driver):
     mol = gas.molecule(gas.cases()['water'])
-    for gfn, backend, model in [(0, 'native', 'cosmo'), (1, 'native', 'xtb-cosmo'),
-                                (2, 'native', 'xtb-cosmo'), (0, 'xtb', 'xtb-cosmo'),
+    for gfn, backend, model in [(0, 'native', 'cosmo'), (1, 'native', 'cosmo'),
+                                (2, 'native', 'cosmo'), (0, 'xtb', 'xtb-cosmo'),
                                 (0, 'xtb', 'cosmo'), (2, 'tblite', 'xtb-cosmo')]:
         with pytest.raises(ValueError):
             xtb.run(mol, gfn, backend=backend, model=model, solvent='water', grad=True)

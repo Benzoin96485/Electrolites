@@ -82,7 +82,7 @@ def _solvation(backend, gfn, model, solvent, state):
             raise ValueError('a solvent or solution state requires a model')
         return None, None
     choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
-               'native': ('alpb', 'xtb-cosmo') if gfn == 0 else ('alpb',)}
+               'native': ('alpb', 'xtb-cosmo')}
     if model not in choices[backend]:
         raise ValueError(f'{backend} supports {choices[backend]}. See docs/M6_XTB.md')
     if model == 'cpcmx' and gfn != 2:
@@ -206,6 +206,10 @@ def _parse(path, output, z, xyz, q, spin, meta, grad):
                 raise RuntimeError('xtb ALPB reference state mismatch')
     try:
         info = json.loads((path / 'xtbout.json').read_text())
+        # Only the 6.8.0 legacy GFN1/2 COSMO SCC path has been audited
+        # for both direct and adjoint potentials. See docs/M6_GFN_COSMO.md.
+        if model == 'cosmo' and grad and str(info['xtb version']).partition(' ')[0] != '6.8.0':
+            raise ValueError("analytic COSMO gradients require xtb 6.8.0, use grad='central'")
         # JSON energy is rounded to 8 places. CPCM-X prints an intermediate
         # COSMO energy as well as the final corrected total.
         total, = re.findall(r'\|\s+TOTAL ENERGY\s+([-\d.Ee+]+)\s+Eh\s*\|', output)
@@ -266,8 +270,9 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     backend='tblite' supports GFN1/2 in process. backend='xtb' runs a
     separately installed executable. All three support a named ALPB solvent.
     Use 'ddcosmo' for tblite/ddX and 'cosmo' for the legacy xtb continuum
-    used by ORCA 7. Only native GFN0 accepts 'xtb-cosmo' for the P16
-    parameters used by the external program's GFN0 --cosmo option.
+    used by ORCA 7. Native 'xtb-cosmo' reproduces the level-specific
+    xTB --cosmo model (GFN0 P16, GFN1/2 domain decomposition).
+    For external COSMO, analytic gradients require GFN1/2 and xtb 6.8.0.
     CPCM-X requires the executable and GFN2. Electronic temperature
     is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
     and returns separate alpha and beta orbitals. grad=True requests analytic
@@ -288,7 +293,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     if not isinstance(grad, bool) and grad != 'central':
         raise ValueError("grad must be False, True or 'central'")
     solvent, state = _solvation(backend, gfn, model, solvent, state)
-    if grad is True and (model in ('cpcmx', 'cosmo')
+    if grad is True and (model == 'cpcmx'
                          or (backend == 'xtb' and gfn == 0 and model)):
         raise ValueError("no reliable analytic gradient for this model, use grad='central'")
     accuracy = _positive('accuracy', accuracy)
@@ -315,7 +320,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
             else:
                 from .gfn import GFN
                 mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,
-                         solvent=solvent, state=state or 'gsolv',
+                         model=model, solvent=solvent, state=state or 'gsolv',
                          temperature=temperature, max_cycle=max_cycle,
                          conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
             return _result(mf.e_tot, mf.gradient() if analytic else None,

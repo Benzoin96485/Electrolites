@@ -1,4 +1,4 @@
-"""Parameter reader for the optional native GFN0-xTB implementation.
+"""Parameter reader for native GFN0-xTB and xTB COSMO.
 
 Set ELECTROLITES_GFN0_DATA to the unmodified xTB v6.8.0 source archive
 or use python -m electrolites.gfn0_data --download once. Only numeric
@@ -66,7 +66,7 @@ def download(path=None):
 @lru_cache(maxsize=1)
 def _tables(path):
     if not path.is_file():
-        raise FileNotFoundError(f'GFN0 parameter archive missing at {path}, '
+        raise FileNotFoundError(f'xTB parameter archive missing at {path}, '
                                 'run python -m electrolites.gfn0_data --download')
     out = {}
     with tarfile.open(fileobj=BytesIO(_verified(path.read_bytes())), mode='r:gz') as tar:
@@ -149,13 +149,18 @@ def parameters():
     return deepcopy(_parameters(archive_path()))
 
 
+def _named_alpb(source, name, gfn):
+    level = 'ff' if gfn == 0 else str(int(gfn))
+    text = source[f'include/param_alpb_{name}.fh']
+    block = text.partition(f':: gfn{level}_alpb_{name} ')[2].partition('type(')[0]
+    return _numbers(block).reshape(8+3*94)
+
+
 def solvent_parameters(name):
     """GFN-FF/ALPB tables selected by xTB v6.8.0 for GFN0."""
     name = alpb_name(name)
     source = _tables(archive_path())
-    text = source[f'include/param_alpb_{name}.fh']
-    block = text.partition(f':: gfnff_alpb_{name} ')[2].partition('type(')[0]
-    values = _numbers(block).reshape(8+3*94)
+    values = _named_alpb(source, name, 0)
     eps, mass, density, scale, probe, shift, offset, _ = values[:8]
     tension, screen, hbond = values[8:].reshape(3, 94)
     rad = _array(source['src/param/vdwradd3.f90'], 'vanDerWaalsRadD3', 94)
@@ -164,7 +169,7 @@ def solvent_parameters(name):
 
 
 def xtb_cosmo_name(solvent):
-    """Validate the xTB level-0 --cosmo operand independently of ALPB."""
+    """Validate the xTB --cosmo operand independently of ALPB."""
     if isinstance(solvent, Real):
         if isinstance(solvent, bool) or not np.isfinite(solvent) or solvent <= 1.:
             raise ValueError('the dielectric constant must be finite and exceed one')
@@ -174,13 +179,15 @@ def xtb_cosmo_name(solvent):
     return alpb_name(solvent)
 
 
-def xtb_cosmo_parameters(solvent):
-    """Parameters of xTB 6.8.0's GFN0 Born model for --cosmo.
+def xtb_cosmo_parameters(solvent, *, gfn=0):
+    """Parameters of xTB 6.8.0 --cosmo for Born (GFN0) or ddCOSMO (GFN1/2).
 
-    Named solvents keep the GFN-FF dielectric, mass, density and
+    Named solvents keep the level-specific dielectric, mass, density and
     surface-tension vector. Numeric permittivity uses the generic
     COSMO vector. The literal infinity selects its own table.
     """
+    if isinstance(gfn, bool) or gfn not in (0, 1, 2):
+        raise ValueError('expected GFN0, GFN1 or GFN2')
     solvent = xtb_cosmo_name(solvent)
     source = _tables(archive_path())
     suffix = '_inf' if solvent == 'infinity' else ''
@@ -192,10 +199,9 @@ def xtb_cosmo_parameters(solvent):
     elif isinstance(solvent, float):
         eps = solvent
     else:
-        named = solvent_parameters(solvent)
-        eps = named['alpb'][0]
-        mass, density = named['shift'][:2]
-        tension = named['cds'][1:95]
+        named = _named_alpb(source, solvent, gfn)
+        eps, mass, density = named[:3]
+        tension = named[8:8+94]
     rad = source['src/param/vdwradcosmo.f90']
     fallback = re.search(r'cosmostub\s*=\s*([\d.]+_wp)', rad)[1]
     radii = _array(rad.replace('cosmostub', fallback), 'vanDerWaalsRadCosmo', 94)

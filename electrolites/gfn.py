@@ -82,17 +82,18 @@ class GFN:
     gives a Helmholtz free energy in Hartree. Gradient units are Eh/Bohr.
     A named solvent enables self-consistent ALPB. Use state='gsolv',
     'bar1mol' or 'reference' for the solution standard state.
+    For xTB COSMO, set model='xtb-cosmo' and supply a solvent name,
+    a dielectric constant or 'infinity' (see docs/M6_GFN_COSMO.md).
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
-                 solvent=None, state='gsolv'):
+                 solvent=None, state='gsolv', model=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
-        self.solvent, self.state = _solvation('native', gfn,
-                                              'alpb' if solvent is not None else None,
-                                              solvent, state)
+        self.model = 'alpb' if solvent is not None and model is None else model
+        self.solvent, self.state = solvent, state
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -114,6 +115,8 @@ class GFN:
         self._setup()
 
     def _setup(self):
+        self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
+        self.state = state or 'gsolv'
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
         self._parameters = read_parameters(self.gfn, self.params)
         self.basis = Basis(self.z, self.xyz, self.charge, self.spin,
@@ -124,7 +127,8 @@ class GFN:
     @cached_property
     def _model(self):
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
-                     spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state)
+                     spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
+                     model=self.model)
 
     @staticmethod
     def _numpy(x):
@@ -277,7 +281,7 @@ class GFN:
 
     def _configuration(self):
         return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
-                self.solvent, self.state)
+                self.model, self.solvent, self.state)
 
     def _check(self):
         if not self.converged:
@@ -344,5 +348,5 @@ class GFN:
         self._check()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                  deriv=True)
+                  model=self.model, deriv=True)
         return m.gradient(self._dm, self._weighted)

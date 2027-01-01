@@ -65,7 +65,7 @@ def test_against_orca7(key, tmp_path):
     else:
         kwargs = dict(backend='xtb', executable=xtb_path(), scratch=tmp_path)
     model, gfn = ref['model'], ref['gfn']
-    analytic = model is None or (model == 'alpb' and gfn != 0)
+    analytic = model is None or (model in ('alpb', 'cosmo') and gfn != 0)
     mol = molecule(ref['name'])
     res = xtb.run(mol, gfn, model=model, solvent=ref['solvent'], grad=analytic, **kwargs)
     assert abs(res.energy-ref['energy']) < (1e-8 if native else 3e-10)
@@ -163,7 +163,7 @@ def test_old_tblite_refuses_solvent(monkeypatch):
     dict(model='ddcosmo', solvent=1.), dict(backend='xtb', model='ddcosmo', solvent='water'),
     dict(backend='xtb', model='cpcmx', solvent='water', gfn=1),
     dict(backend='xtb', model='cpcmx', solvent='water', grad=True),
-    dict(backend='xtb', model='cosmo', solvent=42., grad=True),
+    dict(backend='xtb', gfn=0, model='cosmo', solvent=42., grad=True),
     dict(backend='xtb', gfn=0, model='alpb', solvent='water', grad=True),
     dict(temperature=0.), dict(temperature=np.inf), dict(max_cycle=0), dict(accuracy=np.nan)])
 def test_request_validation(args):
@@ -215,6 +215,8 @@ def test_isolated_executable_and_output_checks(monkeypatch, tmp_path):
             info['orbital energies / eV'][2] = np.nan
         (d/'xtbout.json').write_text(json.dumps(info))
         out = 'convergence criteria satisfied after 3 iterations\n| TOTAL ENERGY -5.000000003 Eh |\n'
+        if '--cosmo' in args:
+            out += 'Solvation model: COSMO\n'
         if fault == 'scc':
             out = out.split('\n', 1)[1]
         out += 'abnormal termination of xtb\n' if fault == 'abort' else 'normal termination of xtb\n'
@@ -231,7 +233,10 @@ def test_isolated_executable_and_output_checks(monkeypatch, tmp_path):
     for fault in ('exit', 'abort', 'spin', 'charge', 'nan', 'scc', 'stale'):
         with pytest.raises(RuntimeError):
             xtb.run(mol, **kw)
-    assert len(calls) == 8 and not list(tmp_path.iterdir())
+    fault = None
+    with pytest.raises(RuntimeError, match='6.8.0'):
+        xtb.run(mol, **kw, model='cosmo', solvent=42.)
+    assert len(calls) == 9 and not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize('model,solvent', [('ddcosmo', 78.4), ('alpb', 'acetonitrile')])
