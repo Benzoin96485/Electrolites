@@ -9,6 +9,9 @@ For [analytic gradients](M3_UADC_GRAD.md), choose explicitly whether
 the MP2 reference includes the selected core pairs.
 For a closed-shell RHF reference, [CVS-EE-RADC(2)](M1_RADC_CVS.md)
 solves directly in the singlet space.
+For a common core lifetime, the [full spin-conserving CVS
+response](M3_UADC_CVS_RESOLVENT.md) computes XAS and resonant RIXS
+with explicit alpha and beta dipole components and no core eigenvectors.
 
 This extends [GPU UADC](M1_UADC_GPU.md).
 Use [`adc_ops.analyze`](M3_ADC_OPS.md) after the full-moment solve
