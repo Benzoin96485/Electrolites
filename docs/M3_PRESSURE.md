@@ -34,6 +34,9 @@ together. The cavity options are `vdw_scale` (1.2), `r_probe`,
 `surface_discretization_method` (`'ISWIG'`, `'SWIG'`, `'DROP'` for the smooth
 surface of [M3_MOIST.md](M3_MOIST.md), or `'ISODENSITY'` for a
 [self-consistent contour](M3_CAVITY_TERMS.md#isodensity-cavity)).
+For iSwiG, set `cut_f=1.e-10` to use [MOIST screening](M3_MOIST_ISWIG.md)
+or `cut_a` to a positive area in bohr². When pressure is applied to a
+MOIST calculation, specify these options on the parent continuum.
 `mf.with_pressure.info` gives the active point indices and their moments,
 amplitudes and energies. It also counts negative, suppressed and regularized
 points and those excluded by the small-area cutoff.

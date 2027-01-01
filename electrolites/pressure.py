@@ -76,6 +76,8 @@ class Pressure(lib.StreamObject):
 
     gostshyp, pv : pressures in GPa.
     vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
+    cut_f, cut_a : MOIST iSwiG thresholds on the switch or area (bohr²).
+        A positive area threshold takes priority. Omit both for PySCF.
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
     PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
     with an optional ``blend`` and ``scheme``. 'ISODENSITY' follows the density
@@ -87,12 +89,12 @@ class Pressure(lib.StreamObject):
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
              'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme', 'isovalue', 'wleb_prune',
-             'drop_tolerance'}
+             'drop_tolerance', 'cut_f', 'cut_a'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
                  suppress_negative=False, blend=None, scheme=None, isovalue=None,
-                 wleb_prune=None, drop_tolerance=None):
+                 wleb_prune=None, drop_tolerance=None, cut_f=None, cut_a=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
@@ -118,6 +120,8 @@ class Pressure(lib.StreamObject):
         self.suppress_negative = bool(suppress_negative)
         drop._pruning(wleb_prune, drop_tolerance, scheme, surface_discretization_method)
         self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
+        self.cut_f, self.cut_a = drop._iswig_cutoffs(
+            cut_f, cut_a, method=surface_discretization_method)
         self.blend, self.scheme, self.isovalue = blend, scheme, isovalue
         self.reset()
 
@@ -140,6 +144,7 @@ class Pressure(lib.StreamObject):
                 method=self.surface_discretization_method, table=self.radii_table,
                 scale=self.vdw_scale, probe=self.r_probe, blend=self.blend,
                 wleb_prune=self.wleb_prune, drop_tolerance=self.drop_tolerance,
+                cut_f=self.cut_f, cut_a=self.cut_a,
                 scheme=self.scheme, dm=dm, rho0=self.isovalue, xp=array_module(dm))
         self.surface = surface
         area = surface['area']
@@ -163,7 +168,7 @@ class Pressure(lib.StreamObject):
         return (self.mol.atom_coords().tobytes(), self.gostshyp, self.pv, self.suppress_negative,
                 self.surface_discretization_method.upper(), self.lebedev_order, self.vdw_scale,
                 self.r_probe, table, blend, self.scheme, self.isovalue,
-                self.wleb_prune, self.drop_tolerance)
+                self.wleb_prune, self.drop_tolerance, self.cut_f, self.cut_a)
 
     # ---- cavity work ----------------------------------------------------
     def volume(self):
@@ -528,7 +533,7 @@ class SCFWithPressure:
                      surface_discretization_method=m.surface_discretization_method,
                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
                      isovalue=m.isovalue, wleb_prune=m.wleb_prune,
-                     drop_tolerance=m.drop_tolerance)
+                     drop_tolerance=m.drop_tolerance, cut_f=m.cut_f, cut_a=m.cut_a)
         out._pressure_reference = self._pressure_reference
         return out
 
@@ -622,7 +627,7 @@ def attach(mf, gostshyp=0., pv=0., **settings):
             raise NotImplementedError('no pressure model on geometry-dependent radii')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
                     'surface_discretization_method', 'blend', 'scheme', 'isovalue',
-                    'wleb_prune', 'drop_tolerance'):
+                    'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a'):
             shared = getattr(solvent, key, None)
             if key in settings and settings[key] is not shared:
                 if not np.array_equal(settings[key], shared):

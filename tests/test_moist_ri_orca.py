@@ -60,11 +60,8 @@ def test_corrupt_record(field, tmp_path):
 def check_case(name, mode, *, gpu=False):
     result = ref.compare(name, records()[name], mode, gpu=gpu)
     assert result['matched'] == min(result['points'], result['native_points'])
-    if name.endswith('iswig'):
-        assert result['native_points']-result['matched'] <= 3
-    else:
-        assert result['native_points'] == result['points']
-    assert result['missing_area'] < 3.e-9
+    assert result['native_points'] == result['points']
+    assert result['missing_area'] == 0.
     assert max(result['distance'], result['area']) < 2.e-9
     assert abs(result['energy']) < 2.e-9
     assert abs(result['medium']) < 2.e-9

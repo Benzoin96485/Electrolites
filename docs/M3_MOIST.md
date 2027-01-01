@@ -147,6 +147,8 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
   DPCM, SLIC and mixed-source NLE take the integrals from the CPU.
   The cavity is always built on the CPU.
 - `cavity='ISWIG'` or `'SWIG'` uses the spheres of PySCF with any model.
+  Set `cut_f=1.e-10` for the [ORCA 7 iSwiG rule](M3_MOIST_ISWIG.md),
+  or set a positive `cut_a` for a minimum exposed area in bohr².
 - Radii, `vdw_scale`, `r_probe` and `lebedev_order` as in PySCF's PCM. The
   default is 302 points per sphere; ORCA uses 170.
 - `point_potential=True` couples point charges to the solute, as ORCA does by
