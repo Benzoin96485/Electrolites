@@ -3,6 +3,8 @@
     python -m benchmarks.csf_ropt2_analytic
     python -m benchmarks.csf_ropt2_analytic --full-fd
     python -m benchmarks.csf_ropt2_analytic --refine-hno
+    python -m benchmarks.csf_ropt2_analytic --blocked
+    python -m benchmarks.csf_ropt2_analytic --gpu
 """
 import argparse
 import json
@@ -15,6 +17,7 @@ from benchmarks.csf_ropt2 import DATA as ENERGY, reference
 from benchmarks.csf_ropt2_gradient import DATA, torque
 from benchmarks.csf_ropt2_roots import DATA as ROOTS, fourth_order
 from electrolites import _csf_numgrad as fd
+from electrolites._population import host
 from electrolites import csf_rohf, csf_ropt2, trah
 
 
@@ -44,11 +47,12 @@ def cases():
         yield f'hcn_{name}_{root}', mf, ref, kw, None, independent
 
 
-def check(name, mf, ref, kw, orca, independent, full):
+def check(name, mf, ref, kw, orca, independent, full, *, gpu=False, blocked=False):
     center = csf_rohf.scf(mf, ref['csf'], mo_coeff=ref['mo_coeff'],
                            conv_tol_grad=1.e-11, max_cycle=800)
+    device = mf.to_gpu() if gpu else mf
     t0 = perf_counter()
-    calc = csf_ropt2.gradient(mf, center, return_info=True, **kw)
+    calc = csf_ropt2.gradient(device, center, return_info=True, blocked=blocked or gpu, **kw)
     t1 = perf_counter()
     g = calc['gradient']
     grad = csf_rohf.gradient(mf, center)
@@ -57,6 +61,18 @@ def check(name, mf, ref, kw, orca, independent, full):
     rot = torque(mf.mol, g)
     record = dict(analytical=t1-t0, reference=agreement, force=trans, torque=rot,
                   residual=calc['response_residual'], stationarity=calc['linearized_residual'])
+    if blocked or gpu:
+        dense = csf_ropt2.gradient(mf, center, return_info=True, **kw)
+        for key in ('gradient', 'reference_gradient', 'internal_gradient', 'external_gradient',
+                    'orbital_curvatures'):
+            record['dense_'+key] = abs(dense[key]-calc[key]).max(initial=0.)
+        record['dense_class'] = max(abs(value-dense['class_gradients'][k]).max()
+                                    for k, value in calc['class_gradients'].items())
+        if (max(v for k, v in record.items() if k.startswith('dense_')) > 1.e-8
+                or not calc['blocked'] or calc['backend'] != ('gpu' if gpu else 'cpu')):
+            raise AssertionError(record)
+        record['MB'] = calc['estimated_memory_mb']
+        record['dense_MB'] = dense['estimated_memory_mb']
     if max(trans, rot, agreement) > 1.e-8:
         raise AssertionError(record)
     if independent is not None:
@@ -103,7 +119,7 @@ def refine(mf, ref):
     return dict(ref, mo_coeff=new.c[0], e_tot=new.energy, grad=residual)
 
 
-def hno_check(name, step=.003):
+def hno_check(name, step=.003, *, gpu=False, blocked=False):
     """Distinguish a derivative error from residual SCF noise in displaced HNO."""
     data = json.loads(DATA.read_text())['runs']['gradientfine']
     mf, ref, kw = reference(data, name)
@@ -111,9 +127,10 @@ def hno_check(name, step=.003):
     start = fd._cached_scf(mf, np)
     init = csf_rohf.scf(start, pattern, mo_coeff=ref['mo_coeff'], conv_tol_grad=1.e-10,
                          max_cycle=800)
-    calc = csf_ropt2.gradient(mf, refine(start, init), return_info=True, **kw)
+    calc = csf_ropt2.gradient(mf.to_gpu() if gpu else mf, refine(start, init), return_info=True,
+                               blocked=blocked or gpu, **kw)
     center, mol = calc['center'], mf.mol
-    c = center['mo_coeff']
+    c = host(center['mo_coeff'])
     closed = (mol.nelectron-len(pattern))//2
     nocc = closed+len(pattern)
     ne = (pattern.count('+'), pattern.count('-'))
@@ -154,11 +171,11 @@ def hno_check(name, step=.003):
         raise AssertionError(name)
 
 
-def replay(full):
+def replay(full, *, gpu=False, blocked=False):
     records = []
     print('Absolute maxima in Eh/bohr, torques in Eh, times in seconds')
     for case in cases():
-        data = check(*case, full=full)
+        data = check(*case, full=full, gpu=gpu, blocked=blocked)
         print(f'{case[0]:18}', *(f'{k}={v:.6g}' for k, v in data.items()), flush=True)
         records.append(data)
     print('Maxima and totals')
@@ -172,9 +189,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--full-fd', action='store_true')
     parser.add_argument('--refine-hno', action='store_true')
+    parser.add_argument('--blocked', action='store_true', help='compare shell-sliced and dense')
+    parser.add_argument('--gpu', action='store_true', help='compare GPU with dense CPU')
     args = parser.parse_args()
     if args.refine_hno:
-        hno_check('hnot_thr40')
-        hno_check('hnos_ri_fc_cisd')
+        for name in ('hnot_thr40', 'hnos_ri_fc_cisd'):
+            hno_check(name, gpu=args.gpu, blocked=args.blocked)
     if args.full_fd or not args.refine_hno:
-        replay(args.full_fd)
+        replay(args.full_fd, gpu=args.gpu, blocked=args.blocked)

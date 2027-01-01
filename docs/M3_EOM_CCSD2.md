@@ -74,8 +74,10 @@ converged CCSD.
 
 CC2 and partitioned doubles models have different equations. This
 implementation makes no lower-scaling claim for the EOM iterations.
-Transition moments, CVS, open-shell CCSD(2) and derivatives require
-separate implementations. For full open-shell EOM-CCSD see
+See [analytic gradients, relaxed densities and dipoles](M3_EOM_CCSD2_GRAD.md)
+for the corresponding RHF energy derivatives and additional ORCA 7
+convergence controls. Transition moments, CVS and open-shell CCSD(2)
+require separate implementations. For full open-shell EOM-CCSD see
 [charged states](M3_UEOM_DYSON.md) and [neutral states](M3_UEOM_PROPERTIES.md).
 
 ## Controls
