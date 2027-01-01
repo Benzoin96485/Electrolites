@@ -79,7 +79,11 @@ def _root(u, d, t, metric, xp):
 
 
 def _pair(left, right, t, s, xp):
-    """Two active MO spin matrices for a real bra and a real or complex ket."""
+    """Two active MO spin matrices, bilinear in the supplied bra and ket.
+
+    Supply conjugated coefficients for a complex physical bra. Frequency
+    response uses the analytic transpose and passes both sides unchanged.
+    """
     ss = _singles(left.single, right.single)
     dd = _doubles(left.double, right.double)
     # The first-order triples map is contracted against itself, with
