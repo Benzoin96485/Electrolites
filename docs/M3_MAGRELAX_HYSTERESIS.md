@@ -64,7 +64,8 @@ $K_{ij}/K_{ji}=\exp[-(E_i-E_j)/(k_BT)]$, pair by pair, even for levels
 with a negligible global Gibbs weight. The temperature is fixed and
 positive. The bath is memoryless and the model propagates no coherences.
 There is no phonon bottleneck, heat flow back from a finite reservoir,
-internal mean field or collective domain motion.
+internal mean field or collective domain motion. For fixed-field recovery
+with finite phonon reservoirs see [the bottleneck model](M3_MAGRELAX_PHONON_BOTTLENECK.md).
 
 Two label conventions are supported.
 
