@@ -162,6 +162,7 @@ class Magnetometer:
     """
     def __init__(self, study: PulsedODMR, carrier_mhz, microwave_t, pi_us, *,
                  polarization=(1., 0., 0.), ac_axis=(0., 0., 1.), ac_operator_mhz_t=None):
+        self.minimum_overhead_us = study.minimum_overhead_us
         self.carrier = _scalar(carrier_mhz, 'carrier', positive=True)
         self.pi = _scalar(pi_us, 'pi duration', positive=True)
         b1 = _scalar(microwave_t, 'microwave peak', nonnegative=True)

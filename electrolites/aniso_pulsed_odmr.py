@@ -147,6 +147,9 @@ class PulsedODMR:
         self.h_mhz = model._ground_mhz.copy()
         self._drive = model._drive
         self.gate = _gate(model, readout, gate_us)
+        # A repeated experiment needs at least the complete readout gate
+        # and, for the default preparation, the requested dark interval.
+        self.minimum_overhead_us = float(gate_us[1])+(wait if initial is None else 0.)
         if initial is None:
             self.initial, self.ground_probability = _prepared(model, pump, wait)
         else:
