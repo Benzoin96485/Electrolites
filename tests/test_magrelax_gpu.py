@@ -81,3 +81,16 @@ def test_quadratic_vertices(term):
     ref = model.secular(25., raman=grid, **opts)
     test = model.secular(25., raman=gpu, **opts)
     assert_allclose(test.dissipator, ref.dissipator, rtol=1.e-11, atol=2.e-5)
+
+
+def test_hysteresis_with_device_raman_quadrature():
+    from benchmarks.magrelax_hysteresis import iron
+
+    a, x, signal, ref = iron(16, 200)
+    b, y, device_signal, device_ref = iron(16, 200, backend='gpu')
+    assert_allclose(b.generator, a.generator, rtol=2.e-12)
+    assert_allclose(y.populations, x.populations, atol=2.e-13, rtol=0.)
+    assert_allclose(y.heat_cm, x.heat_cm, atol=2.e-13, rtol=0.)
+    assert_allclose(y.work_cm, x.work_cm, atol=2.e-13, rtol=0.)
+    assert_allclose(device_signal, signal, rtol=2.e-12)
+    assert_allclose(device_ref, ref, rtol=2.e-12)
