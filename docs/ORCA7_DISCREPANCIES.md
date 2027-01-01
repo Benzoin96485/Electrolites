@@ -5067,3 +5067,19 @@ contributions. Isolated tensors reproduce full minus switched-off
 results within 9.61×10⁻¹⁵ MHz. Also, one rotated triplet NH response
 reaches SOC iteration 127 without the CP-SCF convergence marker yet
 produces property tables and reports normal termination.
+
+## SINGLE_ANISO magnetic Stevens coefficients through rank eleven
+
+[Ten CoH₂ and CoCl₄²⁻ multiplet calculations](M3_ANISO_GIANT_SPIN.md#native-single_aniso-controls)
+extend the earlier rank-five and rank-seven checks. For rank eleven
+at orders ±4, ±5 and ±6, ORCA 7.0.0 printed squared conversion factors
+9009, 321.75 and 911.625. The primitive extended Stevens operators
+require 18018, 160.875 and 1823.25. Correcting these three pairs and
+the two lower-rank pairs recovers all magnetic matrices within
+3×10⁻¹² μB. The zero-field conversions agree.
+
+For CoH₂ with ten states the largest field energy error from using the
+printed Stevens tables was 4.572 cm⁻¹. The ITO reconstruction agreed
+within 5.06×10⁻⁶ cm⁻¹ and the native ZEEM energies within 3.10×10⁻⁵ cm⁻¹
+of electronic diagonalization in the same ten states. Use the ITO table
+or the original operators for spectra with high magnetic ranks.
