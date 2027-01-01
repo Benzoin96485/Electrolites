@@ -6,6 +6,7 @@ SS(V)PE, DPCM, LPB (ionic solution), NLE (nonlocal) and SLIC (nonlinear).
 ``gsolv`` computes a solvation free energy from a gas-phase and a solution run.
 Equations: ``docs/M3_MOIST.md``.
 """
+from collections.abc import Mapping
 from copy import copy
 
 import numpy as np
@@ -15,7 +16,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent import _attach_solvent, pcm
 from scipy import constants, linalg, special
 
-from . import drop, nonelectrostatic
+from . import drop, moist_slic, nonelectrostatic
 from ._population import host
 from .pressure import _first, _missing, gaussian_shells
 
@@ -429,39 +430,33 @@ class _Interface(_Normal):
     def _jacobian(self, diag, mult):
         return self.xp.diag(diag)-mult[:, None]*self.t
 
-    def _linear(self, q, vn):
-        """Field, h', h'', and derivatives of the residual, and the residual."""
+    def _state(self, q, vn):
+        """Field, switching function and residual at one charge vector."""
         a, b, g, mu = self.shape
         e = -(vn+self.t @ q)
         t = self.xp.tanh(b*e-g)
-        h, h1 = a*t+mu, a*b*(1.-t*t)
+        h = a*t+mu
+        residual = 2.*TWO_PI*q*(1.-self.f*h)+self.f*e*self.area
+        return e, t, h, residual
+
+    def _linear(self, q, vn, state=None):
+        """Field, h', h'', and derivatives of the residual, and the residual."""
+        e, t, h, residual = self._state(q, vn) if state is None else state
+        a, b, _, _ = self.shape
+        h1 = a*b*(1.-t*t)
         c = self.f*self.area-2.*TWO_PI*q*self.f*h1
         jac = self._jacobian(2.*TWO_PI*(1.-self.f*h), c)
-        return e, h1, -2.*b*t*h1, c, jac, 2.*TWO_PI*q*(1.-self.f*h)+self.f*e*self.area
+        return e, h1, -2.*b*t*h1, c, jac, residual
 
     def charges(self, v, vn):
-        for guess in (self.q, None):
-            q = self.xp.zeros_like(vn) if guess is None else guess
-            for _ in range(60):
-                *_, jac, res = self._linear(q, vn)
-                step = self._factor(jac)(-res)
-                size, scale = self._size(res), 1.
-                while scale > 1e-3 and self._size(self._linear(q+scale*step, vn)[-1]) \
-                        > size*(1.-1e-4*scale)+1e-13:
-                    scale *= .5
-                q = q+scale*step
-                if float(abs(step).max()) < 1e-13:
-                    self.q = q
-                    return q
-        raise RuntimeError('the SLIC equations did not converge; use a smooth cavity')
-
-    def _size(self, res):
-        return float(self.xp.linalg.norm(res/self.area**.5))
+        return moist_slic._solve(self, vn)
 
     def dipoles(self, v, vn, q=None):
         q = self.charges(v, vn) if q is None else q
-        _, _, _, c, jac, _ = self._linear(q, vn)
-        return .5*c*self._factor(jac)(v, 1)
+        _, _, _, c, jac, residual = self._linear(q, vn)
+        adjoint = self._factor(jac)(.5*v, 1)
+        self.residual_energy = -float(adjoint @ residual)
+        return c*adjoint
 
     def response(self, v, vn, v1, vn1):
         q = self.charges(v, vn)
@@ -483,7 +478,8 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'blend', 'cfc', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
+    _new = {'newton_tol', 'newton_maxiter', 'blend', 'cfc', 'point_potential', 'esp',
+            'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'width_table', 'switch_cutoff',
             'nle_source', 'solver', 'storage',
@@ -496,7 +492,8 @@ class _Continuum:
              width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
              solver_block_size=64, wleb_prune=None, drop_tolerance=None,
-             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None):
+             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None,
+             newton_tol=None, newton_maxiter=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -522,6 +519,11 @@ class _Continuum:
         if nle_source is not None and (method != 'NLE' or nle_source not in ('potential', 'mixed')):
             raise ValueError("nle_source='potential' or 'mixed' belongs to NLE")
         self.nle_source = 'potential' if nle_source is None and method == 'NLE' else nle_source
+        self.newton_tol, self.newton_maxiter = moist_slic._settings(
+            method, newton_tol, newton_maxiter)
+        if slic is not None and not isinstance(slic, Mapping):
+            raise ValueError('slic must be a mapping of the interface parameters')
+        self._slic_mu_given = slic is not None and 'mu' in slic
         if (slic is None) == (method == 'SLIC'):
             raise ValueError("slic = {'alpha', 'beta', 'gamma'[, 'mu']} belongs to SLIC and "
                              'is required there')
@@ -588,13 +590,18 @@ class _Continuum:
 
     def settings(self):
         """Keyword arguments that reproduce this solvent."""
-        return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
+        options = dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend', 'cfc',
             'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter',
-            'solver_restart', 'solver_block_size')})
+            'solver_restart', 'solver_block_size', 'newton_tol', 'newton_maxiter')})
+        if self.slic is not None:
+            options['slic'] = self.slic.copy()
+            if not self._slic_mu_given:
+                del options['slic']['mu']
+        return options
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -640,7 +647,10 @@ class _Continuum:
         if self.method == 'DPCM':
             return construct(_Field, dielectric)
         if self.method == 'SLIC':
-            return construct(_Interface, conductor, **self.slic)
+            obj = construct(_Interface, conductor, **self.slic)
+            obj.newton_tol, obj.newton_maxiter = self.newton_tol, self.newton_maxiter
+            obj.newton_info = self.solver_info['newton'] = dict(solves=0, iterations=0)
+            return obj
         if self.method == 'LPB':
             return construct(_Layers, self.kappa, 0., 1./eps)
         if self.method == 'NLE':
@@ -811,6 +821,8 @@ class _Continuum:
             q, mu = self.model.weights(v, vn, full)
             m = mu[None]
             e = .5*float(v @ full)+self.phi_static*self.mol.charge
+            if self.method == 'SLIC' and self.solver == 'iterative':
+                e += self.model.residual_energy
         self._intermediates.update(q_sym=q, v_grids=v)
         return e, self._fock(q[None], m)[0]
 
@@ -1118,6 +1130,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         the discrete three-field equations for the reaction traces.
     slic, phi_static : SLIC, dictionary of alpha, beta, gamma[, mu] with the field
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
+    newton_tol, newton_maxiter : SLIC relative charge-density residual
+        and maximum Newton steps (1e-10 and 50). The nonlinear solve has
+        its own statistics in ``solver_info['newton']``.
     cavity : 'DROP' (default), 'CFC-DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'.
     cfc : optional mapping of a1, a2, c or a triple for CFC-DROP. Defaults
         to (-15, -9, 5), with scheme='ORCA7' and wleb_prune=2.
