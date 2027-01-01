@@ -34,6 +34,7 @@ class Result:
     dimension: int
     stationarity: float
     symmetry_error: float
+    spin_axis: object = None
 
     @property
     def dipole(self):
@@ -134,7 +135,7 @@ def moments(state, *, origin=None):
 
 
 def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, density=False,
-           max_memory=None):
+           fixed_axis=False, max_memory=None):
     """Joint electric response to F.r + q.(xx, yy, zz, xy, xz, yz).
 
     Use one frequency or a grid in Hartree with a common nonnegative
@@ -146,15 +147,16 @@ def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, densi
     freq, damping = sr._frequencies(frequency, damping)
     negative = fixed._boolean(negative, 'negative')
     density = fixed._boolean(density, 'density')
+    fixed_axis = fixed._boolean(fixed_axis, 'fixed_axis')
     sys = state._system
     output = sr._storage(sys, 9, freq, density)+16*640*sys.m**2
     rot, stat, h, symmetry, r = sr._prepare(state, negative, origin, max_memory, output)
     op = _joint(sys, origin, r)
     value = _values(state, origin, op)
-    result = sr._evaluate(rot, h, stat, symmetry, op, freq, damping, negative, density)
+    result = sr._evaluate(rot, h, stat, symmetry, op, freq, damping, negative, density, fixed_axis)
     return Result(origin, result.frequency, damping, negative, value, result.alpha,
                   result.rkb_density, result.residual, result.nullity, result.dimension,
-                  stat, symmetry)
+                  stat, symmetry, result.spin_axis)
 
 
 def _density(sys, ao, matrices):
@@ -171,7 +173,7 @@ def _density(sys, ao, matrices):
 
 
 def atomic(state, frequency=0., *, damping=0., negative=True, origin=None, grids=None, level=3,
-           proatoms='auto', block_size=4096, max_memory=None):
+           proatoms='auto', block_size=4096, fixed_axis=False, max_memory=None):
     """Fixed Hirshfeld partition of all nine fields around one common origin.
 
     Return host arrays. The first response axis after an optional frequency
@@ -189,7 +191,7 @@ def atomic(state, frequency=0., *, damping=0., negative=True, origin=None, grids
     coords, weights = stockholder._grid(mol, grids, level, xp)
     ao_values = stockholder._ao_evaluator(xp)
     q = kernel(state, frequency, damping=damping, negative=negative, origin=origin,
-               density=True, max_memory=max_memory)
+               density=True, fixed_axis=fixed_axis, max_memory=max_memory)
     n = len(centers)
     org = xp.asarray(origin)
 
@@ -221,5 +223,5 @@ def atomic(state, frequency=0., *, damping=0., negative=True, origin=None, grids
                 charge_response_error=matrix[..., 0, :].sum(axis=-2),
                 response_error=matrix[..., 1:, :].sum(axis=-3)-joint,
                 frequency=q.frequency, damping=q.damping, negative=q.negative,
-                origin=origin, proatoms=model, residual=q.residual,
+                origin=origin, proatoms=model, residual=q.residual, spin_axis=q.spin_axis,
                 backend='cpu' if xp is np else 'gpu')
