@@ -164,3 +164,17 @@ def test_explicit_joint_cubic(gfn):
     for term in (charge, slic, load):
         assert abs(term).max() > 1.e-8
     np.testing.assert_allclose(r.interaction, -charge-slic-load, rtol=1.e-8, atol=1.e-9)
+
+
+def test_thermal_metal(gfn):
+    """An independent alpha derivative avoids the noise of a third energy difference."""
+    from electrolites.gfn_hyper import analyze
+    run = make(gfn, 'metal', 'cpu')
+    mf = run(np.zeros(9))
+    r = analyze(mf, tol=3.e-12)
+    h = .00008
+    direction = np.array([.32, -.26, .41])
+    a, b, c, d = [run(k*h*np.r_[direction, np.zeros(6)], dm=mf.make_rdm1())
+                  .electric_response(tol=3.e-12).polarizability for k in ref.OFFSETS]
+    derivative = (a-8*b+8*c-d)/(12*h)
+    np.testing.assert_allclose(derivative, r.beta@direction, atol=8.e-5, rtol=0.)
