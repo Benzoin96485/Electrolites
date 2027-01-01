@@ -286,3 +286,15 @@ records the heading, five rows per model and the executable SHA-256
 `8337c83e02748e132100eef4d76f2529a32de93f01605151cbab048e53f1a3eb`.
 The frequency driver printed ORCA 7.0.0 and its normal ending.
 Each standalone run exited zero with `ORCA MAGRELAX TERMINATED`.
+
+### A100 verification
+
+All eight tests in `tests/test_magrelax_gpu.py` passed on an A100.
+With `--device gpu --fe` the maximum relative difference against the
+explicit Fock-space summation was 5.76e−13 over the five test gaps.
+For FeCl₄⁻ with a 0.02 step, 800 panels, 20 K, 10 cm⁻¹ linewidth
+and a 1 cm⁻¹ regulator, the coherent rate was 50.5569900204 s⁻¹.
+The maximum absolute difference
+between the secular population block and the rate matrix was
+1.46e−11 s⁻¹. This checks the device implementation at fixed derivatives.
+The observed displacement dependence still limits physical precision.

@@ -217,6 +217,10 @@ an individual arrow with a Zeeman state or a rate.
 
 ## Several centers
 
+[Magnetic inelastic neutron scattering](M3_ANISO_INS.md) retains the
+relative phases between sites, including interference in crystal and
+zero-field powder spectra. It also accepts downfolded local moments.
+
 [Virtual local excitations](M3_POLY_ANISO_VIRTUAL.md) give second-order
 corrections to the low product Hamiltonian, pair tensors and local
 magnetic operators, with diagnostics for intruding products.
