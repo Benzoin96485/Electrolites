@@ -93,12 +93,16 @@ class _Curvature:
         b = self.coeff.mT@a@self.coeff
         return torch.cat([ch.pack(v) for ch, v in zip(self.channels, b)])
 
+    def potential(self, change):
+        """Apply the interacting AO energy Hessian to a spin density tangent."""
+        hv, = torch.autograd.grad(self.first, self.density, grad_outputs=change,
+                                  retain_graph=True)
+        return hv
+
     def action(self, vector):
         x = self.m.value(np.asarray(vector).reshape(self.n))
         change = self.to_ao(self.unpack(x))
-        hv, = torch.autograd.grad(self.first, self.density, grad_outputs=change,
-                                  retain_graph=True)
-        a = x+self.pack_ao(hv)
+        a = x+self.pack_ao(self.potential(change))
         if not torch.isfinite(a).all():
             raise RuntimeError('nonfinite GFN curvature')
         return a.cpu().numpy()
