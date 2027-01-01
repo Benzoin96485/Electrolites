@@ -37,7 +37,8 @@ def _raised(mol):
     aux._bas = np.tile(mol._bas, (3, 1))
     aux._bas[:, gto.ANG_OF] += np.repeat(np.arange(3), mol.nbas)
     offsets = aux.ao_loc_nr()
-    angular = [1/np.sqrt(4*np.pi), np.sqrt(3/(4*np.pi))] + [1.]*5
+    angular = np.ones(aux._bas[:, gto.ANG_OF].max()+1)
+    angular[:2] = (1/np.sqrt(4*np.pi), np.sqrt(3/(4*np.pi)))
     index, norm = {}, []
     for degree in range(3):
         norm.append(np.empty(offsets[mol.nbas]))

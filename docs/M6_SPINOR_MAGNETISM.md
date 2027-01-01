@@ -33,6 +33,10 @@ pair populations remain equal, so there is no Curie contribution from
 thermal repopulation of the two levels. For a linear Zeeman experiment
 or magnetic hyperfine parameters see [spinor_doublet](M6_SPINOR_DOUBLET.md).
 
+For moving phases or a field-dependent small component see
+[London orbitals and restricted magnetic balance](M6_SPINOR_MAGNETIC_BALANCE.md).
+Both use the same labels, units and tensor order.
+
 ## Common-gauge restricted kinetic balance
 
 This calculation holds the zero-field basis fixed. The uniform-field
