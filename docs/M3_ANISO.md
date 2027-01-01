@@ -181,6 +181,10 @@ full diagonalization, especially for a small gap or occupied higher states.
 energies, slopes, overlap-tracked branches and transverse transition
 strengths. Unresolved labels are flagged at repeated energies and slopes.
 
+[Angular magnetometry](M3_ANISO_TORQUE.md) separates the Cartesian
+moment from its projection contributions and gives arbitrary-axis
+torque scans and the magnetotropic susceptibility tensor.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns

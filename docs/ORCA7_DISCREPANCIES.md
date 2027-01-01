@@ -4983,3 +4983,21 @@ becomes 0.0001 T. All 17 successful driver tables match the standalone
 tables byte for byte. The [two-system replay](M3_ANISO_ZEEM_SPECTRUM.md#native-tables-and-independent-checks)
 checks 4,750 sorted levels within 4.48e−5 cm⁻¹ at the written fields.
 Branch labels, slopes and dipole strengths have separate analytic tests.
+
+## SINGLE_ANISO MVEC zero direction, projection columns and TORQ angles
+
+The [manual MVEC example and one-number repair](M3_ANISO_TORQUE.md#orca-700-input-and-termination-control)
+show a failure hidden by the driver's exit 0 and normal termination
+banner. The first direction is zero. The standalone tool exits 128.
+Replacing the first z projection by one or deleting the first column
+restores the output. Check for the SINGLE_ANISO success marker and tables.
+
+[All tested TORQ scans](M3_ANISO_TORQUE.md#orientation-and-projection-controls)
+label the range 0–180° but print 0–360° inclusive. TORQ 13 and 55 give
+14 and 56 rows. The YZ, XZ and XY directions start at angles 0°, 32.625°
+and 25° respectively. MVEC components agree with the projection terms
+$n_i M_i$ to 5.12×10⁻⁶ μB. Reading them as $M_i$ misses up to 3.8041 μB.
+The [CoH₂ and CoCl₄²⁻ checks](M3_ANISO_TORQUE.md#replay-and-independent-checks)
+cover 10,080 torque components at zJ = 0. The NCUT 2 comparison uses a
+separate virtual-state correction. Equilibrium curvature is checked by
+free-energy derivatives.
