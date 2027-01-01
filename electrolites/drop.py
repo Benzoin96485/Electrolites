@@ -697,7 +697,7 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
         raise RuntimeError('the cavity has no surface points')
 
     branches = {'r': r, 'lam': geo['lam'], 'a': a[row], 'u': u[row], 'owner': owner[row],
-                'slope': geo['slope'], 'anchor': index[row]}
+                'slope': geo['slope'], 'anchor': index[row], 'area': area0*switch}
     row, r, bare, area0, switch = (v[keep] for v in (row, r, bare, area0, switch))
     state = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
     kkt = np.zeros((len(row), 4, 4))

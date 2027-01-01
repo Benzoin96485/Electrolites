@@ -10,7 +10,7 @@ from ._polar_response import static_response
 from ._population import array_module, host
 from ._static_medium_response import _interface_tangents, _normal_action
 
-__all__ = ['analyze', 'polarizability', 'hyperpolarizability']
+__all__ = ['analyze', 'polarizability', 'hyperpolarizability', 'raman_response', 'raman']
 
 
 def _reference(mf):
@@ -68,20 +68,21 @@ def _pressure_cubic(load, dm, dm1):
             + _cyclic(np.einsum('ig,jg,kg->ijk', r2*dg, df, df)))
 
 
+def _kernel(solvent, interface):
+    def action(dms):
+        batch = dms.reshape(-1, solvent.mol.nao, solvent.mol.nao)
+        return _normal_action(solvent, interface, batch).reshape(dms.shape)
+
+    return lib.temporary_env(solvent, **({'_B_dot_x': action} if solvent.model.normal else {}))
+
+
 def _response(mf, r, xp, tol, max_cycle):
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not np.isfinite(tol) or tol <= 0.
             or not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1):
         raise ValueError('use a positive tolerance and iteration count')
     solvent = mf.with_solvent
     interface = _interface(solvent)
-    if not solvent.model.normal:
-        return static_response(mf, r, xp, tol, max_cycle), interface
-
-    def action(dms):
-        batch = dms.reshape(-1, mf.mol.nao, mf.mol.nao)
-        return _normal_action(solvent, interface, batch).reshape(dms.shape)
-
-    with lib.temporary_env(solvent, _B_dot_x=action):
+    with _kernel(solvent, interface):
         return static_response(mf, r, xp, tol, max_cycle), interface
 
 
@@ -135,3 +136,37 @@ def hyperpolarizability(mf, *, origin=None, tol=1.e-10, max_cycle=80, block_size
     """Static first hyperpolarizability in atomic units, shape (3, 3, 3)."""
     return analyze(mf, origin=origin, tol=tol, max_cycle=max_cycle,
                    block_size=block_size)['hyperpolarizability']
+
+
+def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
+    """Analytic Cartesian d alpha/dR from two orders of field response.
+
+    Also return beta from the second-order density. The derivative has
+    axes (atom, displacement, field, field). All quantities are in au.
+    """
+    from . import _moist_raman
+    obj = _reference(mf)
+    _moist_raman._regular_surface(obj.with_solvent._host)
+    xp = array_module(obj.mo_coeff)
+    multipole._cubic_kind(obj, block_size)
+    with obj.mol.with_common_orig((0., 0., 0.)):
+        r = xp.asarray(obj.mol.intor_symmetric('int1e_r', comp=3))
+    field, interface = _response(obj, r, xp, tol, max_cycle)
+    with _kernel(obj.with_solvent, interface):
+        result = _moist_raman.calculate(obj, field, interface, tol, max_cycle, block_size)
+    alpha = -host(xp.einsum('xij,yij->xy', r, sum(field['dms'])))
+    result.update(polarizability=.5*(alpha+alpha.T), field_residual=field['residual'],
+                  backend='cpu' if xp is np else 'gpu', stencil_evaluations=0,
+                  translation=float(abs(result['derivative'].sum(axis=0)).max()))
+    return result
+
+
+def raman(mf, hessian=None, *, mass=None, laser_nm=None, temperature=298.15, **kwargs):
+    """Static Raman activities from a fixed-radius MOIST equilibrium SCF."""
+    from .vibrations import raman_modes
+    out = raman_response(mf, **kwargs)
+    if hessian is None:
+        hessian = moist_hessian.kernel(mf)
+    out.update(raman_modes(mf.mol, hessian, out['derivative'], mass=mass,
+                           laser_nm=laser_nm, temperature=temperature))
+    return out
