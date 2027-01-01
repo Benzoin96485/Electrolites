@@ -438,6 +438,7 @@ class RADC(_radc.RADC):
             if ground_only:
                 return self.e_corr, self.t1, self.t2
             es = _es_class(self.method_type)(self)
+            es._lanczos = getattr(self, '_lanczos', None)
             es.compute_properties = self.compute_properties
             e, v, p, x = self._solve_es(es, nroots, guess, eris)
         finally:

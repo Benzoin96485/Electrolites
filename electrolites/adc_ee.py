@@ -12,11 +12,12 @@ from pyscf import scf
 from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 
 from . import _adc_symmetric, _uadc_ee, radc_count, radc_triplet, uadc_count
+from ._adc_lanczos import Lanczos
 from ._adc_solve import _Amplitudes, _run
 from ._population import host
 from ._radc_space import _Core, _Space
 
-__all__ = ['solve']
+__all__ = ['solve', 'Lanczos']
 
 
 def _frozen(spec, nocc, nmo):
@@ -40,6 +41,7 @@ class _EE(_Amplitudes):
     """PySCF amplitudes, sigma and full moments in a physical EE space."""
     def ee_adc(self, nroots, guess, eris):
         es = self.excited(self)
+        es._lanczos = getattr(self, '_lanczos', None)
         es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
         if isinstance(self, _Core):
             es._cvs_space = self._space
@@ -130,13 +132,14 @@ def _eigenpairs(es, nroots, eris, uhf):
     es.U = v[:nroots].T if uhf else np.column_stack([space.expand(x) for x in v[:nroots]])
 
 
-def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol):
+def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol, lanczos=None):
     if backend == 'cpu':
         adc = (_UADC if uhf else _RADC)(mf, frozen=frozen)
     else:
         from . import adc_gpu, uadc_gpu
         adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen)
     adc.method_type = 'ee'
+    adc._lanczos = lanczos
     return _run(adc, nroots, backend, auxbasis, root_tol)
 
 
@@ -256,7 +259,8 @@ def _positive(value, name):
 
 def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
           verify_count=True, max_roots=None, tol_residual=1.e-9, margin=1.e-6,
-          ncvs=None, core_orbitals=None, correlate_core=False, include_double_core=False):
+          ncvs=None, core_orbitals=None, correlate_core=False, include_double_core=False,
+          solver='auto'):
     """Return a completed physical EE-ADC(2) solver with full moments.
 
     Use real canonical RHF (singlets, or triplets with triplet=True) or
@@ -280,6 +284,11 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     of the eigensolver. With verify_count=False return exactly nroots
     without counting, grouping or retrying.
 
+    solver='auto' uses the standard dense or Davidson path. Select
+    solver='lanczos' for thick-restart block Lanczos, or supply a Lanczos
+    instance for custom space, block, iteration and memory limits. The
+    result records one lanczos_history entry per attempted window.
+
     E (in Eh), U (column vectors), P (length oscillator strengths), X
     (MO transition blocks), conv and residual are host arrays. The solver
     retains the working state for adc_ops, tracking and derivatives.
@@ -289,6 +298,12 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     if not all(isinstance(x, (bool, np.bool_)) for x in
                (gpu, triplet, verify_count, correlate_core, include_double_core)):
         raise TypeError('gpu, triplet, verify_count and CVS flags must be booleans')
+    if isinstance(solver, Lanczos):
+        lanczos = solver
+    elif isinstance(solver, str) and solver in ('auto', 'lanczos'):
+        lanczos = Lanczos() if solver == 'lanczos' else None
+    else:
+        raise ValueError("solver must be 'auto', 'lanczos' or a Lanczos instance")
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
@@ -329,12 +344,13 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     limit = min(dimension, int(max_roots))
     backend = 'gpu' if gpu else 'cpu'
     counter = uadc_count if uhf or triplet else radc_count
-    attempts = []
+    attempts, history = [], []
     k = nroots
     while True:
         attempts.append(k)
         if triplet or core:
             adc = _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_core)
+            adc._lanczos = lanczos
             with warnings.catch_warnings():
                 if verify_count:
                     warnings.filterwarnings('ignore', 'requested triplet window cuts a degenerate',
@@ -342,8 +358,11 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
                     warnings.filterwarnings('ignore', 'nroots cuts a degenerate CVS', RuntimeWarning)
                 adc = _run(adc, k, backend, auxbasis, tol_residual)
         else:
-            adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual)
+            adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual, lanczos)
         es = adc._adc_es
+        if lanczos is not None:
+            history.append(dict(es.lanczos_info))
+            adc.lanczos_history = tuple(history)
         if (not host(es.conv).all() or not np.all(host(es.residual) < tol_residual)
                 or not np.isfinite(host(es.P)).all()):
             raise RuntimeError('invalid transition strengths or unconverged EE roots')

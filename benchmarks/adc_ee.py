@@ -19,10 +19,10 @@ from . import radc_triplet_cvs as rtc
 from . import uadc_count as spin
 
 
-def check(mf, n, frozen, *, gpu=False, fit=False, triplet=False):
+def check(mf, n, frozen, *, gpu=False, fit=False, triplet=False, solver='auto'):
     """Compare whole groups including both spin blocks with a common rotation."""
     adc = adc_ee.solve(mf, n, frozen=frozen, auxbasis=adc_df.RI if fit else None,
-                       gpu=gpu, triplet=triplet)
+                       gpu=gpu, triplet=triplet, solver=solver)
     k = len(adc.E)
     eri = adc_df.ao_fit(mf.mol) if fit else None
     uhf = mf.mo_occ.ndim == 2

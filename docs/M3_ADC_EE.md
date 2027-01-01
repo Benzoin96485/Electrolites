@@ -5,6 +5,8 @@ column eigenvectors, length oscillator strengths and MO transition
 blocks are `E`, `U`, `P` and `X`. Pass the parent to [optical
 analysis](M3_ADC_OPS.md), [core-state construction](M3_ADC_CORE_VALENCE.md),
 or [RHF](M3_RADC_GRAD.md) and [UHF derivatives](M3_UADC_GRAD.md).
+Choose [block Lanczos](M3_ADC_LANCZOS.md) with `solver="lanczos"`
+or `solver=adc_ee.Lanczos(max_space=100)` for a bounded Krylov basis.
 
 ```python
 from pyscf import gto, scf
