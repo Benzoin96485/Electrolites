@@ -20,10 +20,16 @@ __all__ = ['run', 'c6', 'Response', 'Dispersion']
 def _dipoles(es, origin):
     """Adjoint ground-state ISR transition operator in the spatial metric."""
     xp = array_module(es.t2[0])
-    o = es._nocc
     c = xp.asarray(es.mo_coeff)
     with es.mol.with_common_orig(origin):
         r = c.T @ xp.asarray(es.mol.intor_symmetric('int1e_r', comp=3)) @ c
+    return _vertex(es, r)
+
+
+def _vertex(es, r, *, antisymmetric=False):
+    """Spatial source for <0|O|k> with real symmetric or odd MO integrals."""
+    xp = array_module(r)
+    o = es._nocc
     h, p, q = r[:, :o, :o], r[:, :o, o:], r[:, o:, o:]
     s = xp.asarray(es.t1[0])
     t, u = [xp.asarray(x[:]) for x in es.t2[:2]]
@@ -35,11 +41,14 @@ def _dipoles(es, origin):
         return xp.einsum('ijab,xjb->xia', block, x)
 
     first = apply(spin, p)
-    singles = (p+first+apply(2*u-u.swapaxes(2, 3), p)-h @ s+s @ q
+    # The first-order and second-order doubles here couple to the vo
+    # block. The normalization and Gram terms couple to the ov block.
+    sign = -1 if antisymmetric else 1
+    singles = (p+sign*first+sign*apply(2*u-u.swapaxes(2, 3), p)-h @ s+s @ q
                + .5*(apply(spin, first)-oo @ p-p @ vv))
     # The same spatial double occurs in both simultaneous pair
     # orientations. Embed its dual using G^{-1} before folding.
-    d = xp.einsum('xac,ijcb->ijabx', q, t) - xp.einsum('xik,kjab->ijabx', h, t)
+    d = sign*xp.einsum('xac,ijcb->ijabx', q, t) - xp.einsum('xik,kjab->ijabx', h, t)
     doubles = d+d.transpose(1, 0, 3, 2, 4)
     return np.sqrt(2.)*singles.reshape(3, -1).T, np.sqrt(2.)*doubles
 

@@ -9,6 +9,8 @@ with the second-order intermediate state representation (ISR).
 It does not require a list of converged excited states.
 The [two-photon absorption calculation](M3_ADC_TWO_PHOTON.md) uses
 this propagator with a second, excited-state dipole vertex.
+For [Faraday B terms](M3_ADC_MCD_B.md) the magnetic vertex drives
+a static response and the electric equation excludes the final group.
 
 ## Water example
 
