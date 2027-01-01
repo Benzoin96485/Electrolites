@@ -146,12 +146,18 @@ def kernel(mf, distances, directions=None, *, frozen=0, correlation_only=False, 
 
 def _field(ref, u, order, correlation_only):
     """Transport full or correlation-only responses back to the fixed AO basis."""
+    y = r = third = None
     if order == 3:
         x, y, r, third = ref._field_densities(u)
     else:
         x = ref.first(ref.xp.einsum('x,xij->ij', u, ref.dip), pair=False)
         if order == 2:
             y = ref.second(x, x, pair=False)
+    return _components(ref, correlation_only, x, y, r, third)
+
+
+def _components(ref, correlation_only, x, y=None, r=None, third=None):
+    order = 3 if r is not None else 2 if y is not None else 1
     out = [x.d]
     if order > 1:
         out.append(y.d)

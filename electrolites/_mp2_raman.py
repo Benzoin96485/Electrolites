@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ._mp2_vcd import _Response, _bar, _fock, _jk, _one_body, _rotate, _transform
+from ._mp2_vcd import _bar, _fock, _jk, _one_body, _Response, _rotate, _transform
 from ._mp2_vcd_hessian import Curvature, pair_density
 from ._population import host
 
@@ -82,11 +82,14 @@ class Static(_Response):
         p[o, a] = p[a, o].T
         result.relaxed = p
 
-    def first(self, v, *, pair=True):
-        z, _, f = self.orbitals(v)
+    def first(self, v, *, pair=True, eri=None):
+        """Response to a one-body and optional two-body perturbation."""
+        z, _, f = self.orbitals(v if eri is None else v+_fock(eri, self.o, self.xp))
         g = _rotate(self.g, z)
+        if eri is not None:
+            g += eri
         t = self.amplitudes(self._pair(g), f)
-        x = SimpleNamespace(v=v, z=z, f=f, g=g, t=t, tau=_bar(t))
+        x = SimpleNamespace(v=v, z=z, f=f, g=g, t=t, tau=_bar(t), eri=eri)
         self._density(x)
         x.d = x.relaxed+_comm(z, self.full)
         if self.nuclear and pair:
@@ -94,15 +97,18 @@ class Static(_Response):
             x.gamma = pair_density(self, x.relaxed, x.tau)-.5*_rotate(self.gamma, z)
         return x
 
-    def second(self, x, y, *, pair=True):
+    def second(self, x, y, *, pair=True, mixed=None):
         """Include both mixed products, even for two equal field directions."""
         xp, i, a = self.xp, self.i, self.a
         cross = [(x, y), (y, x)]
-        h = xp.zeros_like(self.h)
+        h = xp.zeros_like(self.h) if mixed is None else mixed.copy()
         g = xp.zeros_like(self.g)
         for lft, rgt in cross:
             h += _comm(lft.v+.5*_comm(self.h, lft.z), rgt.z)
-            g += .5*_rotate(lft.g, rgt.z)
+            # An explicit integral derivative carries full weight. Only
+            # the rotation of the original integrals has weight one half.
+            dg = lft.g if lft.eri is None else lft.g+lft.eri
+            g += .5*_rotate(dg, rgt.z)
         z, _, f = self.orbitals(h+_fock(g, self.o, xp))
         g += _rotate(self.g, z)
         rhs = self._pair(g).copy()
