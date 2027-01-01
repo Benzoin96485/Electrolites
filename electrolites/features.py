@@ -220,6 +220,8 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_rotation', 'spinor_rotation',
+         doc='[B02, I06] Rigid spin-rotation and rotational g from a paired Dirac-Coulomb determinant.')
 register('spinor_ssc', 'spinor_ssc',
          doc='[B02, I07] Four-component coupling of nuclear moments with signed isotope factors.')
 register('spinor_london_response', 'spinor_london_response',
@@ -554,6 +556,8 @@ register('moist_hessian', 'moist_hessian',
 register('cosmors', 'cosmors',
          doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
+register('moist_ri', 'moist_ri',
+         doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
