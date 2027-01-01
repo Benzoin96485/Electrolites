@@ -177,7 +177,7 @@ def external(folder, gpu=False):
                                magnitude=_maximum(target))
 
 
-def _gas(atoms, basis, gpu, offset=0.):
+def _gas(atoms, basis, gpu, conv_tol_grad, offset=0.):
     mol = gto.M(atom=atoms, basis=basis, verbose=0)
     xyz = mol.atom_coords()
     xyz[1, 1] += offset
@@ -187,14 +187,24 @@ def _gas(atoms, basis, gpu, offset=0.):
     mf.small_rho_cutoff = 0.
     if gpu:
         mf = mf.to_gpu()
-    mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, 1.e-9, 250
+    mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, conv_tol_grad, 250
     return mf
 
 
-def electronic(basis, gpu):
+def _orbital(m):
+    """Largest final orbital gradient norm over the gas and conductor runs."""
+    norms = []
+    for label in ('gas', 'conductor'):
+        mf = m.scf[label]
+        g = mf.get_grad(mf.mo_coeff, mf.mo_occ, mf.get_fock())
+        norms.append(float((g.conj()*g).real.sum())**.5)
+    return max(norms)
+
+
+def electronic(basis, gpu, conv_tol_grad=1.e-9):
     """Independently rebuild both phases for each displacement."""
     atoms = ['F 0 .11 0; H -.1 -.05 .92', 'O 0 0 .13; H .18 .78 -.46; H .1 -.75 -.43']
-    responses = [geo.segment_response(_gas(a, basis, gpu)) for a in atoms]
+    responses = [geo.segment_response(_gas(a, basis, gpu, conv_tol_grad)) for a in atoms]
     ms = [r['segments'] for r in responses]
     backend = 'gpu' if gpu else 'cpu'
     x = [.3, .7]
@@ -202,12 +212,14 @@ def electronic(basis, gpu):
     g = geo.gsolv_geometry(*responses, backend=backend)
     for j, (species, r) in enumerate(zip(atoms, responses)):
         yield dict(basis=basis, gpu=gpu, species=j, segments=len(ms[j].area),
+                   conv_tol_grad=conv_tol_grad, orbital=_orbital(ms[j]),
                    cphf=r['response_residual'], adjoint=a['adjoint_residual'],
                    grid_margin=a['margins'][j]['bin'], area_margin=r['margins']['anchor'],
                    neutral=_maximum(r['derivatives']['charge'].sum(axis=2)))
         step, accepted = .0001, 0
         for _ in range(10):
-            other = [rs.segments(_gas(species, basis, gpu, u*step)) for u in (1., -1.)]
+            other = [rs.segments(_gas(species, basis, gpu, conv_tol_grad, u*step))
+                     for u in (1., -1.)]
             if not all(_same_cells(ms[j], m) for m in other):
                 step *= .5
                 continue
@@ -220,7 +232,8 @@ def electronic(basis, gpu):
             for key, v in r['derivatives'].items():
                 diff = (getattr(other[0], key)-getattr(other[1], key))/(2.*step)
                 out['segment_'+key] = _maximum(diff-v[1, 1])
-            yield dict(basis=basis, gpu=gpu, species=j, step=step, errors=out)
+            yield dict(basis=basis, gpu=gpu, species=j, step=step,
+                       orbital=max(_orbital(m) for m in other), errors=out)
             accepted += 1
             if accepted == 2:
                 break
@@ -233,18 +246,22 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--basis', default=rs.BASIS)
+    parser.add_argument('--conv-tol-grad', type=float, default=1.e-9,
+                        help='SCF orbital gradient tolerance for the electronic benchmark')
     parser.add_argument('--orca-files', type=Path, nargs='+', help='Instead, replay these '
                         'ORCA 7 solute-in-water jobs with opencosmorspy 1.0.0.')
     parser.add_argument('--orca', type=Path, help='Use openCOSMORS in this ORCA directory '
                         'instead of opencosmorspy for the file checks.')
     args = parser.parse_args()
+    if not np.isfinite(args.conv_tol_grad) or args.conv_tol_grad <= 0.:
+        parser.error('--conv-tol-grad must be positive and finite')
     if args.orca and not args.orca_files:
         parser.error('--orca needs --orca-files')
     if args.orca_files:
         jobs = [native(folder, args.orca.resolve(), args.gpu) if args.orca
                 else external(folder, args.gpu) for folder in args.orca_files]
     else:
-        jobs = [electronic(args.basis, args.gpu)]
+        jobs = [electronic(args.basis, args.gpu, args.conv_tol_grad)]
     for job in jobs:
         for row in job:
             print(json.dumps(row), flush=True)

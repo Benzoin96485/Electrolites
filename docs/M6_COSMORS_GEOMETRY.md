@@ -292,3 +292,29 @@ difference between integral and energy change was below
 7.12e−11 kJ/mol. The independent opencosmorspy values at the two
 central geometries agreed to 8.55e−11 for ln γ and
 4.64e−7 kJ/mol for solvation.
+
+### SCF convergence in the BP86 comparison
+
+The electronic benchmark reports `orbital`, the largest final
+orbital gradient norm across gas and conductor calculations for
+the geometry or pair of displacements. Pass `--conv-tol-grad 1e-11`
+to tighten the SCF orbital gradient tolerance from 1e−9. For the
+A100 BP86 test the tighter tolerance gave the following maximum
+absolute differences against fresh centered stencils. The errors in
+the last three columns have units e/bohr, bohr⁻¹ and kJ/mol/bohr.
+
+| Moving molecule | Step (bohr) | Segment charges | ln γ | ΔG |
+|---|---:|---:|---:|---:|
+| HF | 5e−5 | 3.01e−10 | 5.36e−7 | 5.85e−6 |
+| HF | 2.5e−5 | 3.13e−10 | 1.09e−6 | 5.29e−6 |
+| H₂O | 1e−4 | 6.76e−10 | 7.10e−9 | 3.35e−8 |
+| H₂O | 5e−5 | 1.68e−10 | 1.64e−9 | 8.57e−9 |
+
+The largest CPKS residual was 9.54e−12 Eh/bohr and the liquid
+adjoint residual was below 1e−15. The derivative of the net segment
+charge was below 1.4e−17 e/bohr. At the default SCF tolerance the
+HF solvation errors were 5.41e−7 and 1.59e−4 kJ/mol/bohr at the
+two steps. Dividing small changes between independently converged
+calculations by the displacement amplifies SCF noise. Neither
+a smaller step nor a tighter tolerance guarantees a smaller
+difference in every stencil.
