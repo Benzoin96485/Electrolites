@@ -463,7 +463,10 @@ def test_model_input():
                  lambda: moist.attach(pressure.attach(mf, 1.))):
         with pytest.raises(ValueError):
             call()
-    assert wet.Hessian().base is wet
+    from electrolites import moist_hessian
+    assert isinstance(wet.Hessian(), moist_hessian.Hessian)
+    with pytest.raises(ValueError, match='converge'):
+        wet.Hessian().kernel()
     for call in (wet.TDA, wet.MP2):
         with pytest.raises(NotImplementedError):
             call()

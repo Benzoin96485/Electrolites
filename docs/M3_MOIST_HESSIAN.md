@@ -43,6 +43,16 @@ fourth-order central stencils. Give `step` in bohr and `order=2` or
 `4`. The default `strict_surface=True` checks the active points,
 stationary branches and retained areas on the stencil.
 
+The lower-level `mf.with_solvent.hess(dm)` holds the AO density fixed.
+It returns the solvent contribution alone as a NumPy array with axes
+(atom, atom, xyz, xyz) in Eh/bohr². Native cavity terms are included.
+It accepts a total density or a pair of spin blocks and rebuilds private
+models. It also supports the [isodensity contour](M3_ISODENSITY_HESSIAN.md).
+A separate pressure model, vacuum terms and orbital relaxation enter
+the total SCF Hessian only. For a joint model at fixed density use
+`fixed_derivatives` with `load`. Per-atom radii have separate
+[DRACO drivers](M6_DRACO_HESSIAN.md) for total Hessians.
+
 ## Scope and memory
 
 * [C-PCM, COSMO, IEF-PCM, SS(V)PE, area-based DPCM, SLIC, LPB and NLE](M3_MOIST.md#models)

@@ -822,7 +822,21 @@ class _Continuum:
         return atoms, point, width, field
 
     def hess(self, dm):
-        raise NotImplementedError('no analytic solvent Hessian for these surfaces')
+        """Solvent-only nuclear Hessian at fixed AO density, in Eh/bohr².
+
+        Returns a host array ordered (atom, atom, xyz, xyz). Includes
+        native cavity terms. Use mf.Hessian().kernel() for the relaxed
+        total Hessian, including any pressure attached to the SCF.
+        """
+        if self.radii is not None:
+            raise NotImplementedError(
+                'fixed-density hess(dm) excludes per-atom radii. For a total DRACO '
+                'Hessian use draco_hessian.analyze(mf) with a supported reference')
+        if self.follows_density:
+            from .isodensity_hessian import fixed_derivatives
+        else:
+            from .moist_hessian import fixed_derivatives
+        return fixed_derivatives(dm, solvent=self, max_memory=self.max_memory)['hessian']
 
 
 class Continuum(_Continuum, pcm.PCM):
