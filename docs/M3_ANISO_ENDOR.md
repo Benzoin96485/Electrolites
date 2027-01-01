@@ -9,6 +9,7 @@ extension. [ORCA 7 section 5.23](https://www.faccts.de/docs/orca/7.0/manual/cont
 describes the static EPR tensors used in the last example.
 For time-dependent modulation and two-dimensional nuclear correlations
 with microwave pulses alone see [ESEEM and HYSCORE](M3_ANISO_ESEEM.md).
+For a pair of resolved electron spins see [four-pulse DEER](M3_ANISO_DEER.md).
 
 ```python
 import numpy as np
