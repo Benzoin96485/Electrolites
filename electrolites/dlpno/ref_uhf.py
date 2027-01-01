@@ -69,6 +69,14 @@ def _frozen_core(mol, nd, enabled):
     return nfc
 
 
+def _core_orbitals(mol, S, C, L, frozen_core, nd):
+    """Correlated localized orbitals with more than half their norm in the core."""
+    if frozen_core:
+        return np.zeros(L.shape[1], bool)
+    core = C[:, :min(su.count_frozen_core(mol), nd)]
+    return np.sum((core.T @ S @ L)**2, axis=0) > .5
+
+
 def _reference_fock(mfu, dm, h, xp):
     """Use the supplied spin Hamiltonian for both Fock blocks and E_ref.
 
@@ -155,6 +163,7 @@ class RefUDLPNO:
     hfld_nev = False
     nev_spaces = None
     nev_somo = 'paper'
+    is_core = None
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
@@ -275,6 +284,7 @@ class RefUDLPNO:
         self.nda = nd - nfc
         self.n = n = L.shape[1]
         self.is_somo = np.arange(n) >= self.nda
+        self.is_core = _core_orbitals(mol, S, C, L, self.frozen_core, nd)
         Fav = .5 * (Fa + Fb)
         # Orbitals() builds PAOs against all alpha-occupied orbitals
         orb = su.Orbitals(mol, S, Fav, C, nd + ns, nfc, c_lmo=L)
@@ -424,7 +434,7 @@ class RefUDLPNO:
             D *= .5
         occ, V = _natural_spectrum(D, np.linalg)
         V, select = _prefix_space(D, occ, V)
-        scale = self.opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+        scale = self._pno_scale(x, y, self.opt)
         Vb = U.T @ V                     # PNO vectors in beta-canonical coordinates
         # energy of the first m PNOs (prefix sums)
         M = np.zeros((len(occ), len(occ)))
@@ -441,6 +451,13 @@ class RefUDLPNO:
         Xpno = Xa @ kept                  # PAO-domain coefficients (orthonormal)
         e_trunc = ecum[nfin]
         return e_pair, Xpno, e_pair - e_trunc, amps, (Xa, Xb, U, kept, Vb[:, :nfin])
+
+    def _pno_scale(self, x, y, opt):
+        """Factor of the occupation cut for diagonal and core pairs, as for a closed shell."""
+        scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+        if self.is_core is not None and (self.is_core[x] or self.is_core[y]):
+            scale *= opt['T_CUT_PNO_CORE_SCALE']
+        return scale
 
     def _truncate(self, occ, ecum, e_tot, cut, trace, energy, lag):
         occ_total = occ.sum()
@@ -906,7 +923,7 @@ class RefUDLPNO:
             dens[p] = (Xo, D)
             occ, V = _natural_spectrum(D, np.linalg)
             V, select = _prefix_space(D, occ, V)
-            scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+            scale = self._pno_scale(x, y, opt)
             # pair energy (spin summed, both orders) kept by the first m PNOs
             ks = self.sop_of.get(p, []) + (self.sop_of.get(q, []) if q != p else [])
             ns = len(self._somos(p))
