@@ -28,6 +28,10 @@ sets the magnetic exponent to zero and a positive number specifies a
 Gaussian exponent in bohr⁻². Choose `atoms=()` to omit nuclear sources.
 The ordered subset otherwise defaults to all real nuclei.
 
+For static properties of a paired state at zero electric field,
+[London and RMB derivatives](M6_SPINOR_LONDON_RESPONSE.md) include
+the field dependence of the basis and the two-electron operator.
+
 ## Operators and signs
 
 We use the [one-electron magnetic vertices](M6_SPINOR_MAGNETISM.md)

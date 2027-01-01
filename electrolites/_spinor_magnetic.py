@@ -111,9 +111,11 @@ def _pair_term(system, u, v, si, sj, g, x, y):
     return 1j*xp.einsum('xbaijkl,baijkl->x', g, pair)
 
 
-def _kernels(system, mol, origin, balance, extra=0):
+def _kernels(system, mol, origin, balance, extra=0, *, max_memory=None):
     """Stream one derivative tile for all needed determinant pairs."""
     xp, n = system.xp, system.n
+    if max_memory is None:
+        max_memory = system.max_memory
     labels = []
     if origin is None:
         labels.extend([(0, 0, 'g1', False), (0, 1, 'g1spsp2', False),
@@ -126,7 +128,7 @@ def _kernels(system, mol, origin, balance, extra=0):
         for u, v, name, one_side in labels:
             a, b = 4**u, 4**v
             for atom in range(mol.natm):
-                for si, sj, shells in _tiles(system, atom, 36*a*b, system.max_memory, reserve):
+                for si, sj, shells in _tiles(system, atom, 36*a*b, max_memory, reserve):
                     raw = mol.intor('int2e_'+name, comp=3*a*b, shls_slice=shells)
                     g = xp.asarray(raw).reshape(3, b, a, si.stop-si.start, sj.stop-sj.start, n, n)
                     del raw
