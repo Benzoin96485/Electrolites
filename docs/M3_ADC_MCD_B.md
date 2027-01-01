@@ -5,6 +5,8 @@ Faraday B terms for a closed-shell ground state. Only the final
 singlets need to be solved explicitly. Both the magnetic and
 electric response include every intermediate singlet in the chosen
 valence space, including states beyond the converged window.
+The same constraint on selected states also supports
+[excited-state polarizabilities](M3_ADC_EXCITED_POLARIZABILITY.md).
 For spin-orbit coupling, multiplet splittings and thermal populations
 see the [finite-field model](M3_ADC_MCD_FIELD.md). Its field response
 is restricted to the supplied singlet and triplet windows.

@@ -7,6 +7,8 @@ useful for static tensors, absorption near optical resonances and
 imaginary-frequency integration. The calculation uses strict ADC(2)
 with the second-order intermediate state representation (ISR).
 It does not require a list of converged excited states.
+For an initially excited molecule see
+[excited-state polarizabilities and Stark shifts](M3_ADC_EXCITED_POLARIZABILITY.md).
 The [two-photon absorption calculation](M3_ADC_TWO_PHOTON.md) uses
 this propagator with a second, excited-state dipole vertex.
 The [first hyperpolarizability](M3_ADC_HYPERPOLARIZABILITY.md) uses
