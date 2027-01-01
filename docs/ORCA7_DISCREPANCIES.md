@@ -5165,3 +5165,15 @@ Pauli rotation within 6.29×10⁻¹² cm⁻¹, using the native tables alone.
 All 18 controls terminated successfully. The spectra are invariant
 under these basis changes to print precision. The issue concerns the
 coordinate interpretation of the decomposition in these runs.
+
+## ADC(2) Lanczos exit status with a small search space
+
+In [15 RHF ADC(2) input controls](M3_ADC_LANCZOS.md), water and
+formaldehyde with `DoLanczos true` and `NDav 3` both reached 150
+iterations. The final residuals were 2.70815e−6 and 1.79157e−4, above
+the printed 1e−8 limit. MDCI reported an error in both runs but the
+driver returned status zero. The corresponding Davidson calculations
+and both default-space Lanczos calculations converged. One converged
+exactly at the iteration limit. Require the termination message and
+residual check before using the spectrum. Neither exit code nor
+iteration count alone is conclusive.
