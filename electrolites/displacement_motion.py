@@ -10,7 +10,7 @@ from ._population import array_module, host, real_array
 from ._spinor_second import _basis
 from .isc.somf_gpu import cart_mol
 
-__all__ = ['project', 'kernel', 'spinor', 'Motion', 'SpinorMotion']
+__all__ = ['project', 'kernel', 'spinor', 'Motion', 'SpinorMotion', 'Slabs']
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,91 @@ class Motion:
         vectors are contracted without conjugation or normalization.
         """
         return _polarize(self, polarization, derivative)
+
+    def slabs(self, cuts=None):
+        """Resolve the electronic dipole derivative between sampled planes.
+
+        Distances must be increasing. By default return each adjacent interval.
+        Supply increasing interior plane indices to group cells into slabs.
+        The two outer planes always delimit the result. An empty list gives
+        one slab. The integrated result excludes ionic contributions.
+        """
+        return _slabs(self, cuts)
+
+
+@dataclass(frozen=True)
+class Slabs:
+    """Finite-interval electronic moments with a trailing slab index.
+
+    The amplitude is the derivative of the negative first moment, including
+    moving boundaries. Its leading axis indexes nuclear displacements. The
+    defect is the full electronic derivative minus the integrated sum.
+    """
+
+    boundaries: np.ndarray
+    boundary_derivative: np.ndarray
+    population: np.ndarray
+    population_derivative: np.ndarray
+    reference: np.ndarray
+    amplitude: np.ndarray
+    defect: np.ndarray
+
+    @property
+    def total(self):
+        return self.amplitude.sum(axis=-1)
+
+    @property
+    def strength(self):
+        """Squared modulus of the coherent sum over the sampled range."""
+        return np.abs(self.total)**2
+
+    @property
+    def shares(self):
+        """Signed contributions with half of each cross term per participant."""
+        return (self.amplitude*self.total.conj()[..., None]).real
+
+    def interference(self, i, j):
+        """Full cross term between distinct slabs, without a dense pair array."""
+        for k in (i, j):
+            if (isinstance(k, bool) or not isinstance(k, Integral)
+                    or not 0 <= k < self.amplitude.shape[-1]):
+                raise ValueError('expected an in-range slab index')
+        if i == j:
+            raise ValueError('choose two distinct slabs')
+        return 2*(self.amplitude[..., i]*self.amplitude[..., j].conj()).real
+
+
+def _slabs(line, cuts):
+    a, b = line.reference, line.derivative
+    z = np.asarray(a.distances)
+    if z.ndim != 1 or len(z) < 2 or not np.isfinite(z).all() or not np.all(np.diff(z) > 0.):
+        raise ValueError('expected at least two strictly increasing plane distances')
+    if cuts is None:
+        idx = np.arange(len(z))
+    else:
+        c = host(cuts)
+        if (c.ndim != 1 or (c.size and (c.dtype.kind not in 'iu' or np.any(c < 1)
+                or np.any(c >= len(z)-1) or np.any(c[1:] <= c[:-1])))):
+            raise ValueError('cuts must be increasing interior plane indices')
+        idx = np.concatenate(([0], c.astype(np.intp), [len(z)-1]))
+
+    # Cubic Hermite integration of Q with Q_z = rho. Combine the surface
+    # term -[z Q] with the trapezoid before summing, so a constant tail of
+    # Q cancels exactly. Endpoint derivatives already follow each plane.
+    dz = line.distance_derivative
+    h = np.diff(z)
+    center = .5*(z[1:]+z[:-1])
+    velocity = dz.reshape((len(dz),)+(1,)*(a.charge.ndim-1)+(len(z),))
+    dc = .5*(velocity[..., 1:]+velocity[..., :-1])
+    dh = np.diff(velocity)
+    dq, dr = np.diff(a.charge), np.diff(a.density)
+    moment = -center*dq-h*h*dr/12
+    derivative = (-center*np.diff(b.charge)-dc*dq
+                  -h*h*np.diff(b.density)/12-h*dh*dr/6)
+    ref = np.add.reduceat(moment, idx[:-1], axis=-1)
+    amp = np.add.reduceat(derivative, idx[:-1], axis=-1)
+    return Slabs(z[idx], dz[:, idx], np.diff(a.charge[..., idx]), np.diff(b.charge[..., idx]),
+                 ref, amp, -b.first_moment-amp.sum(axis=-1))
 
 
 def _polarize(line, polarization, derivative):
