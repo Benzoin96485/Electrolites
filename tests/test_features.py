@@ -126,6 +126,7 @@ drivers = {
     'eda_nocv': 'eda',
     'adld': 'interaction_density',
     'oodh': 'OODH',
+    'mp2_density_motion': 'kernel',
     'mp2_hyper_raman': 'kernel',
     'mp2_raman': 'kernel',
     'mp2_vcd': 'kernel',
