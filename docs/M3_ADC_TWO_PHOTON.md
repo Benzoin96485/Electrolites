@@ -60,8 +60,9 @@ from the same parent. The ADC fit can differ from the SCF fit.
   coupling, core projections, higher multipoles, vibronic structure
   and photon flux factors. There is no conversion to a cross section
   in Göppert–Mayer units. Circular inputs select the incoming fields
-  within this electric-dipole model. Two-photon circular **dichroism**
-  additionally requires magnetic-dipole and quadrupole terms.
+  within this electric-dipole model. For [two-photon circular
+  dichroism](M3_ADC_TPCD.md) use `adc_tpcd`, which adds magnetic-dipole
+  and quadrupole terms in the velocity gauge.
 
 ## Tensor and propagation
 

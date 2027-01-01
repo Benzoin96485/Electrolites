@@ -122,12 +122,13 @@ def _recover(system, shifts, solution):
     o, v = system.es._nocc, system.es._nvir
     n = o*v
     z = xp.asarray(shifts)
-    x = xp.empty((len(z), 3, n+n*n), dtype=solution.dtype)
+    width = solution.shape[-1]
+    x = xp.empty((len(z), width, n+n*n), dtype=solution.dtype)
     x[:, :, :n] = solution.swapaxes(1, 2)
-    d = x[:, :, n:].reshape(len(z), 3, o, o, v, v)
+    d = x[:, :, n:].reshape(len(z), width, o, o, v, v)
     for c, _, gap, source, _, (i, j, lo, hi) in system.rows():
         tile = (source-c @ solution)/(gap[None, :, None]-z[:, None, None])
-        rows = tile.swapaxes(1, 2).reshape(len(z), 3, hi-lo, v)
+        rows = tile.swapaxes(1, 2).reshape(len(z), width, hi-lo, v)
         d[:, :, i, j, lo:hi] = rows
         if i != j:
             d[:, :, j, i, :, lo:hi] = rows.swapaxes(-1, -2)
