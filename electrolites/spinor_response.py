@@ -134,6 +134,23 @@ def _density(rot, w):
     return rot.v @ x @ adjoint(rot.o) + rot.o @ y.swapaxes(1, 2) @ adjoint(rot.v)
 
 
+def _prepare(state, negative, origin, max_memory, output):
+    """Share the Jacobian, electric operators and workspace checks."""
+    sys = state._system
+    xp, k, m = sys.xp, sys.nelec, sys.m
+    origin = sys.origin if origin is None else fixed._vector(origin, 'origin')
+    budget = sys.max_memory if max_memory is None else fixed._positive(max_memory, 'max_memory')
+    dim = 2*((1+negative)*m-k)*k
+    reserve = output+16*(3*dim**2+48*dim+96*m*m)
+    d, block = newton._setup(state, budget, reserve=reserve, dimension=dim, task='response')
+    rot, stationarity = _rotations(sys, d, negative)
+    if dim:
+        h, symmetry = rot.hessian(block)
+    else:
+        h, symmetry = xp.empty((0, 0)), 0.
+    return rot, stationarity, h, symmetry, _electric(sys, origin)
+
+
 def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, density=False,
            max_memory=None):
     """Solve fully coupled Dirac-Coulomb TDHF on a converged x2c_spinor.Result.
@@ -152,19 +169,11 @@ def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, densi
     negative = fixed._boolean(negative, 'negative')
     density = fixed._boolean(density, 'density')
     sys = state._system
-    xp, k, m = sys.xp, sys.nelec, sys.m
-    origin = sys.origin if origin is None else fixed._vector(origin, 'origin')
-    budget = sys.max_memory if max_memory is None else fixed._positive(max_memory, 'max_memory')
-    dim = 2*((1+negative)*m-k)*k
+    xp, m = sys.xp, sys.m
     output = freq.size*(16*(9+12*m*m*density)+32)
-    reserve = output+16*(3*dim**2+48*dim+96*m*m)
-    d, block = newton._setup(state, budget, reserve=reserve, dimension=dim, task='response')
-    rot, stationarity = _rotations(sys, d, negative)
-    if dim:
-        h, symmetry = rot.hessian(block)
-    else:
-        h, symmetry = xp.empty((0, 0)), 0.
-    q = _source(rot, _electric(sys, origin))
+    rot, stationarity, h, symmetry, r = _prepare(state, negative, origin, max_memory, output)
+    dim = len(h)
+    q = _source(rot, r)
     alpha = xp.empty((freq.size, 3, 3), dtype=xp.complex128)
     dm = xp.zeros((freq.size, 3, 2*m, 2*m), dtype=xp.complex128) if density else None
     residual, nullity = np.empty(freq.size), np.empty(freq.size, dtype=int)

@@ -251,6 +251,13 @@ class Result:
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
                       density=density, max_memory=max_memory)
 
+    def quadratic(self, frequency=(0., 0.), *, damping=0., negative=True, origin=None,
+                  density=False, max_memory=None):
+        """First hyperpolarizability for two incoming electric fields in atomic units."""
+        from .spinor_quadratic import kernel
+        return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
+                      density=density, max_memory=max_memory)
+
     def gradient(self, atoms=None, *, components=False, translation=True):
         """Stationary Dirac-Coulomb nuclear derivatives in Eh/bohr.
 
