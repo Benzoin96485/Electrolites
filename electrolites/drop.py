@@ -20,6 +20,7 @@ from scipy.spatial import cKDTree
 from scipy.special import erf, erfc
 
 from ._cfc import CFC, options as _cfc_options
+from .moist_radii import RadiiSet
 
 #: numbers per array in one block of points times atoms
 BLOCK = 2_000_000
@@ -408,9 +409,24 @@ def _softmax(phi, g, tau):
     return (g*soft, (g*soft)[:, :, None]*(soft[:, None]-eye)/tau, soft[:, :, None]*eye)
 
 
-def _iswig_cutoffs(cut_f, cut_a, *, method='ISWIG', radii=None):
+def _named_radii(mol, table, method, scale, probe):
+    if not isinstance(table, RadiiSet):
+        return None
+    if scale != 1.2 or probe:
+        raise ValueError('a RadiiSet replaces vdw_scale and r_probe')
+    values = table.resolve(mol)
+    if method == 'SWIG':
+        by_element = dict(zip(mol.elements, values))
+        if any(by_element[e] != x for e, x in zip(mol.elements, values)):
+            raise ValueError('SWIG requires one radius per element, use ISWIG for atom overrides')
+    return values
+
+
+def _iswig_cutoffs(cut_f, cut_a, *, method='ISWIG', radii=None, table=None):
     """Select the explicit MOIST policy independently of PySCF and DRACO."""
     if cut_f is None and cut_a is None:
+        if method.upper() == 'ISWIG' and isinstance(table, RadiiSet):
+            return 1.e-10, 0.
         return None, None
     if method.upper() != 'ISWIG' or radii is not None:
         raise ValueError('cut_f and cut_a require fixed-radius ISWIG')
@@ -940,8 +956,10 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
                  cut_f=None, cut_a=None, cfc=None):
     """Build DROP, CFC-DROP, ISODENSITY, ISWIG or SWIG.
 
-    table : radii in bohr by nuclear charge; by default ``scale`` times the
-    modified Bondi radii of PySCF plus ``probe`` (Angstrom).
+    table : radii in bohr by nuclear charge, or a moist_radii.RadiiSet
+    for MOIST parameters and fixed atom overrides. A RadiiSet on iSwiG
+    selects MOIST screening. The default is ``scale`` times the modified
+    Bondi radii of PySCF plus ``probe`` (Angstrom).
     radii : one radius per atom (bohr) instead, for DROP, CFC-DROP and ISWIG.
     cfc : optional mapping of a1, a2, c or a triple for CFC-DROP. This
         surface defaults to scheme='ORCA7' and wleb_prune=2.
@@ -958,12 +976,21 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         table = scale*modified_Bondi+probe/tables.BOHR
     method, cfc, scheme, wleb_prune = _cfc_options(method, cfc, blend, scheme, wleb_prune)
     _pruning(wleb_prune, drop_tolerance, scheme, method)
-    cut_f, cut_a = _iswig_cutoffs(cut_f, cut_a, method=method, radii=radii)
+    fixed = _named_radii(mol, table, method, scale, probe)
+    if fixed is not None and radii is not None:
+        raise ValueError('choose fixed or geometry-dependent radii')
+    cut_f, cut_a = _iswig_cutoffs(cut_f, cut_a, method=method, radii=radii, table=table)
+
+    def atom_radii():
+        if fixed is not None:
+            return fixed
+        return [table[nuclear_charge(e)] for e in mol.elements]
+
     if (width_table != 'jcp2005' or switch_cutoff is not None) and (
             method != 'ISWIG' or radii is None):
         raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
     if method in ('DROP', 'CFC-DROP'):
-        rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
+        rad = atom_radii() if radii is None else radii
         if method == 'CFC-DROP':
             return project(CFC(mol.atom_coords(), rad, *cfc), points, scheme=scheme,
                            wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
@@ -974,8 +1001,8 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         from . import isodensity
         if dm is None or blend is not None or radii is not None:
             raise ValueError('an isodensity surface needs a density matrix and takes neither a '
-                             'blend nor radii per atom')
-        return isodensity.build(mol, dm, [table[nuclear_charge(e)] for e in mol.elements], points,
+                             'blend nor geometry-dependent radii')
+        return isodensity.build(mol, dm, atom_radii(), points,
                                 rho0=isodensity.DENSITY if rho0 is None else rho0,
                                 scheme=scheme or 'DROP', xp=xp,
                                 wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
@@ -991,8 +1018,9 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         return spheres(mol.atom_coords(), radii, points, width_table=width_table,
                        switch_cutoff=switch_cutoff)
     if cut_f is not None:
-        rad = [table[nuclear_charge(e)] for e in mol.elements]
-        return spheres(mol.atom_coords(), rad, points, cut_f=cut_f, cut_a=cut_a)
+        return spheres(mol.atom_coords(), atom_radii(), points, cut_f=cut_f, cut_a=cut_a)
+    if fixed is not None:  # PySCF SwiG accepts one value per element.
+        table = {nuclear_charge(e): x for e, x in zip(mol.elements, fixed)}
     out = Spheres(gen_surface(mol, ng=points, rad=table, surface_discretization_method=method))
     out.update(method=method, mean_curvature=1./out['R_vdw'],
                geometric_area=out['weights']*out['R_vdw']**2)

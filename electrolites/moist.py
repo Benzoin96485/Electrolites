@@ -571,7 +571,9 @@ class _Continuum:
                 raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
             from ._cpcm_widths import scale
             scale(width_table, gen_grid.LEBEDEV_ORDER[lebedev_order], switch_cutoff)
-        self.cut_f, self.cut_a = drop._iswig_cutoffs(cut_f, cut_a, method=cavity, radii=radii)
+        drop._named_radii(self.mol, radii_table, cavity, vdw_scale, r_probe)
+        self.cut_f, self.cut_a = drop._iswig_cutoffs(
+            cut_f, cut_a, method=cavity, radii=radii, table=radii_table)
         drop._pruning(wleb_prune, drop_tolerance, scheme, cavity)
         self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
         self.width_table, self.switch_cutoff = width_table, switch_cutoff
@@ -1022,7 +1024,8 @@ def _separate_geometry(source, target):
     # reset(mol) mutates these helpers in place. A shared fit or grid
     # would evaluate the gas Hessian at the solution's coordinates.
     if source is not target:
-        for key in ('with_solvent', 'with_df', 'grids', 'nlcgrids', 'cphf_grids', '_numint'):
+        for key in ('with_solvent', 'with_pressure', 'with_df', 'grids', 'nlcgrids',
+                    'cphf_grids', '_numint'):
             helper = getattr(source, key, None)
             if helper is not None and getattr(target, key, None) is helper:
                 setattr(target, key, copy(helper))
@@ -1139,7 +1142,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
         see ``drop.SCHEMES``.
     lebedev_order (29, 302 points), vdw_scale (1.2), r_probe (Angstrom),
-    radii_table (bohr, by nuclear charge) : as in PySCF's PCM.
+    radii_table : a table (bohr, by nuclear charge) as in PySCF's PCM,
+        or a moist_radii.RadiiSet with fixed per-atom overrides. A RadiiSet
+        also selects MOIST's iSwiG screening when no cutoff was specified.
     radii : geometry-dependent radii instead of the table,
         a function of the molecule that returns the radii of the atoms (bohr) and a
         function from dE/dR to the nuclear gradient.
