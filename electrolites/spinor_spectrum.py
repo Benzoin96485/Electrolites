@@ -166,6 +166,40 @@ def _refine(h, energy, vec):
     energy[:] = host(e)
 
 
+def _polish(h, u, index, epsilon):
+    """Correct an isolated doublet by a constrained inverse iteration.
+
+    This deals with very tight nuclear functions when the absolute
+    scale of the full spectrum obscures the low-energy eigenvectors.
+    A rank-two unitary reflector transports the entire complement.
+    """
+    xp = array_module(h)
+    o = u[:, index:index+2]
+    n = len(h)
+    b = xp.empty((n+2, n+2), dtype=h.dtype)
+    b[:n, :n] = h
+    axis = xp.arange(n)
+    b[axis, axis] -= epsilon
+    b[:n, n:] = o
+    b[n:, :n] = adjoint(o)
+    b[n:, n:] = 0.
+    w = xp.max(abs(b), axis=1)**-.5
+    b *= w[:, None]
+    b *= w
+    rhs = xp.zeros((n+2, 2), dtype=h.dtype)
+    rhs[:n] = epsilon*o - h @ o
+    step = (w[:, None]*xp.linalg.solve(b, w[:, None]*rhs))[:n]
+    if not float(xp.linalg.norm(step)) < .01:
+        raise ArithmeticError('ill-resolved initial Dirac subspace')
+    a = o+step
+    root = xp.linalg.cholesky(adjoint(a) @ a)
+    corrected = a @ xp.linalg.inv(adjoint(root))
+    both = o+corrected
+    y = xp.linalg.inv(adjoint(both) @ o)
+    u -= (both @ y) @ (adjoint(both) @ u)
+    return .5*float(xp.trace(adjoint(o) @ (h @ o)).real)
+
+
 def _states(sys, pair):
     xp = sys.xp
     n, c = sys.m, sys.c
@@ -183,6 +217,16 @@ def _states(sys, pair):
         raise ValueError('choose a pair isolated from all other levels')
     o = u[:, i:i+2]
     residual = float(xp.linalg.norm(sys.h@o-eps*o))
+    if residual > 2.e-3*tol:
+        for _ in range(3):
+            eps = _polish(sys.h, u, i, eps)
+            residual = float(xp.linalg.norm(sys.h@o-eps*o))
+            if residual < 2.e-3*tol:
+                break
+        defect = adjoint(o) @ u
+        defect[:, i:i+2] -= xp.eye(2)
+        if not float(xp.linalg.norm(defect)) < 1.e-10:
+            raise ArithmeticError('lost orthogonality in the Dirac subspace')
     if not residual < tol:
         raise ArithmeticError('inaccurate Dirac eigenvectors')
     rest = np.r_[0:i, i+2:len(e)]

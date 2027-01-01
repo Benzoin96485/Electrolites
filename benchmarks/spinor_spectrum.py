@@ -72,7 +72,7 @@ def _integral(a, left, right, rank):
     return out
 
 
-def _radial(z, a, kappa):
+def _radial(z, a, kappa, speed=C):
     """Single angular momentum block in its normalized nonorthogonal metric."""
     large, small = _shell(a, kappa)
     s = _integral(a, large, large, 0)
@@ -80,7 +80,7 @@ def _radial(z, a, kappa):
     v = -z*_integral(a, large, large, -1)
     w = -z*_integral(a, small, small, -1)
     metric = la.block_diag(s, t)
-    h = np.block([[v, C*t], [C*t, w-2*C*C*t]])
+    h = np.block([[v, speed*t], [speed*t, w-2*speed*speed*t]])
     scale = 1./np.sqrt(np.diag(metric))
     d = np.outer(scale, scale)
     return h*d, metric*d, scale
