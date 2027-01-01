@@ -10,6 +10,8 @@ observable tells which modes are visible. The slowest population mode
 can have zero magnetic weight.
 [Reversal paths](M3_MAGRELAX_PATHWAYS.md) resolve hitting probabilities,
 directed currents and first-passage times between specified spin states.
+[Pulsed fields and hysteresis](M3_MAGRELAX_HYSTERESIS.md) propagate the
+same thermal rates and resolve the work and heat of a field cycle.
 
 ## A reproducible calculation
 
