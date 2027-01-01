@@ -38,10 +38,13 @@ def test_full_device(frozen, basis, monkeypatch):
 
 def test_native():
     mol = gto.M(atom=demo.PEROXIDE, unit='Bohr', basis='6-31g', verbose=0)
-    mf = scf.RHF(mol).to_gpu().run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+    # Do not gate on differences of ~150 Eh energies down to 1e-13.
+    # Check the orbital stationarity directly as well as SCF convergence.
+    mf = scf.RHF(mol).to_gpu().run(conv_tol=2.e-11, conv_tol_grad=1.e-9)
     assert mf.converged and isinstance(mf.mo_coeff, cp.ndarray)
     ref = demo.solve(mol)
     a, b = [mv.tensors(f, frozen=2) for f in (mf, ref)]
+    assert a['canonical_residual'] < 1.e-8
     for key in ('gradient', 'apt', 'aat', 'apt_velocity', 'dipole', 'e_corr'):
         assert_allclose(a[key], b[key], atol=3.e-7, rtol=0.)
     assert a['response_residual'] < 1.e-8

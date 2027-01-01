@@ -48,7 +48,7 @@ def solve(mol, h=None, dm=None):
     return mf
 
 
-def determinants(mf, frozen=0, *, phase=None):
+def determinants(mf, frozen=0, *, phase=None, eri=None):
     """Normalized spin-string coefficients. Replacement slots retain their order."""
     mol = mf.mol
     no = mol.nelectron//2
@@ -57,7 +57,9 @@ def determinants(mf, frozen=0, *, phase=None):
         c = c*np.exp(1j*np.asarray(phase))
     o, v = c[:, frozen:no], c[:, no:]
     delta = e[frozen:no, None]-e[no:]
-    g = np.einsum('pqrs,pa,qi,rb,sj->ijab', mol.intor('int2e'), v.conj(), o,
+    if eri is None:
+        eri = mol.intor('int2e')
+    g = np.einsum('pqrs,pa,qi,rb,sj->ijab', eri, v.conj(), o,
                   v.conj(), o, optimize=True)
     t = g/(delta[:, None, :, None]+delta[None, :, None, :])
     indices = np.arange(no)
@@ -83,11 +85,13 @@ def determinants(mf, frozen=0, *, phase=None):
     return mol, c, np.asarray(rows), w/np.linalg.norm(w)
 
 
-def overlap(left, right):
+def overlap(left, right, *, metric=None):
     """Independent alpha and beta minors of the cross-geometry AO overlap."""
     m, c, rows, w = left
     n, u, cols, v = right
-    s = c.conj().T @ gto.intor_cross('int1e_ovlp', m, n) @ u
+    if metric is None:
+        metric = gto.intor_cross('int1e_ovlp', m, n)
+    s = c.conj().T @ metric @ u
     d = np.linalg.det(s[rows[:, None, :, None], cols[None, :, None, :]])
     return np.vdot(w, d @ v @ d.T)
 

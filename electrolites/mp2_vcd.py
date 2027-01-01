@@ -8,31 +8,36 @@ from ._population import host, real_array
 __all__ = ['tensors', 'kernel']
 
 
-def _analyze(mf, frozen, origin, hessian):
+def _analyze(mf, frozen, origin, hessian, gauge):
+    if gauge not in ('common', 'london'):
+        raise ValueError("gauge must be 'common' or 'london'")
     point = real_array(np, host(origin), 'origin')
     if point.shape != (3,):
         raise ValueError('use three Cartesian coordinates for the magnetic origin')
     with _origin(mf.mol):
         ref = _Response(mf, frozen, hessian)
         if not hessian:
-            return ref.tensors(point)
+            return ref.tensors(point, gauge=gauge)
         from ._mp2_vcd_hessian import Curvature
         curvature = Curvature(ref)
-        result = ref.tensors(point, curvature)
+        result = ref.tensors(point, curvature, gauge=gauge)
         force_constants, asymmetry = curvature.kernel()
         return dict(**result, hessian=force_constants, hessian_asymmetry=asymmetry)
 
 
-def tensors(mf, *, frozen=0, origin=(0., 0., 0.)):
+def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common'):
     """MP2 polar and axial tensors in atomic units, including nuclei.
 
     Supply a canonical RHF reference, a count of frozen occupied orbitals,
     and a fixed magnetic origin in bohr. Arrays use (atom, displacement,
     field) order. The magnetic and momentum overlaps use a normalized sum
     of the reference and its first-order doubles. The length-gauge APT is
-    an energy derivative. No Hessian is constructed.
+    an energy derivative. `apt_expectation` uses the normalized state.
+    With `gauge='london'`, the AO phase follows each center and the
+    origin-shift law uses `apt_expectation`. With `gauge='common'` it
+    uses `apt_velocity`. No Hessian is constructed.
     """
-    return _analyze(mf, frozen, origin, False)
+    return _analyze(mf, frozen, origin, False, gauge)
 
 
 def _invariant(length, velocity):
@@ -45,13 +50,16 @@ def _invariant(length, velocity):
     return value, defined
 
 
-def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), mass=None, cutoff=0.):
+def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), gauge='common',
+           mass=None, cutoff=0.):
     """Compute IR and VCD spectra with an analytic MP2 or supplied Hessian.
 
     Supply masses in amu and a nonnegative cutoff in cm^-1. Each of
-    `length` and `velocity` follows vibrations.vcd_modes. In a finite
-    basis only the velocity and `rotatory_strength_lgoi` results are
-    invariant to a shift of the magnetic origin. `lgoi_defined` flags
+    `length`, `velocity` and `expectation` follows vibrations.vcd_modes.
+    With `gauge='london'` the `expectation` strengths are origin
+    invariant and the common-origin LG(OI) fields are omitted. With
+    `gauge='common'` the velocity and `rotatory_strength_lgoi` results
+    are invariant to a shift of the magnetic origin. `lgoi_defined` flags
     modes with a resolved velocity direction. The strength is NaN when
     that direction vanishes but the length transition is bright.
 
@@ -59,11 +67,14 @@ def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), mass=None, cutoff
     dense contractions on the RHF backend. See docs/M3_MP2_VCD.md.
     """
     from .vibrations import vcd_modes
-    result = _analyze(mf, frozen, origin, hessian is None)
+    result = _analyze(mf, frozen, origin, hessian is None, gauge)
     if hessian is None:
         hessian = result['hessian']
-    length, velocity = (vcd_modes(mf.mol, hessian, result[key], result['aat'],
-                                  mass=mass, cutoff=cutoff) for key in ('apt', 'apt_velocity'))
-    value, defined = _invariant(length, velocity)
-    return dict(**result, length=length, velocity=velocity, rotatory_strength_lgoi=value,
-                lgoi_defined=defined)
+    for name, key in [('length', 'apt'), ('velocity', 'apt_velocity'),
+                      ('expectation', 'apt_expectation')]:
+        result[name] = vcd_modes(mf.mol, hessian, result[key], result['aat'],
+                                 mass=mass, cutoff=cutoff)
+    if gauge == 'common':
+        value, defined = _invariant(result['length'], result['velocity'])
+        result.update(rotatory_strength_lgoi=value, lgoi_defined=defined)
+    return result
