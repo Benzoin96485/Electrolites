@@ -293,6 +293,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [GFN real-space densities](docs/M6_GFN_FOD_GRID.md) | `gfn.GFN` [E] | Map valence, spin and fractional occupation densities and their temperature response to points or cube files. |
 | [GFN electric response](docs/M6_GFN_ELECTRIC.md) | `gfn.GFN` [E] | Calculate finite-field free energies, gradients and canonical polarizabilities with frozen or relaxed solvent response. |
 | [GFN quadratic fields](docs/M6_GFN_QFIELD.md) | `gfn.GFN` [E] | Calculate gradients and the full response to three uniform and six quadratic field components. |
+| [GFN first hyperpolarizability](docs/M6_GFN_HYPER.md) | `gfn.GFN` [E] | Compute static first hyperpolarizability with thermal occupations and coupled solvent response. |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
 | [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas, [ALPB](docs/M6_GFN0_ALPB.md) and [the xTB `--cosmo` P16 model](docs/M6_GFN0_COSMO.md), charge equilibration, EEQ stability diagnostics, orbitals and analytic gradients on CPU and CUDA |
@@ -430,6 +431,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [ADC two-photon absorption](docs/M3_ADC_TWO_PHOTON.md) | `adc_two_photon.analyze` [E] | Resolve equal or unequal photon energies, final-state transition tensors and polarized two-photon strengths. |
 | [ADC first hyperpolarizability](docs/M3_ADC_HYPERPOLARIZABILITY.md) | `adc_hyperpolarizability.run` [E] | Calculate real or damped two-frequency nonlinear response in the full singlet space. |
 | [ADC elastic and inelastic light scattering](docs/M3_ADC_LIGHT_SCATTERING.md) | `adc_light_scattering.analyze` [E] | Resolve incident and scattered polarization with both photon time orderings or a rotating-wave approximation. |
+| [ADC second hyperpolarizability](docs/M3_ADC_SECOND_HYPERPOLARIZABILITY.md) | `adc_second_hyperpolarizability.run` [E] | Evaluate the 81-component cubic electric response, including permutation and normalization terms. |
 | [ADC Faraday B terms](docs/M3_ADC_MCD_B.md) | `adc_mcd_b.analyze` [E] | Resolve small denominators in the full singlet space and calculate the signed field derivative of absorption. |
 | [ADC finite-field dichroism](docs/M3_ADC_MCD_FIELD.md) | `mcd.from_adc` [E] | Build magnetic circular dichroism spectra from valence or core singlet and triplet roots, spin-orbit coupling and Zeeman mixing. |
 | [Resonant ADC(2) X-ray scattering](docs/M3_ADC_RIXS.md) | `adc_rixs.analyze`, `amplitudes`, `spectrum` [E] | Coherent electric-dipole scattering through selected neutral core states. Polarizations, elastic and inelastic terms, energy loss or emission grids. |
@@ -564,6 +566,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA in vacuum and [equilibrium C-PCM](docs/M3_NMR_CPCM.md) |
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including [equilibrium C-PCM rotation](docs/M3_SPINROT_PCM.md) for all-electron solutes and [scalar ECP paths](docs/M3_MAGNETIC_ECP.md) for magnetizabilities |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
+| [EDA fragment optimization](docs/M3_EDA_PREPARATION.md) | `eda_nocv.eda` [E] | Optimize isolated fragments in their own basis with or without counterpoise in the interaction. |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CC3 and CCSDT-1a, -1b, -2, -3 and -4](docs/M6_APPROX_GRAD.md) | `projected_grad.kernel(calc)`, `integral_derivatives` [E] | Analytic gradients and relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and CUDA. The two-electron derivatives need not obey density contraction identities. |
 | [CISDT, CCSDT and CCSDTQ ground-state derivatives](docs/M6_PROJECTED_GRAD.md) | `projected_grad.kernel(calc)`, `make_rdm12s` [E] | Analytic nuclear gradients, relaxed AO densities and dipoles, fixed-orbital spin 1- and 2-RDMs. RHF, UHF and high-spin ROHF |
@@ -634,6 +637,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Optically detected magnetic resonance](docs/M3_ANISO_ODMR.md) | `aniso_odmr.ODMR` [E] | Predict fluorescence with incoherent pumping, hyperfine structure and a continuous microwave field. |
 | [Pulsed ODMR](docs/M3_ANISO_PULSED_ODMR.md) | `aniso_pulsed_odmr.PulsedODMR` [E] | Set the carrier phase and duration of each microwave pulse and integrate fluorescence in a delayed gate. |
 | [Optical nuclear polarization](docs/M3_ANISO_OPTICAL_POLARIZATION.md) | `aniso_optical_polarization.Polarizer` [E] | Model nuclear polarization during optical pumping and compare full and electron-conditioned signals. |
+| [Optical nuclear free induction](docs/M3_ANISO_OPTICAL_FID.md) | `aniso_optical_fid.OpticalFID` [E] | Simulate preparation, dark evolution and finite optical readout of nitrogen nuclear spins. |
+| [Finite-pulse magnetometry](docs/M3_ANISO_DD_SENSING.md) | `aniso_dd_sensing.Magnetometer` [E] | Resolve field phase, pulse duration and harmonic response using a filter and a direct time evolution. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
