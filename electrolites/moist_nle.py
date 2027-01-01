@@ -81,7 +81,7 @@ def parameter_derivatives(mf):
             or not getattr(mf, 'converged', False) or getattr(solvent, 'frozen', False)
             or not solvent.equilibrium_solvation):
         raise ValueError('parameter derivatives require a converged equilibrium NLE reference')
-    medium = type(solvent)(mf.mol, **solvent.settings())
     dm = mf.make_rdm1()
+    medium = solvent._fresh(mf)
     medium._follow(dm)
     return _derivatives(medium, *medium._solute(dm))

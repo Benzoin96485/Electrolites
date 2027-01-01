@@ -45,6 +45,11 @@ class ValenceContinuum(Continuum):
             options.setdefault('nle_source', 'mixed')
         super().__init__(mol, method=METHODS[model], eps=EPS.get(solvent, solvent), **options)
 
+    def _fresh(self, mf):
+        # The input molecule can use an unrelated AO basis. Rebuild the
+        # valence contractions, effective cores and shared surface settings.
+        return mf._surface_models(electronic=True)[1]
+
     def _core_charges(self):
         return self.core
 

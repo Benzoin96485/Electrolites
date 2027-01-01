@@ -117,6 +117,16 @@ on the selected device. Memory must accommodate the dense surface
 operators, packed integral blocks and differentiation graph. The
 electronic Lagrangian supplies the energy-weighted metric term once.
 
+## Material derivatives
+
+Use `moist_lpb.parameter_derivatives(mf)` or
+`moist_nle.parameter_derivatives(mf)` with the converged `GFN` object.
+They rebuild an independent valence AO solvent and apply the
+[LPB](M3_MOIST_LPB.md) or [NLE](M3_MOIST_NLE.md) adjoint to the
+stationary density. The LPB `temperature` derivative holds the electronic
+temperature fixed. A solvent-independent vacuum energy at the same
+pressure has zero derivative with respect to these material parameters.
+
 ## Spin branch controls
 
 A native spGFN2 OH calculation at 300 K can converge to the nearly

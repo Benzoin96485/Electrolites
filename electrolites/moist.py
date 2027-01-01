@@ -736,6 +736,10 @@ class _Continuum:
         return self
 
     # ---- solute potential ---------------------------------------------------
+    def _fresh(self, mf):
+        """Independent solvent at the current solute geometry for response."""
+        return type(self)(mf.mol, **self.settings())
+
     def _core_charges(self):
         """Effective nuclear charges consistent with the electronic AO density."""
         return self.mol.atom_charges().astype(float)
