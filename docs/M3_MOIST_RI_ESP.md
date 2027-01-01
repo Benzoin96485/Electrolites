@@ -228,3 +228,10 @@ directional derivatives differ from central differences by at most
 auxiliary basis objects for each geometry. Other checks use a direct unpacked AO map,
 nonsymmetric perturbations, auxiliary-shell blocking, Cartesian basis
 functions, surface motion and translation invariance.
+
+The same 30 comparisons on an A100 reproduce the native totals within
+9.93e−11 Eh, medium energies within 9.26e−12 Eh and reported gradients
+within 7.46e−10 Eh/bohr. The largest deviations in the AO density,
+point potential, energy weight and separate apparent charge are
+2.37e−9, 1.07e−9, 5.59e−10 and 5.02e−10. Single-reference runs used
+19–34 potential updates and all rebuilt only on update 1.
