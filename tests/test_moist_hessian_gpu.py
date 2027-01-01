@@ -34,13 +34,14 @@ def test_equilibrium(spin, options):
     for key in ('hessian', 'gradient', 'dipole_derivative'):
         assert isinstance(result[key], np.ndarray)
         np.testing.assert_allclose(result[key], ref[key], atol=3.e-6, rtol=0.)
-    for key in ('hessian', 'fock', 'fock1', 'density_kernel'):
+    for key in ('hessian', 'fock', 'fock1'):
         np.testing.assert_allclose(result['fixed'][key], ref['fixed'][key], atol=5.e-7, rtol=0.)
     sample = cp.asarray(np.random.default_rng(33).normal(size=(2, 3, mol.nao, mol.nao)))
     action = result['fixed']['response']
     device = action(sample)
     assert isinstance(device, cp.ndarray)
     np.testing.assert_allclose(device.get(), action(sample.get()), atol=1.e-11)
+    np.testing.assert_allclose(device.get(), ref['fixed']['response'](sample.get()), atol=1.e-7)
     if options['model'] != 'mix':
         np.testing.assert_allclose(device.get(), gpu.with_solvent._B_dot_x(sample).get(),
                                    atol=1.e-10)

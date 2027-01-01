@@ -175,7 +175,7 @@ def _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, lab
     # derivative once in H1 and its density derivative once per Krylov step.
     bare, reaction = scf.bare(mf), fixed['response']
     xp = array_module(bare.mo_coeff)
-    if xp is not np:
+    if xp is not np and 'density_kernel' in fixed:
         # Transfer the dense kernel once, then release the device copy at
         # the end of this solve. The returned public action stays portable.
         z = contour.Coordinates(mf.mol)

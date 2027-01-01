@@ -35,12 +35,16 @@ def test_joint_derivatives(model, cavity, point):
 
     s = medium(mol)
     out = hess.fixed_derivatives(np.stack((.6*dm, .4*dm)), solvent=s)
-    assert s.model is None
+    assert s.model is None and 'density_kernel' not in out
+    dense = hess.fixed_derivatives(dm, solvent=s, dense=True)
+    for key in ('hessian', 'fock1'):
+        np.testing.assert_allclose(out[key], dense[key], atol=1.e-10, rtol=0.)
     assert out['fixed_asymmetry'] < 1.e-8
     assert abs(out['fock1'].sum(axis=0)).max() < 1.e-8
     s.kernel(dm)
     batch = np.stack((dp, dm-dp, dm))
     np.testing.assert_allclose(out['response'](batch), s._B_dot_x(batch), atol=1.e-10)
+    np.testing.assert_allclose(out['response'](batch), dense['response'](batch), atol=1.e-10)
     target = joint(out, dx, dp)
     direction = np.r_[dx.ravel(), dp.ravel()]
 
@@ -118,8 +122,41 @@ def test_dielectric_limits():
     high = [hess.fixed_derivatives(dm, solvent=moist.Continuum(mol, name, np.inf,
                                                               lebedev_order=7))
             for name in ('COSMO', 'C-PCM')]
-    for key in ('hessian', 'fock1', 'density_kernel'):
+    for key in ('hessian', 'fock1'):
         np.testing.assert_allclose(high[0][key], high[1][key], atol=1.e-11)
+
+
+def test_low_memory_action():
+    mol = gto.M(atom='H 0 0 0; H 0 .1 .8', basis='cc-pvtz', verbose=0)
+    dm = scf.RHF(mol).run().make_rdm1()
+    s = moist.Continuum(mol, 'IEFPCM', cavity='ISWIG', lebedev_order=5)
+    with pytest.raises(MemoryError, match='packed'):
+        hess.fixed_derivatives(dm, solvent=s, max_memory=5., dense=True)
+    out = hess.fixed_derivatives(dm, solvent=s, max_memory=5.)
+    assert 'density_kernel' not in out
+    s.kernel(dm)
+    np.testing.assert_allclose(out['response'](dm), s._B_dot_x(dm), atol=1.e-10)
+    with pytest.raises(ValueError, match='total AO'):
+        out['response'](np.eye(2))
+    with pytest.raises(NotImplementedError, match='real'):
+        out['response'](dm+0.j)
+
+
+@pytest.mark.parametrize('mixed', [False, True])
+def test_pressure_and_nonelectrostatic_response(mixed):
+    mol = molecule()
+    dm = scf.RHF(mol).run().make_rdm1()
+    opts = dict(method='NLE', eps_inf=2., correlation_length=5., nle_source='mixed') if mixed else {}
+    s = moist.Continuum(mol, **opts, nonelectrostatic='water', lebedev_order=11)
+    load = pressure.Pressure(mol, gostshyp=10., pv=1., surface_discretization_method='DROP',
+                             lebedev_order=11)
+    ref = hess.fixed_derivatives(dm, solvent=s, load=load, dense=True)
+    out = hess.fixed_derivatives(dm, solvent=s, load=load)
+    for key in ('gradient', 'hessian', 'fock1', 'surface_curvature'):
+        np.testing.assert_allclose(out[key], ref[key], atol=1.e-10, rtol=0.)
+    d = np.random.default_rng(12).normal(size=(2, 3, mol.nao, mol.nao))
+    np.testing.assert_allclose(out['response'](d), ref['response'](d), atol=1.e-10)
+    assert load.surface is None and s.model is None
 
 
 def test_stationary_stretch():

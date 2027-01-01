@@ -39,7 +39,7 @@ def _dielectric(model, op, v, dv, q, y):
     if model.symmetric:
         db = dwq+w.T @ dq
         mix += .5*c*(op.S(y).T @ db+op.W(s @ y).T @ dq)
-    return mix
+    return mix, dq
 
 
 def _layers(model, op, screened, v, dv, q, y):
@@ -71,7 +71,7 @@ def _layers(model, op, screened, v, dv, q, y):
     yz = _solve(model, yt, which='solve_s')
     mix += op.S(yz).T @ dz-op.W(yz, True).T @ dv
     mix += screened.W(y, True).T @ dc-g*screened.S(y).T @ dt
-    return mix
+    return mix, dq
 
 
 def _mixed_layers(model, op, screened, v, dv, vn, dvn, q, y):
@@ -109,7 +109,7 @@ def _mixed_layers(model, op, screened, v, dv, vn, dvn, q, y):
     mixed += screened.W(y, True).T @ dc-g*screened.S(y).T @ (dt+dh)
     mixed += g*(op.S(y).T @ dh-op.W(y, True).T @ dv)
     mixed -= g*op.da.T @ (((kernel-s) @ y)[:, None]*dvn)
-    return mixed
+    return mixed, dq
 
 
 def _slic(model, op, v, dv, vn, dvn, q):
@@ -129,7 +129,7 @@ def _slic(model, op, v, dv, vn, dvn, q):
     mixed += dq.T @ ((2.*TWO_PI*f*y*h1)[:, None]*de-(TWO_PI*c*y/a**2)[:, None]*da)
     mixed += da.T @ ((TWO_PI*c*y*q/a**3)[:, None]*da-(f*y)[:, None]*de)
     mixed += de.T @ ((TWO_PI*f*y*q*h2)[:, None]*de)
-    return mixed
+    return mixed, dq, (de, y, h1, h2, c, solve)
 
 
 def solvent_curvature(solvent, response, dm, max_memory):
@@ -142,6 +142,8 @@ def solvent_curvature(solvent, response, dm, max_memory):
     # Allow for dense surface operators, local layer derivatives, tangents,
     # and several simultaneous matrices in the packed AO basis.
     size = (12 if conductor else 45 if screened else 26)*ng**2
+    if nv == response.z.n:
+        size += 4*nv*response.z.mol.nao**2
     if 8*(size+60*ng*nv+10*nv**2) > max_memory*8.e5:
         raise MemoryError('continuum response exceeds max_memory')
     potential, normal = solvent._fields
@@ -160,12 +162,15 @@ def solvent_curvature(solvent, response, dm, max_memory):
               host(model.t).T-np.diag(TWO_PI/s['area']))
     op = Layers(s, jac, terms, double, max_memory)
     curvature += op.hessian
+    yukawa = y = interface = None
     if conductor:
         b = dv-op.S(_solve(model, v))
-        curvature -= model.f*(b.T @ _solve(model, b))
-        return curvature
-    if isinstance(model, moist._Interface):
-        mixed = _slic(model, op, v, dv, host(normal), dvn, q)
+        dq = -model.f*_solve(model, b)
+        if response.z.size != response.z.n:
+            return curvature+b.T @ dq
+        mixed = .5*(b.T @ dq)
+    elif isinstance(model, moist._Interface):
+        mixed, dq, interface = _slic(model, op, v, dv, host(normal), dvn, q)
     else:
         y = _solve(model, .5*v, 1)
         if isinstance(model, moist._Field):
@@ -174,17 +179,20 @@ def solvent_curvature(solvent, response, dm, max_memory):
             dq = _solve(model, f*(op.da*host(normal)[:, None]+op.area[:, None]*dvn+op.W(q, True)))
             mixed = (.5*dv+f*op.W(y)).T @ dq+op.da.T @ ((f*y)[:, None]*dvn)
         elif isinstance(model, moist._Dielectric):
-            mixed = _dielectric(model, op, v, dv, q, y)
+            mixed, dq = _dielectric(model, op, v, dv, q, y)
         elif screened:
             dk = (TWO_PI*np.eye(ng)-host(model.outer))/s['area']
             yukawa = Layers(s, jac, terms, dk, max_memory, model.kappa)
             curvature += yukawa.hessian
             if isinstance(model, moist._MixedLayers):
-                mixed = _mixed_layers(model, op, yukawa, v, dv, host(normal), dvn, q, y)
+                mixed, dq = _mixed_layers(model, op, yukawa, v, dv, host(normal), dvn, q, y)
             else:
-                mixed = _layers(model, op, yukawa, v, dv, q, y)
+                mixed, dq = _layers(model, op, yukawa, v, dv, q, y)
         else:
             raise NotImplementedError('unknown continuum surface operator')
+    if response.z.size == response.z.n:
+        from ._static_medium_response import fock1
+        fock1(response.z, solvent, op, yukawa, dv, dq, y, interface, q)
     return curvature+mixed+mixed.T
 
 
@@ -205,7 +213,7 @@ def compatible(solvent, load):
             raise ValueError('solvent and pressure require the same molecule')
 
 
-def fixed(dm, solvent, load, max_memory, *, static=False):
+def fixed(dm, solvent, load, max_memory, *, static=False, compact=False):
     if static:
         from ._static_medium_surface import StaticResponse, compatible_static
         compatible_static(solvent, load)
@@ -214,7 +222,14 @@ def fixed(dm, solvent, load, max_memory, *, static=False):
     mol = (solvent if solvent is not None else load).mol
     if not np.isfinite(max_memory) or max_memory <= 0.:
         raise ValueError('max_memory must be positive and finite')
-    m = 3*mol.natm+mol.nao*(mol.nao+1)//2
+    m = 3*mol.natm
+    if compact:
+        if not static:
+            raise ValueError('compact derivatives require a fixed-radius medium')
+        if 8*(6*m*m+4*m*mol.nao**2) > max_memory*1.e6:
+            raise MemoryError('MOIST Fock derivatives exceed max_memory')
+    else:
+        m += mol.nao*(mol.nao+1)//2
     if 6*m*m*8 > max_memory*1.e6:
         raise MemoryError('packed continuum Hessian exceeds max_memory')
     xp = solvent._xp if solvent is not None else array_module(dm)
@@ -230,6 +245,7 @@ def fixed(dm, solvent, load, max_memory, *, static=False):
     energy = 0.
     if solvent is not None:
         solvent = type(solvent)(mol, **solvent.settings())
+        solvent.max_memory = min(solvent.max_memory, max_memory)
         e, v = solvent.kernel(density)
         energy += float(e)
         fock += host(v)
@@ -239,6 +255,7 @@ def fixed(dm, solvent, load, max_memory, *, static=False):
         sources.append(source)
     if load is not None:
         load = copy(load).reset()
+        load.max_memory = min(load.max_memory, max_memory)
         e, v = load.kernel(density)
         energy += float(e)
         fock += host(v)
@@ -255,7 +272,7 @@ def fixed(dm, solvent, load, max_memory, *, static=False):
             gradient += atoms
             sources.append(source)
     weights = contour.weights(surface, *sources)
-    response = (StaticResponse(mol, surface, weights, max_memory) if static
+    response = (StaticResponse(mol, surface, weights, max_memory, compact=compact) if static
                 else contour.SurfaceResponse(surface, weights, max_memory))
     z = response.z
     first, h = response.gradient.copy(), response.hessian.copy()
@@ -274,5 +291,10 @@ def fixed(dm, solvent, load, max_memory, *, static=False):
         if load.gostshyp:
             h += integrals.gostshyp(load, response, total, max_memory)
     gradient += first[:z.n].reshape(mol.natm, 3)
-    return dict(z.results(h), **response.info(), energy=energy, fock=fock, gradient=gradient,
+    if compact:
+        from ._static_medium_response import results
+        out = results(z, h, solvent, load, density)
+    else:
+        out = z.results(h)
+    return dict(out, **response.info(), energy=energy, fock=fock, gradient=gradient,
                 surface_curvature=response.hessian[:z.n, :z.n].copy())

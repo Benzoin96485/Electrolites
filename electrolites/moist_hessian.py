@@ -1,4 +1,6 @@
 """Equilibrium Hessians on fixed-radius SvdW-DROP, iSwiG or SwiG surfaces."""
+import numpy as np
+
 from . import isodensity_hessian as iso
 from ._equilibrium_hessian import EquilibriumHessian
 from ._isodensity_models import fixed
@@ -7,15 +9,19 @@ from ._static_medium_surface import compatible_static
 __all__ = ['Hessian', 'analyze', 'fixed_derivatives', 'kernel', 'vibrational']
 
 
-def fixed_derivatives(dm, *, solvent, load=None, max_memory=4000.):
+def fixed_derivatives(dm, *, solvent, load=None, max_memory=4000., dense=False):
     """Joint derivatives of the medium with respect to nuclei and AO density.
 
     Supply a fixed-radius moist.Continuum and optionally pressure.Pressure
     on the same cavity. Pass the total AO density or its two spin blocks.
     The private models are rebuilt. Returns energy, gradient, fock, hessian,
     fock1 and an action response(dm1) on total AO density perturbations.
+    By default the response acts through the surface operators. dense=True
+    also constructs the explicit density_kernel in packed AO pairs.
     """
-    return fixed(dm, solvent, load, max_memory, static=True)
+    if not isinstance(dense, (bool, np.bool_)):
+        raise ValueError('dense must be boolean')
+    return fixed(dm, solvent, load, max_memory, static=True, compact=not dense)
 
 
 def _require(mf):

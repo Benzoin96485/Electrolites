@@ -28,8 +28,13 @@ def compatible_static(solvent, load):
 class StaticResponse(contour.SurfaceResponse):
     """SvdW projections or switched spherical quadrature at fixed radii."""
 
-    def __init__(self, mol, surface, fields, max_memory):
-        self.z, self.surface = contour.Coordinates(mol), surface
+    def __init__(self, mol, surface, fields, max_memory, *, compact=False):
+        if compact:
+            from ._static_medium_response import Nuclear
+            self.z = Nuclear(mol)
+        else:
+            self.z = contour.Coordinates(mol)
+        self.surface = surface
         self.points = len(surface['area'])
         size = self.z.size
         room = int(max_memory*1.e6/8)-14*self.points*size-6*size**2

@@ -42,7 +42,10 @@ def _mixed(z, dc, ds, bra, scale, slices, out, u=None):
     change = change+change.transpose(0, 2, 1)
     if scale is not None:
         change += np.einsum('gu,ijg->uij', ds, scale, optimize=True)
-    out[:, z.n:] += _ao(change, u)[:, z.i, z.j]
+    if z.size == z.n:
+        z.fock1 += _ao(change, u)
+    else:
+        out[:, z.n:] += _ao(change, u)[:, z.i, z.j]
 
 
 def _channels(solvent, block, name):
@@ -70,7 +73,12 @@ def _electronic(solvent, z, dm, b, dc, dx, dn, coeff, dipoles, h, mixed):
     value = op('int3c2e')
     channels = value.shape[-1]
     d = np.zeros((size, channels, z.size))
-    d[:, :, n:] = -value[z.i, z.j].transpose(1, 2, 0)
+    if z.size == n:
+        if channels > 1:
+            # The normal moves while the p auxiliary integrals are held fixed.
+            z.fock1 -= np.einsum('gxu,ijgx,g->uij', dn, value[..., 1:], dipoles, optimize=True)
+    else:
+        d[:, :, n:] = -value[z.i, z.j].transpose(1, 2, 0)
     del value
     ip = op('int3c2e_ip1')
     # The derivative on each moving center cancels the sign of the
@@ -185,7 +193,8 @@ def gostshyp(model, response, dm, max_memory):
         rel = _center(z, dc)
         d = mz @ rel+ma[:, :, None]*da[:, None]
         direct = _ao(val.transpose(2, 3, 0, 1), basis.u)
-        d[:, :, z.n:] += direct[:, :, z.i, z.j]
+        if z.size > z.n:
+            d[:, :, z.n:] += direct[:, :, z.i, z.j]
         g = moments[:, 0]
         f = np.einsum('gx,gx->g', moments[:, 1:], normal)
         dg = d[:, 0]
@@ -196,6 +205,13 @@ def gostshyp(model, response, dm, max_memory):
         w, wa, waa = p*area*on, p*(on+area*on1), p*(2.*on1+area*on2)
         ef = w*g*r1
         coeff = np.column_stack((w*r, ef[:, None]*normal))
+        if z.size == z.n:
+            # Fock derivative from the change in the four overlap weights.
+            d0 = (wa*r)[:, None]*da+(w*r1)[:, None]*df
+            d1 = (wa*g*r1)[:, None]*da+(w*r1)[:, None]*dg+(w*g*r2)[:, None]*df
+            d1 = normal[:, :, None]*d1[:, None]+ef[:, None, None]*dn
+            weights = np.concatenate((d0[:, None], d1), axis=1)
+            z.fock1 += np.einsum('gcu,gcij->uij', weights, direct, optimize=True)
         bra = -np.einsum('xijgc,gc->xijg', ip, coeff)
         scale = np.einsum('ijgc,gc->ijg', va, coeff)
         _mixed(z, dc, da, bra, scale, basis.slices, mixed, basis.u)
