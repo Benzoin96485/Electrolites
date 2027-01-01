@@ -182,7 +182,7 @@ class Doublet:
     zeeman: np.ndarray
     rotation: np.ndarray
     hyperfine: tuple
-    overlap_singular_values: np.ndarray
+    overlap_singular_values: np.ndarray | None
     densities: object = field(repr=False)
 
     @property
@@ -249,6 +249,14 @@ def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors
 
 
 def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, gauge, balance):
+    metric = _metric(system)
+    d, s = _densities(c, metric)
+    return _observables(system, d, s, energy, atoms, origin, magnetization, g_factors,
+                        frame, gauge, balance, c, metric)
+
+
+def _observables(system, d, s, energy, atoms, origin, magnetization, g_factors, frame,
+                 gauge='common', balance='rkb', c=None, metric=None):
     if frame not in ('g', 'spin', 'pair'):
         raise ValueError("frame must be 'g', 'spin' or 'pair'")
     if g_factors is None:
@@ -266,8 +274,6 @@ def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, ga
         origin = np.average(mol.atom_coords(), axis=0, weights=mol.atom_charges())
     else:
         origin = _vector(origin, 'origin')
-    metric = _metric(system)
-    d, s = _densities(c, metric)
     if gauge == 'common' and balance == 'rkb':
         zeeman = _expect(d, _zeeman(system, origin))
     else:
