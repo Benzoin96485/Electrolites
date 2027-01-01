@@ -181,6 +181,10 @@ full diagonalization, especially for a small gap or occupied higher states.
 energies, slopes, overlap-tracked branches and transverse transition
 strengths. Unresolved labels are flagged at repeated energies and slopes.
 
+[Continuous-wave EPR](M3_ANISO_CW_EPR.md) gives polarized line strengths,
+thermal absorption maps, fixed-frequency field sweeps, analytic field
+derivatives and the quasistatic first harmonic at finite modulation.
+
 [Angular magnetometry](M3_ANISO_TORQUE.md) separates the Cartesian
 moment from its projection contributions and gives arbitrary-axis
 torque scans and the magnetotropic susceptibility tensor.
