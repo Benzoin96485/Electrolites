@@ -52,7 +52,7 @@ def run_job(folder, cmd):
     return text
 
 
-def evaluate(case, work, orca):
+def evaluate(case, work, orca, *, stencil=False):
     name, gfn, model, solvent, native, polarized = case
     family = ('sp' if polarized else 'native' if native else 'external')
     title = f'{name}-{family}-{gfn}-{model or "gas"}'
@@ -90,8 +90,10 @@ def evaluate(case, work, orca):
 
     ref = dict(name=name, gfn=gfn, model=model, solvent=solvent, family=family,
                keywords=keywords, **point(0.))
-    if name == 'water' and not native and gfn in (0, 2) and model != 'cpcmx':
+    water = name == 'water' and not native and gfn in (0, 2) and model != 'cpcmx'
+    if water or stencil:
         ref['fd_h1_x'] = [[h, point(-h)['energy'], point(h)['energy']] for h in STEPS]
+    if water:
         # Independent call, no ORCA input or output processing.
         folder = work/(title+'-standalone')
         folder.mkdir()
