@@ -13,6 +13,9 @@ See docs/M3_EDA_NOCV.md for the equations and the sign conventions.
 
 Energies are in Hartree. PySCF and GPU4PySCF mean fields are accepted.
 """
+from dataclasses import dataclass
+from numbers import Integral
+
 import numpy as np
 from pyscf import gto
 from pyscf.data import nist
@@ -21,13 +24,68 @@ from pyscf.lib import logger
 
 from ._population import array_module, host
 
-__all__ = ['eda', 'table', 'deformation_density', 'write_cube', 'double_hybrid_parameters']
+__all__ = ['eda', 'table', 'deformation_density', 'write_cube', 'double_hybrid_parameters',
+           'refine_grid']
 
 HARTREE2KCAL = nist.HARTREE2J*nist.AVOGADRO/4184.
 PAIR_TOL = 1e-6
 _RULES = {'midpoint': ((.5, 1.),),
           'simpson': ((0., 1/6), (.5, 4/6), (1., 1/6)),
           'boole': ((0., 7/90), (.25, 32/90), (.5, 12/90), (.75, 32/90), (1., 7/90))}
+
+
+@dataclass(frozen=True)
+class _AngularGrid:
+    elements: frozenset
+    original: object
+
+    def __call__(self, charge, radial, n_ang):
+        if charge in self.elements:
+            return np.full(len(radial), n_ang, dtype=int)
+        return self.original(charge, radial, n_ang)
+
+
+def refine_grid(mf, elements):
+    """Disable angular pruning for selected elements before the molecular KS run.
+
+    Modify and return the unconverged mean field. The adduct and fragments
+    then use the same angular rule on each selected real or ghost center.
+    This can resolve counterpoise electrostatic errors when the local density
+    is highly anisotropic near a ghost nucleus. No radial level is changed.
+    Pass a symbol, atomic number or iterable of these, e.g. `['Cu', 'Zn']`.
+    Settings at other elements and any separate nonlocal grid are preserved.
+    """
+    if not hasattr(mf, 'grids') or hasattr(mf.mol, 'lattice_vectors'):
+        raise ValueError('refine_grid requires a molecular KS mean field')
+    if mf.converged or mf.mo_coeff is not None:
+        raise ValueError('refine_grid must precede the initial SCF calculation')
+    if isinstance(elements, (str, Integral)):
+        elements = [elements]
+    try:
+        numbers = set()
+        for item in elements:
+            if isinstance(item, str):
+                z = gto.charge(item)
+            elif isinstance(item, Integral) and not isinstance(item, bool):
+                z = int(item)
+            else:
+                raise ValueError
+            numbers.add(z)
+    except (KeyError, TypeError, ValueError, IndexError, RuntimeError) as exc:
+        raise ValueError('expected element symbols or atomic numbers') from exc
+    available = {gto.charge(mf.mol.atom_symbol(i)) for i in range(mf.mol.natm)}
+    if not numbers or 0 in numbers or not numbers <= available:
+        raise ValueError('select one or more elements present in the molecule')
+
+    grid = mf.grids
+    previous = grid.prune
+    if callable(previous):
+        if isinstance(previous, _AngularGrid):
+            numbers.update(previous.elements)
+            previous = previous.original
+        grid.prune = _AngularGrid(frozenset(numbers), previous)
+        grid.reset(mf.mol)
+    return mf
 
 
 # ------------------------------------------------------------ input checks

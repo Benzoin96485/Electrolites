@@ -179,6 +179,8 @@ probably the integration grid. A finer grid for wB97X (level 9, unpruned) change
 
 * The terms depend on the chosen fragment states, and for polar bonds on the choice between ions
   and radicals. Only the sum is a physical energy difference.
+* For counterpoise DFT, [check angular pruning at ghost centers](M3_EDA_GHOST_GRID.md).
+  `refine_grid(mf, elements)` selects unpruned angular grids before SCF.
 * [Metal benchmarks and fragment populations](M3_EDA_CHANNELS.md) cover d and f elements,
   degenerate subspaces and spin-resolved traces. Large molecules and VV10 with own-basis
   fragments have not been tested.

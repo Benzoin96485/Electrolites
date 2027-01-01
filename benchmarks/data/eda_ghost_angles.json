@@ -1,0 +1,164 @@
+[
+  {
+    "angular": 4,
+    "label": "base",
+    "nominal": {
+      "density": 6.9673074756086e-05,
+      "shift": -6.463253175326145e-06
+    },
+    "reduced": {
+      "density": 7.330497268309699e-06,
+      "shift": 4.9910908259676035e-06
+    },
+    "reference": 5.490526874041279e-06
+  },
+  {
+    "angular": 5,
+    "label": "base",
+    "nominal": {
+      "density": 8.187739842524522e-05,
+      "shift": -3.602699464977377e-06
+    },
+    "reduced": {
+      "density": 1.2407139395181899e-06,
+      "shift": -6.4365863465809525e-06
+    },
+    "reference": -6.46929742842417e-06
+  },
+  {
+    "angular": 6,
+    "label": "base",
+    "nominal": {
+      "density": 3.894925113601122e-05,
+      "shift": 2.1376830972030803e-08
+    },
+    "reduced": {
+      "density": 1.5281547930431731e-06,
+      "shift": -3.6047191471766382e-06
+    },
+    "reference": -3.6245284995573e-06
+  },
+  {
+    "angular": 7,
+    "label": "base",
+    "nominal": {
+      "density": 1.9018738948668734e-05,
+      "shift": -1.6455609177512542e-06
+    },
+    "reduced": {
+      "density": 1.5776709432675264e-06,
+      "shift": 1.377041414230007e-08
+    },
+    "reference": 0.0
+  },
+  {
+    "angular": 7,
+    "label": "minus",
+    "nominal": {
+      "density": 7.071825121607311e-06,
+      "shift": -1.6303833021424907e-06
+    },
+    "reduced": {
+      "density": 1.5799593260164453e-06,
+      "shift": -2.095488806475032e-06
+    },
+    "reference": -2.1146908757430083e-06
+  },
+  {
+    "angular": 4,
+    "label": "plus",
+    "nominal": {
+      "density": 4.323696020109412e-05,
+      "shift": -1.580526635791557e-06
+    },
+    "reduced": {
+      "density": 6.753239229939645e-06,
+      "shift": -4.7415578379172985e-06
+    },
+    "reference": -4.723755807845009e-06
+  },
+  {
+    "angular": 5,
+    "label": "plus",
+    "nominal": {
+      "density": 2.6094434663354176e-05,
+      "shift": -9.853865137188222e-07
+    },
+    "reduced": {
+      "density": 1.423800593425284e-06,
+      "shift": -1.6120652333029284e-06
+    },
+    "reference": -1.5869771594623217e-06
+  },
+  {
+    "angular": 6,
+    "label": "plus",
+    "nominal": {
+      "density": 7.766157181815572e-06,
+      "shift": -1.6569256473530913e-06
+    },
+    "reduced": {
+      "density": 1.5262438027336019e-06,
+      "shift": -9.743055642275067e-07
+    },
+    "reference": -1.0060608595097165e-06
+  },
+  {
+    "angular": 7,
+    "label": "plus",
+    "nominal": {
+      "density": 4.78105760143635e-06,
+      "shift": -2.039621975313821e-06
+    },
+    "reduced": {
+      "density": 1.5814702814713824e-06,
+      "shift": -1.6554484574271555e-06
+    },
+    "reference": -1.6795080206577495e-06
+  },
+  {
+    "label": "base",
+    "points": 4334,
+    "shift": -1.8141219193523739e-06
+  },
+  {
+    "label": "base",
+    "points": 590,
+    "shift": 1.304073293795227e-08
+  },
+  {
+    "label": "base",
+    "points": 770,
+    "shift": -1.646503818619749e-06
+  },
+  {
+    "label": "minus",
+    "points": 4334,
+    "shift": -1.8141921920289406e-06
+  },
+  {
+    "label": "minus",
+    "points": 590,
+    "shift": -2.0936331779353168e-06
+  },
+  {
+    "label": "minus",
+    "points": 770,
+    "shift": -1.6285315140862622e-06
+  },
+  {
+    "label": "plus",
+    "points": 4334,
+    "shift": -1.8143415587701384e-06
+  },
+  {
+    "label": "plus",
+    "points": 590,
+    "shift": -1.656264814187125e-06
+  },
+  {
+    "label": "plus",
+    "points": 770,
+    "shift": -2.041156779597486e-06
+  }
+]

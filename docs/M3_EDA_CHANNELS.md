@@ -191,8 +191,9 @@ There is a separate question about the CP electrostatic terms. The
 level-6 differences with the tighter references are +11.26 µEh for Zn
 diaqua and +15.84 µEh for linear Cu dicarbonyl. Changing level 5 to
 level 6 moves those terms by only −0.42 and −1.03 µEh. Interaction
-energies agree within 0.12 µEh for both. We retain the component
-differences as unresolved and do not allocate them to a particular code.
+energies agree within 0.12 µEh for both. A subsequent [fragment density replay](M3_EDA_GHOST_GRID.md) locates
+the largest discrepancies in the angular pruning of our ligand grids.
+Selective refinement brings the errors below 0.057 µEh on CPU and A100.
 
 ## Reproduction
 
