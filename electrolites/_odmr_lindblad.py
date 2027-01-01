@@ -102,7 +102,7 @@ def generator(ground, excited, field, axis, rates, dims, reset, dephasing):
     if dephasing:
         _jump(dark, g, g, np.kron(sz, np.eye(n)), 2.*dephasing)
     trace = np.concatenate([np.eye(m).ravel() for m in levels])
-    return dark, pump, drive, blocks, trace
+    return dark, pump, drive, blocks, trace, hg
 
 
 def fixed_point(matrix, trace):
