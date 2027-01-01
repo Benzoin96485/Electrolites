@@ -1,0 +1,116 @@
+"""UHF active spin blocks and original-orbital core selections on either backend."""
+from numbers import Integral
+
+import numpy as np
+
+
+def _integer(x):
+    return isinstance(x, Integral) and not isinstance(x, (bool, np.bool_))
+
+
+def _blocks(kind, occ, vir):
+    """PySCF vector order. IP/EA sectors are (a,aaa,bab), (b,aba,bbb)."""
+    def pairs(n):
+        return n*(n-1)//2
+
+    if kind == 'ee':
+        i, j = occ
+        a, b = vir
+        return i*a, j*b, pairs(i)*pairs(a), i*j*a*b, pairs(j)*pairs(b)
+    (i, j), (a, b) = (occ, vir) if kind == 'ip' else (vir, occ)
+    return i, j, pairs(i)*a, i*j*b, i*j*a, pairs(j)*b
+
+
+def _core_indices(ncvs, core_orbitals, occupations, masks):
+    """Require exactly one selector in the original, occupied-first UHF MOs."""
+    if (ncvs is None) == (core_orbitals is None):
+        raise ValueError('specify exactly one of ncvs and core_orbitals')
+    if ncvs is not None:
+        if not _integer(ncvs) or not 1 <= ncvs <= min(int(n.sum()) for n in occupations):
+            raise ValueError('ncvs must be a positive occupied count valid for both spins')
+        core_orbitals = (tuple(range(ncvs)),) * 2
+    if (not isinstance(core_orbitals, (list, tuple, np.ndarray))
+            or (isinstance(core_orbitals, np.ndarray) and core_orbitals.ndim == 0)
+            or len(core_orbitals) != 2):
+        raise ValueError('core_orbitals needs alpha and beta index lists')
+    result = []
+    for group, occ, active in zip(core_orbitals, occupations, masks):
+        if (not isinstance(group, (list, tuple, np.ndarray))
+                or (isinstance(group, np.ndarray) and group.ndim != 1)
+                or not len(group)
+                or not all(_integer(i) and 0 <= i < int(occ.sum()) for i in group)
+                or len(set(group)) != len(group)):
+            raise ValueError('each spin needs distinct occupied core orbital indices')
+        indices = tuple(sorted(map(int, group)))
+        if not active[list(indices)].all():
+            raise ValueError('a selected core orbital cannot be frozen')
+        result.append(indices)
+    return tuple(result)
+
+
+def _projector(occ, vir, core, include_double_core=True):
+    """Full IP indices by block, retaining at least one or exactly one selected hole.
+
+    For equal spins the packed pairs have i > j. For opposite spins the
+    first hole has the spin of the particle. Leave the original ordering
+    intact so that no antisymmetric-pair sign conversion is needed.
+    """
+    edges = np.cumsum((0, *_blocks('ip', occ, vir)))
+    a, b = core
+    va, vb = vir
+    keep_pair = np.logical_or if include_double_core else np.logical_xor
+
+    def same(mask):
+        i, j = np.tril_indices(len(mask), -1)
+        return keep_pair(mask[i], mask[j])
+
+    def repeat(start, keep, n):
+        base = start + np.flatnonzero(keep)
+        return (base + np.arange(n)[:, None] * keep.size).ravel()
+
+    mixed = keep_pair(a[:, None], b[None, :])
+    return (np.flatnonzero(a), edges[1] + np.flatnonzero(b),
+            repeat(edges[2], same(a), va), repeat(edges[3], mixed.T, vb),
+            repeat(edges[4], mixed, va), repeat(edges[5], same(b), vb))
+
+
+class _Core:
+    """Shared CVS selection, independent of the excited-state packing."""
+
+    def _select_core(self, ncvs, core_orbitals, correlate_core, include_double_core):
+        if not all(isinstance(flag, (bool, np.bool_)) for flag in
+                   (correlate_core, include_double_core)):
+            raise ValueError('correlate_core and include_double_core must be boolean')
+        self._correlate_core = bool(correlate_core)
+        self._include_double_core = bool(include_double_core)
+        masks = self.get_frozen_mask()
+        self._core = _core_indices(ncvs, core_orbitals, self.mo_occ, masks)
+        self._ncvs = None if ncvs is None else int(ncvs)
+        keep = []
+        for indices, active, count in zip(self._core, masks, self._nocc):
+            selected = np.zeros_like(active)
+            selected[list(indices)] = True
+            keep.append(selected[active][:count])
+        self._core_masks = tuple(keep)
+
+    @property
+    def correlate_core(self):
+        return self._correlate_core
+
+    @property
+    def include_double_core(self):
+        return self._include_double_core
+
+    @property
+    def core_orbitals(self):
+        """Selected original occupied MO indices for each spin."""
+        return self._core
+
+    @property
+    def configuration_indices(self):
+        """Retained rows of the active ISR basis in increasing order."""
+        return np.concatenate(self._indices)
+
+    @property
+    def dimension(self):
+        return sum(map(len, self._indices))

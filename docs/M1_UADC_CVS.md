@@ -11,6 +11,7 @@ absorption with an excited electron in the virtual space, use
 For a closed-shell RHF reference, [CVS-IP-RADC(2)](M1_RADC_CVS.md)
 returns one spin-summed line per doublet.
 For spin-resolved energy derivatives see [UADC gradients](M3_UADC_GRAD.md).
+For adaptive windows on CPU or CUDA, see [CVS-IP windows](M3_ADC_CVS_IP_WINDOW.md).
 
 This is an extension to [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
@@ -72,10 +73,13 @@ alpha = ip.spectrum(grid, fwhm_ev=.30, spin='alpha')
 
 [de Moura and Sokolov, §§2.2 and 3, Fig. 2](https://arxiv.org/pdf/2112.00505#page=3)
 use the same CVS selection for the molecular single-reference and
-multireference calculations. A retained configuration has **at least
+multireference calculations. By default a retained configuration has **at least
 one** selected hole. This includes double core holes. The ground-state
 amplitudes use the full active space. This implementation uses the
 single-reference strict second-order truncation.
+Set `include_double_core=False` to keep exactly one selected hole, or
+`correlate_core=False` to exclude selected holes from the perturbative
+reference. Both controls are available on `CVSIP` and the window solver.
 
 Let $Q$ contain unit columns for the selected configurations in the full
 active UADC IP basis. For a unit vector $y_k$ in the reduced space,

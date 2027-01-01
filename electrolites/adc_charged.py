@@ -4,15 +4,17 @@ See docs/M3_ADC_CHARGED.md for energy signs and spin conventions.
 """
 from dataclasses import dataclass
 from numbers import Integral
+import warnings
 
 import numpy as np
 from pyscf import scf
 
-from . import adc_ee, radc_count, uadc_count
+from . import adc_ee, radc_count, radc_triplet, uadc_count
 from ._adc_ion_solve import _solve
 from ._adc_lanczos import Lanczos
 from ._adc_rootwise import Rootwise
 from ._population import host
+from ._uadc_space import _core_indices
 
 __all__ = ['solve', 'PoleGroup', 'Lanczos', 'Rootwise']
 
@@ -59,8 +61,22 @@ class PoleGroup:
         return dx @ self.dyson.swapaxes(1, 2)
 
 
-def _dimensions(mf, uhf, frozen, sector):
-    """Active occupied, active virtual and full physical charged dimensions."""
+def _selection(mf, uhf, frozen, sector, ncvs, core, correlate, both):
+    if ncvs is None and core is None:
+        if not (correlate and both):
+            raise ValueError('specify ncvs or core_orbitals to change the CVS model')
+        return None
+    if sector != 'ip':
+        raise ValueError('core holes require the ip sector')
+    if uhf:
+        masks = tuple(~np.isin(np.arange(len(occ)), frozen[s])
+                      for s, occ in enumerate(mf.mo_occ))
+        return _core_indices(ncvs, core, mf.mo_occ, masks)
+    return radc_triplet._core(mf.mol.nelec[0], (frozen or (),), ncvs, core, correlate, both)
+
+
+def _dimensions(mf, uhf, frozen, sector, core=None, both=True):
+    """Active occupied, active virtual and retained physical charged dimensions."""
     masks = frozen if uhf else (frozen or (),)
     occupations = mf.mo_occ if uhf else (mf.mo_occ,)
     occupied, virtual = [], []
@@ -73,9 +89,17 @@ def _dimensions(mf, uhf, frozen, sector):
     if uhf:
         i, j = main
         a, b = other
-        dim = i+j+i*(i-1)//2*a+j*(j-1)//2*b+i*j*(a+b)
+        c, d = map(len, core) if core else (i, j)
+        aa, bb, ab = c*(i-c), d*(j-d), c*(j-d)+d*(i-c)
+        if both:
+            aa += c*(c-1)//2
+            bb += d*(d-1)//2
+            ab += c*d
+        dim = c+d+aa*a+bb*b+ab*(a+b)
     else:
-        dim = main[0]+main[0]**2*other[0]
+        c = len(core) if core else main[0]
+        pairs = 2*c*(main[0]-c) + (c*c if both else 0)
+        dim = c+pairs*other[0]
     return tuple(occupied), tuple(virtual), dim
 
 
@@ -143,6 +167,9 @@ def _window(adc, uhf, requested, attempts, report):
     if not np.array_equal(report['order'], np.arange(n)):
         raise RuntimeError('unexpected ordering of charged eigenpairs')
     if n < len(es.E):
+        if hasattr(es, 'next_energy'):
+            es.next_energy = float(es.E[n])
+            adc.truncated_multiplet = es.truncated_multiplet = False
         if hasattr(es, 'guard_energies'):
             for name, extra in (('guard_energies', es.E), ('guard_converged', es.conv),
                                 ('guard_residuals', es.residual)):
@@ -171,7 +198,8 @@ def _window(adc, uhf, requested, attempts, report):
 
 
 def solve(mf, sector, nroots=1, *, frozen=None, auxbasis=None, gpu=False, max_roots=None,
-          tol_residual=1.e-9, margin=1.e-6, solver='auto'):
+          tol_residual=1.e-9, margin=1.e-6, solver='auto',
+          ncvs=None, core_orbitals=None, correlate_core=True, include_double_core=True):
     """Return the completed physical IP- or EA-ADC(2) parent.
 
     sector is 'ip' for removal or 'ea' for addition. Both energies are
@@ -179,6 +207,13 @@ def solve(mf, sector, nroots=1, *, frozen=None, auxbasis=None, gpu=False, max_ro
     to an energy cost for addition. The reference is real molecular RHF
     or UHF. Frozen indices refer to original MOs, with one list per spin
     for UHF. The correlation fit is independent of the HF J/K fit.
+
+    For IP, select the first ncvs occupied orbitals or use core_orbitals
+    with original spatial RHF indices or a pair of UHF index lists.
+    The CVS default correlates the selected orbitals in the MP ground
+    state and keeps at least one selected hole. Set correlate_core=False
+    to mask those holes in the MP amplitudes or include_double_core=False
+    to keep exactly one selected hole in the ionized space.
 
     Each group joins overlapping ±margin intervals. A Schur count checks
     both edges and, for UHF, the alpha and beta ranks separately. A missing
@@ -196,8 +231,9 @@ def solve(mf, sector, nroots=1, *, frozen=None, auxbasis=None, gpu=False, max_ro
     """
     if not isinstance(sector, str) or sector not in ('ip', 'ea'):
         raise ValueError("sector must be 'ip' or 'ea'")
-    if not isinstance(gpu, (bool, np.bool_)):
-        raise TypeError('gpu must be a boolean')
+    if not all(isinstance(flag, (bool, np.bool_))
+               for flag in (gpu, correlate_core, include_double_core)):
+        raise TypeError('gpu and CVS flags must be boolean')
     controls = adc_ee._controls(solver)
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
@@ -210,7 +246,9 @@ def solve(mf, sector, nroots=1, *, frozen=None, auxbasis=None, gpu=False, max_ro
         raise ValueError('margin must exceed tol_residual and the 1.e-9 count clearance')
     uhf = isinstance(mf, scf.uhf.UHF)
     frozen, _ = adc_ee._reference(mf, uhf, frozen, False)
-    _, _, dimension = _dimensions(mf, uhf, frozen, sector)
+    core = _selection(mf, uhf, frozen, sector, ncvs, core_orbitals,
+                      correlate_core, include_double_core)
+    _, _, dimension = _dimensions(mf, uhf, frozen, sector, core, include_double_core)
     if (not isinstance(nroots, Integral) or isinstance(nroots, bool)
             or not 1 <= nroots <= dimension):
         raise ValueError(f'nroots must be between 1 and {dimension}')
@@ -226,7 +264,15 @@ def solve(mf, sector, nroots=1, *, frozen=None, auxbasis=None, gpu=False, max_ro
     k = nroots
     while True:
         attempts.append(k)
-        adc = _solve(mf, uhf, sector, None, frozen, k, backend, auxbasis, tol_residual, controls)
+        with warnings.catch_warnings():
+            if core:
+                # A truncated intermediate request will be enlarged by the audit.
+                warnings.filterwarnings('ignore', 'nroots cuts a degenerate CVS group')
+            adc = _solve(mf, uhf, sector, core, frozen, k, backend, auxbasis, tol_residual,
+                         controls, correlate_core=correlate_core,
+                         include_double_core=include_double_core)
+        if core and adc.dimension != dimension:
+            raise RuntimeError('inconsistent projected IP dimension')
         es = adc._adc_es
         if controls is not None:
             channels = ('alpha', 'beta') if uhf else ('both',)

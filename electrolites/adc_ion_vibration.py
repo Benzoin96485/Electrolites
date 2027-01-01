@@ -19,8 +19,8 @@ from ._vibronic_ht import normal_displacements
 __all__ = ['Band', 'Derivatives', 'Point', 'Scanner']
 
 
-def _core_selection(core, uhf, frozen, nelec, backend):
-    """Select original occupied orbitals. PySCF CVS accepts active prefixes."""
+def _core_selection(core, uhf, frozen, nelec):
+    """Select original occupied orbitals in each spin independently."""
     from numbers import Integral
 
     if uhf and (not isinstance(core, (list, tuple)) or len(core) != 2):
@@ -36,10 +36,6 @@ def _core_selection(core, uhf, frozen, nelec, backend):
         inactive = set(frozen[s] if uhf else frozen)
         if inactive.intersection(g):
             raise ValueError('selected core orbitals cannot be frozen')
-        if backend == 'cpu':
-            prefix = tuple(i for i in range(nelec[s]) if i not in inactive)[:len(g)]
-            if g != prefix or (s and len(g) != len(result[0])):
-                raise NotImplementedError('CPU CVS-IP requires equal-length active core prefixes')
         result.append(g)
     return tuple(result) if uhf else result[0]
 
@@ -129,7 +125,10 @@ class Scanner(av.Scanner):
 
     Use sector='ip', 'ea' or 'cvs-ip'. For CVS-IP select core_orbitals
     in original zero-based occupied MO numbering, separately for UHF
-    alpha and beta. The call returns the total energy and gradient of
+    alpha and beta. By default the selected cores remain correlated
+    and two selected holes are allowed. Set correlate_core=False or
+    include_double_core=False to change these independently.
+    The call returns the total energy and gradient of
     the ion. The initial HF electron number is fixed throughout the scan.
     Use as_reference() to optimize the associated MP2 surface.
 
@@ -142,24 +141,30 @@ class Scanner(av.Scanner):
 
     _derivative_name = 'pole_derivative'
 
-    def __init__(self, mf, sector, index=0, *, core_orbitals=None, dyson_response=False, **kwargs):
+    def __init__(self, mf, sector, index=0, *, core_orbitals=None, dyson_response=False,
+                 correlate_core=True, include_double_core=True, **kwargs):
         if sector not in ('ip', 'ea', 'cvs-ip'):
             raise ValueError('choose ip, ea or cvs-ip')
         if (sector == 'cvs-ip') != (core_orbitals is not None):
             raise ValueError('specify core_orbitals exactly for CVS-IP')
         if not isinstance(dyson_response, (bool, np.bool_)):
             raise TypeError('dyson_response must be boolean')
+        if not all(isinstance(x, (bool, np.bool_)) for x in (correlate_core, include_double_core)):
+            raise TypeError('CVS flags must be boolean')
+        if core_orbitals is None and not (correlate_core and include_double_core):
+            raise ValueError('specify CVS options only for CVS-IP')
+        self.correlate_core, self.include_double_core = bool(correlate_core), bool(include_double_core)
         self.sector, self._sector = sector, sector.upper()
         self.core_orbitals = None
         self.dyson_response = bool(dyson_response)
         super().__init__(mf, index=index, **kwargs)
         if core_orbitals is not None:
-            self.core_orbitals = _core_selection(core_orbitals, self.uhf, self.frozen,
-                                                 self.mol.nelec, self.backend)
+            self.core_orbitals = _core_selection(core_orbitals, self.uhf, self.frozen, self.mol.nelec)
             self._settings = self._model_key()
 
     def _model_key(self):
-        return (*super()._model_key(), self.sector, self.core_orbitals)
+        return (*super()._model_key(), self.sector, self.core_orbitals,
+                self.correlate_core, self.include_double_core)
 
     def _orbital_score(self, mf):
         score = super()._orbital_score(mf)
@@ -170,7 +175,8 @@ class Scanner(av.Scanner):
     def _solver(self, mf, frozen):
         kind = 'ea' if self.sector == 'ea' else 'ip'
         return _solve(mf, self.uhf, kind, self.core_orbitals, frozen, self.nroots,
-                      self.backend, self.auxbasis, self.root_tol)
+                      self.backend, self.auxbasis, self.root_tol, correlate_core=self.correlate_core,
+                      include_double_core=self.include_double_core)
 
     def _point(self, mf, tracker, *data):
         response = data[0]

@@ -41,7 +41,7 @@ def _ovvv(es, eris, s, u, j, xp):
     raise ValueError('unexpected UADC packed virtual integrals')
 
 
-def _charged(es, eris, u, occupied, virtual, core, xp):
+def _charged(es, eris, u, occupied, virtual, core, xp, both=True):
     """One spin sector u. Antisymmetrize once and keep one of each like pair."""
     ip = es.method_type == 'ip'
     pair, other = (occupied, virtual) if ip else (virtual, occupied)
@@ -53,7 +53,8 @@ def _charged(es, eris, u, occupied, virtual, core, xp):
         else:
             j, k = np.unravel_index(np.arange(m*n), (m, n))
         if core is not None:
-            allowed = core[s][j] | core[u][k]
+            selected = core[s][j].astype(int) + core[u][k]
+            allowed = selected > 0 if both else selected == 1
             j, k = j[allowed], k[allowed]
         if not len(j):
             continue
@@ -323,7 +324,8 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
                 m = m[idx[:, None], idx]
             if es.method_type == 'ip':
                 m = -m
-            blocks = _charged(es, eris, u, occupied, virtual, core, xp)
+            blocks = _charged(es, eris, u, occupied, virtual, core, xp,
+                              getattr(adc, 'include_double_core', True))
             sectors.append(radc_count._sweep(m, blocks, cuts, tolerance))
         a, b = sectors
         result = dict(a, alpha=a['count'], beta=b['count'])

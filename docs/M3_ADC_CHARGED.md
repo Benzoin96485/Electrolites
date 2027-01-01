@@ -6,6 +6,8 @@ with closed-shell RHF and spin-unrestricted UHF references on CPU or CUDA.
 Use it to see both the main lines and weak satellite states. The
 one-electron spectral weights exclude outgoing-electron matrix elements
 and absolute cross sections.
+For a selected ionization edge use
+[CVS-IP windows](M3_ADC_CVS_IP_WINDOW.md) with `ncvs` or `core_orbitals`.
 
 ```python
 from pyscf import gto, scf
