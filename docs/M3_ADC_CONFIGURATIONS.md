@@ -88,6 +88,8 @@ spectra, inconsistent solver vectors and incomplete groups. Resolving
 one group requires workspace proportional to the full vector length
 times the group size. With zero cutoff the returned table can itself
 grow to the size of the determinant space.
+For IP, CVS-IP and EA poles use
+[`adc_ion_configurations.analyze`](M3_ADC_ION_CONFIGURATIONS.md).
 
 ## Native comparison
 
