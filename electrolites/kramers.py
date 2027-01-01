@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from pyscf.data import nist
-from pyscf.data.nucprop import ISOTOPE_GYRO
 
+from electrolites.nuclear_isotopes import _magnetic
 from electrolites.epr_response import GAUGE_GRID, hyperfine_gauge_integrals
 from electrolites.qdpt import _blocks, _cross_spin, _spin
 from electrolites.somf import BP_PREFACTOR
@@ -187,10 +187,7 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
             * nist.HARTREE2J / nist.PLANCK * 1e-6)
     out, isotopes = {}, {}
     for a in atoms:
-        symbol = mol.atom_pure_symbol(a)
-        iso, _, gn = ISOTOPE_GYRO[int(mol.atom_charge(a))][0]
-        if g_factors:
-            gn = g_factors.get(a, g_factors.get(symbol, gn))
+        iso, gn = _magnetic(mol, a, g_factors)
         pso, dip, contact = hyperfine_integrals(mol, a, act)
         fc = np.einsum('kl,pq->klpq', np.eye(3), contact) * (8 * np.pi / 3)
         spin = .5 * nist.G_ELECTRON

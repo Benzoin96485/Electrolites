@@ -366,7 +366,7 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
 
 def _nuclei(mol, atoms, g_factors):
     """Checked atom list, isotopes and nuclear g factors."""
-    from pyscf.data.nucprop import ISOTOPE_GYRO
+    from .nuclear_isotopes import _magnetic
     atoms = list(range(mol.natm)) if atoms is None else [int(a) for a in atoms]
     if any(not 0 <= a < mol.natm for a in atoms):
         raise ValueError('atom index out of range')
@@ -374,9 +374,7 @@ def _nuclei(mol, atoms, g_factors):
         raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
     isotopes, gn = [], []
     for k in atoms:
-        iso, _, g = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
-        if g_factors:
-            g = g_factors.get(k, g_factors.get(mol.atom_pure_symbol(k), g))
+        iso, g = _magnetic(mol, k, g_factors)
         isotopes.append(iso)
         gn.append(g)
     return atoms, isotopes, np.array(gn, dtype=float)

@@ -12,6 +12,7 @@ from pyscf import gto
 from pyscf.data import nist
 from pyscf.data.gyro import get_nuc_g_factor
 
+from . import nuclear_isotopes as ni
 from ._nuclear_response import _coupled
 from ._polar_response import _orbitals
 from ._population import host
@@ -29,7 +30,7 @@ def atom_gyro_list(mol):
     for ia in range(mol.natm):
         symb = mol.atom_symbol(ia)
         mass = mol.nucprop.get(symb, {}).get('mass', None)
-        gyro.append(get_nuc_g_factor(symb, mass))
+        gyro.append(get_nuc_g_factor(symb) if mass is None else ni.lookup(symb, mass).g_N)
     return np.array(gyro)
 
 
@@ -461,6 +462,10 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
     pairs = _pairs(mol, pairs)
     g = atom_gyro_list(mol)
     for a, value in (g_factors or {}).items():
+        if isinstance(value, ni.Isotope):
+            if not ni._integer(a) or not 0 <= a < mol.natm:
+                raise ValueError('expected a zero-based isotope site')
+            value = ni._check_site(mol, a, value).g_N
         g[a] = value
     coords = mol.atom_coords()
     orbitals = _orbitals(mf, xp)
