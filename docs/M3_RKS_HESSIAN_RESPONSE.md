@@ -55,14 +55,47 @@ does not change a direct call to the vacuum GPU4PySCF Hessian,
 the standalone GPU4PySCF PCM Hessian or other methods.
 
 The pressure driver also accepts `h.grid_response = False` as an
-explicit diagnostic. For the affected fixed-grid case the first
-Fock derivative before pressure is computed by PySCF on the host
-with the same orbitals, grid coordinates and weights. The result
-is projected into MOs one atom at a time on the GPU. Any explicit
-GOSTSHYP derivative is added after projection. The fixed-grid
-electronic second derivative and the CPKS solve remain on the
-device. This extra host step does not enter the default moving-grid
-path. DRACO always uses moving grids for DFT.
+explicit diagnostic. The [local first derivative](../electrolites/_mgga_h1.py)
+constructs the five-component perturbed density and its image under
+the XC kernel in separate arrays. It adds either direct or fitted
+J/K derivatives (including range-separated exchange) and the
+fixed-density PCM derivative on the device. Any explicit GOSTSHYP
+term is added once after projection. For nonstandard auxiliary
+response settings we retain the PySCF first derivative projected
+onto the supplied orbitals. DRACO uses moving grids for DFT.
+
+The same fixed-grid dispatch covers restricted [EFG and contact
+density](M3_EFG_HFC_GRAD.md), scalar picture-change derivatives,
+[centrifugal distortion](M3_ROTOR_DISTORTION.md), internal conversion
+and [VCD](M3_VCD_RESPONSE.md). Each property retains its own response
+and solvent model. The spin-dependent hyperfine derivative needs an
+open shell, so its unrestricted driver is unaffected.
+
+### Effects on two observables
+
+Use `python -m benchmarks.rks_hessian_response --case efg --xc m06l --repeat 6`
+to reproduce the first row. This calculation temporarily bypasses the
+Electrolites dispatcher in the benchmark process. It uses the same water
+STO-3G orbitals, (30,110) quadrature, unpatched GPU4PySCF 1.8.1 on A100
+and PySCF 2.13 on the host. Entries are maximum absolute errors in
+atomic units for derivatives of the oxygen EFG and contact density over
+all nine displacements.
+
+| XC | Native EFG | Local EFG | Native contact | Local contact |
+|---|---:|---:|---:|---:|
+| DF M06-L | 8.64e−4 | 1.47e−12 | 8.40e−4 | 3.76e−12 |
+| DF M11 | 4.14e−4 | 1.66e−9 | 2.26e−3 | 1.34e−9 |
+| Direct TPSSh | 1.79e−4 | 1.70e−12 | 2.61e−4 | 7.08e−11 |
+
+For M11 use `--xc hyb_mgga_x_m11,mgga_c_m11 --repeat 5`. For TPSSh use
+`--xc tpssh --direct --repeat 4`. In the M06-L run the native EFG
+changed by just 8.88e−16 between calls despite the error. A fourth-order
+directional difference from new SCFs at fixed quadrature points, with a
+0.00015 bohr step, agreed with the local EFG to 2.83e−8, 4.13e−7 and
+9.63e−9, respectively. The fixed-grid C-PCM pressure test prohibits
+conversion of the SCF object to CPU. A separate run with `fastxchess`
+installed evaluated the same six property tests, observed nine
+protected contractions and never called the local replacement.
 
 ## Reproduction
 

@@ -66,14 +66,21 @@ def _fixed_rks_h1(inner, mf):
     """Explicit fixed-grid pressure diagnostic, with the SCF grid and orbitals.
 
     GPU4PySCF 1.8.1 also overwrites a density derivative in the fixed-grid
-    H1 contraction (W23). Use the analytical PySCF first derivative for
-    this request only. The normal moving-grid driver never visits that
-    contraction. The pressure derivative is still added by _with_fock.
+    H1 contraction (W23). The normal moving-grid driver never visits that
+    contraction. The pressure derivative is added separately by _with_fock.
     """
     def make_h1(coeff, occ, *args, **kwargs):
         import cupy as cp
-        cpu = mf.undo_pressure().to_cpu()
+        from ._mgga_h1 import fixed_grid
+        base = mf.undo_pressure()
         grid = inner.grids if inner.grids is not None else mf.grids
+        if (getattr(inner, 'auxbasis_response', 2) == 2
+                and not getattr(mf, 'only_dfj', False) and not mf.do_nlc()):
+            # inner.make_h1 is already overridden. Bypass driver dispatch.
+            base.mo_coeff, base.mo_occ, base.grids = coeff, occ, grid
+            return fixed_grid(base)
+        # Keep PySCF's selectable auxiliary response for nonstandard settings.
+        cpu = base.to_cpu()
         cpu.grids.coords, cpu.grids.weights = host(grid.coords), host(grid.weights)
         cpu.grids.non0tab = cpu.grids.screen_index = None
         h = cpu.Hessian()
