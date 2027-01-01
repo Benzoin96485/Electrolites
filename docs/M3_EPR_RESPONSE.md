@@ -26,7 +26,10 @@ d = epr.zfs(triplet, spin_spin='uno')        # D and E in cm^-1
 ```
 
 Add `a.A` and `b.A` to the Fermi-contact and spin-dipolar tensors of
-[`efg_hfc.hfc`](M1_EFG_HFC_BS.md) for the complete tensor. That function needs a GPU.
+[`efg_hfc.hfc`](M1_EFG_HFC_BS.md) for the complete tensor. It accepts both
+host and device densities. [Hyperfine EPR](M3_ANISO_HYPERFINE_EPR.md)
+uses the complete Cartesian tensors for electron–nuclear transition
+frequencies and intensities.
 
 ## Definitions
 
