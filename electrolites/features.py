@@ -339,6 +339,12 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('steom', 'steom',
+         doc='[G11] Restricted STEOM-CCSD and IH-FSMR-CCSD with singlets and triplets')
+register('steom_pcm', 'steom_pcm',
+         doc='[C06, G11] Solvated STEOM-CCSD in a continuum reaction field')
+register('steom_soc', 'steom_soc',
+         doc='[B03, G11] Spin-orbit mixing for STEOM-CCSD and IH-FSMR-CCSD')
 register('adc_soc', 'adc_soc',
          doc='[G12, B03] Spin-resolved valence EE-ADC(2) singlet and triplet '
              'densities, spin-orbit state interaction and intensity borrowing')

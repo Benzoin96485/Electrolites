@@ -483,7 +483,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda.analyze`, `stda.matrices` [E] | Restricted and unrestricted absorption and ECD in vacuum or with [C-PCM or COSMO polarized orbitals](docs/M6_STDA.md#orca-700-solvent-controls). CPU and GPU controls through Se and Br. |
 | [sTDA and sTD-DFT gradients](docs/M6_STDA_GRAD.md) | `stda_grad.analyze`, `.kernel` [E] | Isolated roots in vacuum or with static C-PCM or COSMO, restricted and unrestricted orbitals, analytic relaxation of the ground state and PT2 shifts |
-| [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets; STEOM dipoles and core excitations |
+| [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets, STEOM dipoles and core excitations, [spin–orbit interaction](docs/M3_STEOM_SOC.md) and [continuum solvation](docs/M3_STEOM_PCM.md) |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas.restrict` [E] | CI and CASSCF with occupation restrictions, [SC, FIC and QD-NEVPT2](docs/M4_ORMAS_NEVPT2.md) |
 | [Mixed core diagnosis and CASCI repair](docs/M5_FROZEN_CORE.md) | `frozen_core.check_frozen`, `frozen_core.separate_core` [E] | For full-CI references, recheck roots and energy after separating the frozen shell |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling and vertical excitations, plus [equilibrium C-PCM with point groups](docs/M3_CAS_CPCM_SYMMETRY.md) |
