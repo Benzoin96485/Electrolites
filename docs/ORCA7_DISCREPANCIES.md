@@ -5538,3 +5538,22 @@ This is evidence for an incorrect spin assignment in the numerical
 result. The internal cause cannot be determined from the output alone.
 Retain the printed values for comparison and use separate spin matrices
 at both endpoints. Do not fit a shift to either family of compounds.
+
+## Fixed external charges in native GFN1
+
+With the [water and two-site input](M6_GFN_POINT_CHARGES.md#native-gfn1-discrepancy),
+the ORCA 7.0.0 native GFN1 energy is −5.768690631326 Eh both
+with and without the external charges. Moving the first site along
+x gives a zero central energy difference. The corresponding gradient
+in `.pcgrad` is −0.003145210843 Eh/bohr. Independent xTB 6.8.0 with
+the same site hardness gives −5.780083882469 Eh, and its own stencil
+agrees with its gradient of −0.003920093563 Eh/bohr.
+
+Across 44 controls the explicit radial derivative with the **unperturbed**
+shell populations reproduces the changes in the native nuclear gradients
+within 5.7e−10 Eh/bohr and the site gradients within 1.5e−10 Eh/bohr.
+This includes the alternate mixer, ALPB and spin-polarized GFN1.
+The native energy and gradients cannot represent a single differentiable
+energy on this scan. This conclusion does not extend to the native GFN2
+or external-driver controls. The self-consistent implementation uses the
+same field in the variational energy, Fock matrix and gradients.

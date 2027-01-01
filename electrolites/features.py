@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_hartmann_hahn', 'aniso_hartmann_hahn',
+         doc='[I02, I10] Simulate Hartmann-Hahn exchange with optical resetting and a laboratory-frame drive.')
 register('aniso_spin_lock', 'aniso_spin_lock',
          doc='[I02, I10] Evaluate rotating-frame spin locking and RF field detection.')
 register('aniso_sequential_readout', 'aniso_sequential_readout',
@@ -486,6 +488,8 @@ register('adc_hyperpolarizability', 'adc_hyperpolarizability',
          doc='[G12, I12] Compute all six frequency orderings of the damped ADC(2) first hyperpolarizability.')
 register('adc_mcd_b', 'adc_mcd_b',
          doc='[G08, G12, I10] Compute signed ADC(2) Faraday B terms with full singlet response.')
+register('adc_tpcd', 'adc_tpcd',
+         doc='[G08, G12] Evaluate equal-frequency ADC(2) two-photon circular dichroism.')
 register('adc_two_photon', 'adc_two_photon',
          doc='[G08, G12] Calculate two-photon absorption tensors with all ADC(2) singlet intermediates.')
 register('adc_polarizability', 'adc_polarizability',
