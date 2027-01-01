@@ -5,6 +5,7 @@ of the anti-Hermitian MP transformation. Only the short operator strings
 are enumerated. All electronic contractions use the solver backend.
 """
 from collections import defaultdict
+from copy import copy
 from functools import lru_cache
 from itertools import product
 from math import factorial
@@ -127,6 +128,43 @@ def _contract(data, primary, xp):
     return tuple(value+value.T for value in result)
 
 
+def charged_amplitudes(adc, xp):
+    """Supply the second-order doubles absent from charged ADC(2) moments.
+
+    Build the same MP amplitudes as for the EE property on a private
+    context. No additional eigenvectors or transition moments are used.
+    """
+    from . import _uadc_ee
+
+    es = adc._adc_es
+    work = copy(adc if xp is np else es)
+    work.method_type = 'ee'
+    if xp is np:
+        from pyscf.adc import uadc_ao2mo
+        # The original PySCF transform may close over the charged
+        # solver. Bind the chosen integral representation to work.
+        if work.with_df is not None:
+            transform = uadc_ao2mo.transform_integrals_df
+        else:
+            transform = getattr(work.transform_integrals, '__func__',
+                                uadc_ao2mo.transform_integrals_outcore)
+        eris = transform(work)
+        compute = _uadc_ee.amplitudes
+    else:
+        from .uadc_gpu import _equations, _eris
+        eris = _eris(work)
+        compute = _equations()[0].compute_amplitudes
+    if getattr(adc, 'correlate_core', True):
+        t1, t2, _ = compute(work, eris)
+    else:
+        t1, t2, _ = _uadc_ee.masked_amplitudes(work, eris, adc._core_masks, compute, xp)
+    for actual, stored in ((t1[0], es.t1[0]), (t2[0], es.t2[0])):
+        for x, y in zip(actual, stored, strict=True):
+            if not xp.allclose(x[:], y[:], atol=1.e-10, rtol=0.):
+                raise ValueError('charged spin amplitudes disagree with the ADC solve')
+    return t1, t2
+
+
 class Space:
     """Restore all original occupied and virtual indices in each spin."""
 
@@ -196,3 +234,42 @@ class Space:
         bare, first, second = _contract(data, 'ov', xp)
         bare += xp.eye(len(group))*self.ms*(self.ms+1.)
         return bare, first, second
+
+    def charged(self, group):
+        """Restore signed 1h/2h1p or 1p/2p1h tensors and the projected M_s."""
+        from .adc_ion_configurations import _blocks
+
+        xp, es = self.xp, self.es
+        ea = es.method_type == 'ea'
+        width = len(group)
+        y = xp.zeros((self.vir if ea else self.occ, width))
+        d = xp.zeros((self.occ, len(y), self.vir, width))
+        m = xp.zeros((width, width))
+        offset = xp.zeros_like(m)
+        om = tuple(np.arange(n) for n in es._nocc)
+        vm = tuple(np.arange(n) for n in es._nvir)
+        main, other = (vm, om) if ea else (om, vm)
+        for name, holes, particles, block in _blocks(es.U[:, list(group)], False, main, other, ea):
+            h = [self.h[s][xp.asarray(i)] for s, i in holes]
+            p = [self.p[s][xp.asarray(i)] for s, i in particles]
+            rows = block.reshape(-1, width)
+            # Rows of a given channel carry a definite change in M_s.
+            # Form both moments before projecting to allow rotations of
+            # degenerate alpha and beta poles in the supplied vectors.
+            ms = self.ms+(.5 if (name[0] == 'a') == ea else -.5)
+            gram = rows.T @ rows
+            m += ms*gram
+            offset += ms*(ms+1.)*gram
+            if not h or not p:
+                y[(p or h)[0]] = rows
+            elif ea:
+                i, a, b = h[0][:, None], p[0][None, :], p[1][None, :]
+                d[i, a, b] = block
+                d[i, b, a] = -block
+            else:
+                i, j, a = h[0][:, None], h[1][:, None], p[0][None, :]
+                d[i, j, a] = block
+                d[j, i, a] = -block
+        data = dict(self.data, L1=y, R1=y, L2=d, R2=d)
+        bare, first, second = _contract(data, 'v' if ea else 'o', xp)
+        return m, bare+offset, first, second

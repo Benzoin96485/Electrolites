@@ -48,6 +48,8 @@ and `conv` and `residual` reside on the host.
   to $P_k$. No pure total spin is assumed. The lowest $k$ roots refer
   to the union over both spins. A UHF calculation at the RHF limit
   counts both partners separately and can include other total spins.
+  [Charged spin matrices](M3_UADC_ION_SPIN.md) resolve the total spin
+  expectation within each conserved projection.
 
 For full second-order intermediate-state representation (ISR) moments,
 $X^s=T^sU$ and $d_k^s=C^s X_k^s$. See

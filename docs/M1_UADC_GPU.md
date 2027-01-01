@@ -70,7 +70,8 @@ is the attachment energy $E(N+1)-E(N)$.
   resolve mixtures inside a complete neutral multiplet.
   IP and EA report the spin of the removed or attached
   electron in `spin_channels`. This determines the change in $M_s$.
-  Total spin can be contaminated. There is no charged-state $S^2$ routine.
+  For [IP, EA and CVS-IP spin matrices](M3_UADC_ION_SPIN.md) pass the
+  result of `adc_charged.solve` to `uadc_spin.analyze`.
 
 ## Equations and backend
 

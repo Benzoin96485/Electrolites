@@ -5,6 +5,8 @@ differ substantially from the UHF reference. Use
 `electrolites.uadc_spin.analyze` after a [valence EE](M3_ADC_EE.md)
 or [CVS-EE](M3_UADC_CVS_EE_WINDOW.md) solve to obtain the effective
 $S^2$ in each complete spectral group.
+For [IP, EA and CVS-IP](M3_UADC_ION_SPIN.md) the same function
+also reconstructs the spin projection from the charged channels.
 
 ```python
 from pyscf import gto, scf
@@ -62,6 +64,8 @@ It performs no spin purification or automatic assignment.
   For a numerically grouped set of distinct energies, diagonalizing
   the spin matrix can mix energy eigenvectors. The principal values
   then describe the chosen span.
+- `by_projection` maps each conserved spin projection to its principal
+  spin-square values. Neutral spin-conserving roots share a projection.
 - The low-level GPU `get_spin_square()` and the CPU PySCF excited-state
   solver already provide diagonal values. The full spin matrix here is
   obtained directly from the amplitudes, independently of those density

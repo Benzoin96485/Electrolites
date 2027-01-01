@@ -1,7 +1,7 @@
 """Spin-square matrices for complete spin-conserving ADC(2) windows.
 
-Use analyze on a solved UHF molecular adc_ee result. See
-docs/M3_UADC_SPIN.md for the effective operator and checks.
+Use analyze on a solved molecular UHF adc_ee or adc_charged result.
+See docs/M3_UADC_SPIN.md and docs/M3_UADC_ION_SPIN.md.
 """
 from dataclasses import dataclass
 from numbers import Real
@@ -10,7 +10,7 @@ import numpy as np
 
 from . import adc_configurations, uadc_population
 from ._population import host
-from ._uadc_spin import Space
+from ._uadc_spin import Space, charged_amplitudes
 
 __all__ = ['Group', 'analyze']
 
@@ -47,6 +47,21 @@ class Group:
         """Trace of the effective spin operator divided by group size."""
         return float(np.trace(self.matrix)/len(self.indices))
 
+    @property
+    def by_projection(self):
+        """Principal spin-square values separated by conserved M_s."""
+        values, vectors = np.linalg.eigh(self.projection)
+        ms = np.rint(2.*values)/2.
+        if (not np.allclose(ms, values, atol=1.e-7, rtol=0.)
+                or not np.allclose(self.matrix @ self.projection,
+                                   self.projection @ self.matrix, atol=1.e-7, rtol=0.)):
+            raise ValueError('the selected space does not conserve spin projection')
+        result = {}
+        for m in np.unique(ms):
+            q = vectors[:, ms == m]
+            result[float(m)] = np.linalg.eigvalsh(q.T @ self.matrix @ q)
+        return result
+
     def excess(self, spin):
         """Return each principal value minus the target S(S+1)."""
         if (not isinstance(spin, Real) or isinstance(spin, bool) or not np.isfinite(spin)
@@ -75,26 +90,37 @@ def _batches(groups, doubles):
 
 
 def analyze(adc, indices=None):
-    """Evaluate spin contamination for neutral UHF ADC(2) or CVS-EE roots.
+    """Evaluate spin contamination for UHF ADC(2) EE, IP or EA roots.
 
     The default includes all computed roots. Zero-based indices select
     whole groups in the independently counted spectrum. Selecting more
     than one member of a group returns that group just once. The signed
     matrix is in increasing root order. A complete set of original UHF
-    orbitals and full second-order amplitudes are required.
+    orbitals and full property amplitudes are required. Charged spin
+    analysis rebuilds second-order doubles with the original fit and
+    correlation mask. CVS-EE and CVS-IP use the full active vectors.
     """
-    xp, es, _, _ = uadc_population._backend(adc, allow_ee_df=True)
-    if es.method_type != 'ee':
-        raise ValueError('use a neutral spin-conserving adc_ee.solve result')
-    if xp is np and es.with_df is not adc.with_df:
+    xp, es, _, _ = uadc_population._backend(adc, allow_ee_df=True, allow_charged_df=True)
+    neutral = es.method_type == 'ee'
+    if not neutral and not hasattr(adc, 'pole_groups'):
+        raise ValueError('use adc_charged.solve for a complete charged window')
+    if es.with_df is not adc.with_df:
         raise ValueError('density fitting changed after the ADC solve')
     _, _, groups = adc_configurations._validated(adc, indices)
     space = Space(adc, xp)
-    space.amplitudes(es.t1, es.t2)
+    if neutral:
+        space.amplitudes(es.t1, es.t2)
+        doubles = (space.occ*space.vir)**2
+    else:
+        space.amplitudes(*charged_amplitudes(adc, xp))
+        doubles = space.occ*space.vir*(space.occ if es.method_type == 'ip' else space.vir)
     results = []
-    for batch in _batches(groups, (space.occ*space.vir)**2):
+    for batch in _batches(groups, doubles):
         selected = tuple(i for group in batch for i in group)
-        blocks = tuple(map(host, space.neutral(selected)))
+        if neutral:
+            blocks = (np.eye(len(selected))*space.ms, *map(host, space.neutral(selected)))
+        else:
+            blocks = tuple(map(host, space.charged(selected)))
         if not all(np.isfinite(array).all() for array in blocks):
             raise ArithmeticError('nonfinite ADC(2) spin-square matrix')
         offset = 0
@@ -103,5 +129,16 @@ def analyze(adc, indices=None):
             offset += len(group)
             values = (array[part, part].copy() for array in blocks)
             energies = tuple(map(float, adc.E[list(group)]))
-            results.append(Group(group, energies, space.reference, np.eye(len(group))*space.ms, *values))
+            result = Group(group, energies, space.reference, *values)
+            if not neutral:
+                # Only the multiplicities of both channels are fixed.
+                # Individual columns may mix them within a degenerate span.
+                shift = .5 if es.method_type == 'ea' else -.5
+                labels = [adc.spin_channels[i] for i in group]
+                expected = sorted(space.ms+(shift if s == 'alpha' else -shift) for s in labels)
+                if (set(labels)-{'alpha', 'beta'}
+                        or not np.allclose(np.linalg.eigvalsh(result.projection),
+                                           expected, atol=1.e-7, rtol=0.)):
+                    raise ValueError('the charged spin projections disagree with the pole counts')
+            results.append(result)
     return tuple(results)

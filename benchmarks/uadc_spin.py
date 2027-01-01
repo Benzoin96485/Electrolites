@@ -92,16 +92,20 @@ def _basis(n, na, nb):
             for a in combinations(range(n), na) for b in combinations(range(n, 2*n), nb)]
 
 
-def determinant_spin(mf, ref, eri, frozen, excluded, *, odd_only=False):
+def determinant_spin(mf, ref, eri, frozen, excluded, *, odd_only=False, sector='ee'):
     """Form the full spin ladder and two explicit nested commutators."""
     n = mf.mol.nao
     na, nb = map(int, mf.nelec)
     hf, amplitudes = _generators(mf, frozen, excluded, eri)
     ca, cb = mf.mo_coeff
     flip = ca.T @ mf.get_ovlp() @ cb
-    dets = _basis(n, na, nb)
+    shifts = {'ee': [(0, 0)], 'ip': [(-1, 0), (0, -1)], 'ea': [(1, 0), (0, 1)]}
+    sectors = [(na+i, nb+j) for i, j in shifts[sector]]
+    dets = [d for i, j in sectors for d in _basis(n, i, j)]
     labels = {d: k for k, d in enumerate(dets)}
-    targets = _basis(n, na+1, nb-1)
+    targets = [d for i, j in sectors if j > 0 for d in _basis(n, i+1, j-1)]
+    alpha_mask = (1 << n)-1
+    projection = np.array([(d & alpha_mask).bit_count()-.5*d.bit_count() for d in dets])
     if odd_only:
         # Separate maps into the same intermediate spin sector, then
         # retain only their interference. No sign flips are needed.
@@ -113,8 +117,7 @@ def determinant_spin(mf, ref, eri, frozen, excluded, *, odd_only=False):
     else:
         terms = [((n+j,), (i,), flip[i, j]) for i, j in product(range(n), repeat=2)]
         ladder = _matrix(dets, terms, targets=targets)
-        ms = (na-nb)/2.
-        spin = ladder.T @ ladder + ms*(ms+1)*sparse.eye(len(dets))
+        spin = ladder.T @ ladder + sparse.diags(projection*(projection+1))
     t = _matrix(dets, [(h, p, a) for h, p, a, _ in amplitudes])
     u = _matrix(dets, [(h, p, b) for h, p, _, b in amplitudes])
     a, b = t-t.T, u-u.T
@@ -126,11 +129,14 @@ def determinant_spin(mf, ref, eri, frozen, excluded, *, odd_only=False):
         h, p = [tuple(int(i+n*q) for q, i in pair) for pair in (holes, particles)]
         det, sign = _excite(hf, h, p)
         y[labels[det]] = sign*row
-        if len(h) == 1:
+        if len(h)+len(p) <= 2:
             s[labels[det]] = sign*row
     assert_allclose(y.T @ y, np.eye(len(ref.energy)), atol=1.e-11, rtol=0.)
     d = y-s
-    return y.T @ (spin @ y), y.T @ (first @ y)-d.T @ (first @ d), s.T @ (second @ s)
+    values = y.T @ (spin @ y), y.T @ (first @ y)-d.T @ (first @ d), s.T @ (second @ s)
+    if sector == 'ee':
+        return values
+    return y.T @ (projection[:, None]*y), *values
 
 
 def _error(x):

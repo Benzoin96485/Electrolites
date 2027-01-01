@@ -98,8 +98,9 @@ the four satellite blocks to the operator convention above are
 $(+,+,-,+)$ in IP and $(-,+,-,-)$ in EA. Both spin columns of an
 RHF-limit UHF solve are included when the group contains both
 partners. The result is invariant to orthogonal mixing within an
-exactly degenerate group. It makes no assertion of pure total spin
-for a UHF reference.
+exactly degenerate group. For a UHF reference the
+[effective spin-square operator](M3_UADC_ION_SPIN.md) distinguishes
+states of different total spin in the same channel.
 
 The [CVS window](M3_ADC_CVS_IP_WINDOW.md) passes through the actual
 configuration mask, including non-prefix cores and different alpha

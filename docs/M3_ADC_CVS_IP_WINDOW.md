@@ -7,6 +7,8 @@ can have different indices **and different sizes**. Use this path
 for a checked low-energy window near an edge, including weak satellites.
 Inspect the selected holes and shake-up contributions with the
 [charged spin configuration tables](M3_ADC_ION_CONFIGURATIONS.md).
+For total spin expectations and projection-resolved principal values
+use [charged spin matrices](M3_UADC_ION_SPIN.md).
 
 ```python
 import numpy as np
