@@ -4,7 +4,8 @@ The excitations follow from the orbital energies of a converged ground state.
 Every one is converged as an excited SCF solution, examined (stationarity,
 character, collapse, duplicates, triplet partner) and turned into a spectral
 line. The matrix elements come from ``nonorthogonal``, the SCF solutions from
-PySCF, ``delta_scf`` (GPU) and ``csf_rohf``. See docs/M3_AUTO_DELTA_SCF.md.
+PySCF, ``delta_scf`` (GPU), ``dscf_saddle`` and ``csf_rohf``. See
+docs/M3_AUTO_DELTA_SCF.md.
 """
 from dataclasses import replace
 import warnings
@@ -21,6 +22,7 @@ from ._population import array_module, host
 __all__ = ['configurations', 'spectrum', 'format_table']
 
 SCHEMES = ('purified', 'mixed', 'csf')
+SOLVERS = ('imom', 'newton')
 # Newton attempts: number of steps, largest rotation and smallest curvature (Eh)
 # of the preconditioner.
 _NEWTON, _STEP, _CURVATURE = 15, .2, .05
@@ -161,10 +163,11 @@ def _newton(model, tol, max_cycle):
 def _newton_dscf(mf, mo, occ, conv_tol_grad, max_cycle):
     """Newton attempt for the determinant of mf. Without convergence mf is unchanged."""
     xp = array_module(mo)
-    p = _newton(trah._Model(mf, mo, xp.asarray(occ)), conv_tol_grad, max_cycle)
+    model = trah._Model(mf, mo, xp.asarray(occ))
+    p = _newton(model, conv_tol_grad, max_cycle)
     if p is not None:
-        mf.mo_coeff, mf.mo_occ = xp.stack(p.c), xp.asarray(occ)
-        mf.mo_energy = xp.stack([f.diagonal() for f in p.fock])
+        mf.mo_coeff, mf.mo_occ = model.native(p.c), xp.asarray(occ)
+        mf.mo_energy = model.native([f.diagonal() for f in p.fock])
         mf.e_tot, mf.converged = p.energy, True
     return mf
 
@@ -183,7 +186,8 @@ class _Determinants:
         xp = array_module(mf.mo_coeff)
         closed = mf.mo_occ.ndim == 1
         self.mo = xp.stack([mf.mo_coeff]*2) if closed else xp.asarray(mf.mo_coeff)
-        self.occ = np.repeat(_levels(mf)[0], 2, axis=0) if closed else host(mf.mo_occ)
+        occ, energy = _levels(mf)
+        self.occ, self.energy = (np.repeat(x, 2, axis=0) if closed else x for x in (occ, energy))
         if self.gpu:
             from . import delta_scf
             self.ref = delta_scf.unrestricted(mf)
@@ -198,7 +202,7 @@ class _Determinants:
             raise NotImplementedError(f'the unrestricted object changes the energy of the '
                                       f'ground state by {e-float(mf.e_tot):.1e} Eh')
 
-    def _empty(self, occ):
+    def empty(self, occ):
         """An SCF object for these occupations, for Newton steps."""
         mol = _with_spin(self.ref.mol, occ)
         if self.gpu:
@@ -209,21 +213,33 @@ class _Determinants:
         mf.converged = False
         return mf
 
+    def imom(self, occ):
+        solve = _device_dscf if self.gpu else _host_dscf
+        return solve(self.ref, self.mo, occ, **self.options)
+
     def newton(self, mo, occ):
-        return _newton_dscf(self._empty(occ), mo, occ, self.options['conv_tol_grad'],
+        return _newton_dscf(self.empty(occ), mo, occ, self.options['conv_tol_grad'],
                             self.options['max_cycle'])
 
-    def run(self, hole, particle, newton=False):
-        """Move an electron from hole to particle, both (spin, orbital). Newton
-        steps replace the IMOM iterations on request or if these do not converge."""
+    def run(self, hole, particle, solvers=SOLVERS):
+        """Move an electron from hole to particle, both (spin, orbital). The
+        solvers are tried in turn until one converges."""
         occ = self.occ.astype(float)
         occ[hole], occ[particle] = 0., 1.
-        if not newton:
-            solve = _device_dscf if self.gpu else _host_dscf
-            mf = solve(self.ref, self.mo, occ, **self.options)
+        for solver in solvers:
+            if solver == 'imom':
+                mf = self.imom(occ)
+            elif solver == 'newton':
+                mf = self.newton(self.mo, occ)
+            else:
+                from . import dscf_saddle
+                mf = self.empty(occ)
+                dscf_saddle.solve(mf, self.mo, occ, self.energy, solver,
+                                  conv_tol_grad=self.options['conv_tol_grad'],
+                                  max_cycle=self.options['max_cycle'])
             if mf.converged:
-                return mf
-        return self.newton(self.mo, occ)
+                break
+        return mf
 
     def triplet_of(self, mixed, mo, s):
         """Newton attempt for the M_s = 1 determinant from the orbitals of mixed."""
@@ -338,7 +354,7 @@ def _members(mf, chosen, degeneracy):
 def spectrum(mf, nroots=None, *, interval=None, pairs=None, scheme='purified', complete=False,
              degeneracy=1e-5, orient=True, conv_tol=1e-10, conv_tol_grad=1e-6,
              max_cycle=100, level_shift=0., stationary=1e-5, same=.9, min_partner=.5,
-             orthogonalize='symmetric', origin='charge'):
+             orthogonalize='symmetric', origin='charge', solvers=SOLVERS, orders=False):
     """Delta-SCF absorption spectrum from a converged ground state.
 
     nroots, interval (eV), complete and degeneracy select the excitations as
@@ -362,6 +378,11 @@ def spectrum(mf, nroots=None, *, interval=None, pairs=None, scheme='purified', c
     gradient, and min_partner the smallest |<T|S_+|mixed>|^2 for which a
     triplet is taken as the partner of a mixed determinant.
 
+    solvers are tried in this order for each determinant until one gives the
+    intended character: 'imom', 'newton', 'gmf', 'freeze-gmf' and
+    'freeze-newton' (see dscf_saddle). orders=True adds the saddle point order
+    of each determinant to the records. Both are for determinants, not 'csf'.
+
     Returns a dict with ground, states (ordered by energy), records (one
     for every candidate, in the order of selection), lines
     (nonorthogonal.spectrum), pairs (of the lines), triplets (energies in eV
@@ -375,6 +396,9 @@ def spectrum(mf, nroots=None, *, interval=None, pairs=None, scheme='purified', c
         raise ValueError(f"scheme '{scheme}' requires a closed-shell RHF or RKS ground state")
     if scheme == 'csf' and hasattr(mf, 'xc'):
         raise NotImplementedError("scheme 'csf' is defined for Hartree-Fock only")
+    solvers = _solvers(solvers)
+    if scheme == 'csf' and (solvers != SOLVERS or orders):
+        raise ValueError("solvers and orders are not available for the scheme 'csf'")
     ground = no.from_scf(mf)
     if orient:
         mf = _oriented(mf, degeneracy)
@@ -395,7 +419,8 @@ def spectrum(mf, nroots=None, *, interval=None, pairs=None, scheme='purified', c
         if scheme == 'csf':
             state = _csf(mf, rec, look, work)
         else:
-            state = _unrestricted(work, rec, look, scheme == 'purified', min_partner)
+            state = _unrestricted(work, rec, look, scheme == 'purified', min_partner, solvers,
+                                  orders)
         del rec['members']
         if state is not None and rec['status'] == 'accepted':
             rec['energy'] = state.energy
@@ -418,6 +443,20 @@ def spectrum(mf, nroots=None, *, interval=None, pairs=None, scheme='purified', c
                                    if 'e_triplet' in r]))
 
 
+def _solvers(solvers):
+    from . import dscf_saddle
+    solvers = (solvers,) if isinstance(solvers, str) else tuple(solvers)
+    if not solvers or not set(solvers) <= set(dscf_saddle.METHODS):
+        raise ValueError(f'solvers must be taken from {dscf_saddle.METHODS}')
+    return solvers
+
+
+def _saddle_entries(mf, prefix=''):
+    from . import dscf_saddle
+    x = dscf_saddle.saddle_order(mf)
+    return {prefix+'order': x['order'], prefix+'eigenvalues': x['eigenvalues']}
+
+
 def _explicit(mf, pairs):
     occ, e = _levels(mf)
     out = []
@@ -431,15 +470,15 @@ def _explicit(mf, pairs):
     return out
 
 
-def _unrestricted(work, rec, look, purify, min_partner):
+def _unrestricted(work, rec, look, purify, min_partner, solvers, orders):
     """One determinant, or the purified singlet of two."""
     s, (i, a) = rec['spin'], rec['pair']
     first = None
-    for newton in (False, True):
-        trial = work.run((s, i), (s, a), newton)
+    for solver in solvers:
+        trial = work.run((s, i), (s, a), (solver,))
         if not trial.converged:
             continue
-        state, new = no.from_scf(trial), dict(rec)
+        state, new = no.from_scf(trial), dict(rec, solver=solver)
         look.character(new, _single_amplitudes(look.ground, state, look.orbitals, look.s))
         zero = no.pair_density(look.ground, state)[0]
         lost = new['changed'] or zero**2 > new['dominant_weight']
@@ -452,9 +491,11 @@ def _unrestricted(work, rec, look, purify, min_partner):
         return None
     rec.update(found, mixed=mixed, e_mixed=float(first.e_tot))
     rec['status'] = look.check(rec, mixed, _gradient_norm(first), mixed.energy)
+    if orders:
+        rec.update(_saddle_entries(first))
     if not purify:
         return mixed
-    second = work.run((1, i), (0, a))
+    second = work.run((1, i), (0, a), solvers)
     rec['triplet_ground'] = _frontier(look, rec)
     partner = _partner(mixed, no.from_scf(second), look.s) if second.converged else 0.
     if partner < min_partner and rec['status'] == 'accepted':
@@ -471,6 +512,8 @@ def _unrestricted(work, rec, look, purify, min_partner):
     triplet = rec['triplet'] = no.from_scf(second)
     look.character(rec, [_triplet_amplitudes(triplet, look.orbitals, look.s)], 'triplet_')
     rec['triplet_gradient'], rec['partner'] = _gradient_norm(second), partner
+    if orders:
+        rec.update(_saddle_entries(second, 'triplet_'))
     if rec['status'] == 'accepted':
         if not rec['triplet_gradient'] < look.stationary:
             rec['status'] = 'triplet not stationary'
