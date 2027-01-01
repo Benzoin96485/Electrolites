@@ -3,7 +3,8 @@
 Use `mf.Hessian().kernel()` for a Cartesian Hessian or
 `moist_hessian.vibrational(mf)` for projected frequencies and solute IR
 intensities. The latter also returns the Hessian, the dipole derivative
-and diagnostics of the equilibrium orbital solve.
+and diagnostics of the equilibrium orbital solve. The same Hessian
+can be reused in the [static Raman driver](M3_MOIST_ELECTRIC.md).
 
 ```python
 from pyscf import gto, scf
