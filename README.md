@@ -292,6 +292,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [GFN fractional occupations](docs/M6_GFN_MOIST_FOD.md) | `gfn.GFN` [E] | Evaluate fractional occupations, reduced orbital populations and fixed-particle thermal response with pressure and continuum solvation. |
 | [GFN real-space densities](docs/M6_GFN_FOD_GRID.md) | `gfn.GFN` [E] | Map valence, spin and fractional occupation densities and their temperature response to points or cube files. |
 | [GFN electric response](docs/M6_GFN_ELECTRIC.md) | `gfn.GFN` [E] | Calculate finite-field free energies, gradients and canonical polarizabilities with frozen or relaxed solvent response. |
+| [GFN quadratic fields](docs/M6_GFN_QFIELD.md) | `gfn.GFN` [E] | Calculate gradients and the full response to three uniform and six quadratic field components. |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
 | [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas, [ALPB](docs/M6_GFN0_ALPB.md) and [the xTB `--cosmo` P16 model](docs/M6_GFN0_COSMO.md), charge equilibration, EEQ stability diagnostics, orbitals and analytic gradients on CPU and CUDA |
@@ -428,6 +429,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Dispersive ADC response](docs/M3_ADC_POLARIZABILITY.md) | `adc_polarizability.run` [E] | Evaluate a complex dipole response and absorption without truncating the intermediate manifold, or integrate pair dispersion coefficients. |
 | [ADC two-photon absorption](docs/M3_ADC_TWO_PHOTON.md) | `adc_two_photon.analyze` [E] | Resolve equal or unequal photon energies, final-state transition tensors and polarized two-photon strengths. |
 | [ADC first hyperpolarizability](docs/M3_ADC_HYPERPOLARIZABILITY.md) | `adc_hyperpolarizability.run` [E] | Calculate real or damped two-frequency nonlinear response in the full singlet space. |
+| [ADC elastic and inelastic light scattering](docs/M3_ADC_LIGHT_SCATTERING.md) | `adc_light_scattering.analyze` [E] | Resolve incident and scattered polarization with both photon time orderings or a rotating-wave approximation. |
 | [ADC Faraday B terms](docs/M3_ADC_MCD_B.md) | `adc_mcd_b.analyze` [E] | Resolve small denominators in the full singlet space and calculate the signed field derivative of absorption. |
 | [ADC finite-field dichroism](docs/M3_ADC_MCD_FIELD.md) | `mcd.from_adc` [E] | Build magnetic circular dichroism spectra from valence or core singlet and triplet roots, spin-orbit coupling and Zeeman mixing. |
 | [Resonant ADC(2) X-ray scattering](docs/M3_ADC_RIXS.md) | `adc_rixs.analyze`, `amplitudes`, `spectrum` [E] | Coherent electric-dipole scattering through selected neutral core states. Polarizations, elastic and inelastic terms, energy loss or emission grids. |
@@ -631,6 +633,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Zero- and ultralow-field NMR](docs/M3_ANISO_ZULF.md) | `aniso_zulf.ZULF` [E] | Use isotope-dependent couplings to model strong mixing, field transfer and signed time traces. |
 | [Optically detected magnetic resonance](docs/M3_ANISO_ODMR.md) | `aniso_odmr.ODMR` [E] | Predict fluorescence with incoherent pumping, hyperfine structure and a continuous microwave field. |
 | [Pulsed ODMR](docs/M3_ANISO_PULSED_ODMR.md) | `aniso_pulsed_odmr.PulsedODMR` [E] | Set the carrier phase and duration of each microwave pulse and integrate fluorescence in a delayed gate. |
+| [Optical nuclear polarization](docs/M3_ANISO_OPTICAL_POLARIZATION.md) | `aniso_optical_polarization.Polarizer` [E] | Model nuclear polarization during optical pumping and compare full and electron-conditioned signals. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
@@ -693,6 +696,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
 | [Natural orbitals and populations](docs/M3_NBO.md), [natural chemical shielding](docs/M3_NCS.md) | `nbo.npa(mf)`, `nbo.nbo(mf)`, `nbo.delete`, `nbo.write_47`, `ncs.ncs(mf)` [E] | Independent NAO, NBO and NLMO analysis. Orbital decompositions run on the CPU with optional GPU SCF and shielding response. |
+| [NBO archive import](docs/M3_NBO_ARCHIVE.md) | `nbo.read_47` [E] | Read FILE47 densities and orbitals, match radial functions and analyze populations and bonds on the host. |
 | [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | [109 Hirshfeld profiles, effective cores and tail bounds](docs/M3_HIRSHFELD_HEAVY.md). [MBIS with effective cores and coincident shells](docs/M3_MBIS_ECP.md) |
 | [Neutral ECP reference atoms](docs/M3_HIRSHFELD_VALENCE.md) | `stockholder.hirshfeld` [E] | Choose `proatoms='valence_hf'` for the neutral HF references in each site's orbital basis and core potential. |
 | [CHELPG charges](docs/M3_CHELPG.md) | `chelpg.kernel` [E] | Fit molecular electrostatic potentials in blocks with exact constraints on charge, dipole, fixed sites and equivalent atoms. |

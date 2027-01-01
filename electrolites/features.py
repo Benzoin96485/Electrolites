@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_optical_polarization', 'aniso_optical_polarization',
+         doc='[I02, I10] Compute optical nuclear pumping and conditional and unconditional polarization.')
 register('aniso_pulsed_odmr', 'aniso_pulsed_odmr',
          doc='[I02, I10] Evolve finite carrier-resolved microwave sequences followed by gated optical detection.')
 register('aniso_odmr', 'aniso_odmr',
@@ -464,6 +466,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_light_scattering', 'adc_light_scattering',
+         doc='[G06, G12] Resolve Rayleigh and electronic Raman amplitudes with both photon time orderings.')
 register('adc_hyperpolarizability', 'adc_hyperpolarizability',
          doc='[G12, I12] Compute all six frequency orderings of the damped ADC(2) first hyperpolarizability.')
 register('adc_mcd_b', 'adc_mcd_b',
