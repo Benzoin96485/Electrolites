@@ -36,8 +36,9 @@ def measurements(settings):
     return np.asarray(t), np.asarray(x), np.asarray(tm), np.asarray(b), np.asarray(m)
 
 
-def read_table(settings, text):
-    if ('ORCA TERMINATED NORMALLY' not in text or not re.search('SINGLE_ANISO ENDED +OK', text)
+def read_table(settings, text, *, driver=True):
+    if ((driver and 'ORCA TERMINATED NORMALLY' not in text)
+            or not re.search('SINGLE_ANISO ENDED +OK', text)
             or not re.search('included +40 exchange states', text)):
         raise ValueError('expected both completion markers and NCUT 40')
     t, x, tm, b, m = measurements(settings)
@@ -77,7 +78,13 @@ def collect(root):
         if digest is not None and key != digest:
             raise ValueError('unequal electronic data across controls')
         digest = key
-        archive[name] = read_table((path / 'co.inp').read_text(), (path / 'co.out').read_text())
+        settings = (path / 'co.inp').read_text()
+        archive[name] = read_table(settings, (path / 'co.out').read_text())
+        standalone = path / 'utility.out'
+        if standalone.exists():
+            table = read_table(settings, standalone.read_text(), driver=False)
+            if table != archive[name]:
+                raise ValueError(f'SINGLE_ANISO utility and driver disagree in {name}')
     return dict(sha256=digest, cases=archive), read_datafile(data, 40)
 
 

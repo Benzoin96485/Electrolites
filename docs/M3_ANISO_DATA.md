@@ -206,3 +206,11 @@ from the repository root. The [benchmark](../benchmarks/aniso_data.py)
 checks both completion markers, table sizes, observations, isotherm
 temperatures and identical electronic files across cases. It reports
 differences at both input and printed field coordinates.
+
+For an independent execution of the utility, run
+`"$ORCA_PATH/otool_single_aniso" <co.anisoinp >utility.out 2>utility.err`
+in each case. Use a regular input file. When `utility.out` exists,
+`--collect DIR` checks the utility completion marker and requires identical
+field, temperature, response and deviation tables from the two routes.
+All six utility runs returned 0 and agreed with their drivers, including
+the zero-temperature infinity.

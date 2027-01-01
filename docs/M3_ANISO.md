@@ -172,6 +172,11 @@ and the magnetization-to-field ratio. It separates a single bias
 direction, a powder and the three-axis mean found in the ORCA 7
 XFIE output. The fixed-bias trace from `chi_t` is distinct at finite field.
 
+[Partial Zeeman diagonalization](M3_ANISO_ZEEMAN.md) restricts the exact
+block with NCUT, ENCU or ERAT, completes boundary multiplets and gives
+both thermal and virtual-state corrections. Check convergence against
+full diagonalization, especially for a small gap or occupied higher states.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
