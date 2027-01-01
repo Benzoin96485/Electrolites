@@ -22,10 +22,12 @@ def _derivatives(system):
     zero = xp.zeros((2*n, 2*n))
 
     def one(ia):
-        ds, dt, dv, dw = scalar(ia)
         sl = slice(*ao[ia])
-        with mol.with_rinv_at_nucleus(ia):
-            z = mol.intor('int1e_ipsprinvsp').reshape(3, 4, n, n)[:, :3]
+        # A point nucleus must not inherit an ambient Gaussian probe width.
+        with mol.with_rinv_zeta(0.):
+            ds, dt, dv, dw = scalar(ia)
+            with mol.with_rinv_at_nucleus(ia):
+                z = mol.intor('int1e_ipsprinvsp').reshape(3, 4, n, n)[:, :3]
         z *= -float(mol.atom_charge(ia))
         z[:, :, sl] -= z1[:, :, sl]
         z = z-z.swapaxes(-1, -2)
