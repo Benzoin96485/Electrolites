@@ -153,7 +153,7 @@ python -m pytest -q tests/test_moist_hessian.py tests/test_moist_hessian_orca.py
 python -m pytest -q tests/test_moist_hessian_gpu.py
 python -m benchmarks.moist_hessian --model dpcm --stencil --no-angular
 python -m benchmarks.moist_hessian --model slic --stretch
-python -m benchmarks.moist_hessian_orca --select nle
+python -m benchmarks.moist_hessian_orca
 ```
 
 The tests include independent PySCF PCM analytic Hessians on Gaussian
@@ -168,11 +168,15 @@ compare dense and direct actions, and reoptimize displaced structures.
 ### ORCA 7.0.0 controls
 
 The [offline references](../benchmarks/data/moist_hessian_orca7.json)
-contain numerical values and input settings. For a fresh run use
+contain numerical values and input settings for 14 cases. The archive
+has 98 `EnGrad` records and 45 `NumFreq` records. It includes the two
+[existing NLE cases](M3_NLE_SOURCE.md) from a separate set of jobs.
+All entries have been checked against the corresponding ORCA 7 input,
+output and numerical data files. For a fresh run use
 
 ```bash
 python -m benchmarks.moist_hessian_orca /scratch/new --orca /path/to/orca \
-  --numfreq --select nle nle-iswig --save /scratch/reference.json
+  --numfreq --select iefpcm ssvpe dpcm slic lpb --save /scratch/reference.json
 python -m benchmarks.moist_hessian_orca --data /scratch/reference.json
 ```
 
@@ -180,26 +184,107 @@ The [input generator](../benchmarks/moist_hessian_orca.py) uses the
 [MOIST keywords](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html)
 and [numerical frequency controls](https://www.faccts.de/docs/orca/7.0/manual/contents/structurereactivity/frequencies.html).
 Each case uses HF/def2-SVP, 110 points per atom, seven independent
-`EnGrad` geometries and three complete `NumFreq` calculations.
+`EnGrad` geometries and at least three complete `NumFreq` calculations.
 Both `TransInvar` and `NumHessTransInvar` are false. Each numerical
-Hessian uses all 18 displacements. Steps are .005, .0025 and .00125
-bohr. The comparison separately extrapolates Cartesian Hessians,
+Hessian uses all 18 displacements. The common steps are .005, .0025
+and .00125 bohr. The comparison separately extrapolates Cartesian Hessians,
 dipole derivatives, frequencies and intensities as $(4f(h)-f(2h))/3$.
 The two fourth-order directional stencils use the independent
 `EnGrad` energies and gradients at steps .004 and .002 bohr.
 
-For neutral water in water on SvdW-DROP, with Gaussian coupling,
+#### Water and amidogen
+
+The following are maximum absolute errors against ORCA for the
+benchmark inputs. The `EnGrad` column compares
+the directional gradient derivative at .002 bohr. The other columns
+use extrapolation from .0025 and .00125 bohr. The reference is
+closed-shell water in water with Gaussian coupling on SvdW-DROP,
+except where indicated. `nh2` uses open-shell UHF for NH₂ in water
+with C-PCM. `ief-iswig` uses iSwiG and Gaussian coupling,
+`dpcm-iswig` uses iSwiG and point coupling, and `slic-point` uses
+DROP and point coupling. All inputs use $\varepsilon=78.355$.
+
+| Case | EnGrad $Hu$ (Eh/bohr²) | Hessian (Eh/bohr²) | Dipole derivative (e) | Frequency (cm⁻¹) | IR (km/mol) |
+|---|---:|---:|---:|---:|---:|
+| `cpcm` | 1.41e−8 | 7.16e−9 | 9.01e−8 | .000227 | 1.94e−5 |
+| `cosmo` | 8.90e−9 | 5.90e−9 | 7.48e−8 | .000227 | 1.87e−5 |
+| `iefpcm` | 1.37e−8 | 7.14e−9 | 8.94e−8 | .000226 | 1.88e−5 |
+| `ssvpe` | 2.27e−8 | 5.89e−9 | 7.45e−8 | .000227 | 1.72e−5 |
+| `dpcm` | 8.38e−9 | 5.91e−9 | 7.45e−8 | .000225 | 1.98e−5 |
+| `slic` | 7.64e−9 | 5.48e−9 | 7.40e−8 | .000226 | 1.53e−5 |
+| `lpb` | 1.84e−8 | 5.74e−9 | 7.28e−8 | .000228 | 1.82e−5 |
+| `nh2` | 7.28e−9 | 1.48e−7 | 7.75e−7 | .000211 | 3.33e−6 |
+| `ief-iswig` | 1.27e−8 | 6.94e−9 | 8.76e−8 | .000226 | 2.02e−5 |
+| `slic-point` | 2.30e−8 | 4.70e−9 | 6.75e−8 | .000226 | 1.54e−5 |
+| `dpcm-iswig` | 1.00e−9 | 5.21e−9 | 7.34e−8 | .000226 | 1.58e−5 |
+
+The numerical Hessian errors approximately quarter on each halving
+of the common step. For example, IEF-PCM gave 8.70e−6, 2.18e−6 and
+5.46e−7 Eh/bohr² before extrapolation. The ORCA outputs report 255
+DROP points and 248 iSwiG points. Local retained counts were 253 and
+245 for water and 252 for NH₂ on DROP. See the
+[previous surface comparisons](M3_MOIST.md#orca-700) for small-area
+points. These checks compare observables for the specified inputs.
+They do not establish agreement of every surface element.
+
+#### Nonlocal dielectric source
+
+For water in water with Gaussian coupling,
 $\varepsilon=78.355$, $\varepsilon_\infty=1.776356$ and correlation
-length 20 Å, the same raw ORCA results give the differences below.
+length 20 Å, compare both source choices to the same raw ORCA
+results for each cavity. The first two rows use SvdW-DROP.
 The last two frequency steps are used for extrapolation. Values are
 maximum absolute errors per observable.
 
 | NLE source | EnGrad $Hu$ at .002 (Eh/bohr²) | Hessian (Eh/bohr²) | Dipole derivative (e) | Frequency (cm⁻¹) | IR (km/mol) |
 |---|---:|---:|---:|---:|---:|
 | `potential`, default | 1.072e−4 | 1.861e−4 | 3.878e−4 | .4263 | .1894 |
-| `mixed` | 9.14e−10 | 5.09e−9 | 5.49e−8 | .000220 | .0000219 |
+| `mixed` | 9.11e−10 | 5.09e−9 | 5.48e−8 | .000219 | .0000218 |
+| `potential`, iSwiG | 3.70e−5 | 5.80e−5 | 5.29e−4 | .1338 | .2314 |
+| `mixed`, iSwiG | 2.32e−8 | 4.88e−9 | 5.27e−8 | .000220 | .0000214 |
 
 The default source's discrepancy persists under step refinement.
 The [source and flux study](M3_NLE_SOURCE.md#source-and-flux)
 discusses this finite-grid effect. The matched mixed-source values
 apply only to the tested discretization and software release.
+
+#### C-PCM with GOSTSHYP and volume work
+
+For water on SvdW-DROP, combine GOSTSHYP at 10 GPa and volume
+work at 2 GPa with C-PCM. Use the pressure scan to follow the
+second hydrogen's x coordinate (zero-based Cartesian index 6).
+The scan recomputes local SCF gradients. It also checks the surface
+branches and reports the areas of the anchor closest to the upper
+[GOSTSHYP switch](M3_PRESSURE.md#definition) at the center.
+
+```bash
+python -m benchmarks.moist_hessian_orca --select mix --axis 6
+python -m benchmarks.moist_hessian_orca /scratch/pressure --orca /path/to/orca \
+  --numfreq --select mix --steps .005 .0025 .00125 .000625 .0003125 .00015625
+```
+
+At the center, anchor 302 has area .002187059 bohr². The flat
+part of the pressure weight starts at .002177586 bohr². The table
+gives maximum absolute differences from the analytic Hessian, before
+extrapolation. The ORCA comparison covers all columns. The local
+comparison uses central differences of gradients for column 6.
+
+| Step (bohr) | Area at $+h$ (bohr²) | Area at $-h$ (bohr²) | ORCA full matrix (Eh/bohr²) | Local column (Eh/bohr²) |
+|---:|---:|---:|---:|---:|
+| .005 | .00238801 | .00200166 | 6.77e−5 | 6.78e−5 |
+| .0025 | .00228552 | .00209249 | 4.10e−5 | 4.10e−5 |
+| .00125 | .00223580 | .00213929 | 1.87e−5 | 1.87e−5 |
+| .000625 | .00221130 | .00216306 | 5.68e−6 | 5.68e−6 |
+| .0003125 | .00219915 | .00217503 | 3.36e−7 | 3.40e−7 |
+| .00015625 | .00219310 | .00218104 | 5.20e−8 | 6.96e−9 |
+
+At −.005 bohr the projection branch count also changes. The smaller
+local steps retain the branch set. Only the smallest step keeps
+both endpoints above the switch edge for this anchor. The weight is
+twice continuously differentiable, so the Hessian exists there,
+but higher derivatives across the edge need not be smooth.
+Extrapolation with the last two steps gave 1.67e−7 Eh/bohr²,
+larger than the raw error at the finest step. At that finest step
+the errors in dipole derivatives, frequencies and IR intensities
+were 4.79e−7 e, .000174 cm⁻¹ and .000199 km/mol. The frequencies
+and intensities here compare the codes at a common test geometry.
