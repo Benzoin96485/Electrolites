@@ -168,6 +168,9 @@ def kernel(state, atoms=None, *, components=False, max_memory=None):
     relaxation -= xp.einsum('axij,byji->abxy', r.metric, r.weighted_density)
     relax = host(relaxation.real)
     nuclear = hess_nuc(state.mol, list(atoms))
+    if np.any(sys.qfield):
+        diag = np.arange(len(atoms))
+        nuclear[diag, diag] -= state.mol.atom_charges()[list(atoms), None, None]*sys.field_gradient
     h = one+metric+interaction+relax+nuclear
     error = float(np.max(abs(h-h.transpose(1, 0, 3, 2))))
     if not error < 1.e-7*max(1., float(np.max(abs(h)))):

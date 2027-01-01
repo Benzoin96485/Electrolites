@@ -12,6 +12,10 @@ from .x2c_mean_field import Gradient
 def _derivatives(system):
     mol, xp, n = system.mol, system.xp, system.n
     scalar = core_derivatives(system)
+    extra = None
+    if np.any(system.qfield):
+        from ._spinor_qfield import first
+        extra = first(system)
     z1 = mol.intor('int1e_ipspnucsp').reshape(3, 4, n, n)[:, :3]
     if np.any(system.field):
         # d/dx on the bra of F cross <grad i|j>.
@@ -32,6 +36,7 @@ def _derivatives(system):
         z[:, :, sl] -= z1[:, :, sl]
         z = z-z.swapaxes(-1, -2)
         c = system.c
+        field = None if extra is None else extra(ia)
         for i in range(3):
             def repeat(a):
                 return xp.kron(eye, xp.asarray(a[i]))
@@ -39,7 +44,7 @@ def _derivatives(system):
             metric = blocks(repeat(ds), zero, t2)
             w = repeat(dw)+matrix(system.q[1:], xp.asarray(z[i]))
             h = blocks(repeat(dv), c*t2, w-2.*c*c*t2)
-            yield h, metric
+            yield h if field is None else h+field[i], metric
     return one
 
 
@@ -109,7 +114,9 @@ def gradient(state, atoms, components, translation):
         two = np.insert(part, idx, -part.sum(axis=0), axis=0)
     else:
         two = _interaction(state, atoms)
-    nuclear = grad_nuc(mol, list(atoms)) - mol.atom_charges()[list(atoms), None]*system.field
+    pos = mol.atom_coords()[list(atoms)]-system.origin
+    field = system.field+pos@system.field_gradient
+    nuclear = grad_nuc(mol, list(atoms)) - mol.atom_charges()[list(atoms), None]*field
     result = Gradient(atoms, one, two, pulay, nuclear)
     if not np.isfinite(result.total).all():
         raise ArithmeticError('nonfinite spinor Dirac-Coulomb gradient')

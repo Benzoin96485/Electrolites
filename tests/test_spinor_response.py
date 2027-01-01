@@ -99,3 +99,21 @@ def test_budget(reference):
         reference.response(max_memory=.01)
     with pytest.raises(MemoryError, match='response'):
         reference.response(np.zeros(5000), density=True, max_memory=16.)
+
+
+def test_refine_split_spectrum():
+    """Resolve a near-resonant valence pair next to a remote Dirac branch."""
+    rng = np.random.default_rng(734)
+    h = np.diag(np.r_[-8.e5-np.arange(6), .0803, .0803, .11, .11])
+    h[:6, 6:] = rng.standard_normal((6, 4))*.5
+    h[6:, :6] = h[:6, 6:].T
+    b = rng.standard_normal((10, 9))
+    a = sr._shift(h, .08)
+    x, residual, nullity = sr._solve(h, .08, b)
+    assert nullity == 0
+    assert residual < 3.e-11
+    assert_allclose(x, np.linalg.solve(a, b), atol=1.e-10, rtol=1.e-11)
+    x, err, rank_loss = sr._solve(np.diag([0., 0., 7., 7.]), 0.,
+                                  np.array([[0.], [0.], [3.], [2.]]))
+    assert rank_loss == 2 and err < 1.e-12
+    assert_allclose(x.ravel(), [0., 0., 3./7, 2./7])
