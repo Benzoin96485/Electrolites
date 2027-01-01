@@ -115,8 +115,8 @@ direct solute normal derivative on the difference of screened
 and Laplace layers, and solves the discrete three-field equations
 for the reaction traces. The equations here use total flux and
 auxiliary potential. The linked derivation separates the solute
-and reaction contributions. Select it explicitly for the new ORCA
-comparisons and fixed-radius NLE Hessians.
+and reaction contributions. Select it explicitly for the matched ORCA
+comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
 
 ## Supported range
 
@@ -126,7 +126,9 @@ comparisons and fixed-radius NLE Hessians.
 - Second-order SCF (`.newton()`) for density-independent cavities.
   [Isodensity](M3_CAVITY_TERMS.md#isodensity-cavity) includes the first
   derivative of the cavity in the Fock matrix and the nuclear gradient.
-- Equilibrium [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
+- Equilibrium [fixed-radius Hessians and solute IR](M3_MOIST_HESSIAN.md)
+  for all eight electrostatic models on SvdW-DROP, iSwiG or SwiG.
+  Also [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
   regular projections, [mixed-source NLE Hessians](M3_NLE_SOURCE.md)
   for fixed radii and regular isodensity contours, and
   [DRACO Hessians](M6_DRACO_HESSIAN.md) in the ranges described there.
@@ -327,7 +329,7 @@ The summary's energy-change field then displays the total energy
 
 - **CFC-DROP cavity,** the original form of DPCM, grid pruning, iterative
   solvers and the resolution of the identity for the potential.
-- Free energies with frequencies and general solution Hessians.
+- Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 
 ## Sources
