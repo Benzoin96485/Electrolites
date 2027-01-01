@@ -4,7 +4,10 @@
 to anisotropic exchange between sublattices. Each entry represents one
 quantum manifold per magnetic cell. It can itself be an exactly
 diagonalized finite cluster. Neighbor sums include the coordination
-number and couple **spin** expectations in a common Cartesian frame.
+number and by default couple **spin** expectations in a common Cartesian
+frame. Use `operator='moment'` to couple the physical magnetic moments
+in μB instead. The order parameters, including `spin` and `spin_modes`,
+then refer to these moments. See [periodic dipolar interactions](M3_ANISO_DIPOLAR_LATTICE.md).
 The external field couples to the full magnetic moment. Input quantities
 are cm⁻¹, T and K. A positive scalar exchange favors parallel spins.
 
