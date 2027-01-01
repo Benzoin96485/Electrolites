@@ -188,6 +188,7 @@ class _Dipoles:
     x: tuple
     d: dict
     slot: tuple
+    occupied_density: tuple
 
     def doubles(self, s, u, i, j, a, b):
         """Coefficients in the same physical row order as uadc_count._neutral_rows."""
@@ -252,7 +253,8 @@ def _dipoles(es, xp, vectors, holes, point):
         rows[:, :, p] = block
         terms.append(rows.reshape(len(block), -1))
     return _Dipoles(xp.concatenate(terms), tuple(r), tuple(map(xp.stack, x)),
-                    {k: xp.stack(values) for k, values in d.items()}, tuple(slot))
+                    {k: xp.stack(values) for k, values in d.items()}, tuple(slot),
+                    tuple(block[0] for block in metric))
 
 
 def _tiles(args, dipoles):

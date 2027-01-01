@@ -4,6 +4,7 @@ See docs/M3_ADC_RIXS_FINAL_RESOLVENT.md for the two shifted systems,
 the outgoing ISR operator and the final-state completeness checks.
 """
 from dataclasses import dataclass
+from functools import partial
 from numbers import Integral, Real
 
 import numpy as np
@@ -103,12 +104,12 @@ def _count_rows(args):
         yield c, gc, gap, unique
 
 
-def _diagonal(a):
-    """Keep the nine-by-nine polarization block of each incident frequency."""
-    return np.stack([a[..., j:j+9, j:j+9] for j in range(0, a.shape[-1], 9)])
+def _diagonal(a, width):
+    """Keep the polarization block of each incident frequency."""
+    return np.stack([a[..., j:j+width, j:j+width] for j in range(0, a.shape[-1], width)])
 
 
-def _moments(a, f, tiles):
+def _moments(a, f, tiles, width):
     """Direct F†WF and F†WMF sums, independent of any loss grid or damping."""
     m0 = f.conj().T @ f
     m1 = f.conj().T @ (a @ f)
@@ -116,7 +117,7 @@ def _moments(a, f, tiles):
         m0 += d.conj().T @ gd
         cross = (d.conj().T @ gc) @ f
         m1 += cross+cross.conj().T+d.conj().T @ (gap[:, None]*gd)
-    return _diagonal(host(m0)), HARTREE2EV*_diagonal(host(m1))
+    return _diagonal(host(m0), width), HARTREE2EV*_diagonal(host(m1), width)
 
 
 def _projector(options, orientational_average, angle_deg):
@@ -212,6 +213,39 @@ def _validate_density(value):
         raise ArithmeticError('nonpositive ADC spectral density')
 
 
+def _grid(incident_ev, loss_ev, emission_ev, fwhm_ev, gpu, include_double_core,
+          incident_block_size, frequency_block_size, auxbasis):
+    """Validate the spin-independent map choices before building either propagator."""
+    if not all(isinstance(a, (bool, np.bool_)) for a in (gpu, include_double_core)):
+        raise TypeError('gpu and include_double_core must be boolean')
+    if any(not isinstance(q, Integral) or isinstance(q, bool) or q < 1
+           for q in (incident_block_size, frequency_block_size)):
+        raise ValueError('incident and frequency block sizes must be positive integers')
+    if (not isinstance(fwhm_ev, Real) or isinstance(fwhm_ev, bool)
+            or not np.isfinite(fwhm_ev) or fwhm_ev <= 0.):
+        raise ValueError('use a positive finite scalar fwhm_ev')
+    if auxbasis is not None and (not isinstance(auxbasis, (str, list, tuple, dict)) or not auxbasis):
+        raise ValueError('use a nonempty ADC auxiliary basis specification')
+    opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, False, 'level', None, 1)
+    ib = 1 if opts['emission'] else int(incident_block_size)
+    return opts, ib, int(frequency_block_size)
+
+
+def _final(a, f, rows, losses, fwhm_ev, ob, density, residual):
+    """Accumulate polarization matrices for incident energies on a common loss axis."""
+    width = density.shape[-1]
+    moments = _moments(a, f, rows(), width)
+    for lo, hi in lib.prange(0, len(losses), ob):
+        shifts = (losses[lo:hi]+.5j*fwhm_ev)/HARTREE2EV
+        raw, err, _ = cvs._shifted(a, f, rows(), shifts, f.shape[1], residual_block=width)
+        b = _diagonal(raw[:, 0], width)
+        spectral = (b-b.conj().swapaxes(-1, -2))/(2j*np.pi*HARTREE2EV)
+        _validate_density(spectral)
+        density[:, lo:hi] = spectral
+        residual[:, lo:hi] = err.T
+    return moments
+
+
 def run(mf, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
         core_orbitals=None, ncvs=None, frozen=None, include_double_core=False,
         gpu=False, auxbasis=None, origin='mass', block_size=16,
@@ -224,21 +258,10 @@ def run(mf, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
     frozen-core valence excitation, including its high-energy tails.
     The response retains the nine-by-nine polarization spectral density.
     """
-    if not all(isinstance(a, (bool, np.bool_)) for a in (gpu, include_double_core)):
-        raise TypeError('gpu and include_double_core must be boolean')
-    if any(not isinstance(q, Integral) or isinstance(q, bool) or q < 1
-           for q in (incident_block_size, frequency_block_size)):
-        raise ValueError('incident and frequency block sizes must be positive integers')
-    if (not isinstance(fwhm_ev, Real) or isinstance(fwhm_ev, bool)
-            or not np.isfinite(fwhm_ev) or fwhm_ev <= 0.):
-        raise ValueError('use a positive finite scalar fwhm_ev')
-    if auxbasis is not None and (not isinstance(auxbasis, (str, list, tuple, dict)) or not auxbasis):
-        raise ValueError('use a nonempty ADC auxiliary basis specification')
-    opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, False, 'level', None, 1)
+    opts, ib, ob = _grid(incident_ev, loss_ev, emission_ev, fwhm_ev, gpu, include_double_core,
+                         incident_block_size, frequency_block_size, auxbasis)
     x, y = opts['x'], opts['y']
     nx, ny = len(x), len(y)
-    ib = 1 if opts['emission'] else int(incident_block_size)
-    ob = int(frequency_block_size)
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     cvs._rhf(mf)
@@ -279,17 +302,9 @@ def run(mf, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
             u, d = _recover(es, eris, dipoles, holes, plan, z[i:j], solved[i:j])
             f, g = _emission(operator, u, d)
             del u, d
-            zeroth[i:j], first[i:j] = _moments(v, f, _tiles(args, g))
             losses = x[i]-y if opts['emission'] else y
-            for lo, hi in lib.prange(0, ny, ob):
-                shifts = (losses[lo:hi]+.5j*fwhm_ev)/HARTREE2EV
-                raw, err, _ = cvs._shifted(v, f, _tiles(args, g), shifts, f.shape[1],
-                                           residual_block=9)
-                b = _diagonal(raw[:, 0])
-                spectral = (b-b.conj().swapaxes(-1, -2))/(2j*np.pi*HARTREE2EV)
-                _validate_density(spectral)
-                density[i:j, lo:hi] = spectral
-                residual[i:j, lo:hi] = err.T
+            zeroth[i:j], first[i:j] = _final(v, f, partial(_tiles, args, g), losses, fwhm_ev,
+                                             ob, density[i:j], residual[i:j])
             del f, g
         _validate_density(zeroth)
         _validate_density(first)

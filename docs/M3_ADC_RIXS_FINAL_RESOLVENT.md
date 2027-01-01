@@ -6,6 +6,7 @@ solves. It uses all the intermediate states in the chosen core-valence
 separation (CVS) projection and all singlets in the complementary
 zero-core-hole valence space. Neither space needs ADC eigenvectors.
 Choose a common positive width for each space.
+For UHF references see [spin-conserving propagation](M3_UADC_RIXS_FINAL_RESOLVENT.md).
 
 | Observable | Method |
 |---|---|

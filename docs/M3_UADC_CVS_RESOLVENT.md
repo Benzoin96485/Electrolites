@@ -7,6 +7,9 @@ separation (CVS) projection. Six right hand sides distinguish the
 three incident polarizations of each dipole spin. The two spins
 can couple through the electronic Hamiltonian even though the
 calculation conserves $M_S$.
+For a common valence linewidth the [second propagator](M3_UADC_RIXS_FINAL_RESOLVENT.md)
+includes the complete final excitation space and retains interference
+between every pair of spin-resolved paths.
 
 ## Nitrogen K edge of the amidogen radical
 
