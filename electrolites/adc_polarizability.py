@@ -50,7 +50,7 @@ def _vertex(es, r, *, antisymmetric=False):
     # orientations. Embed its dual using G^{-1} before folding.
     d = sign*xp.einsum('xac,ijcb->ijabx', q, t) - xp.einsum('xik,kjab->ijabx', h, t)
     doubles = d+d.transpose(1, 0, 3, 2, 4)
-    return np.sqrt(2.)*singles.reshape(3, -1).T, np.sqrt(2.)*doubles
+    return np.sqrt(2.)*singles.reshape(len(r), -1).T, np.sqrt(2.)*doubles
 
 
 def _rows(es, eris, doubles, size):
@@ -135,7 +135,8 @@ class _System:
         return counts
 
     def solve(self, shifts):
-        return cvs._shifted(self.a, self.singles, (row[:5] for row in self.rows()), shifts, 3)
+        width = self.singles.shape[1]
+        return cvs._shifted(self.a, self.singles, (row[:5] for row in self.rows()), shifts, width)
 
 
 def _system(mf, nshift, *, frozen, auxbasis, gpu, origin, block_size, batch_size, max_memory,
