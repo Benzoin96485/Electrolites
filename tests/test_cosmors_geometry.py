@@ -209,3 +209,44 @@ def test_orca_native_methanol_charge_transfer():
     half = h*np.dot(slopes[2:], [1., 1., 4.])/6.
     assert integral == pytest.approx(reference[0]-reference[1], abs=1.e-7)
     assert half == pytest.approx(reference[2]-reference[3], abs=1.5e-6)
+
+
+@pytest.mark.parametrize('step', [.001, None])
+@pytest.mark.parametrize('source,x,moving', [('24a', [.2, .3, .5], 1), ('orca7', [0., 0., 1.], 0)])
+def test_commuting_thermodynamic_partials(step, source, x, moving):
+    """Differentiate a forward response and a transpose response in opposite orders."""
+    ms = profiles(source)
+    x = np.array(x)
+    t = 327.
+    m = ms[moving]
+    probe = np.zeros_like(m.charge)
+    probe[:2] = [.01, -.01]
+
+    def forward(scale):
+        pair = ms.copy()
+        pair[moving] = moved(m, 'charge', scale*probe)
+        if step is not None:
+            np.testing.assert_array_equal(pair[moving]._cells(step)[1], m._cells(step)[1])
+        return rs.activity_response(pair, x, t, step=step)
+
+    def adjoint(fraction, temperature):
+        result = geo.activity_derivatives(ms, fraction, temperature, step=step)
+        return result['derivatives'][moving]['charge'] @ probe
+
+    delta = 1.e-6
+    up, down = forward(delta), forward(-delta)
+    dt = .04
+    mixed_t = (up['dln_gamma_dT']-down['dln_gamma_dT'])/(2.*delta)
+    np.testing.assert_allclose((adjoint(x, t+dt)-adjoint(x, t-dt))/(2.*dt),
+                               mixed_t, atol=5.e-9, rtol=1.e-6)
+    mixed_n = (up['dln_gamma_dn']-down['dln_gamma_dn'])/(2.*delta)
+    np.testing.assert_allclose(x @ mixed_n, 0., atol=1.e-8)
+    dn = 2.e-5
+    for k, axis in enumerate(np.eye(len(x))):
+        def slope(amount):
+            return adjoint((x+amount*axis)/(1.+amount), t)
+        if x[k] == 0.:
+            diff = (-3.*slope(0.)+4.*slope(dn)-slope(2.*dn))/(2.*dn)
+        else:
+            diff = (slope(dn)-slope(-dn))/(2.*dn)
+        np.testing.assert_allclose(diff, mixed_n[:, k], atol=1.e-7, rtol=1.e-6)
