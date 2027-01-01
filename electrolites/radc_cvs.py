@@ -14,7 +14,7 @@ from pyscf.lib import logger
 
 from ._radc_space import _Core, _Space as _Space
 from .adc_gpu import RADC, _ERIs
-from .uadc_cvs import _Spectrum
+from ._adc_spectrum import _RestrictedIP, _Spectrum
 from .uadc_gpu import _device_transform, _integer, _orth, _solve_block
 
 __all__ = ['CVSIP', 'CVSEE']
@@ -134,7 +134,8 @@ class _CVS(_Core, _Spectrum, RADC):
         # Check one root beyond the window. An arbitrary last vector from
         # a degenerate subspace cannot define the intensity of the group.
         count = min(nroots + 1, space.size)
-        w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0])
+        w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0],
+                                       cis=(eris, space.singles, False, nroots))
         if not bool(cp.isfinite(w).all() & cp.isfinite(y).all() & cp.isfinite(res).all()):
             raise ArithmeticError('nonfinite CVS eigenpair')
         if not bool(conv.all() & (res < self.tol_residual).all()):
@@ -189,7 +190,7 @@ class _CVS(_Core, _Spectrum, RADC):
     make_ref_rdm1 = make_rdm1 = _unsupported_density
 
 
-class CVSIP(_CVS):
+class CVSIP(_RestrictedIP, _CVS):
     """Doublet core ionizations. P contains spin-summed factors 2 ||X||².
 
     Select the first ncvs occupied spatial orbitals or core_orbitals in
@@ -203,16 +204,6 @@ class CVSIP(_CVS):
                  compute_properties=True, approx_trans_moments=False):
         super().__init__(mf, ncvs, core_orbitals, frozen, correlate_core, include_double_core,
                          method, compute_properties, approx_trans_moments)
-
-    def one_hole_weights(self):
-        """Squared single-hole coefficients per selected spatial MO and root."""
-        self._require(False)
-        return self.U[self._holes]**2
-
-    def spectrum(self, grid_ev, fwhm_ev):
-        """Spin-summed sudden XPS strength per eV with Lorentzian lines."""
-        self._require()
-        return self._spectrum(grid_ev, fwhm_ev, self.P)
 
 
 class CVSEE(_CVS):

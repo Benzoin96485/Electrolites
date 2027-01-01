@@ -5,10 +5,9 @@ and correlates only the remaining occupied orbitals in the reference.
 See docs/M1_UADC_XAS.md for the two independent CVS choices.
 """
 import cupy as cp
-import numpy as np
 
 from .uadc_cvs import _CVS
-from ._uadc_ee import masked_amplitudes, projector as _projector, single_weights as _single_weights
+from ._uadc_ee import projector as _projector, single_weights as _single_weights
 
 __all__ = ['CVSEE']
 
@@ -32,35 +31,16 @@ class CVSEE(_CVS):
     def __init__(self, mf, ncvs=None, *, core_orbitals=None, frozen=None,
                  correlate_core=False, include_double_core=False, method='adc(2)',
                  compute_properties=True, approx_trans_moments=False):
-        if not all(isinstance(flag, (bool, np.bool_)) for flag in
-                   (correlate_core, include_double_core)):
-            raise ValueError('correlate_core and include_double_core must be boolean')
         super().__init__(mf, frozen=frozen, method_type='ee', method=method,
                          compute_properties=compute_properties,
                          approx_trans_moments=approx_trans_moments)
-        self._select_core(ncvs, core_orbitals)
-        self._correlate_core = bool(correlate_core)
-        self._include_double_core = bool(include_double_core)
+        self._select_core(ncvs, core_orbitals, correlate_core, include_double_core)
         self._indices = _projector(self._nocc, self._nvir, self._core_masks, include_double_core)
-
-    @property
-    def correlate_core(self):
-        return self._correlate_core
-
-    @property
-    def include_double_core(self):
-        return self._include_double_core
 
     def _projection(self):
         if self.method_type.lower() != 'ee':
             raise NotImplementedError('CVSEE supports neutral EE only')
         return self._indices
-
-    def _amplitudes(self, amp, dev, eris):
-        if self.correlate_core:
-            return super()._amplitudes(amp, dev, eris)
-
-        return masked_amplitudes(dev, eris, self._core_masks, amp.compute_amplitudes, cp)
 
     single_weights = _single_weights
 

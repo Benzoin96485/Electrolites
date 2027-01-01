@@ -1,0 +1,732 @@
+{
+  "water/ip_dav": {
+    "input": "a2f1dffbecc75b80adbf36528dc3780719b055cd71dde8f1ed9dfdb2f6eee403",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 9,
+        "residual": 1.067e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788,
+      0.478041,
+      0.689696
+    ]
+  },
+  "water/ip_dav_n1": {
+    "input": "9788f793bde32399dae3d139354f7eeb7f766431e0c5c79dfa807a1df15c5217",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 1,
+    "nroots": 1,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 7,
+        "residual": 4.11e-10
+      }
+    ],
+    "requested": 1,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788
+    ]
+  },
+  "water/ip_dav_n5": {
+    "input": "fe6e7bdd567b8892e54183d61f8f2665688d7babe3441f0dbc7b1a6156a3cf5c",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 5,
+    "nroots": 5,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 18,
+        "residual": 3.044e-09
+      }
+    ],
+    "requested": 5,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788,
+      0.478042,
+      0.689696,
+      1.166011,
+      1.215039
+    ]
+  },
+  "water/ip_dav_n6": {
+    "input": "53f021c1f8ccfbf9bba844d430d7710197228fcf26932f37258b847ffc409faf",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 5,
+    "nroots": 5,
+    "batches": [],
+    "requested": 6,
+    "amplitudes": 480,
+    "rhs_converged": false,
+    "printed_rhs": []
+  },
+  "water/ip_lan": {
+    "input": "d1ced2021fc2805b3e02fe3049c7987eba9fbf9d2d38f905a0d2c0d499a89a8b",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 28,
+        "residual": 6.942e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788,
+      0.478041,
+      0.689696
+    ]
+  },
+  "water/ip_each_dav": {
+    "input": "76ef1a44252eced60a944fedd91c034ccbfa00cf9ff8b59d2fc6c202c2b5b862",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 7,
+        "residual": 4.11e-10
+      },
+      {
+        "status": "ok",
+        "steps": 10,
+        "residual": 6.34e-10
+      },
+      {
+        "status": "ok",
+        "steps": 11,
+        "residual": 8.44e-10
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788,
+      0.478042,
+      0.689696
+    ]
+  },
+  "water/ip_each_lan": {
+    "input": "8c6873aedc0454c67e97abd65826166114b794a34a3af77882041cadd8465dbf",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 22,
+        "residual": 7.651e-09
+      },
+      {
+        "status": "ok",
+        "steps": 35,
+        "residual": 8.779e-09
+      },
+      {
+        "status": "ok",
+        "steps": 39,
+        "residual": 1.535e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 480,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.407788,
+      0.478042,
+      0.689696
+    ]
+  },
+  "water/ea_dav": {
+    "input": "0598376960d29f39e9d87209a7559eec5f3c8875cd867e2a11172929414297de",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 12,
+        "residual": 4.313e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173175,
+      0.243613,
+      0.760371
+    ]
+  },
+  "water/ea_dav_n1": {
+    "input": "e0e2196dc3e9b7297b9cb0cad6f7f5eb6db771afe2aab6ab960f253bd7361e93",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 1,
+    "nroots": 1,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 8,
+        "residual": 3.901e-09
+      }
+    ],
+    "requested": 1,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173175
+    ]
+  },
+  "water/ea_dav_n5": {
+    "input": "2f9e1c8861681fe16796c2af9ee2790897ed263d621746bf947df63110cf4c70",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 5,
+    "nroots": 5,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 19,
+        "residual": 8.158e-09
+      }
+    ],
+    "requested": 5,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173175,
+      0.243613,
+      0.760371,
+      0.814504,
+      0.937764
+    ]
+  },
+  "water/ea_lan": {
+    "input": "5d4efa50a26b17a562ed6a3b37e26870c51b5eb9fe529c040fd003dd6f982040",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 41,
+        "residual": 4.13e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173175,
+      0.243613,
+      0.760371
+    ]
+  },
+  "water/ea_each_dav": {
+    "input": "3876af697e99114f12e74839efcb8e3ddfa4cd13edb20f9c5d62347c51b9416a",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 8,
+        "residual": 3.901e-09
+      },
+      {
+        "status": "ok",
+        "steps": 9,
+        "residual": 7.648e-09
+      },
+      {
+        "status": "ok",
+        "steps": 20,
+        "residual": 4.149e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173175,
+      0.243613,
+      0.760371
+    ]
+  },
+  "water/ea_each_lan": {
+    "input": "cdbb0a34669028b45ca88738840f2a6461dad844a48fba6cdfd6c918cf2c118b",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 37,
+        "residual": 5.769e-09
+      },
+      {
+        "status": "ok",
+        "steps": 39,
+        "residual": 5.056e-09
+      },
+      {
+        "status": "ok",
+        "steps": 93,
+        "residual": 9.603e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 1824,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.173174,
+      0.243613,
+      0.760373
+    ]
+  },
+  "lih/ip_dav": {
+    "input": "2cad7f5a4b95f67b97f80fcde465dbb1184e55f650a1ac9b4e053f2f48f46e28",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [],
+    "requested": 3,
+    "amplitudes": 70,
+    "rhs_converged": false,
+    "printed_rhs": []
+  },
+  "lih/ip_dav_n1": {
+    "input": "0af2256312258fd2839fe5ba1b81b3f223faf9365c6a7aa1ba4e5c8a13ae5164",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 1,
+    "nroots": 1,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 7,
+        "residual": 2.102e-09
+      }
+    ],
+    "requested": 1,
+    "amplitudes": 70,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.288687
+    ]
+  },
+  "lih/ip_dav_n2": {
+    "input": "13c69073220163c017b2574a87b5554ca7d77c89776761e01d6b1dfd5591f859",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 10,
+        "residual": 9.186e-09
+      }
+    ],
+    "requested": 2,
+    "amplitudes": 70,
+    "rhs_converged": true,
+    "printed_rhs": [
+      0.288687,
+      0.606347
+    ]
+  },
+  "lih/ip_lan": {
+    "input": "7e9b7060d60f2a62cb9d27cead22a29bd8a9bb9144561b2936ae2dde80d3a4d9",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [],
+    "requested": 3,
+    "amplitudes": 70,
+    "rhs_converged": false,
+    "printed_rhs": []
+  },
+  "lih/ip_each_dav": {
+    "input": "41a5a8f883229b9f87de69515540afabad9c3ca18f90247cf04b94e748cdc2cb",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [],
+    "requested": 3,
+    "amplitudes": 70,
+    "rhs_converged": false,
+    "printed_rhs": []
+  },
+  "lih/ip_each_lan": {
+    "input": "f210ad5dc87d69878239596aabff24b95f70f75c5d65c1478886e03abc897b72",
+    "exit": 11,
+    "sector": "ip",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [],
+    "requested": 3,
+    "amplitudes": 70,
+    "rhs_converged": false,
+    "printed_rhs": []
+  },
+  "lih/ea_dav": {
+    "input": "939f0510635b57ceb41470725c92c5673a07ebc5182b0200d7410e6a65fb2b7b",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 7.753e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 595,
+    "rhs_converged": true,
+    "printed_rhs": [
+      -0.001922,
+      0.03917,
+      0.03917
+    ]
+  },
+  "lih/ea_dav_n2": {
+    "input": "d988fdb659634a3e1e536faeb654f67d1b28acf9d72d078cffd431172ebfaf74",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 2,
+    "nroots": 2,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 7.753e-09
+      }
+    ],
+    "requested": 2,
+    "amplitudes": 595,
+    "rhs_converged": true,
+    "printed_rhs": [
+      -0.001922,
+      0.03917
+    ]
+  },
+  "lih/ea_lan": {
+    "input": "7d47a64842f335b4a0d087361c7f6133d1fecb7bb7a2e353745f8a7bfb41d22c",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 23,
+        "residual": 5.742e-09,
+        "complex_echoes": [
+          0,
+          0
+        ]
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 595,
+    "rhs_converged": true,
+    "printed_rhs": [
+      -0.001922,
+      0.039169,
+      0.039169
+    ]
+  },
+  "lih/ea_each_dav": {
+    "input": "9e79e0d561c412809134b12f054009bc9572883fa07ec5384dcd75ec82df7268",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Davidson",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 7.753e-09
+      },
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 2.881e-09
+      },
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 2.881e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 595,
+    "rhs_converged": true,
+    "printed_rhs": [
+      -0.001922,
+      0.03917,
+      0.03917
+    ]
+  },
+  "lih/ea_each_lan": {
+    "input": "2a8a697d8b867a775a3a41c5c3792294abcff4c66a95cc108b4ff43bb389fe9d",
+    "exit": 11,
+    "sector": "ea",
+    "normal": false,
+    "mdci_error": true,
+    "blas_error": false,
+    "threshold": 1e-08,
+    "solver": "Lanczos",
+    "mode": "separately",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 3,
+    "nroots": 3,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 23,
+        "residual": 5.742e-09
+      },
+      {
+        "status": "ok",
+        "steps": 18,
+        "residual": 4.191e-09
+      },
+      {
+        "status": "ok",
+        "steps": 18,
+        "residual": 4.191e-09
+      }
+    ],
+    "requested": 3,
+    "amplitudes": 595,
+    "rhs_converged": true,
+    "printed_rhs": [
+      -0.001922,
+      0.039169,
+      0.039169
+    ]
+  }
+}

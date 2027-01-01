@@ -9,6 +9,7 @@ from pyscf import fci, gto
 from pyscf.data import nist
 
 from ._magrelax_kinetics import _scalar
+from ._magrelax_derivatives import differentiate
 from ._harmonic_modes import _normal_modes
 from .vibrations import _inputs
 
@@ -148,7 +149,10 @@ class ProjectedDerivatives:
 
     overlaps[mode, sample, :] contains the singular values of the
     wavefunction overlap. samples gives signed step factors, ordered
-    +h, -h and optionally +2h, -2h.
+    +h, -h and optionally +2h, -2h. With quadratic=True, pair_modes
+    contains the off-diagonal pairs of absolute mode indices, pair_samples
+    the signed displacements for those modes, and pair_overlaps gives
+    the singular values for each pair and displacement.
     """
 
     model: "SpinPhononModel"
@@ -156,54 +160,54 @@ class ProjectedDerivatives:
     zero_point_bohr: np.ndarray
     samples: np.ndarray
     overlaps: np.ndarray
+    pair_modes: np.ndarray | None = None
+    pair_samples: np.ndarray | None = None
+    pair_overlaps: np.ndarray | None = None
 
 
 def qdpt_derivatives(reference, hessian, evaluate, *, levels=None, modes=None,
                      mass=None, step=.01, extrapolate=False, minimum_overlap=.9,
-                     origin=None):
+                     origin=None, quadratic=False):
     """Obtain spin-phonon and Zeeman derivatives from displaced QDPT models.
 
     evaluate(mol) must recompute a qdpt.casci interaction in the same
     lab frame. step is a fraction of each zero-point displacement.
     extrapolate=True uses a five-point stencil. modes selects zero-based
     vibrational modes in increasing frequency order, after rigid projection.
+    quadratic=True adds all second derivatives in this mode subset,
+    reusing the single-mode data and displacing each pair at four corners.
+    With extrapolate=True both derivatives have fourth-order stencils.
     """
-    from .magrelax import SpinPhononModel
+    from .magrelax import SpinPhononModel, _operators
 
     n = _levels(reference, levels)
     h = _scalar(step, "step")
     if _scalar(minimum_overlap, "minimum_overlap") > 1:
         raise ValueError("minimum_overlap cannot exceed one")
     nu, z = displacements(reference.mol, hessian, mass=mass)
-    modes = np.arange(len(nu)) if modes is None else np.asarray(modes)
-    if (modes.ndim != 1 or modes.dtype.kind not in "iu" or not modes.size
-            or np.any(modes >= len(nu)) or np.any(modes < 0)
-            or len(np.unique(modes)) != len(modes)):
-        raise ValueError("give distinct valid vibrational mode indices")
-    mu = reference.zeeman(origin)[:, :n, :n]
-    samples = h * np.array([1, -1, 2, -2] if extrapolate else [1, -1])
+    mu = _operators(reference.zeeman(origin)[:, :n, :n], (3, n, n), "moment")
+    e = _stationary_energies(reference, n)
+    center = np.concatenate((np.diag(e-e.mean())[None], mu))
     xyz = reference.mol.atom_coords()
-    values, overlaps = [], []
-    for mode in modes:
-        data, diagnostics = [], []
-        for shift in samples:
-            coords = xyz + shift * z[mode]
-            mol = reference.mol.set_geom_(coords, unit="Bohr", inplace=False)
-            trial = evaluate(mol)
-            _check(trial)
-            if (not np.array_equal(trial.mol.atom_charges(), reference.mol.atom_charges())
-                    or not np.allclose(coords, trial.mol.atom_coords(), atol=1e-9, rtol=0)):
-                raise ValueError("the callback must preserve displaced geometries and orientation")
-            aligned = project_qdpt(reference, trial, levels=n,
-                                   minimum_overlap=minimum_overlap, origin=origin)
-            data.append(np.concatenate((aligned.hamiltonian_cm[None], aligned.moment)))
-            diagnostics.append(aligned.singular_values)
-        dv = (data[0] - data[1]) / (2 * h)
-        if extrapolate:
-            dv = (4 * dv - (data[2] - data[3]) / (4 * h)) / 3
-        values.append(dv)
-        overlaps.append(diagnostics)
-    values = np.asarray(values)
-    model = SpinPhononModel(_stationary_energies(reference, n), nu[modes], values[:, 0],
-                            mu, values[:, 1:])
-    return ProjectedDerivatives(model, modes, z[modes], samples, np.asarray(overlaps))
+
+    def evaluate_at(delta):
+        coords = xyz + delta
+        mol = reference.mol.set_geom_(coords, unit="Bohr", inplace=False)
+        trial = evaluate(mol)
+        _check(trial)
+        if (not np.array_equal(trial.mol.atom_charges(), reference.mol.atom_charges())
+                or not np.allclose(coords, trial.mol.atom_coords(), atol=1e-9, rtol=0)):
+            raise ValueError("the callback must preserve displaced geometries and orientation")
+        aligned = project_qdpt(reference, trial, levels=n,
+                               minimum_overlap=minimum_overlap, origin=origin)
+        data = np.concatenate((aligned.hamiltonian_cm[None], aligned.moment))
+        return data, aligned.singular_values
+
+    st = differentiate(z, modes, h, extrapolate, quadratic, center, evaluate_at)
+    w = ddm = pair_overlaps = None
+    if quadratic:
+        w, ddm = st.curvature[:, :, 0], st.curvature[:, :, 1:]
+        pair_overlaps, = st.pair_diagnostics
+    model = SpinPhononModel(e, nu[st.modes], st.derivative[:, 0], mu, st.derivative[:, 1:], w, ddm)
+    return ProjectedDerivatives(model, st.modes, z[st.modes], st.samples, st.diagnostics[0],
+                                st.pair_modes, st.pair_samples, pair_overlaps)

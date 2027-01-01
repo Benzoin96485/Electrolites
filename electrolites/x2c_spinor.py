@@ -273,6 +273,37 @@ class Result:
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
                       density=density, fixed_axis=fixed_axis, max_memory=max_memory)
 
+    def magnetic_response(self, frequency=0., *, atoms=None, damping=0., negative=True,
+                          origin=None, magnetization='charge', density=False,
+                          fixed_axis=False, max_memory=None):
+        """Common-gauge magnetizability and nuclear shielding in fixed RKB."""
+        from .spinor_magnetic_response import kernel
+        return kernel(self, frequency, atoms=atoms, damping=damping, negative=negative,
+                      origin=origin, magnetization=magnetization, density=density,
+                      fixed_axis=fixed_axis, max_memory=max_memory)
+
+    def london_response(self, atoms=None, *, gauge='london', balance='rmb', origin=None,
+                        magnetization='charge', density=False, max_memory=None):
+        """Static magnetizability and shielding with magnetic-basis derivatives."""
+        from .spinor_london_response import kernel
+        return kernel(self, atoms, gauge=gauge, balance=balance, origin=origin,
+                      magnetization=magnetization, density=density, max_memory=max_memory)
+
+    def spin_spin(self, pairs=None, *, masses=None, magnetization='charge', negative=True,
+                  fixed_axis=False, density=False, max_memory=None):
+        """Indirect nuclear spin-spin couplings in a fixed RKB basis."""
+        from .spinor_ssc import kernel
+        return kernel(self, pairs, masses=masses, magnetization=magnetization,
+                      negative=negative, fixed_axis=fixed_axis, density=density,
+                      max_memory=max_memory)
+
+    def rotation(self, atoms=None, *, mass=None, g_factors=None, magnetization='charge',
+                 negative=True, density=False, max_memory=None):
+        """Equilibrium nuclear spin-rotation tensors and the molecular rotational g."""
+        from .spinor_rotation import kernel
+        return kernel(self, atoms, mass=mass, g_factors=g_factors, magnetization=magnetization,
+                      negative=negative, density=density, max_memory=max_memory)
+
     def velocity(self, frequency=0., *, damping=0., negative=True, origin=None, current='dirac',
                  regularize=True, density=False, fixed_axis=False, max_memory=None):
         """Electric response to c alpha or a projected commutator current."""

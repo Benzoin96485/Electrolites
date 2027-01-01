@@ -7,6 +7,8 @@ from these surfaces gives signed Franck–Condon amplitudes, thermally
 populated lines and broadened **one-electron spectral weight**. The model
 has no outgoing electron, light–matter matrix element or absolute
 photoionization or electron-capture cross section.
+For a vertical calculation with a checked window of complete energy
+groups, see [removal and addition poles](M3_ADC_CHARGED.md).
 
 ## Optimize both minima and compute a band
 
@@ -113,16 +115,19 @@ print(core.result.charge, core.result.pole_strength)
   contamination.
 - The CPU charged solver uses the PySCF ADC(2) equations. For RHF the
   satellite metric is $2I-P_{ij}$ for IP or $2I-P_{ab}$ for EA. It
-  orthonormalizes with the inverse square root and maps native CVS-IP
-  core/core, core/valence and valence/core blocks to that metric. For
+  orthonormalizes with the inverse square root and projects the full
+  active IP equations when selecting core holes. For
   UHF it solves the two spin blocks separately and merges the lowest
   roots. Both use the full second-order transition amplitudes.
 - For CVS-IP give occupied orbitals in the original zero-based numbering,
   e.g. `core_orbitals=(0,)` for RHF and a pair of lists for UHF. Each
-  list must be nonempty. Native CPU CVS-IP requires active prefixes of
-  equal length. GPU projections allow nonconsecutive selections and
-  different spin lists. Keep selected cores active and correlated and
-  include configurations with two selected holes. `frozen` excludes
+  list must be nonempty. Both backends accept nonconsecutive selections
+  and different numbers of alpha and beta holes. Keep selected cores
+  active. By default they remain correlated and configurations with
+  two selected holes are included. Use `correlate_core=False` or
+  `include_double_core=False` to change these choices independently.
+  See [selected ionization windows](M3_ADC_CVS_IP_WINDOW.md).
+  `frozen` excludes
   other orbitals from correlation. Its syntax follows
   [the EE scanner](M3_ADC_VIBRATION.md).
 - `backend="gpu"` uses the device charged solver and analytic response

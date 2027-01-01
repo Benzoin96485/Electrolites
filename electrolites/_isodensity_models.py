@@ -118,7 +118,7 @@ def _slic(model, op, v, dv, vn, dvn, q):
     e, h1, h2, c, jac, residual = model._linear(xp.asarray(q), xp.asarray(vn))
     if float(abs(residual).max()) > 1.e-9:
         raise ValueError('unconverged SLIC surface response')
-    solve = moist._lu(xp, jac)
+    solve = model._factor(jac)
     y = host(solve(.5*xp.asarray(v), 1))
     e, h1, h2, c = map(host, (e, h1, h2, c))
     a, da = op.area, op.da
@@ -244,7 +244,12 @@ def fixed(dm, solvent, load, max_memory, *, static=False, compact=False, surface
     gradient, fock = np.zeros((mol.natm, 3)), np.zeros_like(total)
     energy = 0.
     if solvent is not None:
-        solvent = type(solvent)(mol, **solvent.settings())
+        options = solvent.settings()
+        if options['storage'] == 'matrix_free':
+            # The second derivative contracts explicit two-point derivative tables.
+            # Preserve GMRES, but store the layers in this private Hessian model.
+            options['storage'] = 'dense'
+        solvent = type(solvent)(mol, **options)
         solvent.max_memory = min(solvent.max_memory, max_memory)
         e, v = solvent.kernel(density)
         energy += float(e)

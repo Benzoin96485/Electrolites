@@ -6,7 +6,7 @@ Tesserae Simulate HYdrostatic Pressure), which compresses the electron
 density. Energies, Fock matrices and nuclear gradients are analytic.
 [Analytic Hessians](M3_PRESSURE_HESSIAN.md) are available for static
 pV and GOSTSHYP on iSwiG and SwiG spheres, and on regular branches of
-the SvdW-DROP surface. [Isodensity Hessians](M3_ISODENSITY_HESSIAN.md)
+the SvdW-DROP and [CFC-DROP](M3_CFC_DROP.md) surfaces. [Isodensity Hessians](M3_ISODENSITY_HESSIAN.md)
 include motion of the density contour. The [GPU response checks](M3_PRESSURE_GPU_RESPONSE.md)
 isolate the effects of a level shift and a separate CPKS grid.
 
@@ -32,8 +32,11 @@ wet = attach(wet, gostshyp=20., pv=20.)   # on the cavity of the PCM
 together. The cavity options are `vdw_scale` (1.2), `r_probe`,
 `radii_table` (bohr), `lebedev_order` (29, 302 points) and
 `surface_discretization_method` (`'ISWIG'`, `'SWIG'`, `'DROP'` for the smooth
-surface of [M3_MOIST.md](M3_MOIST.md), or `'ISODENSITY'` for a
+surface of [M3_MOIST.md](M3_MOIST.md), `'CFC-DROP'` or `'ISODENSITY'` for a
 [self-consistent contour](M3_CAVITY_TERMS.md#isodensity-cavity)).
+For iSwiG, set `cut_f=1.e-10` to use [MOIST screening](M3_MOIST_ISWIG.md)
+or `cut_a` to a positive area in bohr². When pressure is applied to a
+MOIST calculation, specify these options on the parent continuum.
 `mf.with_pressure.info` gives the active point indices and their moments,
 amplitudes and energies. It also counts negative, suppressed and regularized
 points and those excluded by the small-area cutoff.

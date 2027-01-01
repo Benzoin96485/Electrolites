@@ -455,6 +455,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
 
 
 def _g_factors(mol, atoms, g_factors):
+    from .nuclear_isotopes import Isotope, _check_site
     given = dict(g_factors or {})
     known = set(range(mol.natm)) | {mol.atom_symbol(i) for i in range(mol.natm)}
     if not set(given) <= known:
@@ -464,7 +465,12 @@ def _g_factors(mol, atoms, g_factors):
         symbol = mol.atom_symbol(i)
         a, _, value = ISOTOPE_GYRO[charge(symbol)][0]
         if i in given or symbol in given:
-            a, value = None, float(given.get(i, given.get(symbol)))
+            item = given.get(i, given.get(symbol))
+            if isinstance(item, Isotope):
+                _check_site(mol, i, item)
+                a, value = item.A, item.g_N
+            else:
+                a, value = None, float(item)
             if not np.isfinite(value):
                 raise ValueError('nuclear g factors must be finite')
         isotopes.append(a)

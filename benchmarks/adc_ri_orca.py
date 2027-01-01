@@ -153,6 +153,10 @@ def _properties(path, n):
     prop = (path / 'calc.property.txt').read_text()
     ref, corr, total, final = (_field(prop, k) for k in (
         'groundRefEnergy', 'groundCorrEnergy', 'groundTotalEnergy', 'FinalEnergy'))
+    return dict(reference=ref, correlation=corr, total=total, final=final, ev=_energies(prop, n))
+
+
+def _energies(prop, n):
     # The various length / velocity / multipole tables use the same ordering.
     tables = prop.split('&ExcitationEnergies [')[1:]
     _require(tables, 'missing excitation energy array')
@@ -164,10 +168,10 @@ def _properties(path, n):
         _require([r[0] for r in rows] == [str(i) for i in range(n)], 'invalid array indices')
         energies.append([float(r[1]) for r in rows])
     _require(np.allclose(energies, energies[0], rtol=0, atol=1.e-10), 'conflicting tables')
-    return dict(reference=ref, correlation=corr, total=total, final=final, ev=energies[0])
+    return energies[0]
 
 
-def _validate(row, text, *, final_index=0):
+def _validate(row, text, *, final_index=0, property_order=None):
     _require(row['input'] == _fingerprint(text), 'incorrect input')
     n = int(re.search(r'NRoots (\d+)', text)[1])
     kind = 'ip' if 'IP-ADC2' in text else 'ea' if 'EA-ADC2' in text else 'ee'
@@ -180,19 +184,28 @@ def _validate(row, text, *, final_index=0):
     _require(len(row['ev']) == len(row['rhs']) == n, 'incorrect root count')
     _require(len(row['singles']) == n, 'incorrect amplitude root count')
     omega = np.array(row['ev'])/EV
-    _require(np.max(abs(omega-row['rhs'])) <= 5.01e-7, 'RHS does not match property data')
+    rhs = np.asarray(row['rhs'])
+    if property_order is not None:
+        _require(sorted(property_order) == list(range(1, n+1)), 'invalid property labels')
+        rhs = rhs[np.array(property_order)-1]
+    _require(np.max(abs(omega-rhs)) <= 5.01e-7, 'RHS does not match property data')
     _require(abs(row['total']-row['reference']-row['correlation']) < 1.e-11, 'inconsistent MP2')
     _require(0 <= final_index < n and abs(row['final']-row['total']-omega[final_index]) < 1.e-10,
              'inconsistent final energy')
 
 
-def extract(path, text, *, match_final=False):
+def _read_output(path, text):
     _require((path / 'calc.inp').read_text() == text, 'different deck')
     out = (path / 'calc.out').read_text()
     _require(re.findall(r'Program Version +(\S+)', out) == ['7.0.0'], 'unexpected program version')
     echo = [s.rstrip() for s in re.findall(r'^\|\s*\d+> (.*)$', out, re.M)]
     _require(echo and echo[-1].strip() == '****END OF INPUT****'
              and echo[:-1] == [s.rstrip() for s in text.splitlines()], 'wrong echoed deck')
+    return out
+
+
+def extract(path, text, *, match_final=False, property_order=None):
+    out = _read_output(path, text)
     sector = re.findall(r'^ADC type\s+\.{3} (EE|IP|EA)-ADC', out, re.M)
     _require(len(sector) == 1, 'incorrect ADC header')
     status = int((path / 'status').read_text())
@@ -224,8 +237,9 @@ def extract(path, text, *, match_final=False):
         # A separately targeted root can differ from the first sorted
         # excitation in the property file. Keep the exact matching index.
         delta = np.abs(row['final']-row['total']-np.asarray(row['ev'])/EV)
-        row['final_index'] = int(delta.argmin())
-    _validate(row, text, final_index=row.get('final_index', 0))
+        row['final_index'] = (int(delta.argmin()) if property_order is None
+                              else property_order.index(1))
+    _validate(row, text, final_index=row.get('final_index', 0), property_order=property_order)
     return row
 
 

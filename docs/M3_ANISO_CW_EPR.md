@@ -79,6 +79,12 @@ arbitrary degenerate basis. Strengths are in μB² before multiplying
 by the difference in populations. No intensity cutoff removes dark
 transitions.
 
+In `lines`, `spectrum` and `first_harmonic`, `drive` can replace the
+oscillating coefficient A by three fixed Hermitian operators in the
+same zero-field eigenbasis. The static field and its derivative always
+use the full Zeeman operator. See [electron–nuclear spectra](M3_ANISO_HYPERFINE_EPR.md)
+for coherent and site-selective probes.
+
 ## Spectral density and sweep conversion
 
 The dissipative spectral representation has poles at both signs

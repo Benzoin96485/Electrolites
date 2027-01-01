@@ -9,7 +9,7 @@ from numbers import Real
 import numpy as np
 from pyscf.data import nist
 
-from .aniso import KB_CM, MUB_CM, _orientations, _real_grid
+from .aniso import KB_CM, MUB_CM, _orientations, _real_grid, _vector
 from .aniso_zeem import _blocks, _check_real
 from .aniso_zeeman import _divided
 
@@ -73,19 +73,25 @@ def _probe(moment, n, polarization, average):
     return np.einsum('ab,bij->aij', p, moment)
 
 
-def lines(model, field, temperature, *, orientation, polarization='transverse'):
+def _drive(model, drive):
+    return model.moment if drive is None else _vector(drive, len(model.energies_cm), 'drive')
+
+
+def lines(model, field, temperature, *, orientation, polarization='transverse', drive=None):
     """Positive-frequency sticks at one signed field and one crystal direction.
 
     polarization is the microwave magnetic direction, 'parallel',
     'transverse' (mean over two transverse polarizations), or the angle
     in degrees between the fields with an azimuthal average.
+    drive optionally replaces the oscillating Zeeman coefficient only.
+    Give three Hermitian operators in mu_B in the zero-field basis.
     """
     _check_real(field)
     kt = _temperature(model, temperature)
     if isinstance(orientation, str):
         raise ValueError('give a single field direction for sticks')
     n = _orientations(orientation, 3)[0][0]
-    probe = _probe(model.moment, n, polarization, False)
+    probe = _probe(_drive(model, drive), n, polarization, False)
     k = MUB_CM*np.einsum('a,aij->ij', n, model.moment)
     e, u = np.linalg.eigh(np.diag(model.energies_cm)+field*k)
     tol = 16*np.finfo(float).eps*max(1., abs(e).max())
@@ -140,7 +146,7 @@ def _add(signal, slope, e0, k, probe, fields, freq, kt, gamma, w):
 
 
 def spectrum(model, fields, frequencies, temperature, *, hwhm_ghz, orientation='powder',
-             polarization='transverse', order=29, derivative=True):
+             polarization='transverse', order=29, derivative=True, drive=None):
     """Reduced absorption and analytic derivative d/dB at fixed frequency.
 
     The shape is fields.shape + frequencies.shape. Absorption is in
@@ -148,6 +154,7 @@ def spectrum(model, fields, frequencies, temperature, *, hwhm_ghz, orientation='
     for a single point or one sweep axis. The width is constant in
     frequency. orientation is one direction, 'powder' or 'xyz'. For
     powders, specify a polarization angle or a mode, not a crystal vector.
+    drive is a field-independent oscillating operator as in lines().
     """
     kt = _temperature(model, temperature)
     _check_real(hwhm_ghz)
@@ -163,8 +170,9 @@ def spectrum(model, fields, frequencies, temperature, *, hwhm_ghz, orientation='
     slope = np.zeros_like(signal) if derivative else None
     e0 = model.energies_cm*GHZ_PER_CM
     m = model.moment
+    oscillating = _drive(model, drive)
     for n, weight in zip(dirs, w/w.sum()):
-        probe = _probe(m, n, polarization, isinstance(label, str))
+        probe = _probe(oscillating, n, polarization, isinstance(label, str))
         k = MUB_GHZ*np.einsum('a,aij->ij', n, m)
         step = max(1, 2**16//probe.size)
         for start in range(0, b.size, step):
@@ -178,7 +186,7 @@ def spectrum(model, fields, frequencies, temperature, *, hwhm_ghz, orientation='
 
 
 def first_harmonic(model, fields, frequencies, temperature, *, modulation_t, hwhm_ghz, points=32,
-                   orientation='powder', polarization='transverse', order=29):
+                   orientation='powder', polarization='transverse', order=29, drive=None):
     """Quasistatic in-phase first harmonic normalized to the peak modulation.
 
     For zero modulation return the analytic derivative. At finite amplitude
@@ -189,7 +197,8 @@ def first_harmonic(model, fields, frequencies, temperature, *, modulation_t, hwh
         raise ValueError('modulation_t must be nonnegative')
     if not isinstance(points, (int, np.integer)) or points < 2:
         raise ValueError('need at least two phase samples on the half-cycle')
-    options = dict(hwhm_ghz=hwhm_ghz, orientation=orientation, polarization=polarization, order=order)
+    options = dict(hwhm_ghz=hwhm_ghz, orientation=orientation, polarization=polarization,
+                   order=order, drive=drive)
     if modulation_t == 0.:
         return spectrum(model, fields, frequencies, temperature, derivative=True, **options).field_derivative
     b = _real_grid(fields)

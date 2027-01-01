@@ -2,7 +2,7 @@
 
 ``attach(mf, gostshyp=50, pv=0)`` returns an SCF object whose energy, Fock
 matrix and nuclear gradient include the pressure terms (pressures in GPa).
-The surface can be switched spheres, SvdW-DROP or a self-consistent
+The surface can be switched spheres, SvdW-DROP, CFC-DROP or a self-consistent
 isodensity contour. The 2021 paper's omission of negative amplitudes
 is selected with ``suppress_negative=True``. The default follows ORCA 7.
 Three-center overlaps come from libcint; with a GPU4PySCF object they are
@@ -76,9 +76,13 @@ class Pressure(lib.StreamObject):
 
     gostshyp, pv : pressures in GPa.
     vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
+    cut_f, cut_a : MOIST iSwiG thresholds on the switch or area (bohr²).
+        A positive area threshold takes priority. Omit both for PySCF.
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
     PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
-    with an optional ``blend`` and ``scheme``. 'ISODENSITY' follows the density
+    with optional blend and scheme. 'CFC-DROP' accepts cfc=(a1, a2, c)
+    or a mapping and uses ORCA7 with pruning level 2 by default.
+    'ISODENSITY' follows the density
     matrix, with the density ``isovalue`` (0.001 atomic units) on the surface.
     suppress_negative : omit negative amplitudes in the energy, Fock matrix,
         response and gradient as in Scheurer et al. (2021). The default
@@ -86,18 +90,22 @@ class Pressure(lib.StreamObject):
     """
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
-             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme', 'isovalue'}
+             'info', 'e_gostshyp', 'e_pv', 'blend', 'cfc', 'scheme', 'isovalue', 'wleb_prune',
+             'drop_tolerance', 'cut_f', 'cut_a'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
-                 suppress_negative=False, blend=None, scheme=None, isovalue=None):
+                 suppress_negative=False, blend=None, scheme=None, isovalue=None,
+                 wleb_prune=None, drop_tolerance=None, cut_f=None, cut_a=None, cfc=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
                for i in range(mol.natm)):
             raise NotImplementedError('ghost atoms have no cavity radius')
-        if surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP', 'ISODENSITY'):
-            raise ValueError("the surface must be 'ISWIG', 'SWIG', 'DROP' or 'ISODENSITY'")
+        surface_discretization_method, self.cfc, scheme, wleb_prune = drop._cfc_options(
+            surface_discretization_method, cfc, blend, scheme, wleb_prune)
+        if surface_discretization_method not in ('SWIG', 'ISWIG', 'DROP', 'CFC-DROP', 'ISODENSITY'):
+            raise ValueError("the surface must be 'ISWIG', 'SWIG', 'DROP', 'CFC-DROP' or 'ISODENSITY'")
         self.follows_density = surface_discretization_method.upper() == 'ISODENSITY'
         if not self.follows_density and isovalue is not None:
             raise ValueError('isovalue belongs to the ISODENSITY surface')
@@ -114,6 +122,10 @@ class Pressure(lib.StreamObject):
         if not isinstance(suppress_negative, (bool, np.bool_)):
             raise ValueError('suppress_negative must be a boolean')
         self.suppress_negative = bool(suppress_negative)
+        drop._pruning(wleb_prune, drop_tolerance, scheme, surface_discretization_method)
+        self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
+        self.cut_f, self.cut_a = drop._iswig_cutoffs(
+            cut_f, cut_a, method=surface_discretization_method)
         self.blend, self.scheme, self.isovalue = blend, scheme, isovalue
         self.reset()
 
@@ -135,6 +147,8 @@ class Pressure(lib.StreamObject):
                 self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order],
                 method=self.surface_discretization_method, table=self.radii_table,
                 scale=self.vdw_scale, probe=self.r_probe, blend=self.blend,
+                wleb_prune=self.wleb_prune, drop_tolerance=self.drop_tolerance,
+                cut_f=self.cut_f, cut_a=self.cut_a, cfc=self.cfc,
                 scheme=self.scheme, dm=dm, rho0=self.isovalue, xp=array_module(dm))
         self.surface = surface
         area = surface['area']
@@ -157,7 +171,8 @@ class Pressure(lib.StreamObject):
         blend = None if self.blend is None else tuple(self.blend)
         return (self.mol.atom_coords().tobytes(), self.gostshyp, self.pv, self.suppress_negative,
                 self.surface_discretization_method.upper(), self.lebedev_order, self.vdw_scale,
-                self.r_probe, table, blend, self.scheme, self.isovalue)
+                self.r_probe, table, blend, self.cfc, self.scheme, self.isovalue,
+                self.wleb_prune, self.drop_tolerance, self.cut_f, self.cut_a)
 
     # ---- cavity work ----------------------------------------------------
     def volume(self):
@@ -413,7 +428,8 @@ class SCFWithPressure:
                 getattr(self, 'omega', None), getattr(solvent, 'method', None),
                 getattr(solvent, 'eps', None), getattr(solvent, 'lebedev_order', None),
                 getattr(solvent, 'vdw_scale', None), getattr(solvent, 'r_probe', None),
-                radii, getattr(solvent, 'surface_discretization_method', None))
+                radii, getattr(solvent, 'surface_discretization_method', None),
+                getattr(solvent, 'cfc', None))
 
     def undo_pressure(self):
         obj = lib.view(self, lib.drop_class(self.__class__, SCFWithPressure, 'Pressure'))
@@ -520,8 +536,9 @@ class SCFWithPressure:
         out = attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
                      radii_table=m.radii_table, lebedev_order=m.lebedev_order,
                      surface_discretization_method=m.surface_discretization_method,
-                     suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
-                     isovalue=m.isovalue)
+                     suppress_negative=m.suppress_negative, blend=m.blend, cfc=m.cfc, scheme=m.scheme,
+                     isovalue=m.isovalue, wleb_prune=m.wleb_prune,
+                     drop_tolerance=m.drop_tolerance, cut_f=m.cut_f, cut_a=m.cut_a)
         out._pressure_reference = self._pressure_reference
         return out
 
@@ -609,10 +626,17 @@ def attach(mf, gostshyp=0., pv=0., **settings):
     if solvent is not None:
         if solvent.__class__.__name__ not in ('PCM', 'Continuum'):
             raise NotImplementedError('only PCM can be combined with a pressure model')
+        if gostshyp and getattr(solvent, 'esp', None) == 'ri':
+            raise NotImplementedError('GOSTSHYP is unavailable with ESP ri')
         if getattr(solvent, 'radii', None) is not None:
             raise NotImplementedError('no pressure model on geometry-dependent radii')
+        if getattr(solvent, 'cfc', None) is not None and 'cfc' in settings:
+            method = settings.get('surface_discretization_method', 'CFC-DROP')
+            name, cfc, _, _ = drop._cfc_options(method, settings['cfc'], None, None, None)
+            settings.update(surface_discretization_method=name, cfc=cfc)
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
-                    'surface_discretization_method', 'blend', 'scheme', 'isovalue'):
+                    'surface_discretization_method', 'blend', 'cfc', 'scheme', 'isovalue',
+                    'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a'):
             shared = getattr(solvent, key, None)
             if key in settings and settings[key] is not shared:
                 if not np.array_equal(settings[key], shared):

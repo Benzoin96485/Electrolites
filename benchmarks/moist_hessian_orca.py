@@ -103,18 +103,20 @@ def _job(case, directory, exe, k=0, step=None):
     return _measurement(case, path, inp, exe, k, step)
 
 
-def _measurement(case, path, inp, exe, k=0, step=None):
+def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebedev_points=None,
+                 ri=False):
     """Read an EnGrad or NumFreq calculation with a known model and geometry."""
     out = _prepare(path, inp, exe)
     echo = re.findall(r'^\| *\d+> (.*)$', out, flags=re.M)
     if echo[:-1] != inp.splitlines():
         raise ValueError(f'unexpected ORCA input echo at {path}')
-    label = {'iefpcm': 'IEF-PCM', 'ssvpe': 'SS(V)PE', 'nle': 'NONLOCAL', 'nh2': 'CPCM',
-             'gost': 'GOSTSHYP', 'nlelocal': 'NONLOCAL',
-             'mix': 'CPCM + PV + GOSTSHYP'}.get(case.key, case.key.upper())
+    labels = {'iefpcm': 'IEF-PCM', 'ssvpe': 'SS(V)PE', 'nle': 'NONLOCAL', 'nh2': 'CPCM',
+              'gost': 'GOSTSHYP', 'nlelocal': 'NONLOCAL',
+              'mix': 'CPCM + PV + GOSTSHYP'}
+    label = component or labels.get(case.key, case.key.upper())
     cavity = {'DROP': 'SVDW-DROP', 'ISODENSITY': 'ISODENSITY-DROP',
-              'ISWIG': 'ISWIG'}[case.cavity]
-    esp = 'point' if case.point else 'Gaussian'
+              'ISWIG': 'ISWIG', 'CFC-DROP': 'CFC-DROP'}[case.cavity]
+    esp = 'point,' if ri else 'point' if case.point else 'Gaussian'
     lebedev = 'num_leb' if case.cavity == 'ISWIG' else 'Number of Leb. points'
 
     def field(name):
@@ -124,8 +126,10 @@ def _measurement(case, path, inp, exe, k=0, step=None):
         return items[-1]
 
     has_solvent = case.key not in ('gost', 'pv')
-    points = '170' if case.cavity == 'ISODENSITY' else '110'
-    if (f'Components used: {cavity} CAVITY, {label}' not in out or field(lebedev) != points
+    points = str(lebedev_points or (170 if case.cavity == 'ISODENSITY' else 110))
+    if (not re.search(rf'^\s*Components used: {re.escape(cavity)} CAVITY, {re.escape(label)}\s*$',
+                      out, flags=re.M) or field(lebedev) != points
+            or ri and not re.search(r'^\s*ESP integrals\s+\.\.\.\s+point, RI-J\s*$', out, re.M)
             or has_solvent and (field('ESP integrals') != esp or float(field('Epsilon')) != 78.355)):
         raise ValueError(f'unexpected ORCA model at {path}')
     mol = _geometry(case.key)

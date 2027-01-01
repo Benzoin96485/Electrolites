@@ -38,21 +38,46 @@ def inputs():
                     yield case+f'_off{n}', off.replace('NRoots 3', f'NRoots {n}')
 
 
-def _batch(block):
+def _iterations(block):
     table = block.partition('Iter    Delta-E          Residual')[2]
+    # Some CO Davidson iterations echo the entire line after a warning.
+    # Coalesce only exact copies, including the timing and both numbers.
+    warning = '--- complex eigenvalues and eigenvectors'
+    echo = (r'^(?P<step>[ \t]*\d+[ \t]+[\d.Ee+-]+[ \t]+[\d.Ee+-]+[ \t]+[\d.]+[ \t]*\n)'
+            r'[ \t]*'+warning+r'[ \t]*\n(?P<rows>(?P=step)*)')
+    repeats = [m['rows'].count('\n') for m in re.finditer(echo, table, re.M)]
+    ri._require(len(repeats) == table.count(warning), 'inconsistent complex iteration echoes')
+    if repeats:
+        table = re.sub(echo, r'\g<step>', table, flags=re.M)
     lines = re.findall(r'^\s*(\d+)\s+[\d.Ee+-]+\s+([\d.Ee+-]+)\s+[\d.]+\s*$', table, re.M)
     ri._require(lines and [int(i) for i, _ in lines] == list(range(len(lines))),
                 'missing or repeated iteration')
+    return table, lines, repeats
+
+
+def _batch(block):
+    table, lines, repeats = _iterations(block)
     ends = [label for marker, label in (
         ('EOM iterations have converged', 'ok'), ('EOM iterations have NOT converged', 'limit'),
+        ('Diagonalization failed with error code: -5', 'diagonal'),
         ('Error, in SVD compression', 'svd')) if marker in table]
     ri._require(len(ends) == 1, 'ambiguous batch end')
-    return dict(status=ends[0], steps=len(lines), residual=float(lines[-1][-1]))
+    result = dict(status=ends[0], steps=len(lines), residual=float(lines[-1][-1]))
+    if repeats:
+        result['complex_echoes'] = repeats
+    return result
 
 
-def extract(path, text):
-    row = ri.extract(path, text, match_final='DoRootwise true' in text)
+def extract(path, text, *, target_order=False):
     out = (path / 'calc.out').read_text()
+    order = None
+    if target_order and 'ORCA TERMINATED NORMALLY' in out:
+        # FollowCIS writes the amplitudes in target order, even when the
+        # length table and property arrays are sorted by excitation energy.
+        n = int(re.search(r'NRoots (\d+)', text)[1])
+        order, _ = blocks._length(out, 'RIGHT', n)
+    row = ri.extract(path, text, match_final=target_order or 'DoRootwise true' in text,
+                     property_order=order)
     block = out.partition('RHF ADC2 CALCULATION')[2].partition('ADC(2) RESULTS (RHS)')[0]
 
     def setting(label):
@@ -81,7 +106,7 @@ def extract(path, text):
     row['converged'] = (len(row['batches']) == (n if markers else 1)
                         and all(b['status'] == 'ok' for b in row['batches']))
     if row['normal']:
-        blocks._tables(row, out, sorted_batches=bool(markers))
+        blocks._tables(row, out, sorted_batches=target_order or bool(markers))
         if not row['converged']:
             # Preserve the false-success evidence outside the accepted fields.
             row['rejected'] = {key: row.pop(key) for key in
@@ -106,8 +131,7 @@ def matching_ranks(rows, key):
     return [(np.flatnonzero(abs(e-value) < 1.e-4)+1).tolist() for value in row['ev']]
 
 
-def audit(rows):
-    expected = dict(inputs())
+def _validate(rows, expected, *, target_order=False):
     ri._require(rows.keys() == expected.keys(), 'unexpected control set')
     for key, text in expected.items():
         row = rows[key]
@@ -115,10 +139,12 @@ def audit(rows):
         mode = 'separately' if rootwise else 'together'
         solver = 'Lanczos' if 'DoLanczos true' in text else 'Davidson'
         n = int(re.search(r'NRoots (\d+)', text)[1])
+        cycles = int(re.search(r'%mdci [^\n]*MaxIter (\d+)', text)[1])
         ri._require(row['homing'] == ('off' if 'RootHoming false' in text else 'on')
                     and row['nroots'] == n, 'incorrect homing or window size')
         ri._require(row['mode'] == mode and row['solver'] == solver, 'incorrect dispatch')
-        ri._require(row['ndav'] == (3 if 'NDav 3' in text else 40)
+        ndav = re.search(r'\bNDav\s+(\d+)', text)
+        ri._require(row['ndav'] == (int(ndav[1]) if ndav else 40)
                     and row['cis_guess'] >= 3 and row['threshold'] == 1.e-8, 'bad controls')
         batches = row['batches']
         count = n if rootwise else 1
@@ -127,10 +153,14 @@ def audit(rows):
                     'missing batch without a terminal error')
         for index, batch in enumerate(batches):
             res, steps, status = batch['residual'], batch['steps'], batch['status']
-            ri._require(np.isfinite(res) and res >= 0 and 0 < steps <= 150, 'invalid iteration')
+            ri._require(np.isfinite(res) and res >= 0 and 0 < steps <= cycles, 'invalid iteration')
+            echoes = batch.get('complex_echoes', [])
+            ri._require(len(echoes) <= steps and all(isinstance(x, int) and x >= 0 for x in echoes),
+                        'invalid complex iteration echoes')
             ri._require((status == 'ok' and res < row['threshold'])
-                        or (status == 'limit' and steps == 150 and res >= row['threshold'])
-                        or (status == 'svd' and index+1 == len(batches)), 'invalid batch end')
+                        or (status == 'limit' and steps == cycles and res >= row['threshold'])
+                        or (status in ('svd', 'diagonal') and index+1 == len(batches)),
+                        'invalid batch end')
         complete = len(batches) == count and all(b['status'] == 'ok' for b in batches)
         ri._require(row['converged'] == complete and (not complete or row['normal']),
                     'incomplete ADC2 window')
@@ -142,19 +172,24 @@ def audit(rows):
         # Validate the original printout separately from batch acceptance.
         raw = dict(row, **row.get('rejected', {}), converged=row['any_batch_ok'])
         final_index = row.get('final_index', 0)
-        ri._require(('final_index' in row) == (row['normal'] and rootwise),
+        ri._require(('final_index' in row) == (row['normal'] and (target_order or rootwise)),
                     'invalid final energy index')
-        if row['normal'] and rootwise:
+        if row['normal'] and (target_order or rootwise):
             order = row['printed_order']
             ri._require(sorted(order) == list(range(1, n+1)) and order.index(1) == final_index,
                         'final energy and sorted batch labels disagree')
-        ri._validate(raw, text, final_index=final_index)
+        ri._validate(raw, text, final_index=final_index,
+                     property_order=row.get('printed_order') if target_order else None)
         if row['normal']:
             blocks._strengths(raw)
         if not complete:
             ri._require(not any(k in row for k in ('right', 'left', 'left_right', 'ev',
                                                   'dipole_right', 'dipole_left')),
                         'failed run supplied properties')
+
+
+def audit(rows):
+    _validate(rows, dict(inputs()))
     prefix = 0
     for key, row in rows.items():
         if row['converged']:

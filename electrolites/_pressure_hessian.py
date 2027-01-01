@@ -9,7 +9,7 @@ import numpy as np
 from pyscf import lib
 from pyscf.dft import gen_grid
 from pyscf.solvent import pcm
-from scipy.special import erf
+from scipy.special import erf, erfc
 
 from . import drop
 from ._population import array_module, host
@@ -34,7 +34,7 @@ def _near_cutoff(x, threshold):
 
 
 def _check_spheres(s):
-    """Check the two pruning operations in PCM.gen_surface, including removed points."""
+    """Check the native or PySCF selection rule, including removed points."""
     unit = gen_grid.MakeAngularGrid(s['ng'])
     weights = unit[:, 3]*4*np.pi
     if (weights <= 0.).any():
@@ -46,6 +46,7 @@ def _check_spheres(s):
         radius = s['R_sw_J']*np.sqrt(s['ng']/14.)
     else:
         radius = rad
+    policy = 'cut_f' in s
     for atom, (start, stop) in enumerate(s['gslice_by_atom']):
         c = centers[atom]+radius[atom]*unit[:, :3]
         rho = np.linalg.norm(c[:, None]-centers, axis=2)
@@ -56,18 +57,30 @@ def _check_spheres(s):
             f = pcm.switch_h(np.where(x < 1.e-8, 0., x))
         else:
             xi = pcm.XI[s['ng']]/(radius[atom]*np.sqrt(weights[:, None]))
-            f = 1.-.5*(erf(xi*(rad-rho))+erf(xi*(rad+rho)))
+            u, v = xi*(rad-rho), xi*(rad+rho)
+            f = .5*(erfc(u)+erfc(v)) if policy else 1.-.5*(erf(u)+erf(v))
             f[:, atom] = 1.
-            _near_cutoff(f, 1.e-8)
-            f[f < 1.e-8] = 0.
-        weight = weights*f.prod(axis=1)
-        _near_cutoff(weight, 1.e-16)
-        keep = weight > 1.e-16
+            if not policy:
+                _near_cutoff(f, 1.e-8)
+                f[f < 1.e-8] = 0.
+        switch = f.prod(axis=1)
+        weight = weights*switch
+        if policy:
+            value, threshold = ((weight*radius[atom]**2, s['cut_a']) if s['cut_a'] > 0.
+                                else (switch, s['cut_f']))
+            _near_cutoff(value, threshold)
+            keep = value > threshold
+            index = atom*s['ng']+np.flatnonzero(keep)
+            if not np.array_equal(s['raw_index'][start:stop], index):
+                raise ValueError('modified MOIST ISWIG surface selection')
+        else:
+            _near_cutoff(weight, 1.e-16)
+            keep = weight > 1.e-16
         if (int(keep.sum()) != stop-start
                 or not np.allclose(c[keep], s['grid_coords'][start:stop], atol=1.e-11, rtol=0.)
                 or not np.allclose(radius[atom]**2*weight[keep], s['area'][start:stop],
                                    atol=1.e-13, rtol=1.e-10)):
-            raise ValueError('expected an unmodified PySCF pressure surface')
+            raise ValueError('expected an unmodified pressure surface')
 
 
 def _sphere_block(s, ids, owner):
@@ -86,7 +99,7 @@ def _sphere_block(s, ids, owner):
     else:
         xi = s['charge_exp'][ids, None]
         u, v = xi*(s['R_J']-rho), xi*(s['R_J']+rho)
-        f = 1.-.5*(erf(u)+erf(v))
+        f = .5*(erfc(u)+erfc(v)) if 'cut_f' in s else 1.-.5*(erf(u)+erf(v))
         a, b = np.exp(-u*u), np.exp(-v*v)
         df = xi*(a-b)/np.sqrt(np.pi)
         ddf = 2.*xi**2*(u*a+v*b)/np.sqrt(np.pi)
@@ -118,8 +131,8 @@ def _sphere_block(s, ids, owner):
 def _check_model(model):
     if model.follows_density:
         raise NotImplementedError('no second-order response of an isodensity surface')
-    if model.surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP'):
-        raise NotImplementedError('pressure Hessians require a static sphere or SvdW-DROP surface')
+    if model.surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP', 'CFC-DROP'):
+        raise NotImplementedError('pressure Hessians require a static sphere or DROP surface')
 
 
 def _surface_blocks(model):
@@ -130,9 +143,10 @@ def _surface_blocks(model):
     if (model._built_for != model._parameters()
             or not np.array_equal(s['atom_coords'], model.mol.atom_coords())):
         raise ValueError('stale pressure surface, reset after changing geometry')
-    if model.surface_discretization_method.upper() == 'DROP':
+    if model.surface_discretization_method.upper() in ('DROP', 'CFC-DROP'):
         from ._pressure_drop import blocks
-        if type(s) is not drop.Surface:
+        cls = drop.CFC if model.surface_discretization_method == 'CFC-DROP' else drop.SvdW
+        if type(s) is not drop.Surface or type(s._level) is not cls:
             raise ValueError('expected a static DROP surface')
         yield from blocks(s, model.max_memory)
         return

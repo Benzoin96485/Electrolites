@@ -80,11 +80,11 @@ def check(name, rows, *, gpu=False, adcc=False, memory=False):
     return row
 
 
-def cation(gpu):
-    """Four-root request with a known missing state under coordinate seeding."""
+def _cation_reference():
+    """PySCF four- and five-root windows and their independent spin counts."""
     from pyscf import gto, scf
 
-    from electrolites import adc_ee, uadc_count
+    from electrolites import uadc_count
 
     from .adc_core_valence import WATER
     from .uadc import native
@@ -100,6 +100,14 @@ def cation(gpu):
         row['pyscf_refined_'+str(nroots)] = dict(
             fourth=float(es.E[3]), residual=float(res), ranks=audit['observed'][3].tolist(),
             complete=bool(audit['complete']))
+    return mf, es, row
+
+
+def cation(gpu):
+    """Four-root request with a known missing state under coordinate seeding."""
+    from electrolites import adc_ee
+
+    mf, es, row = _cation_reference()
     result = adc_ee.solve(mf, 4, frozen=1, gpu=gpu, solver=adc_ee.Lanczos(max_space=72))
     np.testing.assert_allclose(result.E, es.E[:4], atol=1.e-9, rtol=0.)
     np.testing.assert_allclose(result.P, es.P[:4], atol=1.e-8, rtol=0.)

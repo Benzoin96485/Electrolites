@@ -22,7 +22,7 @@ def _cuda():
     (False, 'ip', True, True), (False, 'ea', False, True), (False, 'cvs-ip', False, False),
     (True, 'ip', False, False), (True, 'ea', False, False), (True, 'cvs-ip', True, False)])
 def test_dyson_and_derivatives(uhf, kind, fit, jk, monkeypatch):
-    from electrolites import adc_gpu, uadc_gpu, _radc_relax
+    from electrolites import adc_gpu, uadc_gpu, _radc_relax, _adc_ion_solve
 
     mol = checks.uadc_grad.radical() if uhf else checks.radc_grad.water()
     core = (((0,), (0,)) if uhf else (0,)) if kind == 'cvs-ip' else None
@@ -36,7 +36,7 @@ def test_dyson_and_derivatives(uhf, kind, fit, jk, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('unexpected conventional transform or CPU ADC solve')
 
-    monkeypatch.setattr(iv, '_block', forbidden)
+    monkeypatch.setattr(_adc_ion_solve, '_block', forbidden)
     if fit:
         monkeypatch.setattr(adc_gpu.RADC, '_conventional', forbidden)
         monkeypatch.setattr(uadc_gpu, '_device_transform', forbidden)

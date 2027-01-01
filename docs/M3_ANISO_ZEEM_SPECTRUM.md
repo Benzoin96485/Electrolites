@@ -64,7 +64,8 @@ minimum accepted squared overlap along each path and propagate ambiguity
 from ties and exhausted refinement limits. Even a positive `resolved`
 flag cannot exclude multiple compensating crossings hidden in a coarse
 step. Check grid convergence. The labels describe a static continuation,
-without sweep dynamics or Landau–Zener probabilities.
+with [finite-time sweeps and Landau–Zener probabilities](M3_ANISO_TUNNELING.md)
+available separately.
 
 For each pair of distinct energy blocks, `transitions` sums the squared
 matrix elements of $A-n(n\cdot A)$ over both blocks and all Cartesian

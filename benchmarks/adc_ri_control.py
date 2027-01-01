@@ -144,13 +144,12 @@ def roots(es, eris, singles):
     return e, x.T, residual, continuity
 
 
-def external(mf, fitted, nroots=3):
+def fitted_provider(mf, fitted):
     """Use the same fitted tensor for every adcc integral block.
 
     The ordinary adcc PySCF provider queries the Mole object and can silently
     recover *unfitted* ERIs despite a custom mf._eri. Override this instance.
     """
-    import adcc
     from adcc.backends.pyscf import import_scf
     from pyscf import ao2mo
 
@@ -165,6 +164,14 @@ def external(mf, fitted, nroots=3):
         return ao2mo.general(fitted, coeff, compact=False).reshape(shape)
 
     builder.compute_mo_eri = integrate
+    return provider, seen
+
+
+def external(mf, fitted, nroots=3):
+    """Independent RI-ADC(2) via the explicit adcc fitted provider."""
+    import adcc
+
+    provider, seen = fitted_provider(mf, fitted)
     result = adcc.adc2(provider, n_singlets=nroots, conv_tol=1.e-9, output=None)
     if 'OVOV' not in seen or not result.converged:
         raise RuntimeError('adcc skipped fitted integrals or did not converge')

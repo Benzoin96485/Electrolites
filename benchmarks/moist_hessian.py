@@ -13,7 +13,7 @@ from electrolites import moist, moist_hessian, pressure
 
 
 def build(mol, *, model='iefpcm', cavity='DROP', point=False, order=11, scheme=None,
-          gpu=False, fit=False, xc=None, eps=78.355, tolerance=1.e-9):
+          gpu=False, fit=False, xc=None, eps=78.355, tolerance=1.e-9, cfc=None):
     mf = dft.KS(mol, xc=xc) if xc else scf.UHF(mol) if mol.spin else scf.RHF(mol)
     if xc:
         mf.grids.atom_grid, mf.grids.prune = (30, 110), None
@@ -24,7 +24,7 @@ def build(mol, *, model='iefpcm', cavity='DROP', point=False, order=11, scheme=N
         mf = mf.to_gpu()
         mf.direct_scf = False
     mf = moist.attach(mf, MODELS[model], eps, cavity=cavity, scheme=scheme, lebedev_order=order,
-                      point_potential=point, **PARAMS.get(model, {}))
+                      point_potential=point, cfc=cfc, **PARAMS.get(model, {}))
     if model == 'mix':
         mf = pressure.attach(mf, gostshyp=10., pv=2.)
     mf.run(conv_tol=1.e-13, conv_tol_grad=tolerance, max_cycle=350)
@@ -43,7 +43,8 @@ def main():
                    'no-angular'):
         parser.add_argument('--'+option, action='store_true')
     parser.add_argument('--model', choices=MODELS, default='iefpcm')
-    parser.add_argument('--cavity', choices=['DROP', 'ISWIG', 'SWIG'], default='DROP')
+    parser.add_argument('--cavity', choices=['DROP', 'CFC-DROP', 'ISWIG', 'SWIG'], default='DROP')
+    parser.add_argument('--cfc', type=float, nargs=3, metavar=('A1', 'A2', 'C'))
     parser.add_argument('--scheme', choices=['DROP', 'ORCA7', 'MOIST2'])
     parser.add_argument('--basis', default='sto-3g')
     parser.add_argument('--xc')

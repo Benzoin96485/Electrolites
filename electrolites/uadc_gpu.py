@@ -13,7 +13,6 @@ moments and state density contractions stay on the device.
 """
 import functools
 import os
-from numbers import Integral
 from types import SimpleNamespace
 
 import cupy as cp
@@ -21,6 +20,7 @@ import numpy as np
 from pyscf import df, lib, scf
 from pyscf.lib import logger
 from . import _adc_df, _adc_symmetric
+from ._uadc_space import _blocks, _integer
 
 __all__ = ['UADC']
 
@@ -40,10 +40,6 @@ def _equations():
     opts['uadc_amplitudes'] = amp
     return amp, {k: _transplant(m, opts) for k, m in
                  (('ip', uadc_ip), ('ea', uadc_ea), ('ee', uadc_ee))}
-
-
-def _integer(x):
-    return isinstance(x, Integral) and not isinstance(x, (bool, np.bool_))
 
 
 def _masks(frozen, occ):
@@ -71,19 +67,6 @@ def _masks(frozen, occ):
             raise ValueError('each spin needs active occupied and virtual orbitals')
         masks.append(mask)
     return tuple(masks)
-
-
-def _blocks(kind, occ, vir):
-    """PySCF vector order. IP/EA sectors are (a,aaa,bab), (b,aba,bbb)."""
-    def pairs(n):
-        return n*(n-1)//2
-
-    if kind == 'ee':
-        i, j = occ
-        a, b = vir
-        return i*a, j*b, pairs(i)*pairs(a), i*j*a*b, pairs(j)*pairs(b)
-    (i, j), (a, b) = (occ, vir) if kind == 'ip' else (vir, occ)
-    return i, j, pairs(i)*a, i*j*b, i*j*a, pairs(j)*b
 
 
 def _device_transform(adc):
@@ -151,9 +134,9 @@ def _dense_block(sigma, diag, nroots, nsingles, tolerance):
     return _adc_symmetric.dense_block(sigma, diag, nroots, nsingles, tolerance, cp)
 
 
-def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None):
+def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None, cis=None):
     return _adc_symmetric.solve_block(adc, sigma, diag, nroots, guess, blocks,
-                                      nsingles=nsingles, xp=cp, dense_limit=_DENSE_LIMIT)
+                                      nsingles=nsingles, xp=cp, dense_limit=_DENSE_LIMIT, cis=cis)
 
 
 def _check_block(label, e, vectors, conv, residual, tolerance):
@@ -176,7 +159,12 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
             return sigma(whole)[idx]
 
         trial = None if guess is None else guess[:, idx]
-        e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes)
+        if adc.method_type == 'ee':
+            singles = idx[:sum(sizes[:2])]
+            e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes,
+                                              cis=(eris, singles, False, count))
+        else:
+            e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes)
         _check_block(label, e, vec, conv, res, adc.tol_residual)
         full = cp.zeros((count, len(diag)))
         full[:, idx] = vec
@@ -184,7 +172,8 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
 
     if adc.method_type == 'ee':
         if projection is None:
-            e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks)
+            e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks,
+                                                 cis=(eris, None, False, nroots))
             _check_block('ee', e, x, conv, residual, adc.tol_residual)
         else:
             idx = cp.asarray(np.concatenate(projection))
@@ -446,7 +435,7 @@ class UADC(lib.StreamObject):
         if not np.isfinite(dev.e_corr):
             raise ArithmeticError('nonfinite UADC reference energy')
         mod = modules[kind]
-        dev._ee_solver = getattr(self, '_ee_solver', None)
+        dev._adc_solver = getattr(self, '_adc_solver', None)
         dev.E, dev.U, conv, residual, labels = self._secular(
             dev, mod, eris, int(nroots), guess, projection)
         del eris

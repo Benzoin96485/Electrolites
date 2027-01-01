@@ -72,6 +72,11 @@ These nonzero angular curvatures belong to the discrete quadrature.
 
 ## SvdW-DROP
 
+The projection equations below also apply to
+[`surface_discretization_method='CFC-DROP'`](M3_CFC_DROP.md).
+For that cavity the level set is the negative logarithm of the
+atomic and pair pseudo-density, with its own spatial derivatives.
+
 Set `surface_discretization_method='DROP'` in the examples. This differentiates
 the static van der Waals level set of [Wittmann and Pausch](https://doi.org/10.26434/chemrxiv.15003893/v2),
 Eqs. 13–19, 26–34. For each selected projection of an atomic anchor $a$,
@@ -115,7 +120,8 @@ principal curvatures in a varying gate. A pruned branch with an open
 gate in a multiple-projection MOIST2 family is also rejected. The code
 does not prove that the lattice search found every stationary point.
 In comparisons at finite displacement, check the branch set at each
-geometry. A solvent with a static DROP surface is excluded.
+geometry. For a continuum on the same static surface use the
+[combined MOIST driver](M3_MOIST_HESSIAN.md) through `mf.Hessian()`.
 The [isodensity driver](M3_ISODENSITY_HESSIAN.md) includes the
 additional response terms needed for a density-dependent surface.
 

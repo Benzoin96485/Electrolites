@@ -220,6 +220,14 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_rotation', 'spinor_rotation',
+         doc='[B02, I06] Rigid spin-rotation and rotational g from a paired Dirac-Coulomb determinant.')
+register('spinor_ssc', 'spinor_ssc',
+         doc='[B02, I07] Four-component coupling of nuclear moments with signed isotope factors.')
+register('spinor_london_response', 'spinor_london_response',
+         doc='[B02, I04, I05] Static Dirac magnetism with field-dependent Coulomb, exchange and metric terms.')
+register('spinor_magnetic_response', 'spinor_magnetic_response',
+         doc='[B02, I04, I05] Static and damped magnetic response of stationary Dirac-Coulomb states.')
 register('spinor_response', 'spinor_response',
          doc='[B02, I11] Complex electric response of Dirac-Coulomb spinors')
 register('spinor_quadratic', 'spinor_quadratic',
@@ -242,10 +250,22 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_weiss', 'aniso_weiss',
+         doc='[I10] Solve self-consistent molecular fields and check stability of ordered states.')
+register('aniso_ins', 'aniso_ins',
+         doc='[I10] Compute polarized and powder magnetic neutron spectra for a finite spin cluster.')
+register('aniso_tunneling', 'aniso_tunneling',
+         doc='[I10] Resolve avoided crossings, quenched tunneling and magnetic sweep probabilities.')
+register('aniso_virtual', 'aniso_virtual',
+         doc='[I10] Second-order exchange and transformed magnetic moments from virtual local states.')
 register('aniso_exchange', 'aniso_exchange',
          doc='[I10] Local magnetic axes and raw-state representations of pair exchange and dipolar couplings.')
+register('aniso_giant_spin', 'aniso_giant_spin',
+         doc='[I01, I03, I10] Spectra and isolation tests for high-rank effective spin Hamiltonians.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
+register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
+         doc='[I01, I02, I10] Finite electron and nuclear spin Hamiltonians for polarized EPR.')
 register('aniso_cw_epr', 'aniso_cw_epr',
          doc='[I10] Polarized CW-EPR lines, field sweeps, field derivatives and first harmonics.')
 register('aniso_local', 'aniso_local',
@@ -378,6 +398,12 @@ register('radc_count', 'radc_count',
 register('uadc_count', 'uadc_count',
          doc='[G12] Count UHF and spin-projected RHF triplet ADC(2) '
              'levels by sector in valence and core windows')
+register('adc_charged', 'adc_charged',
+         doc='[G12] Lowest removal and attachment poles with complete multiplets and Dyson moments.')
+register('adc_configurations', 'adc_configurations',
+         doc='[G12] Resolve spin and orbital configurations of neutral ADC roots and groups.')
+register('adc_cis_homing', 'adc_cis_homing',
+         doc='[G12] Select ADC states by CIS character and bound the strength outside the computed window.')
 register('adc_ee', 'adc_ee',
          doc='[G12] Neutral ADC(2) with complete low-energy groups and '
              'independent spectral rank checks for RHF and UHF')
@@ -536,6 +562,8 @@ register('moist_hessian', 'moist_hessian',
 register('cosmors', 'cosmors',
          doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
+register('moist_ri', 'moist_ri',
+         doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
@@ -1022,6 +1050,8 @@ register('dkh_hfc', 'dkh_hfc',
          doc='[B02/I02, M6] One-electron DKH spin-orbit hyperfine response '
              'and analytic nuclear derivatives for open-shell HF and KS in vacuum or C-PCM')
 
+register('nuclear_isotopes', 'nuclear_isotopes',
+         doc='[I02, I05, I07, I08] Magnetic mass-number selection and consistent site-resolved spin, g and Q.')
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
              'spin hyperfine tensors with analytic HF and KS nuclear derivatives '

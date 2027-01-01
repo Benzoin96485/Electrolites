@@ -110,7 +110,7 @@ def _check_vectors(adc, xp, vectors):
 
 
 def _eigenpairs(adc, es, mod, eris, nroots, xp):
-    es._ee_solver = getattr(adc, '_ee_solver', None)
+    es._adc_solver = getattr(adc, '_adc_solver', None)
     space = _space_for(adc, xp)
     if not 1 <= nroots <= space.size:
         raise ValueError(f'nroots must be between 1 and {space.size}')
@@ -126,7 +126,8 @@ def _eigenpairs(adc, es, mod, eris, nroots, xp):
     count = min(space.size, nroots+1)
     w, y, conv, residual = _adc_symmetric.solve_block(
         es, reduced, space.diagonal(diag, imds), count, None, space.blocks,
-        xp=xp, nsingles=space.blocks[0])
+        xp=xp, nsingles=space.blocks[0],
+        cis=(eris, space.plus[:space.blocks[0]], True, nroots))
     _adc_symmetric.check_block('triplet', w, y, conv, residual, es.tol_residual, xp)
     # Test the spin-unprojected equation as well. For CVS keep the
     # entire selected configuration space, including spin-even rows.

@@ -5,138 +5,22 @@ in both sectors. Pole weights are integrated one-electron spectral
 strengths, with no outgoing-electron wave or dipole approximation.
 """
 from dataclasses import dataclass, replace
-from types import MethodType
 
 import numpy as np
 from pyscf import lib
-from pyscf.adc import radc, radc_ea, radc_ip, radc_ip_cvs, uadc, uadc_ea, uadc_ip, uadc_ip_cvs
 from pyscf.data import nist
 
-from . import _adc_symmetric as symmetric, _uadc_ee, _vibronic, adc_vibration as av
-from ._adc_solve import _Amplitudes, _run
+from . import _vibronic, adc_vibration as av
+from ._adc_ion_solve import _solve
 from ._ion_band import Band
 from ._population import host
-from ._radc_space import _Space
 from ._vibronic_ht import normal_displacements
 
 __all__ = ['Band', 'Derivatives', 'Point', 'Scanner']
 
 
-def _block(es, action, diagonal, sizes, nroots):
-    count = min(nroots+2, len(diagonal))
-    e, u, conv, res = symmetric.solve_block(
-        es, action, diagonal, count, None, sizes, xp=np, nsingles=sizes[0])
-    if (not np.isfinite(e).all() or not np.isfinite(u).all()
-            or not conv.all() or not np.all(res < es.tol_residual)):
-        raise RuntimeError('unconverged or nonfinite charged ADC root window')
-    if isinstance(es, radc_ip_cvs.RADCIPCVS):
-        # Match the spatial GPU CVS solver's last-multiplet check.
-        es.cvs_group_tol = 1.e-8
-        es.truncated_multiplet = len(e) > nroots and e[nroots]-e[nroots-1] <= es.cvs_group_tol
-    return e[:nroots], u[:nroots]
-
-
-def _restricted(es, sigma, diag, nroots):
-    """Convert the restricted doublet norm to orthonormal coordinates."""
-    o, v = es._nocc, es._nvir
-    if isinstance(es, radc_ip_cvs.RADCIPCVS):
-        # Native IP-CVS puts all cc, cv and vc pairs in separate blocks.
-        # Order these in the nested (a, i, j) order of the spatial metric.
-        c = es.ncvs
-        space = _Space('ip', np.arange(o) < c, v, True)
-        index = np.arange(v*o*o).reshape(v, o, o)
-        native = np.r_[index[:, :c, :c].ravel(), index[:, :c, c:].ravel(), index[:, c:, :c].ravel()]
-        space.first = c + np.argsort(native)
-        space.full = space.size
-    else:
-        space = _Space.valence(es.method_type, o, v)
-
-    def action(x):
-        return space.reduce(sigma(space.expand(x)))
-
-    sizes = (len(space.singles), len(space.first))
-    diagonal = np.r_[diag[space.singles], diag[space.first]]
-    e, u = _block(es, action, diagonal, sizes, nroots)
-    es.E = e
-    es.U = np.column_stack([space.expand(x) for x in u])
-
-
-def _channels(es):
-    """Lengths of the two main and four satellite blocks in PySCF order."""
-    (i, j), (a, b) = es._nocc, es._nvir
-    if es.method_type == 'ea':
-        (i, j), (a, b) = (a, b), (i, j)
-    m, n = (es.ncvs, es.ncvs) if isinstance(es, uadc_ip_cvs.UADCIPCVS) else (i, j)
-    mixed = i*j-(i-m)*(j-n)
-    return m, n, m*(2*i-m-1)//2*a, mixed*b, mixed*a, n*(2*j-n-1)//2*b
-
-
-def _unrestricted(es, sigma, diag, nroots):
-    """Solve each spin separately, merge and select the lowest union."""
-    blocks = _channels(es)
-    if sum(blocks) != len(diag):
-        raise ValueError('inconsistent charged UADC spin dimensions')
-    edges = np.cumsum((0, *blocks))
-    values, vectors = [], []
-    for channel in ((0, 2, 3), (1, 4, 5)):
-        rows = np.concatenate([np.arange(edges[i], edges[i+1]) for i in channel])
-
-        def action(v):
-            full = np.zeros_like(diag)
-            full[rows] = v
-            return sigma(full)[rows]
-
-        e, u = _block(es, action, diag[rows], tuple(blocks[i] for i in channel), nroots)
-        y = np.zeros((len(e), len(diag)))
-        y[:, rows] = u
-        values.append(e)
-        vectors.append(y)
-    e = np.concatenate(values)
-    order = np.argsort(e, kind='stable')[:nroots]
-    es.E, es.U = e[order], np.vstack(vectors)[order].T
-
-
-class _Charged(_Amplitudes):
-    def _charged(self, nroots, guess, eris):
-        es = self.sectors['cvs-ip' if self.ncvs else self.method_type](self)
-        if self.method_type == 'ea':
-            es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
-        sigma, diag = es.gen_matvec(eris=eris)
-        if nroots > len(diag):
-            raise ValueError(f'nroots exceeds the charged ADC dimension {len(diag)}')
-        solve = _unrestricted if isinstance(self, uadc.UADC) else _restricted
-        solve(es, sigma, diag, nroots)
-        es.P, es.X = es.get_properties(nroots)
-        return es.E, es.U, es.P, es.X, es
-
-    ip_adc = ea_adc = ip_cvs_adc = _charged
-
-
-class _RADC(_Charged, radc.RADC):
-    sectors = {'ip': radc_ip.RADCIP, 'ea': radc_ea.RADCEA, 'cvs-ip': radc_ip_cvs.RADCIPCVS}
-
-
-class _UADC(_Charged, uadc.UADC):
-    sectors = {'ip': uadc_ip.UADCIP, 'ea': uadc_ea.UADCEA, 'cvs-ip': uadc_ip_cvs.UADCIPCVS}
-
-
-def _solve(mf, uhf, sector, core, frozen, nroots, backend, auxbasis, root_tol):
-    if backend == 'cpu':
-        adc = (_UADC if uhf else _RADC)(mf, frozen=frozen)
-        adc.method_type = sector
-        if core:
-            adc.ncvs = len(core[0] if uhf else core)
-    elif core:
-        from . import radc_cvs, uadc_cvs
-        adc = (uadc_cvs if uhf else radc_cvs).CVSIP(mf, core_orbitals=core, frozen=frozen)
-    else:
-        from . import adc_gpu, uadc_gpu
-        adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen, method_type=sector)
-    return _run(adc, nroots, backend, auxbasis, root_tol)
-
-
-def _core_selection(core, uhf, frozen, nelec, backend):
-    """Select original occupied orbitals. PySCF CVS accepts active prefixes."""
+def _core_selection(core, uhf, frozen, nelec):
+    """Select original occupied orbitals in each spin independently."""
     from numbers import Integral
 
     if uhf and (not isinstance(core, (list, tuple)) or len(core) != 2):
@@ -152,10 +36,6 @@ def _core_selection(core, uhf, frozen, nelec, backend):
         inactive = set(frozen[s] if uhf else frozen)
         if inactive.intersection(g):
             raise ValueError('selected core orbitals cannot be frozen')
-        if backend == 'cpu':
-            prefix = tuple(i for i in range(nelec[s]) if i not in inactive)[:len(g)]
-            if g != prefix or (s and len(g) != len(result[0])):
-                raise NotImplementedError('CPU CVS-IP requires equal-length active core prefixes')
         result.append(g)
     return tuple(result) if uhf else result[0]
 
@@ -245,7 +125,10 @@ class Scanner(av.Scanner):
 
     Use sector='ip', 'ea' or 'cvs-ip'. For CVS-IP select core_orbitals
     in original zero-based occupied MO numbering, separately for UHF
-    alpha and beta. The call returns the total energy and gradient of
+    alpha and beta. By default the selected cores remain correlated
+    and two selected holes are allowed. Set correlate_core=False or
+    include_double_core=False to change these independently.
+    The call returns the total energy and gradient of
     the ion. The initial HF electron number is fixed throughout the scan.
     Use as_reference() to optimize the associated MP2 surface.
 
@@ -258,24 +141,30 @@ class Scanner(av.Scanner):
 
     _derivative_name = 'pole_derivative'
 
-    def __init__(self, mf, sector, index=0, *, core_orbitals=None, dyson_response=False, **kwargs):
+    def __init__(self, mf, sector, index=0, *, core_orbitals=None, dyson_response=False,
+                 correlate_core=True, include_double_core=True, **kwargs):
         if sector not in ('ip', 'ea', 'cvs-ip'):
             raise ValueError('choose ip, ea or cvs-ip')
         if (sector == 'cvs-ip') != (core_orbitals is not None):
             raise ValueError('specify core_orbitals exactly for CVS-IP')
         if not isinstance(dyson_response, (bool, np.bool_)):
             raise TypeError('dyson_response must be boolean')
+        if not all(isinstance(x, (bool, np.bool_)) for x in (correlate_core, include_double_core)):
+            raise TypeError('CVS flags must be boolean')
+        if core_orbitals is None and not (correlate_core and include_double_core):
+            raise ValueError('specify CVS options only for CVS-IP')
+        self.correlate_core, self.include_double_core = bool(correlate_core), bool(include_double_core)
         self.sector, self._sector = sector, sector.upper()
         self.core_orbitals = None
         self.dyson_response = bool(dyson_response)
         super().__init__(mf, index=index, **kwargs)
         if core_orbitals is not None:
-            self.core_orbitals = _core_selection(core_orbitals, self.uhf, self.frozen,
-                                                 self.mol.nelec, self.backend)
+            self.core_orbitals = _core_selection(core_orbitals, self.uhf, self.frozen, self.mol.nelec)
             self._settings = self._model_key()
 
     def _model_key(self):
-        return (*super()._model_key(), self.sector, self.core_orbitals)
+        return (*super()._model_key(), self.sector, self.core_orbitals,
+                self.correlate_core, self.include_double_core)
 
     def _orbital_score(self, mf):
         score = super()._orbital_score(mf)
@@ -286,7 +175,8 @@ class Scanner(av.Scanner):
     def _solver(self, mf, frozen):
         kind = 'ea' if self.sector == 'ea' else 'ip'
         return _solve(mf, self.uhf, kind, self.core_orbitals, frozen, self.nroots,
-                      self.backend, self.auxbasis, self.root_tol)
+                      self.backend, self.auxbasis, self.root_tol, correlate_core=self.correlate_core,
+                      include_double_core=self.include_double_core)
 
     def _point(self, mf, tracker, *data):
         response = data[0]

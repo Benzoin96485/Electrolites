@@ -1,4 +1,4 @@
-"""Equilibrium Hessians on fixed-radius SvdW-DROP, iSwiG or SwiG surfaces."""
+"""Equilibrium Hessians on fixed-radius SvdW-DROP, CFC-DROP, iSwiG or SwiG surfaces."""
 import numpy as np
 
 from . import isodensity_hessian as iso

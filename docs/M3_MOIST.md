@@ -76,7 +76,11 @@ anchor has several solutions or lies close to a gate. The first two can jump
 where a second solution appears.
 
 The cavity can also be a [contour of the electron density](M3_CAVITY_TERMS.md#isodensity-cavity)
-with `cavity='ISODENSITY'`.
+with `cavity='ISODENSITY'` or the [COSMO Fine Cavity level set](M3_CFC_DROP.md)
+with `cavity='CFC-DROP'`. The three DROP cavities support explicit
+[angular pruning levels 0–5](M3_DROP_PRUNING.md) with `scheme='ORCA7'`.
+CFC-DROP defaults to the ORCA 7 scheme and level 2. On SvdW-DROP and
+Isodensity-DROP, omitting `wleb_prune` preserves the original area cutoff.
 
 ## Models
 
@@ -91,6 +95,7 @@ $Q_{\rm solute}\,\phi_{\rm static}$ in SLIC.
 | IEF-PCM | $(S-\frac{f_\varepsilon}{2\pi}WS)q=-f_\varepsilon(1-\frac{W}{2\pi})v$ |
 | SS(V)PE | the same with $WS$ replaced by its symmetric part |
 | DPCM | $(2\pi-f_\varepsilon W^T)q=f_\varepsilon Av_n$ |
+| [DPCM-ORIGINAL](M3_MOIST_KRYLOV.md#original-dielectric-pcm) | $(2\pi A^{-1}/f_\varepsilon-D^T)q=v_n$ |
 | LPB | $(2\pi-W_\kappa)(v+Sq)+\frac1\varepsilon S_\kappa t=0$ |
 | NLE, default source | $(2\pi-W_\kappa)(v+Sq-\frac1\varepsilon\psi)+(\frac1{\varepsilon_\infty}-\frac1\varepsilon)S_\kappa t=0$ |
 | SLIC | $4\pi q(1-Fh(E))+FAE=0$ |
@@ -127,22 +132,32 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
   [Isodensity](M3_CAVITY_TERMS.md#isodensity-cavity) includes the first
   derivative of the cavity in the Fock matrix and the nuclear gradient.
 - Equilibrium [fixed-radius Hessians and solute IR](M3_MOIST_HESSIAN.md)
-  for all eight electrostatic models on SvdW-DROP, iSwiG or SwiG.
+  for all eight electrostatic models on SvdW-DROP, CFC-DROP, iSwiG or SwiG.
   Also [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
   regular projections, [mixed-source NLE Hessians](M3_NLE_SOURCE.md)
   for fixed radii and regular isodensity contours, and
   [DRACO Hessians](M6_DRACO_HESSIAN.md) in the ranges described there.
 - [Static polarizability, first hyperpolarizability and analytic Raman
   tensors](M3_MOIST_ELECTRIC.md) on regular fixed-radius cavities.
+  See [isodensity electric response](M3_ISODENSITY_ELECTRIC.md) for the
+  corresponding contour derivatives and semi-numerical terms.
+- [Restarted GMRES](M3_MOIST_KRYLOV.md) with block Jacobi preconditioning
+  for energy and gradient calculations, using stored or matrix-free
+  boundary layers. The default remains dense LU.
 - GPU4PySCF objects. C-PCM, COSMO, IEF-PCM, SS(V)PE, LPB and NLE run their
   matrices and, for the default NLE source, their integrals on the GPU.
   DPCM, SLIC and mixed-source NLE take the integrals from the CPU.
   The cavity is always built on the CPU.
 - `cavity='ISWIG'` or `'SWIG'` uses the spheres of PySCF with any model.
+  Set `cut_f=1.e-10` for the [ORCA 7 iSwiG rule](M3_MOIST_ISWIG.md),
+  or set a positive `cut_a` for a minimum exposed area in bohr².
 - Radii, `vdw_scale`, `r_probe` and `lebedev_order` as in PySCF's PCM. The
   default is 302 points per sphere; ORCA uses 170.
 - `point_potential=True` couples point charges to the solute, as ORCA does by
   default. The default here is Gaussian charges, as in PySCF.
+- [RI-J point potentials](M3_MOIST_RI_ESP.md) use `esp='ri'` after a
+  Coulomb-only fit. Use the variational full-density model for forces.
+  `moist_ri.orca_report` replays the seeded incremental ORCA calculation.
 - Other Hessians, TDDFT, correlated methods, GHF, periodic systems, ghost
   atoms and frozen solvent are excluded from this interface.
 
@@ -329,8 +344,6 @@ The summary's energy-change field then displays the total energy
 
 ## Not done
 
-- **CFC-DROP cavity,** the original form of DPCM, grid pruning, iterative
-  solvers and the resolution of the identity for the potential.
 - Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 

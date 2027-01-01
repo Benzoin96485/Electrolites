@@ -14,6 +14,7 @@ from pyscf.data import nist
 from . import _soc_multiplets as sm
 from . import magrelax
 from ._magrelax_kinetics import _scalar
+from ._magrelax_derivatives import differentiate
 from ._population import array_module, host
 from ._soc_projection import _flat, _inputs, _spinor_coeff
 from .soc_magnetism import MagneticMultiplets, _backend
@@ -286,6 +287,21 @@ def _term(op, u):
     return _adjoint_average(part)*_CM
 
 
+def _interaction_terms(frame, vectors, h):
+    q = frame.result
+    mode = q.metadata.get('interactions', 'soc')
+    so = _term(q.soc, vectors) if mode != 'ssc' else np.zeros_like(h)
+    ss = _term(q.ssc, vectors) if mode != 'soc' else np.zeros_like(h)
+    # Each time-even component on an isolated Kramers pair is scalar.
+    # Remove only roundoff left by centering this two-state block.
+    if frame.mol.nelectron % 2 and len(h) == 2:
+        if max(abs(so).max(), abs(ss).max()) > 1.e-7:
+            raise ValueError('time-even operator splits an isolated Kramers pair')
+        so.fill(0.)
+        ss.fill(0.)
+    return so, ss
+
+
 @dataclass(frozen=True)
 class Alignment:
     """One trial expressed in the selected mixed reference basis.
@@ -336,16 +352,7 @@ def align(reference, displaced, *, levels=None, first=0, minimum_overlap=.9,
     e = _stationary(displaced, columns)
     h = _adjoint_average((rotation*(e-e.mean())) @ rotation.conj().T)
     vectors = q.vectors[:, columns] @ rotation.conj().T
-    mode = q.metadata.get('interactions', 'soc')
-    so = _term(q.soc, vectors) if mode != 'ssc' else np.zeros_like(h)
-    ss = _term(q.ssc, vectors) if mode != 'soc' else np.zeros_like(h)
-    # Each time-even component on an isolated Kramers pair is scalar.
-    # Remove only roundoff left by centering this two-state block.
-    if displaced.mol.nelectron % 2 and len(e) == 2:
-        if max(abs(so).max(), abs(ss).max()) > 1.e-7:
-            raise ValueError('time-even operator splits an isolated Kramers pair')
-        so.fill(0.)
-        ss.fill(0.)
+    so, ss = _interaction_terms(displaced, vectors, h)
     return Alignment(h, h-so-ss, so, ss, _moment(q, vectors, origin), columns, rotation, cos, roots)
 
 
@@ -354,8 +361,11 @@ class Derivatives:
     """Magnetic relaxation model, contributions and tracking diagnostics.
 
     spin_free_cm + soc_cm + ssc_cm gives model.coupling_cm. All terms
-    include the zero-point amplitude. The last two arrays give the change
-    from the central derivative to the extrapolated derivative, if used.
+    include the zero-point amplitude. correction_cm and moment_correction
+    give the change from central to extrapolated derivatives, if used.
+    With quadratic=True, the three curvatures sum to model.quadratic_cm.
+    The pair diagnostics follow pair_modes and pair_samples, retaining
+    both overlap checks and the selected levels at every mixed corner.
     """
     model: magrelax.SpinPhononModel
     spin_free_cm: np.ndarray
@@ -369,11 +379,19 @@ class Derivatives:
     indices: np.ndarray
     correction_cm: np.ndarray | None
     moment_correction: np.ndarray | None
+    spin_free_curvature_cm: np.ndarray | None = None
+    soc_curvature_cm: np.ndarray | None = None
+    ssc_curvature_cm: np.ndarray | None = None
+    pair_modes: np.ndarray | None = None
+    pair_samples: np.ndarray | None = None
+    pair_overlaps: np.ndarray | None = None
+    pair_root_overlaps: np.ndarray | None = None
+    pair_indices: np.ndarray | None = None
 
 
 def derivatives(reference, hessian, evaluate, *, levels=None, first=0, modes=None, mass=None,
                 step=.01, extrapolate=False, minimum_overlap=.9, minimum_root_overlap=.9,
-                degenerate_cm=1.e-6, origin=None, device='auto'):
+                degenerate_cm=1.e-6, origin=None, device='auto', quadratic=False):
     """Differentiate H and L+g_e S along molecular zero-point displacements.
 
     Supply a Frame, a Hessian in Hartree/bohr^2 and a callback evaluate(mol)
@@ -381,6 +399,8 @@ def derivatives(reference, hessian, evaluate, *, levels=None, first=0, modes=Non
     after rigid projection. step is a fraction of the zero-point amplitude.
     extrapolate=True uses a five-point stencil. origin is fixed in bohr if
     supplied, otherwise it follows the center of nuclear charge.
+    quadratic=True computes diagonal and mixed second derivatives
+    over the selected modes and retains the same tracking checks.
     """
     rows = _validate(reference, levels, first, minimum_overlap, minimum_root_overlap, degenerate_cm)
     if not isinstance(extrapolate, bool):
@@ -393,45 +413,38 @@ def derivatives(reference, hessian, evaluate, *, levels=None, first=0, modes=Non
     e = _stationary(reference, rows)
     op = _moment(q, q.vectors[:, rows], origin)
     nu, z = magrelax.displacements(reference.mol, hessian, mass=mass)
-    modes = np.arange(len(nu)) if modes is None else np.asarray(modes)
-    if (modes.ndim != 1 or modes.dtype.kind not in 'iu' or not modes.size
-            or np.any(modes >= len(nu)) or np.any(modes < 0)
-            or len(np.unique(modes)) != len(modes)):
-        raise ValueError('give distinct valid vibrational mode indices')
-    samples = h*np.array([1, -1, 2, -2] if extrapolate else [1, -1])
-    values, corrections, overlaps, roots, indices = [], [], [], [], []
     xyz = reference.mol.atom_coords()
-    for mode in modes:
-        data = []
-        for shift in samples:
-            coords = xyz+shift*z[mode]
-            mol = reference.mol.set_geom_(coords, unit='Bohr', inplace=False)
-            trial = evaluate(mol)
-            _check(trial)
-            if (trial.mol.natm != reference.mol.natm
-                    or not np.allclose(trial.mol.atom_coords(), coords, atol=1.e-9, rtol=0.)):
-                raise ValueError('the callback must preserve displaced geometries and orientation')
-            try:
-                p = align(reference, trial, levels=len(rows), first=first, origin=origin,
-                          minimum_overlap=minimum_overlap, minimum_root_overlap=minimum_root_overlap,
-                          degenerate_cm=degenerate_cm, device=device)
-            except ValueError as error:
-                raise ValueError(f'mode {mode}, displacement {shift:+g}: {error}') from error
-            data.append(np.concatenate(([p.hamiltonian_cm, p.soc_cm, p.ssc_cm], p.moment)))
-            overlaps.append(p.singular_values)
-            roots.append(p.root_singular_values)
-            indices.append(p.indices)
-        dv = (data[0]-data[1])/(2*h)
-        if extrapolate:
-            correction = (dv-(data[2]-data[3])/(4*h))/3
-            corrections.append(correction)
-            dv += correction
-        values.append(dv)
-    dh, so, ss, *moment = np.stack(values, axis=1)
-    model = magrelax.SpinPhononModel(e, nu[modes], dh, op, np.stack(moment, axis=1))
-    correction = np.asarray(corrections) if extrapolate else None
-    shape = (len(modes), len(samples), -1)
-    return Derivatives(model, dh-so-ss, so, ss, modes, z[modes], samples,
-                       np.reshape(overlaps, shape), np.reshape(roots, shape),
-                       np.reshape(indices, shape), correction[:, 0] if extrapolate else None,
-                       correction[:, 3:] if extrapolate else None)
+    center = None
+    if quadratic:
+        h0 = np.diag(e-e.mean()).astype(complex)
+        so, ss = _interaction_terms(reference, q.vectors[:, rows], h0)
+        center = np.concatenate(([h0, so, ss], op))
+
+    def evaluate_at(delta):
+        coords = xyz+delta
+        mol = reference.mol.set_geom_(coords, unit='Bohr', inplace=False)
+        trial = evaluate(mol)
+        _check(trial)
+        if (trial.mol.natm != reference.mol.natm
+                or not np.allclose(trial.mol.atom_coords(), coords, atol=1.e-9, rtol=0.)):
+            raise ValueError('the callback must preserve displaced geometries and orientation')
+        p = align(reference, trial, levels=len(rows), first=first, origin=origin,
+                  minimum_overlap=minimum_overlap, minimum_root_overlap=minimum_root_overlap,
+                  degenerate_cm=degenerate_cm, device=device)
+        data = np.concatenate(([p.hamiltonian_cm, p.soc_cm, p.ssc_cm], p.moment))
+        return data, p.singular_values, p.root_singular_values, p.indices
+
+    st = differentiate(z, modes, h, extrapolate, quadratic, center, evaluate_at)
+    dh, so, ss = st.derivative[:, 0], st.derivative[:, 1], st.derivative[:, 2]
+    w = ddm = sf2 = so2 = ss2 = None
+    checks = (None, None, None)
+    if quadratic:
+        d2 = st.curvature
+        w, so2, ss2, ddm = d2[:, :, 0], d2[:, :, 1], d2[:, :, 2], d2[:, :, 3:]
+        sf2 = w-so2-ss2
+        checks = st.pair_diagnostics
+    model = magrelax.SpinPhononModel(e, nu[st.modes], dh, op, st.derivative[:, 3:], w, ddm)
+    return Derivatives(model, dh-so-ss, so, ss, st.modes, z[st.modes], st.samples,
+                       *st.diagnostics, st.correction[:, 0] if extrapolate else None,
+                       st.correction[:, 3:] if extrapolate else None, sf2, so2, ss2,
+                       st.pair_modes, st.pair_samples, *checks)

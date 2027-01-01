@@ -5221,3 +5221,86 @@ show all-pair dipoles in 36 `COOR` runs including sparse `PAIR` and
 `LIN3` lists. The [second manual example](M3_POLY_ANISO_SYMMETRY.md#inputs-and-reproduction)
 gives a reflection for a stated half-turn. Its mixed-site input and a
 separate reversed-pair control exit 0 with explicit stop diagnostics.
+
+## SCF hyperfine isotope selection and site indicators
+
+In the [single-atom isotope test](M3_ANISO_HYPERFINE_EPR.md#orca-700-isotope-controls),
+`ist=2` sets the H mass number to two. Both the printed HFC header and
+the property file retain spin ½, the proton prefactor and Aiso of
+1201.2843 MHz. Explicit `III=1.0, PPP=81.9033932688` gives spin 1
+and 184.4045 MHz in the same basis. The NH and NH₂ controls also
+retain the ¹⁴N spin and quadrupole moment on changing the label to
+¹⁵N. Check the spin, `PPP` and `QQQ` independently. Explicit mass,
+spin and prefactor controls recover every A element by rescaling
+within 4.27×10⁻¹⁴ MHz. Other isotope-dependent properties were not tested.
+
+[Orbital-only controls](M3_ANISO_HYPERFINE_EPR.md#orbital-contribution-and-response-convergence)
+give `orb=NO` in SOC0 and `orb=YES` in NucOrb, both with nonzero
+contributions. Isolated tensors reproduce full minus switched-off
+results within 9.61×10⁻¹⁵ MHz. Also, one rotated triplet NH response
+reaches SOC iteration 127 without the CP-SCF convergence marker yet
+produces property tables and reports normal termination.
+
+## SINGLE_ANISO magnetic Stevens coefficients through rank eleven
+
+[Ten CoH₂ and CoCl₄²⁻ multiplet calculations](M3_ANISO_GIANT_SPIN.md#native-single_aniso-controls)
+extend the earlier rank-five and rank-seven checks. For rank eleven
+at orders ±4, ±5 and ±6, ORCA 7.0.0 printed squared conversion factors
+9009, 321.75 and 911.625. The primitive extended Stevens operators
+require 18018, 160.875 and 1823.25. Correcting these three pairs and
+the two lower-rank pairs recovers all magnetic matrices within
+3×10⁻¹² μB. The zero-field conversions agree.
+
+For CoH₂ with ten states the largest field energy error from using the
+printed Stevens tables was 4.572 cm⁻¹. The ITO reconstruction agreed
+within 5.06×10⁻⁶ cm⁻¹ and the native ZEEM energies within 3.10×10⁻⁵ cm⁻¹
+of electronic diagonalization in the same ten states. Use the ITO table
+or the original operators for spectra with high magnetic ranks.
+
+## POLY_ANISO empirical rhombicity input
+
+The [12-line test and 52 archived runs](M3_ANISO_TUNNELING.md#poly_aniso-empirical-center-control)
+show that the B-site parameters printed as D and E/D are handled
+inconsistently by ORCA 7.0.0. Write the fifth number as r. Energies
+follow E = D r, including the sign resolved by separate x and y scans.
+Acceptance in these tests instead follows the numerical comparison
+|r/D| ≤ 1/3. For D = −0.2 cm⁻¹, r = 0.067 stops. For D = −2 cm⁻¹,
+r = 0.4 passes. Both exit 0. Check the normal ending and the requested
+spectrum. Substituting E for the fifth entry can change the model.
+A separate test scaling D and field together at fixed r verifies
+the quadratic Fe₈ spectrum at a scale accepted by the utility.
+
+## SINGLE_ANISO and POLY_ANISO UBAR pair labels
+
+[The spin-3/2 input and 18 native checks](M3_MAGRELAX_PATHWAYS.md#native-ubar-labels)
+show that ORCA 7.0.0 numbers the Zeeman columns from the innermost pair
+and the matrix elements from the outermost. For a 2p-state multiplet
+map pair i to p + 1 − i. Doublets are unaffected. The opposite-moment
+table prints X, Y, Y. Its third component agrees with the vanishing
+longitudinal element. After mapping, all 240 triplets agree in magnitude
+within 8×10⁻⁸ μB. The separate population reversal calculation extends
+the qualitative UBAR model and requires rates from a specified bath.
+
+## MAGRELAX two-phonon terminology
+
+The [eight scaling controls](M3_MAGRELAX_QUADRATIC.md#native-magrelax-control)
+show that the ORCA 7.0.0 column `Raman-I-only` uses two linear
+interactions. Scaling the two necessary vertices by a and b changes
+this rate by a²b². Section 5.31 calls that process Raman II and
+states that it omits the quadratic interaction called Raman I there.
+Electrolites identifies the terms by the vertices and supports their
+coherent sum as a separate extension. The native inputs only validate
+the two-linear-vertex contribution.
+
+## SINGLE_ANISO and POLY_ANISO field reversal with ZJPR
+
+[Two replays of three drivers and fourteen standalone cases](M3_ANISO_WEISS.md#native-field-reversal)
+isolate a change of the longitudinal `MVEC` total on reversing the
+applied direction. At 5 K and 0.1 T with `ZJPR` +0.14 cm⁻¹ the CoH₂
++z and −z totals are 0.4254506 and 0.3630436 μB. Changing the coupling
+sign exchanges the values. At zero coupling both give 0.3917900 μB.
+Even two isotropic doublets at 0.5 K and 0.05 T give 0.149064,
+0.167734 and 0.144434 μB on three powder grids. A direction-weighted
+feedback reproduces the converged data numerically. Electrolites keeps
+the physical tensor fixed. [Two stronger couplings](M3_ANISO_WEISS.md#strong-coupling-and-convergence)
+also exhibit iteration warnings with exit 0 and the success marker.

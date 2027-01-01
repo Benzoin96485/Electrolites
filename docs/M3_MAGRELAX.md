@@ -3,10 +3,15 @@
 [Roadmap I10](Electrolites_Next_Development_Plan.md). The
 [magrelax module](../electrolites/magrelax.py) accepts a spin Hamiltonian,
 [anisotropy model](M3_ANISO.md) or [CASCI + SOC](M2_CAS_QDPT.md) wavefunctions.
-It computes transition rates from one phonon and from two linear spin–phonon
-vertices, and solves either a population equation or the secular density
-equation. A magnetic observable tells which modes are visible. The slowest
-population mode can have zero magnetic weight.
+It computes one- and two-phonon transition rates, including optional
+[quadratic spin–phonon vertices](M3_MAGRELAX_QUADRATIC.md), and solves
+either a population equation or the secular density equation. A magnetic
+observable tells which modes are visible. The slowest population mode
+can have zero magnetic weight.
+[Reversal paths](M3_MAGRELAX_PATHWAYS.md) resolve hitting probabilities,
+directed currents and first-passage times between specified spin states.
+[Pulsed fields and hysteresis](M3_MAGRELAX_HYSTERESIS.md) propagate the
+same thermal rates and resolve the work and heat of a field cycle.
 
 ## A reproducible calculation
 
@@ -167,7 +172,11 @@ positive infrared cutoff. The damped bath permits a lower bound of zero.
 The two-linear-vertex channel is exploratory. Vary the integration
 grid, $\eta$ (`width`), bath shape, line widths and infrared cutoff.
 Real sequential resonances are regularized and are **not subtracted**.
-There are no explicit second derivatives of the spin Hamiltonian.
+By default only linear derivatives are requested from an electronic
+calculation. With `quadratic=True` in `qdpt_derivatives` or
+`soc_phonon.derivatives` the symmetric integrator also adds
+[the quadratic vertex](M3_MAGRELAX_QUADRATIC.md) to $A^{ab}_{fi}$
+before squaring.
 The equations use broadened molecular modes with independent baths.
 A crystal calculation would also need a converged phonon dispersion,
 mode-resolved lifetimes and acoustic couplings. See
@@ -396,7 +405,7 @@ The CASCI and SOMF backends are set in the electronic evaluator.
 `RamanGrid(..., backend="gpu")` uses CuPy for the quadrature contractions,
 including degenerate transition blocks. The small population and density
 solvers stay on CPU. Explicit pair contributions are tiled. For many
-modes the population solver factors the amplitude as $A P B^\mathsf{T}$,
+modes with linear vertices alone the population solver factors the amplitude as $A P B^\mathsf{T}$,
 where $P$ is diagonal with $2N$ virtual denominators. It contracts
 the two density-weighted Gram matrices before forming the rate, reducing
 the scaling in the number of modes from quadratic to linear for fixed
