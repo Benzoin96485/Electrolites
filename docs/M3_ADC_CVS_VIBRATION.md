@@ -228,6 +228,9 @@ projects the two transition derivatives onto dimensionless normal
 modes. Use `reference=True` at a stationary MP2 geometry. For a group,
 the curvature and IR response belong to the centroid surface. They
 do not resolve vibronic coupling inside a split manifold.
+Use [`scan.quadratic(directions)`](M3_ADC_CVS_QUADRATIC.md) for the
+complete second-order energy matrix and the separate curvatures
+of the branches along a line.
 
 For one isolated state, `vibronic` on an MP2 minimum uses the vertical
 gradient model. Pass a second minimum from the same scanner for the

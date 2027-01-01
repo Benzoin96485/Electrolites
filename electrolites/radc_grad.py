@@ -294,6 +294,7 @@ class _Problem:
     vectors: object
     evaluate: Callable[[object], tuple]
     assemble: Callable[[tuple, tuple], _Result]
+    reference_energy: float
 
     def centroid(self):
         return self.assemble(self.evaluate(self.vectors), self.evaluate(None))
@@ -367,4 +368,4 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
                       adc.with_df is not None, getattr(mf, 'with_df', None) is not None,
                       reference)
 
-    return _Problem(indices, gap, res, vectors, evaluate, assemble)
+    return _Problem(indices, gap, res, vectors, evaluate, assemble, float(adc.scf_energy+corr))

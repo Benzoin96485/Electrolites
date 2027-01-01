@@ -204,8 +204,8 @@ class Scanner(av.Scanner):
                             tol_residual=self.root_tol, margin=.5*self._tracker.degeneracy_tol,
                             solver=self.solver, verify_count=True)
 
-    def __call__(self, mol_or_geom):
-        self._converged = False
+    def _trial(self, mol_or_geom, *, gradient):
+        """Validate a displaced frame before evaluating or publishing its response."""
         if self._settings != self._model_key():
             raise ValueError('start a new scanner after changing the electronic model or origin')
         mf = av._reference(self.base, mol_or_geom)
@@ -234,24 +234,33 @@ class Scanner(av.Scanner):
                 raise RuntimeError('ambiguous CVS-EE overlap, reduce the geometry step')
         spin_blocks = self.uhf or self.triplet
         engine = uadc_grad if spin_blocks else radc_grad
-        response = engine._prepare(
-            adc, indices[0], True, self.origin, tracker.subspace, tracker.degeneracy_tol,
+        problem = engine._prepare(
+            adc, indices[0], gradient, self.origin, tracker.subspace, tracker.degeneracy_tol,
             self.root_tol, self.z_tol, self.reference,
-            tracked=indices if tracker.subspace else None).centroid()
+            tracked=indices if tracker.subspace else None)
         mu, tensor = _moments(tracker, selected, energies, self.origin, not spin_blocks)
         if not np.isclose(tensor.trace(), adc.P[list(indices)].sum(), atol=1.e-8, rtol=1.e-7):
             raise ArithmeticError('tracked transition moments disagree with oscillator strengths')
         spin = float(mf.spin_square()[0]) if self.uhf else 0.
         phase = None if tracker.subspace else float(selected.rotation[0, 0])
         weight = float(np.linalg.eigvalsh(tracker._reference.gram)[0])
+        groups = tuple(tuple(range(i, j)) for i, j in adc.rank_check['observed'])
+        fields = dict(index=selected.index, energies=energies, overlap=float(overlap), phase=phase,
+                      weight=weight, orbital_overlap=score, spin_square=spin, transition_dipole=mu,
+                      _path=self._path, core_orbitals=core, frozen=frozen,
+                      rotation=selected.rotation.copy(), strength_tensor=tensor,
+                      window_sizes=adc.window_sizes, groups=groups, next_energy=adc.next_energy)
+        return mf, tracker, problem, fields
+
+    def __call__(self, mol_or_geom):
+        self._converged = False
+        mf, tracker, problem, fields = self._trial(mol_or_geom, gradient=True)
+        response = problem.centroid()
         gradient = response.gradient
         if self.atmlst is not None:
             gradient = gradient[list(self.atmlst)]
         # Publish the remapped orbital labels and transported frame together.
-        groups = tuple(tuple(range(i, j)) for i, j in adc.rank_check['observed'])
-        self.result = Point(response, selected.index, energies, float(overlap), phase, weight, score,
-                            spin, mu, self._path, core, frozen, selected.rotation.copy(), tensor,
-                            adc.window_sizes, groups, adc.next_energy)
+        self.result = Point(response, **fields)
         self.base, self.mol, self._tracker = mf, mf.mol.copy(), tracker
         self._converged = True
         return self.e_tot, gradient.copy()
@@ -259,6 +268,13 @@ class Scanner(av.Scanner):
     @staticmethod
     def _stencil_key(point):
         return point.indices
+
+    def quadratic(self, directions=None, *, step=.004, order=4, min_overlap=.98,
+                  gradient_check=False):
+        """Fit the transported energy matrix and compute directional branch curvatures."""
+        from .adc_cvs_quadratic import kernel
+        return kernel(self, directions, step=step, order=order, min_overlap=min_overlap,
+                      gradient_check=gradient_check)
 
     def _differentiate(self, directions, step, order, min_overlap, cartesian):
         strength = np.zeros((len(directions), 3, 3))
