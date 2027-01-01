@@ -28,12 +28,13 @@ def tda(mf, eri, frozen, triplet, core):
     ref = adc_df.fitted_reference(mf, eri)
     if mf.mo_occ.ndim == 1:
         matvec, diag = tdscf.rhf.gen_tda_operation(ref, singlet=not triplet)
-        blocks = [(mf.mo_occ, frozen)]
+        blocks = [(mf.mo_occ, frozen, core)]
     else:
         matvec, diag = tdscf.uhf.gen_tda_operation(ref)
-        blocks = zip(mf.mo_occ, frozen)
-    use = [i not in excluded and a not in excluded and (core is None or i in core)
-           for occ, excluded in blocks for i in np.flatnonzero(occ) for a in np.flatnonzero(occ == 0)]
+        blocks = zip(mf.mo_occ, frozen, core if core is not None else (None, None), strict=True)
+    use = [i not in excluded and a not in excluded and (chosen is None or i in chosen)
+           for occ, excluded, chosen in blocks
+           for i in np.flatnonzero(occ) for a in np.flatnonzero(occ == 0)]
     matrix = matvec(np.eye(len(diag))[use])[:, use].T
     return np.linalg.eigh(matrix)
 
@@ -47,24 +48,27 @@ def tiny(mode, fit, *, gpu=False, solver='auto', both=False, corr=False):
     """Enumerate every spin-adapted determinant and every assignment."""
     triplet = mode.startswith('triplet')
     core = (2,) if mode.endswith('core') else None
-    if mode == 'radical':
+    if mode.startswith('radical'):
         mf = uhf = uadc_grad.reference(uadc_grad.radical(), jk=not fit)[0]
         frozen = masks = ((0, 6), (0, 1))
         spin = None
+        if core:
+            core = ((2, 3), (2,))
     else:
         mf = radc_grad.reference(radc_grad.water(), jk=not fit)[0]
         uhf = mf.to_uhf()
         frozen = (0, 3)
         masks = (frozen, frozen)
         spin = radc_triplet._spin_one if triplet else radc_cvs._highest_weight
-    selected = (core, core) if core else tuple(np.flatnonzero(x) for x in uhf.mo_occ)
+    selected = (core if spin is None else (core, core)) if core else tuple(
+        np.flatnonzero(x) for x in uhf.mo_occ)
     eri = adc_df.ao_fit(mf.mol) if fit else mf.mol.intor('int2e')
     cis, c = tda(mf, eri, frozen, triplet, core)
     full = uadc_xas.determinants(
         uhf, selected, nroots=None, correlate_core=corr or not core,
         include_double_core=both or not core, frozen=masks, ao_eri=eri, spin_basis=spin)
     v = full.signed_singles
-    if mode != 'radical':
+    if spin is not None:
         a, b = np.split(v, 2)
         v = (a-b if triplet else a+b)/np.sqrt(2.)
     count = len(full.energy)

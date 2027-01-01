@@ -55,8 +55,9 @@ $$
 where $w=2$ for singlets and $0$ for triplets. The triplet singles
 are $(X_\alpha-X_\beta)/\sqrt2$. Spin-conserving UHF uses $w=1$
 within each spin and only the Coulomb term between spins. UHF
-singles are stacked in α, β order. Closed-shell CVS restricts
-the hole index to the selected active occupied MOs. The reference,
+singles are stacked in α, β order. CVS restricts the hole index to
+the selected active occupied MOs, which can differ by spin in a
+[UHF window](M3_UADC_CVS_EE_WINDOW.md). The reference,
 frozen space, correlation fit and CVS options follow `adc_ee.solve`.
 The CIS calculation uses the **correlation** integral choice even
 when the SCF J/K fit differs. All EE solvers support this selection.

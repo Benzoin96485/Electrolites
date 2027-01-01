@@ -1,0 +1,390 @@
+{
+  "nh2/auto": {
+    "input": "ddd7d08c6b70f1a726aa0c5505a39f3a6abf3cd155ba8250708347dc5d8013b8",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 2
+  },
+  "nh2/UHF": {
+    "input": "29bce48a1f9cffe5f6b7d4cb718ba1034175668b922a5cfc022703ce0edbcfe6",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 2
+  },
+  "nh2/pair_RHF": {
+    "input": "b77305ed3a0878c87acb9aecd086f9686f220baf417f77eba06aecbe92711e18",
+    "exit": 0,
+    "sector": "ee",
+    "normal": true,
+    "mdci_error": false,
+    "blas_error": false,
+    "threshold": 1e-05,
+    "rhs": [
+      0.145138,
+      0.204449,
+      0.209025,
+      0.270893
+    ],
+    "reference": -55.44930096201989,
+    "correlation": -0.18012785482341587,
+    "total": -55.62942881684331,
+    "final": -55.484290640652524,
+    "ev": [
+      3.949410558304261,
+      5.563341955018441,
+      5.68787257664347,
+      7.371379152096588
+    ],
+    "singles": [
+      [
+        [
+          4,
+          5,
+          0.691569
+        ]
+      ],
+      [
+        [
+          4,
+          6,
+          -0.690522
+        ]
+      ],
+      [
+        [
+          3,
+          5,
+          -0.689818
+        ]
+      ],
+      [
+        [
+          3,
+          6,
+          -0.68985
+        ]
+      ]
+    ],
+    "final_index": 0,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 76,
+    "nroots": 4,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 6,
+        "residual": 9.519616e-06
+      }
+    ],
+    "any_batch_ok": true,
+    "converged": true,
+    "printed_order": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "right": [
+      0.022974261,
+      1.7584e-05,
+      0.062141885,
+      0.043693496
+    ],
+    "dipole_right": [
+      [
+        0.48366,
+        0.03259,
+        0.04954
+      ],
+      [
+        -0.01127,
+        -0.00076,
+        -0.00115
+      ],
+      [
+        0.07024,
+        -0.03437,
+        -0.66319
+      ],
+      [
+        -0.03102,
+        0.49049,
+        -0.01988
+      ]
+    ],
+    "left": [
+      0.023871663,
+      1.8097e-05,
+      0.064140954,
+      0.045048592
+    ],
+    "dipole_left": [
+      [
+        0.49301,
+        0.03322,
+        0.0505
+      ],
+      [
+        -0.01144,
+        -0.00077,
+        -0.00117
+      ],
+      [
+        0.07136,
+        -0.0349,
+        -0.67378
+      ],
+      [
+        -0.0315,
+        0.49804,
+        -0.02016
+      ]
+    ],
+    "left_right": [
+      0.023418664,
+      1.7839e-05,
+      0.063133508,
+      0.044365871
+    ],
+    "scf": "RHF",
+    "multiplicity": 1
+  },
+  "nh2/pair_UHF": {
+    "input": "6a599788360b4d7533d0ef9a8f0d22ee250567ce8ac67f356f2048ceac1df954",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 1
+  },
+  "ch2/auto": {
+    "input": "2389ee461bcf4a305583b911184ba4d535b617b6c06d99c76f2556593e9f4809",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 3
+  },
+  "ch2/UHF": {
+    "input": "b93e34d11e3cd1599e540adb08174c3ffc0c178a93dbbd0e9891f8b3ab1fb517",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 3
+  },
+  "ch2/pair_RHF": {
+    "input": "587e2af261366565c5f51764bf019e761b56d1e0c83308196fcb7781da393087",
+    "exit": 0,
+    "sector": "ee",
+    "normal": true,
+    "mdci_error": false,
+    "blas_error": false,
+    "threshold": 1e-05,
+    "rhs": [
+      0.0379,
+      0.243972,
+      0.281167,
+      0.347546
+    ],
+    "reference": -38.87447146127837,
+    "correlation": -0.1092250492099037,
+    "total": -38.98369651048827,
+    "final": -38.94579627252768,
+    "ev": [
+      1.0313179060968987,
+      6.638820556196226,
+      7.650953025971861,
+      9.457197650356287
+    ],
+    "singles": [
+      [
+        [
+          3,
+          4,
+          -0.691607
+        ],
+        [
+          3,
+          9,
+          0.10587
+        ]
+      ],
+      [
+        [
+          2,
+          4,
+          0.689494
+        ],
+        [
+          2,
+          9,
+          -0.106791
+        ]
+      ],
+      [
+        [
+          3,
+          5,
+          0.689464
+        ]
+      ],
+      [
+        [
+          3,
+          6,
+          -0.687817
+        ]
+      ]
+    ],
+    "final_index": 0,
+    "solver": "Davidson",
+    "mode": "together",
+    "homing": "on",
+    "ndav": 40,
+    "cis_guess": 60,
+    "nroots": 4,
+    "batches": [
+      {
+        "status": "ok",
+        "steps": 7,
+        "residual": 2.379394e-06
+      }
+    ],
+    "any_batch_ok": true,
+    "converged": true,
+    "printed_order": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "right": [
+      0.002741117,
+      0.000310404,
+      0.081125112,
+      0.122907464
+    ],
+    "dipole_right": [
+      [
+        0.32897,
+        0.00823,
+        0.01403
+      ],
+      [
+        -0.04363,
+        -0.0011,
+        -0.00186
+      ],
+      [
+        0.03018,
+        -0.09948,
+        -0.64961
+      ],
+      [
+        0.01603,
+        -0.72643,
+        0.05015
+      ]
+    ],
+    "left": [
+      0.002781306,
+      0.00031821,
+      0.083878352,
+      0.126620597
+    ],
+    "dipole_left": [
+      [
+        0.33137,
+        0.00829,
+        0.01413
+      ],
+      [
+        -0.04418,
+        -0.00111,
+        -0.00188
+      ],
+      [
+        0.03069,
+        -0.10123,
+        -0.66053
+      ],
+      [
+        0.01627,
+        -0.73733,
+        0.05078
+      ]
+    ],
+    "left_right": [
+      0.002761138,
+      0.000314283,
+      0.082490246,
+      0.124750214
+    ],
+    "scf": "RHF",
+    "multiplicity": 1
+  },
+  "ch2/pair_UHF": {
+    "input": "b1a1c353550d83d88a79228bc57db635f3e52d3eaeba4192474f7ca59ea3721a",
+    "exit": 0,
+    "normal": true,
+    "solver": "none",
+    "steps": 0,
+    "mdci_sd": true,
+    "coupled_cluster": true,
+    "cis_disabled": true,
+    "adc_headers": 0,
+    "tables": 0,
+    "roots": 0,
+    "eom_success": false,
+    "scf": "UHF",
+    "multiplicity": 1
+  }
+}

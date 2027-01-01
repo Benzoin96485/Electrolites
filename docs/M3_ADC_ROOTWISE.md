@@ -5,7 +5,8 @@ target one lowest remaining root at a time. The default search for
 each root is Davidson. `adc_ee.Rootwise(method="lanczos")` uses
 [block Lanczos](M3_ADC_LANCZOS.md) in that same complement. Both
 support CPU and CUDA, RHF singlets and triplets in the valence or
-neutral CVS space, and spin-conserving UHF valence excitations.
+neutral CVS space, and spin-conserving UHF valence and
+[core](M3_UADC_CVS_EE_WINDOW.md) excitations.
 The usual simultaneous solver remains the default.
 
 ```python

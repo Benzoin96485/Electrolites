@@ -77,8 +77,10 @@ def _cis_matrix(adc, triplet):
     eris = _integrals(adc, es, unrestricted, xp)
 
     rows = None
-    if triplet and hasattr(adc, '_core_masks'):
-        rows = xp.flatnonzero(xp.repeat(xp.asarray(adc._core_masks[0]), es._nvir[0]))
+    if unrestricted and hasattr(adc, '_core_masks'):
+        masks = [xp.repeat(xp.asarray(c), n)
+                 for c, n in zip(adc._core_masks, es._nvir, strict=True)]
+        rows = xp.flatnonzero(masks[0] if triplet else xp.concatenate(masks))
     elif not unrestricted and hasattr(adc, '_holes'):
         rows = xp.asarray(adc._space.singles)
     return _adc_cis.matrix(es, eris, triplet=triplet, rows=rows)[-1]
@@ -117,6 +119,8 @@ def _coordinates(adc, triplet):
                 singles = singles[np.repeat(adc._core_masks[0], adc._nvir[0])]
             return singles, gram, adc.triplet_dimension
         n = int(np.dot(adc._nocc, adc._nvir))
+        if hasattr(adc, '_core_masks'):
+            return u[np.concatenate(adc._indices[:2])], gram, adc.dimension
         return u[:n], gram, len(u)
     no, nv = adc._nocc, adc._nvir
     n = no*nv
@@ -234,7 +238,7 @@ def select(mf, targets=(0,), *, nroots=None, max_roots=None, margin=1.e-6,
     assignment_tol is a positive minimum score and uniqueness margin.
 
     Other keywords go to adc_ee.solve, including frozen, auxbasis, gpu,
-    triplet, solver and closed-shell CVS options. Rank checks are required.
+    triplet, solver and CVS options. Rank checks are required.
     On success result.indices selects the assigned states from result.adc.
     The parent remains in adiabatic energy order. See result.windows for
     bounds on omitted weight and competing assignments. Raise RuntimeError

@@ -5,6 +5,8 @@ a real, canonical molecular UHF reference. It returns excitation
 energies, eigenvectors, length-gauge oscillator strengths and spin
 transition densities. The same roots can be used for polarized
 absorption spectra, atomic populations and natural transition orbitals.
+For independently counted neutral core roots on CPU and CUDA, use
+[`adc_ee.solve`](M3_UADC_CVS_EE_WINDOW.md) with the same selectors.
 For [analytic gradients](M3_UADC_GRAD.md), choose explicitly whether
 the MP2 reference includes the selected core pairs.
 For a closed-shell RHF reference, [CVS-EE-RADC(2)](M1_RADC_CVS.md)

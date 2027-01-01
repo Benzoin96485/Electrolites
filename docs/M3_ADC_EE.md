@@ -57,7 +57,8 @@ of a degenerate group. We use two tests.
 1. Solve the projected equations. The RHF singlet has $s=ov$ singles
    and $s(s+1)/2$ simultaneous-pair-symmetric doubles. The triplet
    uses the spin-odd sector. UHF uses distinct pairs for like spins.
-   CPU singlet and UHF solves also iterate up to two guard roots. The
+   CPU singlet and UHF solves also iterate up to two guard roots,
+   as do the spin-conserving UHF core windows on CUDA. The
    convergence and residual checks cover the guards. The default
    residual tolerance is $10^{-9}$.
 2. For each group touching the first `nroots`, count states at both
@@ -94,7 +95,9 @@ to disable the rank test, retries and group extension together. In that
 case `rank_check` is `None`. The default window covers valence
 excitation energies and full second-order transition moments. For RHF
 singlets or triplets, select a [neutral core window](M3_ADC_CVS_SOC.md)
-with `ncvs` or `core_orbitals`. Use [`adc_soc`](M3_ADC_SOC.md) for a
+with `ncvs` or `core_orbitals`. The [UHF core window](M3_UADC_CVS_EE_WINDOW.md)
+accepts the same prefix count or separate alpha and beta lists of original
+occupied MO indices. Use [`adc_soc`](M3_ADC_SOC.md) for a
 separate spin-orbit calculation on two matched spin windows.
 
 ## Controls and reproducible limits
