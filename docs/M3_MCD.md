@@ -1,8 +1,9 @@
 # M3 magnetic circular dichroism
 
 [Roadmap G08, H13 and I10](Electrolites_Next_Development_Plan.md) share a
-finite-field spectrum driver. It takes [restricted TD spin–orbit states](M2_SOC_TD.md)
-or a [CAS spin–orbit interaction](M2_CAS_QDPT.md). See the
+finite-field spectrum driver. It takes [restricted TD spin–orbit states](M2_SOC_TD.md),
+[valence or CVS EE-ADC(2) states](M3_ADC_MCD_FIELD.md) or a
+[CAS spin–orbit interaction](M2_CAS_QDPT.md). See the
 [ORCA 7 MCD manual, §5.32](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/mcd.html)
 for the field, polarization, orientation average and plane-wave operator.
 The TD normalization option below was inferred from numerical controls.
@@ -29,12 +30,13 @@ print(model.magnetic_response(300., [0., 0., 5.]).moment_mu_b)
 
 - `nroots` counts spin-free roots **per spin sector**. The TD driver shares
   solvers and SOMF options with `soc_td.run`. Use `mcd.from_td(singlets,
-  triplets)` with existing matched roots, or `mcd.from_cas(interaction)`
+  triplets)` with matched TD roots, `mcd.from_adc(singlets, triplets)`
+  with matched spin-adapted ADC roots, or `mcd.from_cas(interaction)`
   with the result of `qdpt.casci`. Reuse the model across temperatures and
   signed fields. The equilibrium moment and differential molar susceptibility
   take a Cartesian field in tesla. Spectra take the scalar field along the beam.
-- The TD gauge origin defaults to the center of mass. The CAS origin defaults
-  to the center of nuclear charge. Both take `'mass'`, `'charge'` or a point
+- The TD gauge origin defaults to the center of mass. The CAS and ADC origins default
+  to the center of nuclear charge. All take `'mass'`, `'charge'` or a point
   in bohr. Keep this point fixed between field calculations. The finite state
   space and orbital Zeeman operator can introduce origin dependence.
 - Pass `direction=[0, 0, 1]` for one molecular orientation. Otherwise use a
