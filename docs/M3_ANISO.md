@@ -166,6 +166,8 @@ $`R_{XY}=-\partial\langle X\rangle/\partial h_Y`$ of the noninteracting system,
 ```
 
 A positive $`zJ`$ that orders the spins at the given state raises an error.
+Use [ordered molecular fields](M3_ANISO_WEISS.md) to search for ordered
+solutions, check the stability of each root and compare cell free energies.
 Below the ordering temperature a field selects one branch. `powder` averages
 $`\mathbf n\cdot\mathbf M(B\mathbf n)`$ and its field derivative on a Lebedev
 grid. Increase `order` to check convergence.
@@ -330,11 +332,13 @@ Differences in convention or result:
 - The moment matrices in the ORCA datafile are $`-(\mathbf L+2\mathbf S)`$. The
   commutator $`[L_a,S_b]`$ of the extracted L vanishes to 1e-13 with g = 2
   and is 0.03 with 2.00232. We use $`g_e`$ for our own input.
-- With zJ ≠ 0 the ORCA magnetization uses $`n_\alpha\langle S_\alpha\rangle`$
+- With zJ ≠ 0 the ORCA magnetization is consistent with using $`n_\alpha\langle S_\alpha\rangle`$
   in place of $`\langle S_\alpha\rangle`$, with $`\mathbf n`$ the field direction.
   This model reproduces the moments along two field directions (2 K, 1 to 7 T)
   to 1.2e-6 μB, while the full mean field differs by up to 0.028 μB. The weighted model is not rotationally invariant.
   It also disagrees with the zero-field zJ susceptibility of ORCA, which matches ours.
+  [Field reversal controls](M3_ANISO_WEISS.md#native-field-reversal) test
+  the projected total in opposite fields and compare powder grids.
 - The printed magnetization vectors of ORCA are $`n_\alpha M_\alpha`$, not
   $`M_\alpha`$. The component along the field and the torque use the full vector.
 - ORCA 7 prints Stevens coefficients of the moment with five inconsistent
