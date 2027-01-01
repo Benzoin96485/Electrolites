@@ -17,6 +17,7 @@ import subprocess
 
 import numpy as np
 from pyscf import gto, scf
+from scipy import constants
 
 from benchmarks.draco_orca import run
 from benchmarks.isodensity_orca import _prepare
@@ -399,8 +400,25 @@ def compare(name, entry, mode='frequency', gpu=False):
                 max_dgsolv_T=float(max(dg_error)), phase_max=_deviation(pairs))
 
 
+def _inertia_control(result, ref):
+    # Keep frequencies, temperature and weighting identical. Only the reduced
+    # inertia changes, shifting TS by kT/2 times the log of its ratio.
+    inertia = result['inertia']
+    choices = dict(isotropic=inertia.mean(), nonzero=inertia[1:].mean(), fixed=1.e-44)
+    nu = result['frequency']*(100.*constants.c)
+    mu = constants.h/(8*np.pi**2*nu)
+    rt = constants.k*result['temperature']/constants.physical_constants['Hartree energy'][0]
+    target = result['ts_vib']-ref['ts_vib']
+    errors = {}
+    for key, mean in choices.items():
+        ratio = (1./mu+1./choices['isotropic'])/(1./mu+1./mean)
+        errors[key] = target+.5*rt*(np.log(ratio) @ (1.-result['weight']))
+    return errors
+
+
 def compare_scaled(data):
     pairs = []
+    inertia = {}
     for key, name, power, tag in _controls():
         case, item = CASES[name], data['scaled'][key]
         gas = data['cases'][name]['gas']
@@ -411,7 +429,10 @@ def compare_scaled(data):
             opts.update(temperature=row['temperature'], pressure=row['pressure'])
             result = mt.thermochemistry(mol, freq, mass=gas['mass'], **opts)
             pairs.append((result, row))
-    return dict(name='scaled', count=len(pairs), phase_max=_deviation(pairs))
+            if key in ('co2-4-base', 'co2-7-low'):
+                inertia[key] = _inertia_control(result, row)
+    return dict(name='scaled', count=len(pairs), phase_max=_deviation(pairs),
+                ts_vib_error_by_inertia=inertia)
 
 
 def main():

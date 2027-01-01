@@ -33,6 +33,12 @@ def test_low_frequency_tables_and_selection():
     assert result['count'] == 30
     assert max(result['phase_max'].values()) < 4.e-7
     assert result['phase_max']['gibbs'] < 2.e-7
+    errors = result['ts_vib_error_by_inertia']
+    for key, nonzero, fixed in [('co2-4-base', 3.3036e-5, 9.7194e-5),
+                                ('co2-7-low', 4.2706e-4, 1.6940e-3)]:
+        assert abs(errors[key]['isotropic']) < 4.e-7
+        assert errors[key]['nonzero'] == pytest.approx(nonzero, abs=2.e-8)
+        assert errors[key]['fixed'] == pytest.approx(fixed, abs=2.e-8)
 
     def first(key):
         return records['scaled'][key]['states'][0]

@@ -173,6 +173,15 @@ cutoff to 0.1 cm⁻¹ restores all three. At 10⁻⁴ the modes are 17.50,
 41.49 and 42.45 cm⁻¹. Both models remove the first at a cutoff of 35 cm⁻¹.
 The 10⁻⁷ CO₂ case removes all four modes at the default cutoff.
 
+The scaled CO₂ replay varies the inertia in the rotor entropy while holding
+the frequencies, damping and temperature fixed. The entries are signed
+errors in vibrational $TS$ relative to ORCA at 298.15 K, in Eh.
+
+| Matrix multiplier and cutoff | Three-axis mean | Mean of nonzero moments | Fixed 10⁻⁴⁴ kg m² |
+| --- | ---: | ---: | ---: |
+| 10⁻⁴, 1 cm⁻¹ | −3.6331e−7 | +3.3036e−5 | +9.7194e−5 |
+| 10⁻⁷, 0.1 cm⁻¹ | −1.2469e−7 | +4.2706e−4 | +1.6940e−3 |
+
 The absolute phase corrections are less closely matched than their
 differences. With unscaled native frequencies, maximum errors are
 1.42e−7 Eh in vibrational $TS$ and 1.02e−7 Eh in the total Gibbs
