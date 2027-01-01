@@ -5399,3 +5399,28 @@ cannot explain the failed constrained solves. The pattern is consistent
 with sensitivity to redundant equations. The exact internal pivot or
 threshold is unknown. The nullspace solve checks consistency before
 dropping dependent directions.
+
+## Geometry optimization and the final gradient
+
+For all 30 [isolated-fragment optimizations](M3_EDA_PREPARATION.md)
+with `VeryTightOpt` in ORCA 7.0.0 the coordinates and energy in the last
+`calc.engrad` refer to the final geometry. The gradient belongs to the
+preceding one. In `calc.property.txt` the last `SCF_Nuc_Gradient` has a
+geometry index one below the final `Geometry` block. Its components
+match `calc.engrad` to 1.01e−12 Eh/bohr. New `EnGrad` calculations at
+the printed final coordinates reproduce the energy to 1.06e−9 Eh.
+The gradient differences reach 2.63e−5 Eh/bohr. Fresh calculations
+at the preceding geometry differ from the file by at most 1.39e−6.
+
+For the x coordinate of the second H in `water_dimer-hf-0` the file
+gives +2.6606651e−5 Eh/bohr. The preceding geometry gives +2.6705899e−5
+at `ExtremeSCF`. The final one gives +3.47961e−7 at `VeryTightSCF`
+and +3.03456e−7 at `ExtremeSCF`. The four-point derivative of independent
+`ExtremeSCF` energies at the final geometry, with steps ±0.0008 and
+±0.0016 bohr, is +3.03026e−7 Eh/bohr. This also rules out a sign or unit
+conversion explaining the larger value.
+
+Use a new gradient calculation for the final geometry or read each
+indexed gradient with its own geometry. This check concerns the saved
+file and these converged runs. It does not establish a failure of the
+optimization criteria or of the standalone gradient.

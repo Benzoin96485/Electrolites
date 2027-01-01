@@ -64,8 +64,8 @@ the complete system, and the small change of $\sum_X E_X$ is reported as `numeri
 of the sum. It is below 1e-8 Eh with counterpoise.
 
 **Preparation.** `preparation` $=\sum_X(E_X^X[\text{complex geometry}]-E_X^X[\text{relaxed}])$ in the
-fragment's own basis, and `total = preparation + interaction`. The relaxed energy or geometry is
-input: the module does not optimize geometries.
+fragment's own basis, and `total = preparation + interaction`. [Fragment relaxation](M3_EDA_PREPARATION.md)
+accepts energies, coordinates or a request to optimize the isolated fragments.
 
 ## Usage
 
@@ -86,6 +86,7 @@ eda_nocv.write_cube(res, 'pauli.cube', kind='pauli')
 * If every fragment is closed shell there is one channel, `'total'`, with doubled eigenvalues. Otherwise the channels are
   `'alpha'` and `'beta'`.
 * `relaxed=[e_or_coords, ...]` adds the preparation energy (Eh, or coordinates in Bohr).
+  `relaxed='optimize'` requests own-basis BFGS relaxation. `fragment_dm0` accepts SCF guesses.
   `res['fragments'][i]['mf_own']` is the fragment mean field, for example for an optimizer.
 * `fragment_mf=[mf_a, None]` selects the state of a fragment: a converged UHF/UKS in its own basis,
   for example from `delta_scf.excite`. It is kept by maximum overlap (IMOM). Use this for
@@ -178,7 +179,7 @@ probably the integration grid. A finer grid for wB97X (level 9, unpruned) change
 
 * The terms depend on the chosen fragment states, and for polar bonds on the choice between ions
   and radicals. Only the sum is a physical energy difference.
-* Not tested: d- and f-element fragments, large molecules, VV10 with own-basis fragments, and preparation energies with optimized geometries.
+* Not tested: d- and f-element fragments, large molecules and VV10 with own-basis fragments.
 * ORCA comparisons use two fragments. See [PCM](M3_SOLVENT_CORR.md) and
   [double hybrids](M3_EDA_DH.md) for additional comparisons.
 
