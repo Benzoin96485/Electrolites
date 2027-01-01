@@ -589,7 +589,7 @@ def attach(mf, gostshyp=0., pv=0., **settings):
     if isinstance(mf, SCFWithPressure):
         raise ValueError('a pressure model is already attached')
     kinds = (scf.hf.SCF,)
-    if type(mf).__module__.startswith('gpu4pyscf') or hasattr(mf, 'to_cpu'):
+    if any(c.__module__.startswith('gpu4pyscf.') for c in type(mf).__mro__):
         from gpu4pyscf.scf import hf
         kinds += (hf.SCF,)
     if not isinstance(mf, kinds):

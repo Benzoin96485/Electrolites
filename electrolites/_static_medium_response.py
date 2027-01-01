@@ -98,17 +98,24 @@ def fock1(z, solvent, op, yukawa, dv, dq, y, interface, q):
     z.fock1 += host(solvent._fock(xp.asarray(charge.T), None if mu is None else xp.asarray(mu.T)))
 
 
+def _interface_tangents(model, interface, dv, dvn):
+    """SLIC charge, field, residual coefficient and adjoint changes at fixed nuclei."""
+    solve, q, y, h1, h2, c = interface
+    dq = solve(c[:, None]*dvn)
+    de = -dvn-model.t @ dq
+    dc = -2.*TWO_PI*model.f*(dq*h1[:, None]+de*(q*h2)[:, None])
+    rhs = .5*dv+2.*TWO_PI*model.f*de*(h1*y)[:, None]+model.t.T @ (dc*y[:, None])
+    return dq, de, dc, solve(rhs, 1)
+
+
 def _normal_action(solvent, interface, batch):
     """Batched response to electronic field changes at constant geometry."""
     model = solvent.model
     dv, dvn = map(lambda a: a.T, solvent._potential(batch))
     if interface is not None:
-        solve, q, y, h1, h2, c = interface
-        dq = solve(c[:, None]*dvn)
-        de = -dvn-model.t @ dq
-        dc = -2.*TWO_PI*model.f*(dq*h1[:, None]+de*(q*h2)[:, None])
-        rhs = .5*dv+2.*TWO_PI*model.f*de*(h1*y)[:, None]+model.t.T @ (dc*y[:, None])
-        charge, mu = .5*dq, dc*y[:, None]+c[:, None]*solve(rhs, 1)
+        _, _, y, _, _, c = interface
+        dq, _, dc, dy = _interface_tangents(model, interface, dv, dvn)
+        charge, mu = .5*dq, dc*y[:, None]+c[:, None]*dy
     elif isinstance(model, moist._Field):
         charge = .5*model.solve(model.f*model.area[:, None]*dvn)
         mu = model.f*model.area[:, None]*model.solve(.5*dv, 1)

@@ -935,7 +935,7 @@ def _mixin(base):
                 return v+solvent._B_dot_x(dm1[0]+dm1[1] if spin else dm1)
             return with_solvent
 
-        # Only GPU objects have to_cpu; ``attach`` recognizes them by it.
+        # Backend-specific solvent mixins supply one conversion direction.
         if hasattr(base, 'to_cpu'):
             def to_cpu(self):
                 return attach(self.undo_solvent().to_cpu(), **self.with_solvent.settings())
@@ -1006,7 +1006,7 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         raise ValueError('a solvent model is already attached')
     if hasattr(mf, 'with_pressure'):
         raise ValueError('attach the solvent before the pressure model')
-    gpu = type(mf).__module__.startswith('gpu4pyscf') or hasattr(mf, 'to_cpu')
+    gpu = any(c.__module__.startswith('gpu4pyscf.') for c in type(mf).__mro__)
     if gpu:
         from gpu4pyscf.scf import hf
         from gpu4pyscf.solvent import _attach_solvent as solvation
