@@ -220,6 +220,8 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_ssc', 'spinor_ssc',
+         doc='[B02, I07] Four-component coupling of nuclear moments with signed isotope factors.')
 register('spinor_magnetic_response', 'spinor_magnetic_response',
          doc='[B02, I04, I05] Static and damped magnetic response of stationary Dirac-Coulomb states.')
 register('spinor_response', 'spinor_response',
@@ -246,6 +248,8 @@ register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
 register('aniso_exchange', 'aniso_exchange',
          doc='[I10] Local magnetic axes and raw-state representations of pair exchange and dipolar couplings.')
+register('aniso_giant_spin', 'aniso_giant_spin',
+         doc='[I01, I03, I10] Spectra and isolation tests for high-rank effective spin Hamiltonians.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
@@ -382,6 +386,8 @@ register('radc_count', 'radc_count',
 register('uadc_count', 'uadc_count',
          doc='[G12] Count UHF and spin-projected RHF triplet ADC(2) '
              'levels by sector in valence and core windows')
+register('adc_cis_homing', 'adc_cis_homing',
+         doc='[G12] Select ADC states by CIS character and bound the strength outside the computed window.')
 register('adc_ee', 'adc_ee',
          doc='[G12] Neutral ADC(2) with complete low-energy groups and '
              'independent spectral rank checks for RHF and UHF')
