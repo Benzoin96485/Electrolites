@@ -55,3 +55,29 @@ def test_displaced_casci(name, nlevels):
     assert_allclose(a.total.rates, b.total.rates, rtol=1e-5)
     assert_allclose(a.magnetic_correlation().integral_time,
                     b.magnetic_correlation().integral_time, rtol=1e-5)
+
+
+@pytest.mark.parametrize("term", ["coherent", "incoherent", "quadratic"])
+def test_quadratic_vertices(term):
+    rng = np.random.default_rng(17002)
+    m, n = 12, 4
+
+    def hermitian(shape):
+        z = rng.normal(size=shape) + 1j*rng.normal(size=shape)
+        return z+z.conj().swapaxes(-2, -1)
+
+    v = .03*hermitian((m, n, n))
+    w = .0005*hermitian((m, m, n, n))
+    model = mr.SpinPhononModel([0., 0., 7., 7.], np.arange(m)*2+3., v,
+                                quadratic_cm=w+w.swapaxes(0, 1))
+    grid = mr.RamanGrid(0., 55., 139, vertices=term)
+    gpu = replace(grid, backend="gpu")
+    opts = dict(shape="damped", fwhm=np.linspace(2., 7., m))
+    cpu_rates = model.sweep([2., 25., 300.], raman=grid, **opts)
+    gpu_rates = model.sweep([2., 25., 300.], raman=gpu, **opts)
+    for a, b in zip(cpu_rates, gpu_rates):
+        assert_allclose(a.two_phonon.generator, b.two_phonon.generator, rtol=3.e-12)
+        assert_allclose(a.raman_pairs(0, 2), b.raman_pairs(0, 2), rtol=3.e-12)
+    ref = model.secular(25., raman=grid, **opts)
+    test = model.secular(25., raman=gpu, **opts)
+    assert_allclose(test.dissipator, ref.dissipator, rtol=1.e-11, atol=2.e-5)

@@ -30,18 +30,28 @@ def _groups(values, tol):
         start = stop
 
 
-def _two(e, f, i, gap, v, nu, gamma, shape, t, grid):
+def _two(e, f, i, gap, v, nu, gamma, shape, t, grid, quadratic):
     """Gram matrix of two-phonon amplitudes between equal-gap transitions."""
     p = len(i)
-    if not v.any():
+    quadratic = grid._curvature(quadratic)
+    if quadratic is None and not v.any():
         return np.zeros((p, p), complex)
     if p == 1:
-        rate = integrate(e, f[0], i[0], v, nu, gamma, shape, np.array([t]), grid)
+        rate = integrate(e, f[0], i[0], v, nu, gamma, shape, np.array([t]), grid,
+                         quadratic=quadratic)
         return rate.reshape(1, 1)
     m, n = v.shape[:2]
     a, b = np.stack([_vertices(v, low, high) for low, high in zip(f, i)], axis=1)
     xp = grid._module()
     out = xp.zeros((p, p), complex)
+    if quadratic is not None:
+        w2 = np.moveaxis(quadratic[:, :, f, i], -1, 0)
+        if gap == 0:
+            # A common scalar curvature multiplies the identity. Remove
+            # it before forming the Gram matrix and anticommutator.
+            diag = f == i
+            w2[diag] -= w2[diag].mean(axis=0)
+        w2 = xp.asarray(w2)
     a, b, nu, gamma = map(xp.asarray, (a, b, nu, gamma))
     ei, ef = xp.asarray(e[i, None] - e), xp.asarray(e[f, None] - e)
     limit = 262144 if xp is np else 2097152
@@ -56,13 +66,15 @@ def _two(e, f, i, gap, v, nu, gamma, shape, t, grid):
         pv = z / (z*z + grid.width**2)
         for j in range(0, m, side):
             u = slice(j, j+side)
-            ap = pv[:, :, None] * a[:, None, u, :]
+            ap = None if grid.vertices == "quadratic" else pv[:, :, None] * a[:, None, u, :]
             for k in range(0, m, side):
                 q = slice(k, k+side)
-                amp = ap @ b[:, None, q, :].swapaxes(-2, -1)
-                amp *= xp.sqrt((w[:, None]*rx[:, u])[:, :, None]*ry[:, None, q])
-                amp = amp.reshape(p, -1)
-                out += amp @ amp.conj().T
+                linear = None if ap is None else ap @ b[:, None, q, :].swapaxes(-2, -1)
+                direct = None if quadratic is None else w2[:, None, u, q]
+                weight = xp.sqrt((w[:, None]*rx[:, u])[:, :, None]*ry[:, None, q])
+                for amp in grid._amplitudes(linear, direct):
+                    weighted = (amp*weight).reshape(p, -1)
+                    out += weighted @ weighted.conj().T
     return host(out)
 
 
@@ -209,7 +221,7 @@ def solve(model, temperature, *, field=(0., 0., 0.), fwhm=10., min_gap=.1,
     field, gamma, min_gap = _bath(field, fwhm, nu, min_gap, shape, raman)
     if raman is not None and raman.scheme != "symmetric":
         raise ValueError("the secular solver requires symmetric integration")
-    e, v, moment = model._field_basis(field)
+    e, v, moment, quadratic = model._field_basis(field)
     n = len(e)
     if 16*n**4*12 > _scalar(memory_mb, "memory_mb")*1e6:
         raise MemoryError("dense secular tensors exceed memory_mb")
@@ -242,7 +254,7 @@ def solve(model, temperature, *, field=(0., 0., 0.), fwhm=10., min_gap=.1,
             vertex = v[:, f, i]
             gram += (vertex.T*w) @ vertex.conj()
         if raman is not None:
-            gram += _two(e, f, i, gap, v, nu, gamma, shape, t, raman)
+            gram += _two(e, f, i, gap, v, nu, gamma, shape, t, raman, quadratic)
         # Each positive gap has an adjoint jump with a Boltzmann weight.
         # The symmetric generator uses its geometric mean in both directions.
         h = np.exp(-gap/(2*kt))

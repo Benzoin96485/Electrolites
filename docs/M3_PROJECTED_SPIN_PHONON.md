@@ -199,6 +199,13 @@ units. The coordinate $t$ in $R(t)=R_0+t z_a$ is dimensionless.
   seconds. Use `model.secular` to retain equal-frequency coherences at
   degeneracies. Save the field-independent model with `model.save_npz`.
 
+* `quadratic=True` computes [second derivatives](M3_MAGRELAX_QUADRATIC.md)
+  of both the spin Hamiltonian and the field operator. The three
+  contributions `spin_free_curvature_cm`, `soc_curvature_cm` and
+  `ssc_curvature_cm` sum to `model.quadratic_cm`. Inspect
+  `pair_overlaps`, `pair_root_overlaps` and `pair_indices` for the
+  corners involving distinct modes.
+
 ## Independent checks and reproduction
 
 [Tests](../tests/test_soc_phonon.py) and
