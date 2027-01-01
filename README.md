@@ -287,6 +287,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Legacy xTB COSMO](docs/M6_GFN_COSMO.md) | `gfn.GFN(mol, 2, model='xtb-cosmo', solvent='water')` [E] | Native GFN1/2 and spin-polarized variants. Analytic gradients and a versioned external control. |
 | [Static pressure on GFN cavities](docs/M6_GFN_PV.md) | `gfn.GFN` [E] | Choose `pv` in GPa for native GFN1/2 and their spin-polarized variants. |
 | [Electronic pressure on GFN densities](docs/M6_GFN_GOSTSHYP.md) | `gfn.GFN` [E] | Set `gostshyp` in GPa to include the pressure potential in GFN1/2 and spin-polarized SCF and gradients. |
+| [Continuum electrostatics for GFN](docs/M6_GFN_MOIST.md) | `gfn.GFN` [E] | Couple GFN1/2 valence charge densities to eight linear MOIST models with optional simultaneous pressure. |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
 | [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas, [ALPB](docs/M6_GFN0_ALPB.md) and [the xTB `--cosmo` P16 model](docs/M6_GFN0_COSMO.md), charge equilibration, EEQ stability diagnostics, orbitals and analytic gradients on CPU and CUDA |
@@ -419,6 +420,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EE-ADC(2) absorption and circular dichroism](docs/M3_ADC_OPS.md) | `adc_ops.analyze`, `adc_ops.polarized` [E] | RHF and UHF valence and CVS in both gauges. Second-order multipoles, plane waves, degenerate manifolds and optional fitted integrals. |
 | [Excited-state absorption and ECD from EE-ADC(2)](docs/M3_ADC_ESA.md) | `adc_ops.transient`, `adc_ops.transition_density` [E] | Ordered state pairs, cluster averaging, spin decomposition, polarization and plane waves |
 | [ADC(2) between core and valence states](docs/M3_ADC_CORE_VALENCE.md) | `adc_ops.core_states`, `core_valence`, `xes_spectrum` [E] | X-ray absorption and emission within the neutral sector, matched CVS and valence projectors on CPU and GPU |
+| [Complete ADC core windows](docs/M3_ADC_CORE_WINDOW.md) | `adc_ops.core_states` [E] | Check orthogonality, isolate the next energy group and count intermediate configurations for mixed transitions. |
 | [Resonant ADC(2) X-ray scattering](docs/M3_ADC_RIXS.md) | `adc_rixs.analyze`, `amplitudes`, `spectrum` [E] | Coherent electric-dipole scattering through selected neutral core states. Polarizations, elastic and inelastic terms, energy loss or emission grids. |
 | [Vibrationally resolved ADC RIXS](docs/M3_ADC_RIXS_VIBRONIC.md) | `adc_rixs_vibronic.spectrum` [E] | Include coherent intermediate vibrational levels, Stokes and anti-Stokes transitions and thermal populations. |
 | [Adaptive valence EE-ADC(2)](docs/M3_ADC_EE.md) | `adc_ee.solve` [E] | RHF singlets or triplets and spin-conserving UHF, full moments, automatic low-root and degenerate group checks. |
@@ -614,6 +616,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Spin-selective radical pairs](docs/M3_ANISO_RADICAL_PAIR.md) | `aniso_radical_pair.Pair` [E] | Compute transient singlet and triplet populations, product yields and dark fractions. |
 | [Muon spectroscopy](docs/M3_ANISO_MUSR.md) | `aniso_musr.Cluster` [E] | Propagate a polarized positive muon in a finite spin cluster with optional external fields. |
 | [Nuclear quadrupole resonance](docs/M3_NQR_SPECTRA.md) | `nqr.Nucleus` [E] | Use EFG and shielding tensors to predict single-crystal and powder transitions, pulse signals and isotope shifts. |
+| [Solid-effect dynamic nuclear polarization](docs/M3_ANISO_DNP.md) | `aniso_dnp.SolidEffect` [E] | Solve microwave-driven electron and nuclear spin dynamics, including thermal relaxation and powder averages. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |

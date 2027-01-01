@@ -224,6 +224,7 @@ drivers = {
     'aniso_giant_spin': 'from_pseudospin',
     'aniso_magnetocaloric': 'thermodynamics',
     'aniso_endor': 'Spectrometer',
+    'aniso_dnp': 'SolidEffect',
     'nqr': 'Nucleus',
     'aniso_musr': 'Cluster',
     'aniso_radical_pair': 'Pair',
