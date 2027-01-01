@@ -16,7 +16,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent import _attach_solvent, pcm
 from scipy import constants, linalg, special
 
-from . import drop, moist_slic, nonelectrostatic
+from . import drop, moist_lpb, moist_slic, nonelectrostatic
 from ._population import host
 from .pressure import _first, _missing, gaussian_shells
 
@@ -48,12 +48,15 @@ def _special(xp):
     return cupyx.scipy.special
 
 
-def _kernel(xp, r, x, kappa):
+def _kernel(xp, r, x, kappa, *, screening=False):
     """Interaction k(r) of two Gaussian charges with combined exponent x**2.
 
     1/r for kappa = 0, else exp(-kappa r)/r. Returns k, k', k'', dk/dx, dk'/dx.
+    With screening=True return dk/dkappa and dk'/dkappa instead.
     """
     sp = _special(xp)
+    if screening and not kappa:
+        return -xp.ones_like(r), xp.zeros_like(r)
     gauss = 2./np.sqrt(np.pi)*xp.exp(-(x*r)**2)
     if not kappa:
         k = sp.erf(x*r)/r
@@ -69,6 +72,10 @@ def _kernel(xp, r, x, kappa):
     k = (t1-t2)/r
     k1 = (x*gauss-kappa*(t1+t2)-k)/r
     k, k1, k2 = _close(xp, r, x, kappa, (k, k1, kappa**2*k-2.*x*x*(x*gauss)-2.*k1/r))
+    if screening:
+        # Derivatives of k and k' with respect to the inverse Debye length.
+        c = .5*kappa/x**2
+        return c*k-(t1+t2), c*k1+kappa*r*k
     c = .5*kappa**2/x**3
     return k, k1, k2, gauss-c*k, -2.*x*x*r*gauss-c*k1
 
@@ -188,6 +195,27 @@ def _operator_adjoint(xp, surface, single, double, kappa=0., *, matrix_free=Fals
         exponent += ws*_self_yukawa(xp, xi, kappa)[1]
     return {'coords': coords, 'normals': normals, 'exponent': exponent,
             'switch': -ws*c*xi/f**2, 'curvature': -.5*wd*c*xi}
+
+
+def _screening_derivative(xp, surface, single, double, kappa, *, matrix_free=False):
+    """Contract one adjoint pair per screened layer in surface row blocks."""
+    left, trace = single
+    dual, chi = double
+    if kappa == 0.:
+        # d(exp(-kr)/r)/dk = -1, including all normalized Gaussian self terms.
+        return -float(left.sum()*trace.sum())
+    normal = surface['norm_vec']
+    target = surface['area']*chi
+    value = 0.
+    for b in _rows(len(trace), matrix_free=matrix_free):
+        d, r, x, diagonal = _pairs(xp, surface, b)
+        # Use the coincident Gaussian limit on the diagonal. The switching
+        # and mean-curvature self terms are independent of kappa.
+        r[diagonal] = 1.e-30
+        dy, dr = _kernel(xp, r, x, kappa, screening=True)
+        dw = -dr*xp.einsum('ijx,jx->ij', d, normal)/r
+        value = value+left[b] @ (dy @ trace)+dual[b] @ (dw @ target)
+    return float(value)
 
 
 def _lu(xp, a):
@@ -478,7 +506,8 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'newton_tol', 'newton_maxiter', 'blend', 'cfc', 'point_potential', 'esp',
+    _new = {'ionic_strength', 'temperature', 'newton_tol', 'newton_maxiter', 'blend', 'cfc',
+            'point_potential', 'esp',
             'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'width_table', 'switch_cutoff',
@@ -493,7 +522,7 @@ class _Continuum:
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
              solver_block_size=64, wleb_prune=None, drop_tolerance=None,
              esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None,
-             newton_tol=None, newton_maxiter=None):
+             newton_tol=None, newton_maxiter=None, ionic_strength=None, temperature=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -507,10 +536,8 @@ class _Continuum:
             raise ValueError('the dielectric constant must be at least 1')
         if np.isinf(eps) and method in ('LPB', 'NLE', 'SLIC'):
             raise ValueError(f'{method} needs a finite dielectric constant')
-        if (kappa is None) == (method == 'LPB'):
-            raise ValueError('kappa (1/bohr) belongs to LPB and is required there')
-        if kappa is not None and not 0. <= kappa < np.inf:
-            raise ValueError('kappa must be finite and non-negative')
+        kappa, self.ionic_strength, self.temperature = moist_lpb._settings(
+            method, eps, kappa, ionic_strength, temperature)
         if any((x is None) == (method == 'NLE') for x in (eps_inf, correlation_length)):
             raise ValueError('eps_inf and correlation_length (bohr) belong to NLE and are '
                              'required there')
@@ -596,7 +623,12 @@ class _Continuum:
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter',
-            'solver_restart', 'solver_block_size', 'newton_tol', 'newton_maxiter')})
+            'solver_restart', 'solver_block_size', 'newton_tol', 'newton_maxiter',
+            'ionic_strength', 'temperature')})
+        if self.ionic_strength is not None:
+            # Retain the input variables so epsilon and temperature changes
+            # recompute the screening length rather than freeze its old value.
+            options['kappa'] = None
         if self.slic is not None:
             options['slic'] = self.slic.copy()
             if not self._slic_mu_given:
@@ -1122,7 +1154,11 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     method : 'C-PCM', 'COSMO', 'IEF-PCM', 'SS(V)PE', 'DPCM', 'DPCM-ORIGINAL',
              'LPB', 'NLE', 'SLIC'.
     eps : static dielectric constant.
-    kappa : LPB, inverse Debye length (1/bohr), see ``debye_kappa``.
+    kappa : LPB inverse Debye length (1/bohr). An explicit value takes
+        precedence over ionic_strength and temperature, including kappa=0.
+    ionic_strength, temperature : LPB ionic strength (mol/L) and solvent
+        temperature (K, default 298.15). Without kappa, ionic_strength is
+        required. See ``debye_kappa`` and ``moist_lpb.parameter_derivatives``.
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
     nle_source : NLE, 'potential' (default) reconstructs the normal trace
         from the potential. 'mixed' uses the supplied normal derivative
