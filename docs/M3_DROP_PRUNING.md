@@ -1,6 +1,7 @@
 # DROP angular weight pruning
 
-Use `wleb_prune` with `scheme='ORCA7'` for fixed-radius SvdW-DROP or
+Use `wleb_prune` with `scheme='ORCA7'` for fixed-radius SvdW-DROP,
+[CFC-DROP](M3_CFC_DROP.md) or
 density-dependent Isodensity-DROP. Both [MOIST](M3_MOIST.md) and
 [pressure](M3_PRESSURE.md) expose the option. In a combined calculation
 attach the solvent first. The pressure terms inherit its surface settings.
@@ -21,8 +22,9 @@ print(mf.with_pressure.surface.pruning_info)
 ```
 
 `drop.build`, `drop.project` and `drop.for_molecule` accept the same
-controls. The original area mask remains the default when `wleb_prune`
-is omitted. Explicit level 0 disables smooth weight pruning, retaining
+controls. The CFC-DROP molecule interface defaults to the ORCA 7
+scheme with level 2. On other surfaces the original area mask remains
+the default when `wleb_prune` is omitted. Explicit level 0 disables smooth weight pruning, retaining
 a numerical cutoff tied to the main DROP tolerance. To reproduce a
 specific ORCA 7 level-0 job, set `drop_tolerance` to its printed
 `Main tolerance`. This argument controls the cutoff only. It is separate

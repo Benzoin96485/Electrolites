@@ -57,9 +57,9 @@ the total SCF Hessian only. For a joint model at fixed density use
 ## Scope and memory
 
 * [C-PCM, COSMO, IEF-PCM, SS(V)PE, area-based DPCM, SLIC, LPB and NLE](M3_MOIST.md#models)
-  on SvdW-DROP, iSwiG and SwiG. Gaussian and point coupling are supported.
+  on SvdW-DROP, [CFC-DROP](M3_CFC_DROP.md), iSwiG and SwiG. Gaussian and point coupling are supported.
   Fixed element radii, scale, probe radius and angular grids follow the
-  SCF settings. Use `scheme='ORCA7'` only on DROP.
+  SCF settings. The ORCA 7 branch rule applies to both DROP grids.
 * Only regular surface branches have a local Hessian. The implementation
   checks hard screening limits, missing projections and coalescing roots.
   A finite angular rule can break rotational invariance. Check

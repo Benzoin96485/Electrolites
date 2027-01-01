@@ -76,9 +76,11 @@ anchor has several solutions or lies close to a gate. The first two can jump
 where a second solution appears.
 
 The cavity can also be a [contour of the electron density](M3_CAVITY_TERMS.md#isodensity-cavity)
-with `cavity='ISODENSITY'`. Both DROP cavities support explicit
+with `cavity='ISODENSITY'` or the [COSMO Fine Cavity level set](M3_CFC_DROP.md)
+with `cavity='CFC-DROP'`. The three DROP cavities support explicit
 [angular pruning levels 0–5](M3_DROP_PRUNING.md) with `scheme='ORCA7'`.
-Omitting `wleb_prune` preserves the original area cutoff.
+CFC-DROP defaults to the ORCA 7 scheme and level 2. On SvdW-DROP and
+Isodensity-DROP, omitting `wleb_prune` preserves the original area cutoff.
 
 ## Models
 
@@ -130,7 +132,7 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
   [Isodensity](M3_CAVITY_TERMS.md#isodensity-cavity) includes the first
   derivative of the cavity in the Fock matrix and the nuclear gradient.
 - Equilibrium [fixed-radius Hessians and solute IR](M3_MOIST_HESSIAN.md)
-  for all eight electrostatic models on SvdW-DROP, iSwiG or SwiG.
+  for all eight electrostatic models on SvdW-DROP, CFC-DROP, iSwiG or SwiG.
   Also [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
   regular projections, [mixed-source NLE Hessians](M3_NLE_SOURCE.md)
   for fixed radii and regular isodensity contours, and
@@ -342,7 +344,6 @@ The summary's energy-change field then displays the total energy
 
 ## Not done
 
-- **CFC-DROP cavity**.
 - Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 
