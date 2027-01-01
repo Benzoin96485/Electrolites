@@ -1,4 +1,4 @@
-"""Optional data for native spGFN and ALPB, from the tblite 0.8.0 sdist.
+"""Optional data for native spGFN, ALPB and CEH, from the tblite 0.8.0 sdist.
 
 Use 'python -m electrolites.gfn_data --download' once, or set
 ELECTROLITES_TBLITE_DATA to the verified PyPI source archive. No data
@@ -58,7 +58,7 @@ def download(path=None):
 @lru_cache(maxsize=1)
 def _tables(path):
     if not path.is_file():
-        raise FileNotFoundError(f'optional spGFN/ALPB data missing at {path}, '
+        raise FileNotFoundError(f'optional spGFN/ALPB/CEH data missing at {path}, '
                                 'run python -m electrolites.gfn_data --download')
     out = {}
     with tarfile.open(fileobj=BytesIO(_verified(path.read_bytes())), mode='r:gz') as tar:
@@ -66,6 +66,7 @@ def _tables(path):
             name = member.name.removeprefix(_ROOT)
             if member.isfile() and (
                     name in ('src/tblite/data/spin.f90', 'src/tblite/basis/slater.f90',
+                             'src/tblite/ceh/ceh.f90',
                              'src/tblite/solvation/data.f90', 'src/tblite/solvation/cm5.f90')
                     or '/param_alpb_' in name and name.endswith('.fh')):
                 out[name] = tar.extractfile(member).read().decode('utf8')

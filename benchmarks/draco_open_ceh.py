@@ -2,8 +2,9 @@
 
 Choose a new scratch folder with --orca or replay from the same folder
 without --orca. --stencil adds displaced ORCA single points and compares
-their first and second directional derivatives with the mixed gradient
-and the Hessian from complete gradients. No downloads.
+their first and second directional derivatives with the gradient and
+Hessian. --provider native uses analytic CEH and orbital response.
+External providers use numerical charge derivatives. No downloads.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -136,11 +137,12 @@ def _solve(mol, case, gpu, dm, settings):
     mf = draco.attach(mf, case['solvent'], case['model'], eps=case['eps'], **settings,
                       width_table='jpcb2005', switch_cutoff=1.e-7)
     mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-12, 1.e-7, 500
-    if gpu and (case.get('ecp') or settings.get('tblite')):
+    precise = settings.get('tblite') or settings['charges'] == 'native-ceh'
+    if gpu and (case.get('ecp') or precise):
         # Suppress incremental energy drift at the tighter threshold and
         # in the iodine ECP case. These controls fit a full Fock rebuild.
         mf.direct_scf = False
-    if settings.get('tblite'):
+    if precise:
         mf.conv_tol, mf.conv_tol_grad = 1.e-13, 1.e-8
     mf.kernel(dm0=dm)
     if not mf.converged:
@@ -148,22 +150,15 @@ def _solve(mol, case, gpu, dm, settings):
     return mf
 
 
-def _stencil(path, exe, mf, case, direction, occupied, settings, args, step=.002):
-    """Repeat every displacement in ORCA. Report changes to the active surface."""
-    mol = mf.mol
-    result = draco_hessian.analyze(mf, method='gradient', step=args.outer_step, order=args.order,
-                                   strict_surface=False)
-    g, h = result['gradient'], result['hessian']
-    slope = float(np.sum(g*direction))
-    curvature = float(np.einsum('abxy,ax,by', h, direction, direction))
-
+def displaced(path, exe, mol, case, direction, occupied, moread, workers, step):
+    """Generate or replay six independent ORCA single points at fixed spin."""
     def reference(k):
         y = (mol.atom_coords()+k*step*direction)*nist.BOHR
         xyz = '; '.join(f'{e} '+' '.join(f'{v:.15g}' for v in row)
                         for e, row in zip(mol.elements, y))
         folder = path/f'd{k:+d}'
         inp = draco_orca.deck(dict(case, atoms=xyz))
-        if args.moread:
+        if moread:
             inp = inp.replace('! HF', '! MOREAD HF').replace(
                 '%maxcore', '%moinp "../case.gbw"\n%maxcore')
         if exe:
@@ -179,12 +174,31 @@ def _stencil(path, exe, mf, case, direction, occupied, settings, args, step=.002
         return row
 
     offsets = (-4, -2, -1, 1, 2, 4)
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         states = dict(zip(offsets, pool.map(reference, offsets)))
+    return states
+
+
+def _stencil(path, exe, mf, case, direction, occupied, settings, args, step=.002):
+    """Repeat every displacement in ORCA. Report changes to the active surface."""
+    mol = mf.mol
+    method = 'response' if args.provider == 'native' else 'gradient'
+    result = draco_hessian.analyze(mf, method=method, step=args.outer_step, order=args.order,
+                                   strict_surface=False)
+    g, h = result['gradient'], result['hessian']
+    slope = float(np.sum(g*direction))
+    curvature = float(np.einsum('abxy,ax,by', h, direction, direction))
+
+    states = displaced(path, exe, mol, case, direction, occupied, args.moread, args.workers, step)
+    offsets = tuple(states)
     e = {k: v['energy']-case['energy'] for k, v in states.items()}
-    out = dict(slope=slope, curvature=curvature, minimum_overlap=result['minimum_overlap'],
-               switches=len(result['surface_changes']), points=[s['points'] for s in states.values()],
+    out = dict(slope=slope, curvature=curvature, points=[s['points'] for s in states.values()],
                translation=result['translation'], asymmetry=result['asymmetry'])
+    if method == 'response':
+        out.update(stencil_evaluations=result['stencil_evaluations'],
+                   response_residual=result['response_residual'])
+    else:
+        out.update(minimum_overlap=result['minimum_overlap'], switches=len(result['surface_changes']))
     if occupied is not None:
         out['orca_minimum_overlap'] = min(state['overlap'] for state in states.values())
         out['changed_state'] = [k for k, state in states.items() if state['overlap'] < .9]
@@ -201,7 +215,7 @@ def _stencil(path, exe, mf, case, direction, occupied, settings, args, step=.002
         return rows
 
     out.update(errors(e))
-    if args.provider == 'tblite':
+    if args.provider in ('tblite', 'native'):
         # Remove the eight-decimal CEH charge files from the energy check.
         # Each point starts its own SCF, seeded at the central density.
         central = float(mf.energy_tot())
@@ -212,7 +226,7 @@ def _stencil(path, exe, mf, case, direction, occupied, settings, args, step=.002
             shifted = _solve(other, case, args.gpu, mf.make_rdm1(), settings)
             draco_hessian._overlap(mf, shifted)
             fresh[k] = float(shifted.energy_tot())-central
-        out['tblite_energies'] = errors(fresh)
+        out[args.provider+'_energies'] = errors(fresh)
     return out
 
 
@@ -221,7 +235,7 @@ def main():
     cli.add_argument('folder', type=Path)
     cli.add_argument('--orca', type=Path, help='run local ORCA 7.0.0 in a fresh scratch tree')
     cli.add_argument('--tblite', type=Path, help='also compare with tblite 0.8.0 guess')
-    cli.add_argument('--provider', choices=('xtb', 'tblite'), default='xtb')
+    cli.add_argument('--provider', choices=('xtb', 'tblite', 'native'), default='xtb')
     cli.add_argument('--inner-step', type=float, default=.0005, help='charge displacement in bohr')
     cli.add_argument('--outer-step', type=float, default=.002, help='gradient displacement in bohr')
     cli.add_argument('--order', type=int, choices=(2, 4), default=2, help='outer stencil order')
@@ -243,7 +257,8 @@ def main():
     tblite = args.tblite.resolve() if args.tblite else None
     if args.provider == 'tblite' and not tblite:
         cli.error('--provider tblite requires --tblite')
-    settings = dict(charges='ceh', step=args.inner_step,
+    settings = dict(charges='native-ceh' if args.provider == 'native' else 'ceh',
+                    step=args.inner_step,
                     tblite=tblite if args.provider == 'tblite' else None)
     for name, definition in cases():
         if args.select and definition['name'] not in args.select:
@@ -266,7 +281,8 @@ def main():
         data = draco_compare.values(mf)
         result.update(case=name, delta=draco_compare.compare(mol, case, data),
                       net=data['balance'], energy=data['energy'], molden=dm is not None,
-                      provider=args.provider, gpu=args.gpu, inner_step=args.inner_step)
+                      provider=args.provider, gpu=args.gpu,
+                      inner_step=None if args.provider == 'native' else args.inner_step)
         if args.stencil:
             result.update(outer_step=args.outer_step, order=args.order, moread=args.moread)
             result['stencil'] = _stencil(args.folder/name, exe, mf, case, d, occupied, settings, args)

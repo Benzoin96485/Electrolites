@@ -1,4 +1,4 @@
-"""Static electric response of a solute on fixed-radius and EEQ DRACO cavities."""
+"""Static electric response of a solute on fixed-radius and native DRACO cavities."""
 from numbers import Integral, Real
 
 import numpy as np
@@ -149,7 +149,7 @@ def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
     """Analytic Cartesian d alpha/dR from two orders of field response.
 
     Also return beta from the second-order density. The derivative has
-    axes (atom, displacement, field, field). For EEQ DRACO, return
+    axes (atom, displacement, field, field). For native DRACO, return
     fixed_radii, radius_derivative (radius, field, field), radius_jacobian
     (radius, atom, xyz), and radius_response. All quantities are in au.
     """
@@ -178,7 +178,7 @@ def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
 
 
 def raman(mf, hessian=None, *, mass=None, laser_nm=None, temperature=298.15, **kwargs):
-    """Static Raman activities on fixed-radius or EEQ DRACO cavities.
+    """Static Raman activities on fixed-radius or native DRACO cavities.
 
     For SMD the nuclear Hessian includes fourth-order differences of the
     geometry-only CDS gradient. Report those evaluations separately.

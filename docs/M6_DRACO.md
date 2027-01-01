@@ -2,20 +2,21 @@
 
 [draco.attach](../electrolites/draco.py) adds C-PCM, SMD or COSMO
 to a molecular mean field. The radii follow the geometry and molecular
-charge. The default EEQ model has an analytic nuclear gradient.
-[CEH for closed or open shells](M6_DRACO_OPEN_CEH.md) uses xTB or
+charge. The default EEQ model and [native CEH-v2](M6_DRACO_NATIVE_CEH.md)
+have analytic nuclear charge derivatives.
+[External CEH for closed or open shells](M6_DRACO_OPEN_CEH.md) uses xTB or
 tblite for charges and a numerical charge response. GPU mean fields
 use device electronic integrals and surface
 solves with host geometry and charge response.
 
 [Equilibrium Hessians and solute IR modes](M6_DRACO_HESSIAN.md)
-include the EEQ charge and radius curvature. Use `mf.Hessian().kernel()`
-for analytic EEQ iSwiG C-PCM or COSMO. The separate
+include the native charge and radius curvature. Use `mf.Hessian().kernel()`
+for analytic EEQ or native CEH iSwiG C-PCM or COSMO. The separate
 `draco_hessian.analyze` interface also covers SMD with a numerical CDS
 contribution and full SCF gradient differences for DROP or external
 charge and radius providers. The [electric response](M6_DRACO_ELECTRIC.md)
 returns static polarizabilities and a decomposition of the Raman tensor
-into fixed-radius and radius-response terms on native EEQ iSwiG cavities.
+into fixed-radius and radius-response terms on native DRACO iSwiG cavities.
 
 ## Getting the data
 
@@ -71,7 +72,9 @@ switching factor. The default keeps `jcp2005` and an area cutoff.
 These options are per instance. The alternative `cavity="DROP"`
 uses the native SvdW surface and its own screening.
 
-For CEH pass `charges="ceh", xtb="/path/to/xtb"` or supply the path
+Use `charges="native-ceh"` for analytic derivatives with the
+[additional tblite 0.8.0 parameter archive](M6_DRACO_NATIVE_CEH.md).
+For external CEH pass `charges="ceh", xtb="/path/to/xtb"` or supply the path
 in `ELECTROLITES_XTB`. [xTB 6.8.0](https://github.com/grimme-lab/xtb/releases/tag/v6.8.0)
 with tblite was tested. One `--ceh` call supplies the charges and
 `--ceh grad` supplies the numerical charge Jacobian only if needed.
@@ -125,8 +128,9 @@ and, for DROP, projection, normals and curvature. There is no additional
 density derivative at fixed geometry. Ghost atoms and pressure models
 on moving radii are unsupported. The standalone DRACO executable
 lacks a spin argument, so its CEH option remains restricted to closed
-shells. The archive with xTB or tblite supports open shells.
-Native EEQ supplies charges for $1\le Z\le 103$, further
+shells. The archive supports open shells with native CEH, xTB or tblite.
+Native CEH supplies charges for $1\le Z\le 86$ and native EEQ for
+$1\le Z\le 103$, further
 limited by each radius table and the chosen electronic structure model.
 
 ## Independent checks

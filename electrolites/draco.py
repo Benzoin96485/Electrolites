@@ -1,11 +1,11 @@
 """DRACO: cavity radii that depend on the charges and coordination of the atoms.
 
-R_I = R0_I {1 + erf[a (q_I + k q_I CN_I - b)]} with EEQ charges and the GFN2-xTB
+R_I = R0_I {1 + erf[a (q_I + k q_I CN_I - b)]} with EEQ or CEH charges and GFN2-xTB
 coordination numbers (Plett et al. 2024, Wittmann et al. 2025). ``Draco`` is
 used as ``moist.attach(mf, 'C-PCM', eps, radii=Draco(parameters))``; energies and
 gradients contain the response of the radii. Use ``Draco.from_archive()``
 for author-supplied EEQ or CEH data and ``Draco(parameters)`` for a user-defined
-model. See docs/M6_DRACO.md and docs/M6_DRACO_OPEN_CEH.md.
+model. See docs/M6_DRACO.md and docs/M6_DRACO_NATIVE_CEH.md.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -17,7 +17,7 @@ from pyscf.solvent import smd as pyscf_smd
 from pyscf.solvent.pcm import modified_Bondi
 from scipy.special import erf
 
-from . import _draco_external, _eeq, draco_data
+from . import _draco_external, _eeq, ceh, draco_data
 
 #: solvents with a smaller Abraham acidity change the radius of oxygen
 ACIDITY = .43
@@ -77,7 +77,9 @@ class Draco:
                      xtb=None, tblite=None, step=1e-3):
         """Native radius formula with optional DRACO 1.0.0 data.
 
-        EEQ has analytic derivatives. CEH uses xTB 6.8 by default
+        EEQ and charges='native-ceh' have analytic derivatives.
+        The latter reads CEH-v2 tables from the tblite 0.8.0 archive
+        (see docs/M6_DRACO_NATIVE_CEH.md). CEH uses xTB 6.8 by default
         (``xtb`` or ELECTROLITES_XTB). Supply ``tblite`` instead for
         0.8.0 CLI charges at higher precision. Both paths use the
         molecular spin imbalance and compute a numerical Jacobian only
@@ -90,7 +92,11 @@ class Draco:
         """
         key = _solvent(solvent)
         name = charges.lower()
-        if name == 'ceh':
+        if name == 'native-ceh':
+            if xtb is not None or tblite is not None:
+                raise ValueError('native CEH uses the parameter archive and takes no executable')
+            name, provider = 'ceh', ceh.charges
+        elif name == 'ceh':
             if not np.isfinite(step) or step <= 0.:
                 raise ValueError('step must be positive and finite')
             if tblite is None:
@@ -103,13 +109,21 @@ class Draco:
         elif name == 'eeq' and xtb is None and tblite is None:
             provider = _eeq.charges
         else:
-            raise ValueError('choose EEQ or CEH charges, xtb and tblite require CEH')
+            raise ValueError('choose EEQ, native-ceh or CEH charges, xtb and tblite require CEH')
         params, table = draco_data.parameters(_model(model), key == 'water', data, name)
         return cls(params, table=table, acidity=pyscf_smd.solvent_db[key][2], charges=provider)
 
+    @property
+    def _analytic_response(self):
+        return self.charges is _eeq.charges or self.charges is ceh.charges
+
+    @property
+    def _needs_spin(self):
+        return self.charges is ceh.charges or isinstance(self.charges, _draco_external.CEHCharges)
+
     def __call__(self, mol):
         """Radii (bohr) and the function from dE/dR to the nuclear gradient (atoms, 3)."""
-        options = dict(spin=mol.spin) if isinstance(self.charges, _draco_external.CEHCharges) else {}
+        options = dict(spin=mol.spin) if self._needs_spin else {}
         return self.evaluate([nuclear_charge(e) for e in mol.elements], mol.atom_coords(),
                              mol.charge, **options)
 
@@ -129,7 +143,7 @@ class Draco:
                              'None keeps a static radius')
         rows = [self.parameters.get(i) for i in z.tolist()]
         a, b, k = np.array([(0., 0., 0.) if p is None else p[:3] for p in rows]).T
-        if isinstance(self.charges, _draco_external.CEHCharges):
+        if self._needs_spin:
             q, q_pull = self.charges(z, x, charge, spin=spin)
         else:
             q, q_pull = self.charges(z, x, charge)
@@ -264,7 +278,8 @@ def attach(mf, solvent='water', model='cpcm', *, eps=None, data=None,
     """Attach DRACO to a molecular mean field, including CDS for SMD.
 
     The default is analytic EEQ with the external parameter file of
-    ``Draco.from_archive``. For CEH, supply ``xtb`` or set
+    ``Draco.from_archive``. For CEH-v2 with analytic charge response use
+    ``charges='native-ceh'``. For external CEH, supply ``xtb`` or set
     ELECTROLITES_XTB. Alternatively ``tblite`` selects the higher-precision
     0.8.0 CLI. Both use ``mf.mol.spin``. Passing ``executable``
     instead selects ``ExternalDraco`` for the entire radius calculation.

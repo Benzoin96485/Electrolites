@@ -4,6 +4,9 @@
 UHF or UKS calculation. The fitted radius formula uses CEH-v2 Mulliken
 charges and the usual coordination numbers. Choose one charge provider
 with the local DRACO 1.0.0 parameter archive.
+[Native CEH-v2](M6_DRACO_NATIVE_CEH.md) uses `charges='native-ceh'`,
+reads the tblite 0.8.0 archive and supports analytic charge derivatives
+through second order. This page covers the two external providers.
 
 | Setting with `charges='ceh'` | Charge calculation | Additional work on the first gradient at a geometry |
 | --- | --- | --- |
@@ -42,10 +45,10 @@ print(out['modes']['all_frequencies'])        # cm^-1
 The inner `step` in `attach` controls the charge Jacobian. The outer
 `step` in `vibrational` or `analyze` controls differentiation of complete
 relaxed gradients and solute dipoles. Both use bohr and default to 0.001.
-The CEH nuclear gradient combines a numerical charge Jacobian with
+The external CEH nuclear gradient combines a numerical charge Jacobian with
 the analytic coordination, radius, surface and electronic derivatives.
 Use `method='gradient'` for the [equilibrium Hessian](M6_DRACO_HESSIAN.md).
-The native analytic Hessian requires EEQ. For UKS include the grid
+The analytic Hessian accepts EEQ and native CEH. For UKS include the grid
 response and disable small-density pruning before the SCF.
 
 ## Spin and charge conventions
