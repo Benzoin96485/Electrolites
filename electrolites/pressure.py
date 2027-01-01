@@ -334,6 +334,10 @@ class Pressure(lib.StreamObject):
         """Explicit nuclear derivative (hartree/bohr) at a fixed AO density."""
         dm = self._total(dm)[1]
         self._follow(dm)
+        return self._gradient_at_surface(dm)
+
+    def _gradient_at_surface(self, dm):
+        """Use the contour already built at this exact density."""
         dm = host(dm)
         out = self.pv*GPA*self.surface.volume_gradient()
         if self.gostshyp:
@@ -483,7 +487,7 @@ class SCFWithPressure:
         if mo_occ is None:
             mo_occ = self.mo_occ
         if self.with_pressure.follows_density:
-            raise NotImplementedError('isodensity SCF response is restricted to the Hessian driver')
+            raise NotImplementedError('use the dedicated isodensity Hessian or electric response driver')
         uhf = getattr(mo_occ, 'ndim', 2) == 2 or isinstance(self, scf.rohf.ROHF)
         if uhf:
             vind = self.undo_pressure().gen_response(mo_coeff, mo_occ, *args, **kwargs)

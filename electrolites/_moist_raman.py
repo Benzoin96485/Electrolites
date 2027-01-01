@@ -75,7 +75,7 @@ def _xc_gradient(mf, kind, dm, first, second, xp, size):
     return np.array([gradient(x, y)-base for x, y in zip(first, second)])
 
 
-def _solve(mf, response, interface, kind, xp, tol, max_cycle, size):
+def _solve(mf, response, interface, kind, xp, tol, max_cycle, size, contour=None):
     """Second field densities and energy-weighted densities for the force."""
     fac = response['occ_fac']
     spaces = polar._orbitals(mf, xp)
@@ -90,6 +90,10 @@ def _solve(mf, response, interface, kind, xp, tol, max_cycle, size):
 
     dm = xp.asarray(mf.make_rdm1())
     f = xp.asarray(mf.get_fock())
+    if contour is not None:
+        # The isodensity driver attaches the kernel to a bare electronic
+        # reference. Restore the central medium Fock matrix in P F P.
+        f = f+xp.asarray(contour['fock'])
     if response['restricted']:
         dm, f = dm[None], f[None]
     first = xp.stack([combine(d) for d in response['dms']], axis=1)
@@ -109,7 +113,10 @@ def _solve(mf, response, interface, kind, xp, tol, max_cycle, size):
     else:
         f2 = xp.asarray(kernel(fixed.swapaxes(0, 1))).swapaxes(0, 1)
     f2 = f2+_xc_source(mf, kind, dm, first, xp, size)
-    f2 += medium.nonlinear(mf, interface, dm.sum(axis=0), first.sum(axis=1))[:, None]
+    if contour is not None:
+        f2 += xp.asarray(contour['fock2'])[:, None]
+    else:
+        f2 += medium.nonlinear(mf, interface, dm.sum(axis=0), first.sum(axis=1))[:, None]
     sources = []
     for i, (o, v, u) in enumerate(zip(co, cv, us)):
         h = f1[:, i]
@@ -163,12 +170,12 @@ def _integrals(mf, dm, first, second, weighted, exchange):
     return out
 
 
-def calculate(mf, response, interface, tol, max_cycle, size):
+def calculate(mf, response, interface, tol, max_cycle, size, *, contour=None):
     """Differentiate the analytic force twice, with all spatial terms."""
     xp = array_module(mf.mo_coeff)
     kind, exchange = _td_response._functional(mf)
     dm, first, second, weighted, residual = _solve(
-        mf, response, interface, kind, xp, tol, max_cycle, size)
+        mf, response, interface, kind, xp, tol, max_cycle, size, contour)
     bare = scf.bare(mf)
     if xp is not np:
         bare = bare.to_cpu()
@@ -177,7 +184,10 @@ def calculate(mf, response, interface, tol, max_cycle, size):
         grad += _xc_gradient(mf, kind, dm, first, second, xp, size)
     densities = dm.sum(axis=0), first.sum(axis=1), second.sum(axis=1)
     result = {}
-    if mf.with_solvent.radii is None:
+    if contour is not None:
+        grad += contour['gradient2']
+        grad += np.einsum('axij,tij->tax', contour['fock1'], host(densities[2]))
+    elif mf.with_solvent.radii is None:
         grad += medium.gradient(mf, interface, *densities)
     else:
         from . import _draco_field

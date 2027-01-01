@@ -213,7 +213,7 @@ def compatible(solvent, load):
             raise ValueError('solvent and pressure require the same molecule')
 
 
-def fixed(dm, solvent, load, max_memory, *, static=False, compact=False):
+def fixed(dm, solvent, load, max_memory, *, static=False, compact=False, surface_response=False):
     if static:
         from ._static_medium_surface import StaticResponse, compatible_static
         compatible_static(solvent, load)
@@ -296,5 +296,7 @@ def fixed(dm, solvent, load, max_memory, *, static=False, compact=False):
         out = results(z, h, solvent, load, density)
     else:
         out = z.results(h)
+    if surface_response:
+        out['surface_jacobian'] = response.jacobian
     return dict(out, **response.info(), energy=energy, fock=fock, gradient=gradient,
                 surface_curvature=response.hessian[:z.n, :z.n].copy())

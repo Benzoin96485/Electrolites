@@ -747,6 +747,10 @@ class _Continuum:
     def grad(self, dm):
         """Explicit nuclear gradient (hartree/bohr) at a fixed AO density."""
         self._follow(dm)
+        return self._gradient_at_surface(dm)
+
+    def _gradient_at_surface(self, dm):
+        """Use the contour already built at this exact density."""
         atoms, surface = self._surface_derivatives(self._total(dm))
         moved, radii = self._host.adjoint(radii=self.radii is not None, **surface)
         if radii is not None:
@@ -940,7 +944,7 @@ def _mixin(base):
             vind = self.undo_solvent().gen_response(*first, *args, **kwargs)
             solvent = self.with_solvent
             if solvent.follows_density:
-                raise NotImplementedError('isodensity SCF response is restricted to the Hessian driver')
+                raise NotImplementedError('use the dedicated isodensity Hessian or electric response driver')
 
             def with_solvent(dm1):
                 v = vind(dm1)
