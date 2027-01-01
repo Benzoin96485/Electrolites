@@ -485,7 +485,7 @@ class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
-            'width_table', 'switch_cutoff', 'nle_source', 'solver', 'storage',
+            'wleb_prune', 'drop_tolerance', 'width_table', 'switch_cutoff', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter', 'solver_restart', 'solver_block_size', 'solver_info'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
@@ -494,7 +494,7 @@ class _Continuum:
              radii=None, scheme=None, isovalue=None, nonelectrostatic=None,
              width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
-             solver_block_size=64):
+             solver_block_size=64, wleb_prune=None, drop_tolerance=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -554,6 +554,8 @@ class _Continuum:
                 raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
             from ._cpcm_widths import scale
             scale(width_table, gen_grid.LEBEDEV_ORDER[lebedev_order], switch_cutoff)
+        drop._pruning(wleb_prune, drop_tolerance, scheme, cavity)
+        self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
         self.width_table, self.switch_cutoff = width_table, switch_cutoff
         self.radii, self.scheme, self.isovalue = radii, scheme, isovalue
         if isinstance(nonelectrostatic, str):
@@ -570,7 +572,7 @@ class _Continuum:
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
-            'nle_source', 'solver', 'storage', 'solver_tol', 'solver_maxiter',
+            'wleb_prune', 'drop_tolerance', 'nle_source', 'solver', 'storage', 'solver_tol', 'solver_maxiter',
             'solver_restart', 'solver_block_size')})
 
     def reset(self, mol=None):
@@ -632,7 +634,8 @@ class _Continuum:
             self.mol, ng, method=self.surface_discretization_method, table=self.radii_table,
             scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
             scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=self._xp,
-            width_table=self.width_table, switch_cutoff=self.switch_cutoff)
+            width_table=self.width_table, switch_cutoff=self.switch_cutoff,
+            wleb_prune=self.wleb_prune, drop_tolerance=self.drop_tolerance)
 
     def build(self, ng=None):
         if self.frozen:
@@ -1073,6 +1076,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         with energy (Eh) and, on request, gradient (Eh/bohr, atoms by 3).
         These terms enter the solvent energy and are cleared on reset.
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
+    wleb_prune : explicit ORCA7 angular pruning level 0 to 5 on DROP or ISODENSITY.
+        None keeps the original area screening. See drop.build.
+    drop_tolerance : ORCA7 level-0 numerical cutoff parameter (default 1.e-10).
     scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
         see ``drop.SCHEMES``.
     lebedev_order (29, 302 points), vdw_scale (1.2), r_probe (Angstrom),

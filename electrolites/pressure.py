@@ -86,11 +86,13 @@ class Pressure(lib.StreamObject):
     """
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
-             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme', 'isovalue'}
+             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme', 'isovalue', 'wleb_prune',
+             'drop_tolerance'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
-                 suppress_negative=False, blend=None, scheme=None, isovalue=None):
+                 suppress_negative=False, blend=None, scheme=None, isovalue=None,
+                 wleb_prune=None, drop_tolerance=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
@@ -114,6 +116,8 @@ class Pressure(lib.StreamObject):
         if not isinstance(suppress_negative, (bool, np.bool_)):
             raise ValueError('suppress_negative must be a boolean')
         self.suppress_negative = bool(suppress_negative)
+        drop._pruning(wleb_prune, drop_tolerance, scheme, surface_discretization_method)
+        self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
         self.blend, self.scheme, self.isovalue = blend, scheme, isovalue
         self.reset()
 
@@ -135,6 +139,7 @@ class Pressure(lib.StreamObject):
                 self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order],
                 method=self.surface_discretization_method, table=self.radii_table,
                 scale=self.vdw_scale, probe=self.r_probe, blend=self.blend,
+                wleb_prune=self.wleb_prune, drop_tolerance=self.drop_tolerance,
                 scheme=self.scheme, dm=dm, rho0=self.isovalue, xp=array_module(dm))
         self.surface = surface
         area = surface['area']
@@ -157,7 +162,8 @@ class Pressure(lib.StreamObject):
         blend = None if self.blend is None else tuple(self.blend)
         return (self.mol.atom_coords().tobytes(), self.gostshyp, self.pv, self.suppress_negative,
                 self.surface_discretization_method.upper(), self.lebedev_order, self.vdw_scale,
-                self.r_probe, table, blend, self.scheme, self.isovalue)
+                self.r_probe, table, blend, self.scheme, self.isovalue,
+                self.wleb_prune, self.drop_tolerance)
 
     # ---- cavity work ----------------------------------------------------
     def volume(self):
@@ -521,7 +527,8 @@ class SCFWithPressure:
                      radii_table=m.radii_table, lebedev_order=m.lebedev_order,
                      surface_discretization_method=m.surface_discretization_method,
                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
-                     isovalue=m.isovalue)
+                     isovalue=m.isovalue, wleb_prune=m.wleb_prune,
+                     drop_tolerance=m.drop_tolerance)
         out._pressure_reference = self._pressure_reference
         return out
 
@@ -612,7 +619,8 @@ def attach(mf, gostshyp=0., pv=0., **settings):
         if getattr(solvent, 'radii', None) is not None:
             raise NotImplementedError('no pressure model on geometry-dependent radii')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
-                    'surface_discretization_method', 'blend', 'scheme', 'isovalue'):
+                    'surface_discretization_method', 'blend', 'scheme', 'isovalue',
+                    'wleb_prune', 'drop_tolerance'):
             shared = getattr(solvent, key, None)
             if key in settings and settings[key] is not shared:
                 if not np.array_equal(settings[key], shared):

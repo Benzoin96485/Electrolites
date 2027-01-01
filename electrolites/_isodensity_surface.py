@@ -254,6 +254,7 @@ def projected(level, idx, state, a, f, w0, ng, field):
     r = projection._project(level, xyz, br['lam'][rows], a, field)
     normal, phi, jac, gate, curvature = projection._geometry(
         level, a, r, br['u'][rows], scheme, field, curvature=True)
+    gate = projection._pruned_gate(jac, gate, state, rows, w0[br['anchor'][rows]])
     share = projection._shares(phi, gate, k, scheme)
     width_area = jac*w0[br['anchor'][rows]]
     if 'tau' in scheme:
@@ -261,9 +262,10 @@ def projected(level, idx, state, a, f, w0, ng, field):
     else:
         f *= share
     area = width_area*f
-    _near_cutoff(area.v, drop.CUTOFF)
+    cutoff = state['pruning'].threshold(br['radius'][rows])
+    _near_cutoff(area.v, cutoff)
     keep = state['kept'][rows]
-    if not np.array_equal(keep, area.v > drop.CUTOFF):
+    if not np.array_equal(keep, area.v > cutoff):
         raise ValueError('inconsistent isodensity branch screening')
     if 'window' in scheme and k > 1 and np.any((~keep) & (gate.v > 0.)):
         raise ValueError('a pruned DROP branch affects another composited weight')
@@ -334,7 +336,8 @@ class SurfaceResponse:
             raise ValueError('stale isodensity surface geometry')
         if not np.isfinite(max_memory) or max_memory <= 0.:
             raise ValueError('max_memory must be positive and finite')
-        w0, xi0, active = projection._anchors(level, surface['ng'])
+        surface._check_pruning()
+        w0, xi0, active = projection._anchors(level, surface['ng'], st['pruning'])
         br = st['branches']
         present = np.union1d(br['anchor'], st['closed_anchors'])
         if not np.array_equal(present, active):

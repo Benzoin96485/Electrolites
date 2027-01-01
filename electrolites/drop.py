@@ -7,6 +7,8 @@ switching factors, Gaussian exponents and curvatures; ``Surface.pullback``
 turns derivatives with respect to these into nuclear derivatives.
 Equations: ``docs/M3_MOIST.md``.
 """
+from dataclasses import dataclass
+
 import numpy as np
 from pyscf.data import radii as tables
 from pyscf.data.elements import charge as nuclear_charge
@@ -35,6 +37,60 @@ SCHEMES = {
 FAINT = 1e-12
 #: points with a smaller area (bohr^2) are dropped
 CUTOFF = 5e-12
+
+
+@dataclass(frozen=True)
+class _Pruning:
+    """Angular cutoffs in MOIST 1.x, or the legacy area cutoff when unset."""
+
+    level: int | None
+    cutoff: float
+
+    def threshold(self, radii):
+        return CUTOFF if self.level is None else self.cutoff*radii**2
+
+    def switch(self, x):
+        """MOIST 1.x weight bump and its first two angular derivatives.
+
+        Its exponent and prefactor (2 and 1) differ from the projection
+        gates. Evaluate only the nonsaturated part of the sigmoid.
+        """
+        width = 99.*self.cutoff
+        t = (np.asarray(x)-self.cutoff)/width
+        p = np.asarray(t >= .5, dtype=float)
+        dp, d2p = np.zeros_like(p), np.zeros_like(p)
+        # Beyond these bounds exp(-abs(u^-2-v^-2)) underflows in double precision.
+        active = (t > .03) & (t < .97)
+        u, v = t[active], 1.-t[active]
+        a = u**-2-v**-2
+        z = np.exp(-abs(a))
+        q = np.where(a > 0., z, 1.)/(1.+z)
+        slope = 2.*(u**-3+v**-3)/width
+        curve = 6.*(v**-4-u**-4)/width**2
+        p[active] = q
+        dp[active] = z/(1.+z)**2*slope
+        d2p[active] = z/(1.+z)**2*((1.-2.*q)*slope**2+curve)
+        return p, dp, d2p
+
+
+def _pruning(wleb_prune, drop_tolerance, scheme, cavity='DROP'):
+    if wleb_prune is None:
+        if drop_tolerance is not None:
+            raise ValueError('drop_tolerance requires explicit wleb_prune=0')
+        return _Pruning(None, CUTOFF)
+    if (isinstance(wleb_prune, (bool, np.bool_))
+            or not isinstance(wleb_prune, (int, np.integer)) or wleb_prune not in range(6)):
+        raise ValueError('wleb_prune must be an integer from 0 to 5')
+    if cavity.upper() not in ('DROP', 'ISODENSITY') or scheme != 'ORCA7':
+        raise ValueError('wleb_prune requires the ORCA7 scheme on DROP or ISODENSITY')
+    if wleb_prune:
+        if drop_tolerance is not None:
+            raise ValueError('drop_tolerance only sets the cutoff for wleb_prune=0')
+        return _Pruning(int(wleb_prune), 10.**(2*int(wleb_prune)-14))
+    tol = 1.e-10 if drop_tolerance is None else float(drop_tolerance)
+    if not 0. < .05*tol < np.inf:
+        raise ValueError('drop_tolerance must be positive and finite')
+    return _Pruning(0, .05*tol)
 
 
 def smoothstep(x, off, on, *, second=False, third=False, fourth=False):
@@ -309,6 +365,31 @@ def _share(x, g):
     return w, dx, dg
 
 
+def _families(row):
+    """Group sorted stationary points by the number of branches per anchor."""
+    first = np.flatnonzero(np.r_[True, row[1:] != row[:-1]]) if len(row) else np.zeros(0, int)
+    number = np.diff(np.r_[first, len(row)])
+    for n in np.unique(number):
+        yield first[number == n][:, None]+np.arange(n)
+
+
+def _select_branches(row, phi, tau, cutoff):
+    """Screen siblings on the initial softmax. Recompute shares after selection."""
+    keep = np.ones(len(row), dtype=bool)
+    margin = np.inf
+    for idx in _families(row):
+        if idx.shape[1] == 1:
+            continue
+        x = phi[idx]
+        soft = np.exp((x.min(axis=1, keepdims=True)-x)/tau)
+        soft /= soft.sum(axis=1, keepdims=True)
+        margin = min(margin, float(abs(soft-cutoff).min()/cutoff))
+        mask = soft > cutoff
+        mask[np.arange(len(mask)), soft.argmax(axis=1)] = True
+        keep[idx] = mask
+    return keep, margin
+
+
 def _softmax(phi, g, tau):
     """Gates times the softmax of -phi/tau; arguments and result as in ``_share``."""
     soft = np.exp((phi.min(axis=1, keepdims=True)-phi)/tau)
@@ -410,6 +491,18 @@ class Surface(Spheres):
     Lebedev points, so equal numbers mark the branches of one anchor.
     """
 
+    @property
+    def pruning_info(self):
+        """Counts and relative distances to hard cutoffs, including rejected points."""
+        return self._state['pruning_info'].copy()
+
+    def _check_pruning(self):
+        """Reject discrete choices at the requested angular cutoffs."""
+        info = self._state['pruning_info']
+        if info['level'] is not None and min(info['anchor_margin'], info['branch_margin'],
+                                             info['projection_margin']) <= 1.e-6:
+            raise ValueError('DROP surface point selection is at a hard cutoff')
+
     def adjoint(self, coords=None, normals=None, area=None, switch=None, exponent=None,
                 curvature=None, radii=True):
         """Derivatives of a function of the surface for the atoms (atoms, 3) and radii (atoms,).
@@ -433,6 +526,7 @@ class Surface(Spheres):
         """Derivatives at a fixed level set for atoms and radii, and those for the level set
         as a list of points with weights of S, its gradient and its Hessian."""
         st, level = self._state, self._level
+        self._check_pruning()
         n = len(self['area'])
         zero = np.zeros(n)
         r1 = np.zeros((n, 3)) if coords is None else np.array(coords, dtype=float)
@@ -493,8 +587,9 @@ class Surface(Spheres):
         p1 = g1[1]*(.5*tr-np.sign(p)*q)+g1[3]*np.sign(p)
         t1 += g1[1]*(.5*p-.25*abs(p)*tr/safe)
         det1 = g1[1]*.5*abs(p)/safe
-        cos1 = g1[2]+w1*w/st['cos']
-        jac1 = -w1*w/jac
+        angular = w1*w*st.get('area_slope', 1.)
+        cos1 = g1[2]+angular/st['cos']
+        jac1 = -angular/jac
         p1 += jac1*(tr+2.*p*det)
         t1 += jac1*p
         det1 += jac1*p*p
@@ -531,7 +626,8 @@ class Surface(Spheres):
         return out, rad1, weights
 
 
-def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=False):
+def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=False,
+             pruning=None, info=None):
     """Lebedev points of all spheres with their switching factors."""
     natm, ng = len(level.radii), len(sphere)
     owner = np.repeat(np.arange(natm), ng)
@@ -552,12 +648,16 @@ def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=
         fac = 1.-.5*(erf(x*(level.radii-rho))+erf(x*(level.radii+rho)))
         fac[owner[b, None] == np.arange(natm)] = 1.
         f[b] = np.maximum(fac, 0.).prod(axis=1)
-    keep = f*w0 > CUTOFF if switch_cutoff is None else f >= switch_cutoff
+    cutoff = CUTOFF if pruning is None else pruning.threshold(rad)
+    keep = f*w0 > cutoff if switch_cutoff is None else f >= switch_cutoff
     index = np.flatnonzero(keep)
-    if audit:
+    if audit or info is not None:
         # Include rejected anchors when assessing proximity to a hard cutoff.
-        value, threshold = (f*w0, CUTOFF) if switch_cutoff is None else (f, switch_cutoff)
-        return index, float(np.abs(value-threshold).min()/threshold)
+        value, threshold = (f*w0, cutoff) if switch_cutoff is None else (f, switch_cutoff)
+        margin = float((np.abs(value-threshold)/threshold).min())
+        if audit:
+            return index, margin
+        info.update(anchors=len(keep), retained_anchors=len(index), anchor_margin=margin)
     return index, owner[keep], u[keep], a[keep], w0[keep], xi[keep], f[keep]
 
 
@@ -585,7 +685,7 @@ def _evaluate(level, a, u, r, lam, scheme):
 
 
 def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, tol=1e-11,
-          scheme='DROP'):
+          scheme='DROP', wleb_prune=None, drop_tolerance=None):
     """Build the SvdW-DROP surface of spheres (bohr).
 
     points : Lebedev points per sphere.
@@ -593,9 +693,14 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
     spacing : lattice (bohr) that supplies starting points for further
         projections of an anchor in concave regions.
     scheme : treatment of anchors with several projections, a key of ``SCHEMES``.
+    wleb_prune : explicit ORCA7 angular filtering level 0 to 5, or None
+        for the original area mask. Zero disables the smooth switch.
+    drop_tolerance : numerical tolerance controlling the level-0 angular
+        cutoff (default 1e-10). The projection solver uses tol separately.
     """
     centers, radii = checked(centers, radii)
-    return project(SvdW(centers, radii, *blend), points, spacing=spacing, tol=tol, scheme=scheme)
+    return project(SvdW(centers, radii, *blend), points, spacing=spacing, tol=tol,
+                   scheme=scheme, wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
 
 
 def checked(centers, radii):
@@ -609,7 +714,8 @@ def checked(centers, radii):
     return centers, radii
 
 
-def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
+def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP',
+            wleb_prune=None, drop_tolerance=None):
     """Surface S = 0 of a level set such as ``SvdW``; arguments as in ``build``."""
     if scheme not in SCHEMES:
         raise ValueError(f'the scheme must be one of {", ".join(SCHEMES)}')
@@ -617,8 +723,13 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
         raise ValueError('no Gaussian exponent for this number of Lebedev points')
     if not .05 <= spacing <= 1.:
         raise ValueError('the lattice spacing must be between 0.05 and 1 bohr')
+    pruning = _pruning(wleb_prune, drop_tolerance, scheme)
     scheme, centers, radii = SCHEMES[scheme], level.centers, level.radii
-    index, owner, u, a, w0, xi0, fa = _anchors(level, gen_grid.MakeAngularGrid(points))
+    info = dict(level=pruning.level, cutoff=pruning.cutoff)
+    index, owner, u, a, w0, xi0, fa = _anchors(
+        level, gen_grid.MakeAngularGrid(points), pruning=pruning, info=info)
+    if not len(a):
+        raise RuntimeError('the cavity has no surface anchors')
 
     r, lam, ok = _project(level, a, a, tol)
     row = np.flatnonzero(ok)
@@ -679,25 +790,44 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
         # Distinguish that smooth removal from a failed projection.
         closed = np.unique(index[row[keep & (geo['gate'] == 0.)]])
         keep &= geo['gate'] > 0.
+    # MOIST 1.x tests the bare softmax probabilities and renormalizes only
+    # the selected siblings. Closed gates can still affect the denominator.
+    info.update(branch_margin=np.inf, removed_siblings=0)
+    if pruning.level is not None:
+        selected, margin = _select_branches(row[keep], geo['x'][keep], scheme['tau'],
+                                            pruning.cutoff)
+        info.update(branch_margin=margin, removed_siblings=int((~selected).sum()))
+        keep[keep] = selected
     row, r = row[keep], r[keep]
     geo = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
+    bare = w0[row]*abs(geo['cos'])/geo['jac']
+    rad = radii[owner[row]]
+    if pruning.level:
+        # MOIST 1.x switches the projected angular weight including the
+        # geometric gate, before either softmax sharing or iSwiG screening.
+        x = bare*geo['gate']/rad**2
+        p, dp, _ = pruning.switch(x)
+        geo['gate'] *= p
+        geo['slopes'] *= p+x*dp
+        # Log slope for the projection Jacobian. Angular weights exclude R^2.
+        geo['area_slope'] = np.divide(p+x*dp, p, out=np.zeros_like(p), where=p > 0.)
     weight = np.zeros(len(row))
-    first = np.flatnonzero(np.r_[True, row[1:] != row[:-1]]) if len(row) else np.zeros(0, int)
-    number = np.diff(np.r_[first, len(row)])
     shares = []
-    for n in np.unique(number):
-        idx = first[number == n][:, None]+np.arange(n)
+    for idx in _families(row):
         args = geo['x'][idx], geo['gate'][idx]
         weight[idx], dx, dg = _softmax(*args, scheme['tau']) if 'tau' in scheme else _share(*args)
         shares.append((idx, dx, dg))
-    bare = w0[row]*abs(geo['cos'])/geo['jac']
     area0, switch = (bare*weight, fa[row]) if 'tau' in scheme else (bare, fa[row]*weight)
-    keep = area0*switch > CUTOFF
+    threshold = pruning.threshold(rad)
+    keep = area0*switch > threshold
     if not keep.any():
         raise RuntimeError('the cavity has no surface points')
 
+    info.update(branches=len(keep), points=int(keep.sum()),
+                projection_margin=float((abs(area0*switch-threshold)/threshold).min()))
     branches = {'r': r, 'lam': geo['lam'], 'a': a[row], 'u': u[row], 'owner': owner[row],
-                'slope': geo['slope'], 'anchor': index[row], 'area': area0*switch}
+                'slope': geo['slope'], 'anchor': index[row], 'area': area0*switch,
+                'radius': rad}
     row, r, bare, area0, switch = (v[keep] for v in (row, r, bare, area0, switch))
     state = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
     kkt = np.zeros((len(row), 4, 4))
@@ -705,7 +835,7 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
     kkt[:, :3, 3] = kkt[:, 3, :3] = state['g']
     state.update(kkt=kkt, owner=owner[row], a=a[row], u=u[row], w0=w0[row], xi0=xi0[row],
                  fa=fa[row], shares=shares, branches=branches, kept=keep, bare=bare,
-                 scheme=scheme, closed_anchors=closed)
+                 scheme=scheme, closed_anchors=closed, pruning=pruning, pruning_info=info)
     mean = .5*state['tr']
     curved = np.where(abs(mean) > 1e-12, mean, 1e-12)
     ends = np.searchsorted(state['owner'], np.arange(len(centers)+1))
@@ -738,7 +868,7 @@ def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=
 
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
                  radii=None, scheme=None, dm=None, rho0=None, xp=np,
-                 width_table='jcp2005', switch_cutoff=None):
+                 width_table='jcp2005', switch_cutoff=None, wleb_prune=None, drop_tolerance=None):
     """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
@@ -755,12 +885,14 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
     if table is None:
         table = scale*modified_Bondi+probe/tables.BOHR
     method = method.upper()
+    _pruning(wleb_prune, drop_tolerance, scheme, method)
     if (width_table != 'jcp2005' or switch_cutoff is not None) and (
             method != 'ISWIG' or radii is None):
         raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
     if method == 'DROP':
         rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
         return build(mol.atom_coords(), rad, points, scheme=scheme or 'DROP',
+                     wleb_prune=wleb_prune, drop_tolerance=drop_tolerance,
                      **({'blend': blend} if blend else {}))
     if method == 'ISODENSITY':
         from . import isodensity
@@ -769,7 +901,8 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
                              'blend nor radii per atom')
         return isodensity.build(mol, dm, [table[nuclear_charge(e)] for e in mol.elements], points,
                                 rho0=isodensity.DENSITY if rho0 is None else rho0,
-                                scheme=scheme or 'DROP', xp=xp)
+                                scheme=scheme or 'DROP', xp=xp,
+                                wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
     if method not in ('ISWIG', 'SWIG'):
         raise ValueError("the surface must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
     if blend is not None:
