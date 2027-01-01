@@ -4,6 +4,8 @@
 [Dirac–Coulomb state](M6_X2C_SPINOR.md) over arbitrary planes and
 half-spaces. `kernel` does this for the induced density at zero or
 complex frequency. Both expose the large and small components separately.
+For analytic nuclear derivatives of this complex response on fixed and
+moving planes, see [spatial Raman response](M6_SPINOR_SPATIAL_RAMAN.md).
 
 ```python
 import numpy as np
