@@ -49,6 +49,8 @@ The [correlation fit](M1_ADC_DF.md) on the GPU solver is independent of
 any SCF J/K fit. On CPU pass the parent `pyscf.adc.radc.RADC` after
 `kernel` for IP, EA, EE or prefix IP-CVS. PySCF may inherit the SCF fit.
 Set `a.density_fit(auxbasis="cc-pvdz-ri")` explicitly for a separate fit.
+For nonprefix IP-CVS on either backend, pass the parent returned by
+[`adc_charged.solve`](M3_ADC_CVS_IP_WINDOW.md).
 For neutral core singlets on CPU or GPU, pass the parent returned by
 [`adc_ee.solve(mf, 4, ncvs=1, auxbasis="cc-pvdz-ri")`](M3_ADC_CVS_SOC.md).
 `reference_fitted`, `correlation_fitted` and `backend` record the choices.

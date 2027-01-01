@@ -237,7 +237,8 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     group_degenerate=True. Include a higher buffer root. Set gradient=False
     to omit nuclear derivatives. Dipole origins are points in bohr, 'mass'
     or 'charge'. The reference='all-active' option restores MP2 core pairs
-    for CVS-EE with correlate_core=False, leaving the secular matrix fixed.
+    for CVS-IP or CVS-EE with correlate_core=False, leaving the secular
+    matrix fixed.
     """
     return _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
                     root_tol, z_tol, reference).centroid()

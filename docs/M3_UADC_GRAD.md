@@ -63,13 +63,15 @@ IP-CVS. On GPU call [`density_fit`](M1_ADC_DF.md) for the correlation
 fit independently of the SCF fit. PySCF's CPU solver may inherit a
 fit from UHF. Set `adc.density_fit(auxbasis="cc-pvdz-ri")` explicitly
 to choose a separate auxiliary basis on CPU.
+Use [`adc_charged.solve`](M3_ADC_CVS_IP_WINDOW.md) for selected
+IP-CVS holes on either backend, including unequal spin selections.
 
 ## Reading the result
 
 - `energy = reference_energy + omega`, with `reference_energy` equal to
   the UHF energy plus the MP2 correlation energy. For attachment the
   sign of `omega` is $E(N+1)-E(N)$, the negative of the affinity.
-  For CVS-EE, `reference="solver"` matches `correlate_core`. The
+  For CVS-EE and CVS-IP, `reference="solver"` matches `correlate_core`. The
   `"all-active"` option restores core pairs to the MP2 reference alone.
   It leaves $\omega$, its derivatives and the selected secular matrix
   unchanged. Explicit frozen orbitals remain excluded from MP2.

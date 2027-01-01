@@ -296,9 +296,13 @@ def test_bad_inputs_and_small_space():
                          ('cvs-ip', dict(core_orbitals=(5,)))]:
         with pytest.raises(ValueError):
             iv.Scanner(scf.RHF(m), sector, backend='cpu', **args)
-    for core in [((0,), (0, 1)), ((1,), (1,))]:
-        with pytest.raises(NotImplementedError, match='prefix'):
+    for core in [((0,), (0, 0)), ((1,), ()), ((0,), (4,))]:
+        with pytest.raises(ValueError, match='occupied core'):
             iv.Scanner(scf.UHF(checks.uadc_grad.radical()), 'cvs-ip', core_orbitals=core, backend='cpu')
+    with pytest.raises(ValueError, match='CVS'):
+        iv.Scanner(scf.RHF(m), 'ip', backend='cpu', correlate_core=False)
+    with pytest.raises(TypeError, match='CVS'):
+        iv.Scanner(scf.RHF(m), 'cvs-ip', core_orbitals=(0,), backend='cpu', include_double_core=0)
     with pytest.raises(ValueError, match='two UHF'):
         iv.Scanner(scf.UHF(checks.uadc_grad.radical()), 'cvs-ip', core_orbitals=(0,))
     with pytest.raises(TypeError, match='dyson_response'):

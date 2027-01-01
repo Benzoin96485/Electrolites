@@ -113,7 +113,10 @@ def masked_amplitudes(dev, eris, core_masks, compute, xp):
 
         for block, i in zip(t1[0], (a, b)):
             clear(block, i, 0)
-        for block, (i, j) in zip(t2[1], pairs):
-            clear(block, i, 0)
-            clear(block, j, 1)
+        # Charged ADC(2) uses only first-order doubles. Its PySCF
+        # placeholder for t2[1] is (None,).
+        if dev.method_type == 'ee':
+            for block, (i, j) in zip(t2[1], pairs, strict=True):
+                clear(block, i, 0)
+                clear(block, j, 1)
     return t1, t2, ladder

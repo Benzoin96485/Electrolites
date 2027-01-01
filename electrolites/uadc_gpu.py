@@ -13,7 +13,6 @@ moments and state density contractions stay on the device.
 """
 import functools
 import os
-from numbers import Integral
 from types import SimpleNamespace
 
 import cupy as cp
@@ -21,6 +20,7 @@ import numpy as np
 from pyscf import df, lib, scf
 from pyscf.lib import logger
 from . import _adc_df, _adc_symmetric
+from ._uadc_space import _blocks, _integer
 
 __all__ = ['UADC']
 
@@ -40,10 +40,6 @@ def _equations():
     opts['uadc_amplitudes'] = amp
     return amp, {k: _transplant(m, opts) for k, m in
                  (('ip', uadc_ip), ('ea', uadc_ea), ('ee', uadc_ee))}
-
-
-def _integer(x):
-    return isinstance(x, Integral) and not isinstance(x, (bool, np.bool_))
 
 
 def _masks(frozen, occ):
@@ -71,19 +67,6 @@ def _masks(frozen, occ):
             raise ValueError('each spin needs active occupied and virtual orbitals')
         masks.append(mask)
     return tuple(masks)
-
-
-def _blocks(kind, occ, vir):
-    """PySCF vector order. IP/EA sectors are (a,aaa,bab), (b,aba,bbb)."""
-    def pairs(n):
-        return n*(n-1)//2
-
-    if kind == 'ee':
-        i, j = occ
-        a, b = vir
-        return i*a, j*b, pairs(i)*pairs(a), i*j*a*b, pairs(j)*pairs(b)
-    (i, j), (a, b) = (occ, vir) if kind == 'ip' else (vir, occ)
-    return i, j, pairs(i)*a, i*j*b, i*j*a, pairs(j)*b
 
 
 def _device_transform(adc):
