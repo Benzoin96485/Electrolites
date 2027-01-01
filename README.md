@@ -550,6 +550,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Excited-state pressure Hessians](docs/M3_PRESSURE_TD_HESSIAN.md) | `pressure_td_hessian.analyze`, `path`, `vibrational` [E] | RHF, RKS, UHF and UKS. Nuclear, static-field, pressure and dielectric second derivatives, IR and pressure-dependent observables. |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies, gradients and [analytic Hessians](docs/M3_PRESSURE_HESSIAN.md) on CPU and GPU. Retain negative amplitudes by default or set `suppress_negative=True` |
 | [Canonical CCSD in PCM and SMD](docs/M3_CC_PCM.md) | `cc_pcm.CCSD` [E] | RHF or UHF, PTE through PTED, densities, relaxed dipoles and analytic gradients |
+| [DLPNO-CCSD(T) in PCM and SMD](docs/M5_DLPNO_PCM.md) | `dlpno_pcm.kernel` [E] | RHF, ROHF or UHF/QRO, PTE, PTE(S) and PTES, energies only |
 | [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |

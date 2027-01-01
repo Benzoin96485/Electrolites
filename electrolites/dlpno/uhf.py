@@ -34,7 +34,8 @@ import cupyx.scipy.linalg as cpla
 from pyscf import df, scf
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.ref_uhf import _frozen_core, _reference_fock, qro
+from electrolites.dlpno.ref_uhf import (_frozen_core, _reference_fock, _refuse_solvent,
+                                         qro)
 from electrolites.dlpno.ref_uhf2 import RefUDLPNO2
 from electrolites.dlpno.dfints import BlockQ, DFInts, ExtDomains
 from electrolites.dlpno.ragged import Layout, Ragged, padded, op
@@ -96,6 +97,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
     def setup(self):
         t = time.perf_counter()
         mf, mol, opt = self.mf, self.mol, self.opt
+        _refuse_solvent(mf)
         S = su.asnumpy(mf.get_ovlp())
         if self.reference == 'qro':
             C, nd, ns = qro(mf, qro_fock=self.qro_fock)
