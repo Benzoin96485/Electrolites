@@ -7,6 +7,8 @@ from these surfaces gives signed Franck–Condon amplitudes, thermally
 populated lines and broadened **one-electron spectral weight**. The model
 has no outgoing electron, light–matter matrix element or absolute
 photoionization or electron-capture cross section.
+For a vertical calculation with a checked window of complete energy
+groups, see [removal and addition poles](M3_ADC_CHARGED.md).
 
 ## Optimize both minima and compute a band
 

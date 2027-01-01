@@ -256,7 +256,7 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
     return result
 
 
-def _audit(adc, counter, margin, options, nroots=None):
+def _audit(adc, counter, margin, options, nroots=None, *, outer_dimension=None):
     """Bracket each resolved group and compare both cumulative counts."""
     if (not isinstance(margin, Real) or isinstance(margin, bool)
             or not np.isfinite(margin) or margin <= 0.):
@@ -277,12 +277,25 @@ def _audit(adc, counter, margin, options, nroots=None):
         starts, stops = starts[:groups], stops[:groups]
         order = order[:stops[-1]]
     bounds = np.column_stack((e[starts]-margin, e[stops-1]+margin))
-    info = counter(adc, bounds.ravel(), **options)
+    cuts = bounds.ravel()
+    outer = {}
+    if outer_dimension is not None and len(order) < outer_dimension:
+        # The last, unobserved neighbour might be outside the enclosure
+        # but still overlap the final group. Bracket the grouping distance
+        # in the same integral transform and Schur sweep as the enclosures.
+        cuts = np.r_[cuts, cuts[-1]+margin]
+        info = counter(adc, cuts, **options)
+        outer = dict(edge=cuts[-1], edge_count=int(info['count'][-1]))
+        info = {key: value[:-1] if isinstance(value, np.ndarray) else value
+                for key, value in info.items()}
+    else:
+        info = counter(adc, cuts, **options)
     observed = info['count'].reshape(-1, 2)
     expected = np.column_stack((starts, stops))
     matches = (expected == observed).all(axis=1)
-    return dict(complete=bool(matches.all()), order=order, bounds=bounds, matches=matches,
-                expected=expected, observed=observed, counts=info)
+    complete = bool(matches.all() and outer.get('edge_count', len(order)) == len(order))
+    return dict(complete=complete, order=order, bounds=bounds, matches=matches,
+                expected=expected, observed=observed, counts=info, **outer)
 
 
 def audit(adc, *, margin=1.e-6, nroots=None, **kwargs):
