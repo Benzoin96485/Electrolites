@@ -17,6 +17,8 @@ coherent RIXS without selecting intermediate eigenvectors.
 For common widths in both spaces use
 [two full propagators](M3_ADC_RIXS_FINAL_RESOLVENT.md) to include all
 valence singlet final states.
+For the full active singlet intermediate space, including the crossed
+time ordering, see [electronic Raman scattering](M3_ADC_LIGHT_SCATTERING.md).
 
 ## Oxygen K edge of water
 

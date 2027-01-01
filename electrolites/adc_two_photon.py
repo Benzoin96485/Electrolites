@@ -134,8 +134,18 @@ def _recover(system, shifts, solution):
     return x
 
 
-def _transition(system, vectors, shifts, index):
-    """Contract a complex response ket with the subtracted ISR operator."""
+def _project(system, vectors, shifts, select):
+    """Blockwise elastic and excited dipoles with the response index first.
+
+    select(k) lists the final rows needed at shift k. This keeps a
+    scattering scan from projecting every emission shift onto every state.
+    """
+    if vectors is None:
+        for a, b in lib.prange(0, len(shifts), system.batch_size):
+            elastic, errors, _ = system.solve(shifts[a:b])
+            for k in range(a, b):
+                yield k, elastic[k-a, 0], errors[k-a], {}
+        return
     xp = array_module(system.a)
     es = system.es
     c, s, t = esa._reference(es, xp, True, vectors)
@@ -148,24 +158,38 @@ def _transition(system, vectors, shifts, index):
         u, d = esa._unpack(column, shapes, True, xp)
         return esa._root(u, d, t, metric, xp)
 
-    out = xp.full((len(vectors), 2, 3, 3), xp.nan, dtype=complex)
-    errors = np.empty(len(shifts))
     for a, b in lib.prange(0, len(shifts), system.batch_size):
-        _, errors[a:b], solution = system.solve(shifts[a:b])
+        elastic, errors, solution = system.solve(shifts[a:b])
         response = _recover(system, shifts[a:b], solution)
         for k, columns in enumerate(response, a):
             incoming = [root(u) for u in columns]
-            for j in np.flatnonzero(np.any(index == k, axis=1)):
+            rows = {}
+            for j in select(k):
                 final = root(xp.asarray(vectors[j]))
                 values = []
                 for initial in incoming:
                     aa, bb = esa._pair(final, initial, t, s, xp)
                     values.append(xp.einsum('aij,ij->a', r, aa+bb))
-                matrix = xp.stack(values)
-                if index[j, 0] == k:
-                    out[j, 0] = matrix
-                if index[j, 1] == k:
-                    out[j, 1] = matrix.T
+                rows[j] = xp.stack(values)
+            yield k, elastic[k-a, 0], errors[k-a], rows
+
+
+def _transition(system, vectors, shifts, index):
+    """Contract a complex response ket with the subtracted ISR operator."""
+    xp = array_module(system.a)
+    out = xp.full((len(vectors), 2, 3, 3), xp.nan, dtype=complex)
+    errors = np.empty(len(shifts))
+
+    def select(k):
+        return np.flatnonzero(np.any(index == k, axis=1))
+
+    for k, _, residual, rows in _project(system, vectors, shifts, select):
+        errors[k] = residual
+        for j, matrix in rows.items():
+            if index[j, 0] == k:
+                out[j, 0] = matrix
+            if index[j, 1] == k:
+                out[j, 1] = matrix.T
     out = host(out)
     if not np.isfinite(out).all():
         raise ArithmeticError('nonfinite two-photon transition tensor')
