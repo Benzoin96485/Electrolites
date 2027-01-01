@@ -506,6 +506,16 @@ class GFN:
         from .gfn_hyper import analyze
         return analyze(self, **options).beta
 
+    def ir_response(self, **options):
+        """Analytic Cartesian solute dipole derivatives, in electrons."""
+        from .gfn_ir import analyze
+        return analyze(self, **options)
+
+    def ir_spectrum(self, hessian=None, **options):
+        """Project IR intensities on supplied or numerical harmonic modes."""
+        from .gfn_ir import vibrational
+        return vibrational(self, hessian, **options)
+
     def dipole(self, origin=None):
         """Dipole in e bohr about field_origin or a specified point in bohr."""
         self._check()

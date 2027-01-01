@@ -40,7 +40,7 @@ def _solid(v):
     return torch.stack(terms, -1)
 
 
-def _reaction(model, radius):
+def _reaction(model, radius, *, with_mask=False):
     """Conductor reaction potentials at all sites for unit atomic charges."""
     grid = model.value(MakeAngularGrid(110))
     nodes, weight = grid[:, :3], 4*pi*grid[:, 3]
@@ -67,7 +67,8 @@ def _reaction(model, radius):
     coupling[i, j] = blocks
     lhs = torch.eye(n*nh, **model.opts)-coupling.transpose(1, 2).reshape(n*nh, n*nh)
     amplitudes = torch.linalg.solve(lhs, rhs.reshape(n*nh, n))
-    return amplitudes[::nh]/sqrt(4*pi)
+    result = amplitudes[::nh]/sqrt(4*pi)
+    return (result, cover > 1.) if with_mask else result
 
 
 class COSMO:
@@ -78,11 +79,13 @@ class COSMO:
         z = model.z-1
         eps, scale = params['alpb'][:2]
         radius = model.value(params['radii'])[z]/_BOHR
-        response = _reaction(model, scale*radius)
+        response, overlap = _reaction(model, scale*radius, with_mask=True)
         # The discrete system is nonsymmetric. The variation with charge
         # contains the direct and transpose responses at every SCC step.
         self.matrix = (.5*(1-1/eps))*(response+response.T)
-        self.surface = _surface(model, radius+params['cds'][0]/_BOHR)
+        self.surface, mask = _surface(model, radius+params['cds'][0]/_BOHR, with_mask=True)
+        self.surface_masks = {'solvent-accessible area cutoff': mask,
+                              'COSMO overlap normalization': overlap}
         tension = model.value(params['cds'][1:95])[z]
         self.classical = {'cavity': 1.e-5*(self.surface@tension)}
 
