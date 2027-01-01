@@ -41,6 +41,15 @@ def _isolated_ee(es, indices):
             raise ValueError('state populations require isolated EE roots')
 
 
+def _root_norm(es, vector):
+    """Use the same EE metric as the physical solver for host residuals."""
+    if es.method_type != 'ee':
+        return np.linalg.norm(vector)
+    o, v = es._nocc, es._nvir
+    d = vector[o*v:].reshape(o, o, v, v)
+    return np.sqrt(np.vdot(vector, vector).real-.5*np.vdot(d, d.swapaxes(2, 3)).real)
+
+
 def _check_roots(es, indices):
     if not np.isfinite(es.tol_residual) or es.tol_residual <= 0.:
         raise ValueError('use a finite positive ADC residual tolerance')
@@ -71,9 +80,12 @@ def _check_roots(es, indices):
             v = es.U[:, i]
             error = action(v.copy()) - es.E[i]*v
             if space is not None:
-                error = space.projected_residual(v, error)
-            residual = np.linalg.norm(error)
-            if not np.isfinite(residual) or residual > es.tol_residual * max(1., np.linalg.norm(v)):
+                # The projected residual has already been reduced to
+                # orthonormal coordinates.
+                residual = np.linalg.norm(space.projected_residual(v, error))
+            else:
+                residual = _root_norm(es, error)
+            if not np.isfinite(residual) or residual > es.tol_residual * max(1., _root_norm(es, v)):
                 raise RuntimeError('requested ADC root exceeds the residual tolerance')
 
 

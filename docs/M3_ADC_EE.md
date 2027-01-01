@@ -3,7 +3,8 @@
 `adc_ee.solve` returns a completed EE-ADC(2) parent. Its energies,
 column eigenvectors, length oscillator strengths and MO transition
 blocks are `E`, `U`, `P` and `X`. Pass the parent to [optical
-analysis](M3_ADC_OPS.md), [core-state construction](M3_ADC_CORE_VALENCE.md),
+analysis](M3_ADC_OPS.md), [spin configuration tables](M3_ADC_CONFIGURATIONS.md),
+[core-state construction](M3_ADC_CORE_VALENCE.md),
 or [RHF](M3_RADC_GRAD.md) and [UHF derivatives](M3_UADC_GRAD.md).
 Choose [CIS-guided Davidson](M3_ADC_CIS_UPDATE.md) with `solver="davidson"`
 to control the initial singles, update diagonal and convergence test.

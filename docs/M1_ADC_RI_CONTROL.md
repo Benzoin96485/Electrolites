@@ -6,6 +6,9 @@ ORCA excitation exceeds the Hermitian intermediate-state result by
 one of its terms predicts the shift**. This observation also holds for
 eight further geometries and for exact-product helium. A test of
 right-hand amplitudes distinguishes the order of multiplication.
+The [configuration analysis](M3_ADC_CONFIGURATIONS.md) extends that
+comparison to both single and double labels in the nine-root manual
+example and eight helium basis sets.
 
 This is evidence about numerical output. We cannot identify a specific
 internal ORCA contraction, and other effective operators could give the
