@@ -58,11 +58,15 @@ def _seeds(diag, blocks, nroots, xp):
 
 
 def solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, xp, nsingles=None,
-                dense_limit=512):
+                dense_limit=512, cis=None):
     """Lowest roots in one symmetric block. Rows hold trial vectors."""
     controls = getattr(adc, '_adc_solver', None)
     if controls is not None:
-        from . import _adc_lanczos, _adc_rootwise
+        from . import _adc_davidson, _adc_lanczos, _adc_rootwise
+        if isinstance(controls, _adc_davidson.Davidson):
+            if nsingles is None:
+                nsingles = sum(blocks[:2])
+            return _adc_davidson.solve(adc, sigma, diag, nroots, guess, controls, xp, nsingles, cis)
         if isinstance(controls, _adc_rootwise.Rootwise):
             result = _adc_rootwise.solve(adc, sigma, diag, nroots, guess, controls, xp)
             info = adc.rootwise_info

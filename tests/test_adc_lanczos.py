@@ -114,7 +114,7 @@ def water():
     return radc_triplet.reference()
 
 
-@pytest.mark.parametrize('bad', ['davidson', 'other', 1, False, None, {}])
+@pytest.mark.parametrize('bad', ['Davidson', 'other', 1, False, None, {}])
 def test_invalid_solver(water, bad):
     with pytest.raises(ValueError, match='solver'):
         adc_ee.solve(water, solver=bad)

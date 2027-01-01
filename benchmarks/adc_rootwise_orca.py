@@ -38,7 +38,7 @@ def inputs():
                     yield case+f'_off{n}', off.replace('NRoots 3', f'NRoots {n}')
 
 
-def _batch(block):
+def _iterations(block):
     table = block.partition('Iter    Delta-E          Residual')[2]
     # Some CO Davidson iterations echo the entire line after a warning.
     # Coalesce only exact copies, including the timing and both numbers.
@@ -52,8 +52,14 @@ def _batch(block):
     lines = re.findall(r'^\s*(\d+)\s+[\d.Ee+-]+\s+([\d.Ee+-]+)\s+[\d.]+\s*$', table, re.M)
     ri._require(lines and [int(i) for i, _ in lines] == list(range(len(lines))),
                 'missing or repeated iteration')
+    return table, lines, repeats
+
+
+def _batch(block):
+    table, lines, repeats = _iterations(block)
     ends = [label for marker, label in (
         ('EOM iterations have converged', 'ok'), ('EOM iterations have NOT converged', 'limit'),
+        ('Diagonalization failed with error code: -5', 'diagonal'),
         ('Error, in SVD compression', 'svd')) if marker in table]
     ri._require(len(ends) == 1, 'ambiguous batch end')
     result = dict(status=ends[0], steps=len(lines), residual=float(lines[-1][-1]))
@@ -137,7 +143,8 @@ def _validate(rows, expected, *, target_order=False):
         ri._require(row['homing'] == ('off' if 'RootHoming false' in text else 'on')
                     and row['nroots'] == n, 'incorrect homing or window size')
         ri._require(row['mode'] == mode and row['solver'] == solver, 'incorrect dispatch')
-        ri._require(row['ndav'] == (3 if 'NDav 3' in text else 40)
+        ndav = re.search(r'\bNDav\s+(\d+)', text)
+        ri._require(row['ndav'] == (int(ndav[1]) if ndav else 40)
                     and row['cis_guess'] >= 3 and row['threshold'] == 1.e-8, 'bad controls')
         batches = row['batches']
         count = n if rootwise else 1
@@ -152,7 +159,8 @@ def _validate(rows, expected, *, target_order=False):
                         'invalid complex iteration echoes')
             ri._require((status == 'ok' and res < row['threshold'])
                         or (status == 'limit' and steps == cycles and res >= row['threshold'])
-                        or (status == 'svd' and index+1 == len(batches)), 'invalid batch end')
+                        or (status in ('svd', 'diagonal') and index+1 == len(batches)),
+                        'invalid batch end')
         complete = len(batches) == count and all(b['status'] == 'ok' for b in batches)
         ri._require(row['converged'] == complete and (not complete or row['normal']),
                     'incomplete ADC2 window')
