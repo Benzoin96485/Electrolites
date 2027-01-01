@@ -424,6 +424,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CIS-guided ADC(2)](docs/M3_ADC_CIS_HOMING.md) | `adc_cis_homing.select` [E] | Match singles projectors with explicit checks for unresolved character outside the window. |
 | [CIS updates in ADC](docs/M3_ADC_CIS_UPDATE.md) | `adc_ee.Davidson` [E] | Control block size, preconditioning, restarts and convergence in neutral spectra. |
 | [ADC configuration weights](docs/M3_ADC_CONFIGURATIONS.md) | `adc_configurations.analyze` [E] | Report signed amplitudes and rotation-invariant group weights in physical coordinates. |
+| [Charged ADC configurations](docs/M3_ADC_ION_CONFIGURATIONS.md) | `adc_ion_configurations.analyze` [E] | Separate main and satellite character in IP, EA and core ionization, with signed spin configurations. |
 | [Open-shell core windows](docs/M3_UADC_CVS_EE_WINDOW.md) | `adc_ee.solve` [E] | Track neutral core states with independent alpha and beta windows, including nonprefix lists. |
 | [Charged ADC(2) windows](docs/M3_ADC_CHARGED.md) | `adc_charged.solve` [E] | Resolve IP and EA poles, degenerate groups and Dyson moments for restricted and unrestricted references. |
 | [Core ionization windows](docs/M3_ADC_CVS_IP_WINDOW.md) | `adc_charged.solve` [E] | Choose separate core orbitals for each spin and include weak satellites. |
@@ -560,6 +561,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Fitted MOIST surface potentials](docs/M3_MOIST_RI_ESP.md) | `moist_ri.orca_report` [E] | Use the full-density fit for variational gradients. Replay native incremental updates with a supplied seed. |
 | [MOIST iSwiG screening](docs/M3_MOIST_ISWIG.md) | `moist.attach` [E] | Control the exposed surface by area or switching weight, also under pressure. |
 | [CFC on DROP grids](docs/M3_CFC_DROP.md) | `moist.attach` [E] | Use atomic and pair pseudo-densities for energies, gradients and Hessians under pressure. |
+| [GSOLV thermochemistry](docs/M3_MOIST_GSOLV.md) | `moist_thermo.from_frequencies` [E] | Compute solvation free energies with `moist.gsolv` using separately optimized geometries and vibrational corrections. |
 | [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
@@ -601,6 +603,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic reversal paths](docs/M3_MAGRELAX_PATHWAYS.md) | `magrelax.magnetic_pathways` [E] | Extract reversal currents and first passage times from population rates. |
 | [Quadratic spin phonons](docs/M3_MAGRELAX_QUADRATIC.md) | `magrelax.rates` [E] | Use linear and quadratic Hamiltonian derivatives for two-phonon transition rates. |
 | [Magnetic hysteresis](docs/M3_MAGRELAX_HYSTERESIS.md) | `magrelax.FieldSweep` [E] | Propagate populations and compute work, heat and magnetic reversal in a field loop. |
+| [Resonant phonon bottleneck](docs/M3_MAGRELAX_PHONON_BOTTLENECK.md) | `magrelax.PhononBottleneck` [E] | Simulate energy flow between spins, resonant vibrations and a thermal bath. |
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Dispersion interaction density and atomic partitioning](docs/M3_ADLD_DID.md), [frozen-core QRO selection](docs/HFLD_QRO.md) | `adld.local`, `adld.interaction_density`, `adld.nonlocal_vv10`, `qro_fock="spin_blocks"` for open LED or HFLD |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3 and D4 atomic and group partitions in EDA |

@@ -155,6 +155,7 @@ and a reproduction of an experiment are separate claims.
 | Fitted potentials | [Fitted MOIST surface potentials](M3_MOIST_RI_ESP.md), seeded native calculations, independent geometry differences and 30 device replays | The incremental report depends on the supplied starting density. |
 | Cavity screening | [MOIST iSwiG screening](M3_MOIST_ISWIG.md), 5246 native points and 8 numerical Hessians | The set of retained points must remain locally constant for derivatives. |
 | Fine cavity | [CFC on DROP grids](M3_CFC_DROP.md), 5748 native points, 85 gradient jobs and 11 numerical Hessians | MOIST implicit surfaces only. Original triangulation remains separate. |
+| Solvation thermochemistry | [GSOLV thermochemistry](M3_MOIST_GSOLV.md), independent partition functions, two-phase optimizations and low-frequency controls | Both phases use the same ideal-gas standard state. |
 | Angular weights | [DROP pruning](M3_DROP_PRUNING.md), 9787 surface points and 41 native gradients | Check point membership across a derivative stencil. |
 | Isodensity electric response | [Isodensity electric response](M3_ISODENSITY_ELECTRIC.md), 793 native fields and 23 frequency checks in 13 models | Third derivatives use local numerical differentiation. |
 | CEH-v2 charges | [Native CEH-v2](M6_DRACO_NATIVE_CEH.md), 700 tblite single points and 70 ORCA structures | Requires the tblite 0.8.0 tables. The existing CEH backend is unchanged. |
@@ -168,6 +169,7 @@ and a reproduction of an experiment are separate claims.
 | Reversal paths | [Magnetic reversal paths](M3_MAGRELAX_PATHWAYS.md), 18 repeated native UBAR inputs and kinetic models | A magnetic moment alone does not give a reversal time. |
 | Two-phonon rates | [Quadratic spin phonons](M3_MAGRELAX_QUADRATIC.md), a quantized oscillator pair, eight native scaling controls and 54 displacements | Partial modes and finite steps can change the relaxation gap. |
 | Field sweeps | [Magnetic hysteresis](M3_MAGRELAX_HYSTERESIS.md), finite-speed loops, pulsed fields and energy balance | V₆ uses a published rate model. |
+| Finite phonon reservoirs | [Resonant phonon bottleneck](M3_MAGRELAX_PHONON_BOTTLENECK.md), energy balance, independent integration, isolated equilibrium and V₁₅ doublet limits | A kinetic model for fixed fields. Table I does not reproduce one common fitted constant. |
 | Virtual exchange | [Virtual magnetic excitations](M3_POLY_ANISO_VIRTUAL.md), 16 native full spaces and a 1600-state product | Perturbative, requires a separated manifold. |
 | Tunnel splitting | [Magnetic tunneling](M3_ANISO_TUNNELING.md), Fe₈, direct propagation and native spin levels | Separate a two-level passage from multilevel propagation. |
 | Cluster scattering | [Magnetic neutron scattering](M3_ANISO_INS.md), five native cluster controls and two experimental systems | The scattering cross section is an independent extension. |
@@ -192,6 +194,7 @@ and a reproduction of an experiment are separate claims.
 | CIS state selection | [CIS-guided ADC(2)](M3_ADC_CIS_HOMING.md), 42 native ADC jobs, independent CIS spectra and complete ADC projections | Character can be shared between states. Inspect the assignment diagnostics. |
 | ADC iterations | [CIS updates in ADC](M3_ADC_CIS_UPDATE.md), 44 native jobs, 48 restart cases and 12 adcc comparisons | Check the final root count and residuals even after a normal termination. |
 | ADC configurations | [ADC configuration weights](M3_ADC_CONFIGURATIONS.md), 368 determinant roots and 53 native roots | Thresholds and mixing near degeneracies affect line counts. |
+| Ionization and attachment | [Charged ADC configurations](M3_ADC_ION_CONFIGURATIONS.md), 544 independent determinant roots and fitted cc-pVDZ controls | Dyson intensities and configuration weights have distinct meanings. |
 | Core-excited radicals | [Open-shell core windows](M3_UADC_CVS_EE_WINDOW.md), 836 determinant roots, external adcc spectra and derivative checks | The six native UHF controls produced no ADC roots. |
 | Charged ADC | [Charged ADC(2) windows](M3_ADC_CHARGED.md), 443 explicit poles, particle-hole duality and independent fitted windows | 24 native runs terminated abnormally. Their printed roots were excluded. |
 | CVS-IP windows | [Core ionization windows](M3_ADC_CVS_IP_WINDOW.md), 356 determinant roots, 336 PySCF roots, 16 derivatives and four K edges | The large X2C examples were verified on CPU and A100. |

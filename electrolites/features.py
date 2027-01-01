@@ -408,6 +408,8 @@ register('uadc_count', 'uadc_count',
              'levels by sector in valence and core windows')
 register('adc_charged', 'adc_charged',
          doc='[G12] Lowest removal and attachment poles with complete multiplets and Dyson moments.')
+register('adc_ion_configurations', 'adc_ion_configurations',
+         doc='[G12] Resolve spin-labelled principal and satellite configurations for IP and EA roots.')
 register('adc_configurations', 'adc_configurations',
          doc='[G12] Resolve spin and orbital configurations of neutral ADC roots and groups.')
 register('adc_cis_homing', 'adc_cis_homing',
@@ -572,6 +574,8 @@ register('cosmors', 'cosmors',
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist_ri', 'moist_ri',
          doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
+register('moist_thermo', 'moist_thermo',
+         doc='[C02] Compute RRHO and quasi-RRHO solvation corrections from separate phases.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
