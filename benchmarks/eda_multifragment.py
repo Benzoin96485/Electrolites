@@ -181,7 +181,7 @@ def molecule(name):
                  spin=s.spin, charge=s.charge, verbose=0, parse_arg=False)
 
 
-def mean_field(name, xc, *, gpu=False, grid=4):
+def mean_field(name, xc, *, gpu=False, grid=4, angular='default'):
     m = molecule(name)
     if xc == 'HF':
         mf = (scf.UHF if m.spin else scf.RHF)(m)
@@ -190,6 +190,10 @@ def mean_field(name, xc, *, gpu=False, grid=4):
         mf.grids.level = grid
     if gpu:
         mf = mf.to_gpu()
+    if xc != 'HF' and angular != 'default':
+        from electrolites.eda_nocv import refine_grid
+        ids = {'center': [0], 'ligands': range(1, m.natm), 'full': range(m.natm)}
+        refine_grid(mf, [m.atom_symbol(i) for i in ids[angular]])
     mf.conv_tol, mf.conv_tol_grad = 1.e-11, 5.e-8
     mf.max_cycle = 110
     mf.kernel()
@@ -307,8 +311,8 @@ def populations(res):
     return dict(checks=checks, gain=delta)
 
 
-def audit(name, xc, *, gpu=False, grid=4, records=None, tighter=None):
-    mf = mean_field(name, xc, gpu=gpu, grid=grid)
+def audit(name, xc, *, gpu=False, grid=4, records=None, tighter=None, angular='default'):
+    mf = mean_field(name, xc, gpu=gpu, grid=grid, angular=angular)
     multi = len(SYSTEMS[name].ligands) > 1
     for cp in (False, True):
         key = f'{name}-{xc}-{int(cp)}'
@@ -445,6 +449,8 @@ def main():
     p.add_argument('--xc', choices=['HF', 'PBE0'], nargs='+', default=['HF', 'PBE0'])
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--grid', type=int, default=4)
+    p.add_argument('--angular', choices=['default', 'center', 'ligands', 'full'],
+                   default='default', help='disable angular pruning on selected elements')
     args = p.parse_args()
     if args.write:
         return write_all(args.write)
@@ -470,7 +476,7 @@ def main():
     for name in args.case or SYSTEMS:
         for xc in args.xc:
             for row in audit(name, xc, gpu=args.gpu, grid=args.grid, records=doc['cases'],
-                             tighter=doc['refined']):
+                             tighter=doc['refined'], angular=args.angular):
                 print(json.dumps(row, allow_nan=False), flush=True)
 
 
