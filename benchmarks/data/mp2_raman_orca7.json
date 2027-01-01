@@ -1,0 +1,4481 @@
+{
+ "water": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204143421164,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.093965985922,
+   0.0,
+   0.075248592511,
+   0.046982992961,
+   -0.0,
+   -0.075248592511,
+   0.046982992961
+  ],
+  "dipole": [
+   -0.0,
+   0.0,
+   0.795021936
+  ],
+  "alpha": [
+   [
+    3.099205156,
+    -0.0,
+    0.0
+   ],
+   [
+    -0.0,
+    10.118292508,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    6.770871907
+   ]
+  ]
+ },
+ "water-00--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204157367615,
+  "gradient": [
+   -0.001863625913,
+   0.0,
+   -0.09396660564,
+   0.000931812956,
+   0.075249218581,
+   0.04698330282,
+   0.000931812956,
+   -0.075249218581,
+   0.04698330282
+  ],
+  "dipole": [
+   -0.0092976,
+   -0.0,
+   0.79500679
+  ],
+  "alpha": [
+   [
+    3.099191991,
+    -0.0,
+    0.010094223
+   ],
+   [
+    -0.0,
+    10.118472573,
+    0.0
+   ],
+   [
+    0.010094223,
+    0.0,
+    6.770941982
+   ]
+  ]
+ },
+ "water-00--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204146907769,
+  "gradient": [
+   -0.000931826768,
+   -0.0,
+   -0.093966140945,
+   0.000465913384,
+   0.075248749052,
+   0.046983070473,
+   0.000465913384,
+   -0.075248749052,
+   0.046983070473
+  ],
+  "dipole": [
+   -0.004648803,
+   0.0,
+   0.79501815
+  ],
+  "alpha": [
+   [
+    3.099201865,
+    -0.0,
+    0.005047164
+   ],
+   [
+    -0.0,
+    10.118337522,
+    -0.0
+   ],
+   [
+    0.005047164,
+    -0.0,
+    6.770889424
+   ]
+  ]
+ },
+ "water-00-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20414690777,
+  "gradient": [
+   0.000931826791,
+   0.0,
+   -0.093966141019,
+   -0.000465913396,
+   0.075248749089,
+   0.04698307051,
+   -0.000465913396,
+   -0.075248749089,
+   0.04698307051
+  ],
+  "dipole": [
+   0.004648803,
+   0.0,
+   0.795018151
+  ],
+  "alpha": [
+   [
+    3.099201865,
+    -0.0,
+    -0.005047164
+   ],
+   [
+    -0.0,
+    10.11833752,
+    -0.0
+   ],
+   [
+    -0.005047164,
+    -0.0,
+    6.770889422
+   ]
+  ]
+ },
+ "water-00-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204157367617,
+  "gradient": [
+   0.001863625865,
+   0.0,
+   -0.093966605641,
+   -0.000931812933,
+   0.075249218589,
+   0.04698330282,
+   -0.000931812933,
+   -0.075249218589,
+   0.04698330282
+  ],
+  "dipole": [
+   0.0092976,
+   -0.0,
+   0.79500679
+  ],
+  "alpha": [
+   [
+    3.099191991,
+    -0.0,
+    -0.010094224
+   ],
+   [
+    -0.0,
+    10.118472573,
+    0.0
+   ],
+   [
+    -0.010094224,
+    0.0,
+    6.770941982
+   ]
+  ]
+ },
+ "water-01--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20420290147,
+  "gradient": [
+   -0.001863340774,
+   -0.001050549741,
+   -0.093941388204,
+   0.000912386744,
+   0.075746278071,
+   0.046653183338,
+   0.00095095403,
+   -0.074695728331,
+   0.047288204866
+  ],
+  "dipole": [
+   -0.00929814,
+   -0.030356383,
+   0.794885177
+  ],
+  "alpha": [
+   [
+    3.099372042,
+    0.000360167,
+    0.01009856
+   ],
+   [
+    0.000360167,
+    10.119438366,
+    0.081076099
+   ],
+   [
+    0.01009856,
+    0.081076099,
+    6.771552792
+   ]
+  ]
+ },
+ "water-01--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20415829095,
+  "gradient": [
+   -0.000931791072,
+   -0.000525326864,
+   -0.093959836188,
+   0.000461074804,
+   0.075504358612,
+   0.046821136106,
+   0.000470716268,
+   -0.074979031748,
+   0.047138700083
+  ],
+  "dipole": [
+   -0.004648871,
+   -0.015177627,
+   0.794987749
+  ],
+  "alpha": [
+   [
+    3.099246876,
+    9.0026e-05,
+    0.005047707
+   ],
+   [
+    9.0026e-05,
+    10.118578963,
+    0.040535704
+   ],
+   [
+    0.005047707,
+    0.040535704,
+    6.771042127
+   ]
+  ]
+ },
+ "water-01-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204158290942,
+  "gradient": [
+   0.000931791166,
+   0.000525326863,
+   -0.093959836329,
+   -0.000470716313,
+   0.074979031783,
+   0.047138700144,
+   -0.000461074853,
+   -0.075504358646,
+   0.046821136185
+  ],
+  "dipole": [
+   0.00464887,
+   0.015177627,
+   0.794987749
+  ],
+  "alpha": [
+   [
+    3.099246876,
+    9.0026e-05,
+    -0.005047706
+   ],
+   [
+    9.0026e-05,
+    10.118578958,
+    -0.040535703
+   ],
+   [
+    -0.005047706,
+    -0.040535703,
+    6.771042123
+   ]
+  ]
+ },
+ "water-01-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204202901466,
+  "gradient": [
+   0.001863340867,
+   0.001050549746,
+   -0.093941388249,
+   -0.000950954072,
+   0.074695728335,
+   0.047288204886,
+   -0.000912386794,
+   -0.075746278081,
+   0.046653183363
+  ],
+  "dipole": [
+   0.00929814,
+   0.030356383,
+   0.794885177
+  ],
+  "alpha": [
+   [
+    3.099372042,
+    0.000360167,
+    -0.010098558
+   ],
+   [
+    0.000360167,
+    10.119438366,
+    -0.081076099
+   ],
+   [
+    -0.010098558,
+    -0.081076099,
+    6.771552791
+   ]
+  ]
+ },
+ "water-02--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.201802891628,
+  "gradient": [
+   -0.001837699674,
+   0.0,
+   -0.094700333011,
+   0.000918849837,
+   0.074982264868,
+   0.047350166506,
+   0.000918849837,
+   -0.074982264868,
+   0.047350166506
+  ],
+  "dipole": [
+   -0.009328093,
+   0.0,
+   0.774618755
+  ],
+  "alpha": [
+   [
+    3.109356222,
+    -0.0,
+    0.010235144
+   ],
+   [
+    -0.0,
+    10.200159853,
+    -0.0
+   ],
+   [
+    0.010235144,
+    -0.0,
+    6.821167608
+   ]
+  ]
+ },
+ "water-02--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20296200718,
+  "gradient": [
+   -0.000925358428,
+   -0.0,
+   -0.094340541989,
+   0.000462679214,
+   0.075116569569,
+   0.047170270995,
+   0.000462679214,
+   -0.075116569569,
+   0.047170270995
+  ],
+  "dipole": [
+   -0.0046564,
+   -0.0,
+   0.784843047
+  ],
+  "alpha": [
+   [
+    3.104266549,
+    -0.0,
+    0.005082295
+   ],
+   [
+    -0.0,
+    10.159025973,
+    0.0
+   ],
+   [
+    0.005082295,
+    0.0,
+    6.795937183
+   ]
+  ]
+ },
+ "water-02-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.205347042884,
+  "gradient": [
+   0.000938268934,
+   -0.0,
+   -0.093576720967,
+   -0.000469134467,
+   0.075378333158,
+   0.046788360484,
+   -0.000469134467,
+   -0.075378333158,
+   0.046788360484
+  ],
+  "dipole": [
+   0.004641258,
+   -0.0,
+   0.805155781
+  ],
+  "alpha": [
+   [
+    3.094172207,
+    -0.0,
+    -0.00501224
+   ],
+   [
+    -0.0,
+    10.077954472,
+    0.0
+   ],
+   [
+    -0.00501224,
+    0.0,
+    6.74597316
+   ]
+  ]
+ },
+ "water-02-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.206572782475,
+  "gradient": [
+   0.001889342798,
+   -0.0,
+   -0.093172803083,
+   -0.000944671399,
+   0.075505791614,
+   0.046586401541,
+   -0.000944671399,
+   -0.075505791614,
+   0.046586401541
+  ],
+  "dipole": [
+   0.009267526,
+   -0.0,
+   0.815244933
+  ],
+  "alpha": [
+   [
+    3.089167846,
+    -0.0,
+    -0.009954953
+   ],
+   [
+    -0.0,
+    10.038006933,
+    0.0
+   ],
+   [
+    -0.009954953,
+    0.0,
+    6.721242184
+   ]
+  ]
+ },
+ "water-11--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204188954205,
+  "gradient": [
+   0.0,
+   -0.001050499103,
+   -0.093940767989,
+   -0.0,
+   0.075745626699,
+   0.046652839697,
+   -0.0,
+   -0.074695127595,
+   0.047287928293
+  ],
+  "dipole": [
+   0.0,
+   -0.030355843,
+   0.794900331
+  ],
+  "alpha": [
+   [
+    3.099385223,
+    -0.0,
+    0.0
+   ],
+   [
+    -0.0,
+    10.119258164,
+    0.081071757
+   ],
+   [
+    0.0,
+    0.081071757,
+    6.771482668
+   ]
+  ]
+ },
+ "water-11--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204154804288,
+  "gradient": [
+   0.0,
+   -0.000525320536,
+   -0.093959681209,
+   0.0,
+   0.07550419892,
+   0.046821054426,
+   -0.0,
+   -0.074978878384,
+   0.047138626784
+  ],
+  "dipole": [
+   0.0,
+   -0.015177559,
+   0.794991535
+  ],
+  "alpha": [
+   [
+    3.099250169,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.118533938,
+    0.040535161
+   ],
+   [
+    -0.0,
+    0.040535161,
+    6.771024605
+   ]
+  ]
+ },
+ "water-11-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204154804287,
+  "gradient": [
+   -0.0,
+   0.000525320535,
+   -0.093959681266,
+   -0.0,
+   0.074978878403,
+   0.047138626809,
+   0.0,
+   -0.075504198938,
+   0.046821054458
+  ],
+  "dipole": [
+   -0.0,
+   0.015177559,
+   0.794991536
+  ],
+  "alpha": [
+   [
+    3.099250169,
+    -0.0,
+    0.0
+   ],
+   [
+    -0.0,
+    10.118533936,
+    -0.040535161
+   ],
+   [
+    0.0,
+    -0.040535161,
+    6.771024603
+   ]
+  ]
+ },
+ "water-11-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20418895421,
+  "gradient": [
+   -0.0,
+   0.001050499107,
+   -0.093940767851,
+   0.0,
+   0.074695127554,
+   0.047287928239,
+   0.0,
+   -0.075745626661,
+   0.046652839612
+  ],
+  "dipole": [
+   -0.0,
+   0.030355843,
+   0.79490033
+  ],
+  "alpha": [
+   [
+    3.099385223,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    10.119258168,
+    -0.081071758
+   ],
+   [
+    0.0,
+    -0.081071758,
+    6.771482671
+   ]
+  ]
+ },
+ "water-12--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20183480005,
+  "gradient": [
+   0.0,
+   -0.001005074045,
+   -0.094674297259,
+   -0.0,
+   0.075455764878,
+   0.04699250863,
+   -0.0,
+   -0.074450690833,
+   0.04768178863
+  ],
+  "dipole": [
+   -0.0,
+   -0.030600897,
+   0.774510665
+  ],
+  "alpha": [
+   [
+    3.109554332,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.200946562,
+    0.082299908
+   ],
+   [
+    -0.0,
+    0.082299908,
+    6.821714134
+   ]
+  ]
+ },
+ "water-12--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202969943776,
+  "gradient": [
+   -0.0,
+   -0.000513964028,
+   -0.094334057191,
+   0.0,
+   0.075366316681,
+   0.047001487775,
+   -0.0,
+   -0.074852352653,
+   0.047332569416
+  ],
+  "dipole": [
+   -0.0,
+   -0.015238591,
+   0.784816228
+  ],
+  "alpha": [
+   [
+    3.104315459,
+    -0.0,
+    0.0
+   ],
+   [
+    -0.0,
+    10.159222549,
+    0.040841397
+   ],
+   [
+    0.0,
+    0.040841397,
+    6.796073104
+   ]
+  ]
+ },
+ "water-12-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.205354899631,
+  "gradient": [
+   -0.0,
+   0.000536675868,
+   -0.093570286759,
+   0.0,
+   0.075102809377,
+   0.0469372139,
+   0.0,
+   -0.075639485245,
+   0.046633072859
+  ],
+  "dipole": [
+   0.0,
+   0.015116985,
+   0.805129368
+  ],
+  "alpha": [
+   [
+    3.094219913,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.078150695,
+    -0.040230631
+   ],
+   [
+    -0.0,
+    -0.040230631,
+    6.746107582
+   ]
+  ]
+ },
+ "water-12-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.206604052097,
+  "gradient": [
+   -0.0,
+   0.001095914897,
+   -0.093147171447,
+   -0.0,
+   0.074929189343,
+   0.046864346122,
+   0.0,
+   -0.07602510424,
+   0.046282825325
+  ],
+  "dipole": [
+   -0.0,
+   0.030114453,
+   0.815140086
+  ],
+  "alpha": [
+   [
+    3.089356322,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.038790855,
+    -0.079857237
+   ],
+   [
+    -0.0,
+    -0.079857237,
+    6.721776734
+   ]
+  ]
+ },
+ "water-22--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.201788899437,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.094699732259,
+   0.0,
+   0.074981631008,
+   0.047349866129,
+   0.0,
+   -0.074981631008,
+   0.047349866129
+  ],
+  "dipole": [
+   0.0,
+   -0.0,
+   0.774634113
+  ],
+  "alpha": [
+   [
+    3.109369881,
+    0.0,
+    -0.0
+   ],
+   [
+    0.0,
+    10.199975403,
+    0.0
+   ],
+   [
+    -0.0,
+    0.0,
+    6.821096725
+   ]
+  ]
+ },
+ "water-22--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202958514877,
+  "gradient": [
+   0.0,
+   -0.0,
+   -0.094340389345,
+   0.0,
+   0.075116412081,
+   0.047170194672,
+   -0.0,
+   -0.075116412081,
+   0.047170194672
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.784846859
+  ],
+  "alpha": [
+   [
+    3.104269902,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.158980414,
+    -0.0
+   ],
+   [
+    -0.0,
+    -0.0,
+    6.795919564
+   ]
+  ]
+ },
+ "water-22-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.205343561938,
+  "gradient": [
+   0.0,
+   0.0,
+   -0.093576563593,
+   0.0,
+   0.075378177547,
+   0.046788281796,
+   -0.0,
+   -0.075378177547,
+   0.046788281796
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.80515954
+  ],
+  "alpha": [
+   [
+    3.094175439,
+    -0.0,
+    0.0
+   ],
+   [
+    -0.0,
+    10.077909998,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    6.745955748
+   ]
+  ]
+ },
+ "water-22-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.206558881137,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.09317216458,
+   -0.0,
+   0.075505172862,
+   0.04658608229,
+   0.0,
+   -0.075505172862,
+   0.04658608229
+  ],
+  "dipole": [
+   0.0,
+   -0.0,
+   0.81525987
+  ],
+  "alpha": [
+   [
+    3.089180542,
+    -0.0,
+    -0.0
+   ],
+   [
+    -0.0,
+    10.037831157,
+    0.0
+   ],
+   [
+    -0.0,
+    0.0,
+    6.721172954
+   ]
+  ]
+ },
+ "water_fc": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202025779622,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.093608364082,
+   0.0,
+   0.075037208724,
+   0.046804182041,
+   -0.0,
+   -0.075037208724,
+   0.046804182041
+  ],
+  "dipole": [
+   -0.0,
+   0.0,
+   0.794604584
+  ]
+ },
+ "water_fc-00--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202039727713,
+  "gradient": [
+   -0.001862647566,
+   0.0,
+   -0.093608984893,
+   0.000931323783,
+   0.075037834961,
+   0.046804492447,
+   0.000931323783,
+   -0.075037834961,
+   0.046804492447
+  ],
+  "dipole": [
+   -0.009298693,
+   -0.0,
+   0.794589436
+  ]
+ },
+ "water_fc-00--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202029266637,
+  "gradient": [
+   -0.000931337597,
+   -0.0,
+   -0.09360851938,
+   0.000465668798,
+   0.075037365307,
+   0.04680425969,
+   0.000465668798,
+   -0.075037365307,
+   0.04680425969
+  ],
+  "dipole": [
+   -0.00464935,
+   0.0,
+   0.794600797
+  ]
+ },
+ "water_fc-00-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202029266637,
+  "gradient": [
+   0.00093133762,
+   0.0,
+   -0.093608519453,
+   -0.00046566881,
+   0.075037365345,
+   0.046804259727,
+   -0.00046566881,
+   -0.075037365345,
+   0.046804259727
+  ],
+  "dipole": [
+   0.004649349,
+   0.0,
+   0.794600798
+  ]
+ },
+ "water_fc-00-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202039727716,
+  "gradient": [
+   0.001862647519,
+   0.0,
+   -0.093608984895,
+   -0.000931323759,
+   0.075037834969,
+   0.046804492447,
+   -0.000931323759,
+   -0.075037834969,
+   0.046804492447
+  ],
+  "dipole": [
+   0.009298693,
+   -0.0,
+   0.794589436
+  ]
+ },
+ "water_fc-01--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202085277244,
+  "gradient": [
+   -0.001862362326,
+   -0.00104844307,
+   -0.093583760378,
+   0.000911888952,
+   0.075533830139,
+   0.046473928693,
+   0.000950473374,
+   -0.074485387069,
+   0.047109831685
+  ],
+  "dipole": [
+   -0.009299234,
+   -0.030366833,
+   0.794467779
+  ]
+ },
+ "water_fc-01--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202040653736,
+  "gradient": [
+   -0.000931301888,
+   -0.000524273504,
+   -0.093602212852,
+   0.00046082807,
+   0.075292445442,
+   0.046642104046,
+   0.000470473818,
+   -0.074768171939,
+   0.046960108806
+  ],
+  "dipole": [
+   -0.004649417,
+   -0.015182852,
+   0.794570385
+  ]
+ },
+ "water_fc-01-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202040653729,
+  "gradient": [
+   0.000931301982,
+   0.000524273502,
+   -0.093602212993,
+   -0.000470473863,
+   0.074768171974,
+   0.046960108868,
+   -0.000460828119,
+   -0.075292445476,
+   0.046642104125
+  ],
+  "dipole": [
+   0.004649417,
+   0.015182852,
+   0.794570385
+  ]
+ },
+ "water_fc-01-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.20208527724,
+  "gradient": [
+   0.001862362418,
+   0.001048443075,
+   -0.093583760423,
+   -0.000950473415,
+   0.074485387073,
+   0.047109831705,
+   -0.000911889003,
+   -0.075533830149,
+   0.046473928718
+  ],
+  "dipole": [
+   0.009299233,
+   0.030366833,
+   0.79446778
+  ]
+ },
+ "water_fc-02--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.199686509272,
+  "gradient": [
+   -0.001836715346,
+   -0.0,
+   -0.094341768543,
+   0.000918357673,
+   0.074770584542,
+   0.047170884271,
+   0.000918357673,
+   -0.074770584542,
+   0.047170884271
+  ],
+  "dipole": [
+   -0.009329191,
+   0.0,
+   0.774197752
+  ]
+ },
+ "water_fc-02--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.200844993449,
+  "gradient": [
+   -0.000924867755,
+   0.0,
+   -0.093982447936,
+   0.000462433878,
+   0.074905037457,
+   0.046991223968,
+   0.000462433878,
+   -0.074905037457,
+   0.046991223968
+  ],
+  "dipole": [
+   -0.004656948,
+   -0.0,
+   0.784423865
+  ]
+ },
+ "water_fc-02-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.203228777099,
+  "gradient": [
+   0.000937781276,
+   0.0,
+   -0.093219573044,
+   -0.000468890638,
+   0.075167097778,
+   0.046609786522,
+   -0.000468890638,
+   -0.075167097778,
+   0.046609786522
+  ],
+  "dipole": [
+   0.004641804,
+   -0.0,
+   0.804740265
+  ]
+ },
+ "water_fc-02-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204453896024,
+  "gradient": [
+   0.001888370527,
+   -0.0,
+   -0.092816130679,
+   -0.000944185264,
+   0.075294704687,
+   0.04640806534,
+   -0.000944185264,
+   -0.075294704687,
+   0.04640806534
+  ],
+  "dipole": [
+   0.009268616,
+   -0.0,
+   0.81483126
+  ]
+ },
+ "water_fc-11--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202071328337,
+  "gradient": [
+   0.0,
+   -0.00104839239,
+   -0.09358313907,
+   -0.0,
+   0.075533178578,
+   0.046473584487,
+   -0.0,
+   -0.074484786188,
+   0.047109554584
+  ],
+  "dipole": [
+   0.0,
+   -0.030366292,
+   0.794482935
+  ]
+ },
+ "water_fc-11--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202037166664,
+  "gradient": [
+   0.0,
+   -0.00052426717,
+   -0.0936020576,
+   0.0,
+   0.075292285706,
+   0.046642022227,
+   -0.0,
+   -0.074768018536,
+   0.046960035372
+  ],
+  "dipole": [
+   0.0,
+   -0.015182784,
+   0.794574172
+  ]
+ },
+ "water_fc-11-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202037166663,
+  "gradient": [
+   -0.0,
+   0.000524267169,
+   -0.093602057656,
+   -0.0,
+   0.074768018555,
+   0.046960035398,
+   0.0,
+   -0.075292285724,
+   0.046642022259
+  ],
+  "dipole": [
+   -0.0,
+   0.015182784,
+   0.794574172
+  ]
+ },
+ "water_fc-11-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.202071328342,
+  "gradient": [
+   -0.0,
+   0.001048392394,
+   -0.093583138932,
+   0.0,
+   0.074484786147,
+   0.04710955453,
+   0.0,
+   -0.07553317854,
+   0.046473584402
+  ],
+  "dipole": [
+   -0.0,
+   0.030366292,
+   0.794482934
+  ]
+ },
+ "water_fc-12--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.199718431851,
+  "gradient": [
+   0.0,
+   -0.001002952818,
+   -0.094315724774,
+   -0.0,
+   0.075243012802,
+   0.046812769661,
+   -0.0,
+   -0.074240059984,
+   0.047502955114
+  ],
+  "dipole": [
+   -0.0,
+   -0.030611432,
+   0.77408962
+  ]
+ },
+ "water_fc-12--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.200852933569,
+  "gradient": [
+   -0.0,
+   -0.000512907011,
+   -0.093975961113,
+   0.0,
+   0.075154253274,
+   0.046822216351,
+   -0.0,
+   -0.074641346264,
+   0.047153744762
+  ],
+  "dipole": [
+   -0.0,
+   -0.015243838,
+   0.784397036
+  ]
+ },
+ "water_fc-12-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.203236637339,
+  "gradient": [
+   -0.0,
+   0.000535626194,
+   -0.093213136773,
+   0.0,
+   0.074892096047,
+   0.046758856317,
+   0.0,
+   -0.075427722242,
+   0.046454280456
+  ],
+  "dipole": [
+   0.0,
+   0.015122188,
+   0.804713841
+  ]
+ },
+ "water_fc-12-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204485179555,
+  "gradient": [
+   -0.0,
+   0.001093823031,
+   -0.092790490727,
+   -0.0,
+   0.074719137204,
+   0.046686434594,
+   0.0,
+   -0.075812960235,
+   0.046104056133
+  ],
+  "dipole": [
+   -0.0,
+   0.030124815,
+   0.814726371
+  ]
+ },
+ "water_fc-22--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.199672515434,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.094341166677,
+   0.0,
+   0.074769950508,
+   0.047170583338,
+   0.0,
+   -0.074769950508,
+   0.047170583338
+  ],
+  "dipole": [
+   0.0,
+   -0.0,
+   0.774213112
+  ]
+ },
+ "water_fc-22--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.200841500736,
+  "gradient": [
+   0.0,
+   -0.0,
+   -0.093982295015,
+   0.0,
+   0.074904879926,
+   0.046991147508,
+   -0.0,
+   -0.074904879926,
+   0.046991147508
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.784427678
+  ]
+ },
+ "water_fc-22-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.203225295744,
+  "gradient": [
+   0.0,
+   0.0,
+   -0.093219415398,
+   0.0,
+   0.075166942126,
+   0.046609707699,
+   -0.0,
+   -0.075166942126,
+   0.046609707699
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.804744025
+  ]
+ },
+ "water_fc-22-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -76.204439993052,
+  "gradient": [
+   -0.0,
+   0.0,
+   -0.092815491103,
+   -0.0,
+   0.075294085777,
+   0.046407745552,
+   0.0,
+   -0.075294085777,
+   0.046407745552
+  ],
+  "dipole": [
+   0.0,
+   -0.0,
+   0.814846199
+  ]
+ },
+ "h2co": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088906619282,
+  "gradient": [
+   -0.038645665632,
+   0.0117658455,
+   0.080430123618,
+   0.010585204648,
+   -0.000442616531,
+   -0.06522952491,
+   0.027972331987,
+   -0.00581344005,
+   -0.00816348983,
+   8.8128997e-05,
+   -0.005509788919,
+   -0.007037108878
+  ],
+  "dipole": [
+   -0.071760007,
+   0.04565719,
+   -0.765308789
+  ]
+ },
+ "h2co-00--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.089191660969,
+  "gradient": [
+   -0.035715761226,
+   0.011872840966,
+   0.080007412586,
+   0.009295083709,
+   -0.000484836931,
+   -0.064957992299,
+   0.02705368694,
+   -0.005797221478,
+   -0.007717794494,
+   -0.000633009422,
+   -0.005590782557,
+   -0.007331625794
+  ],
+  "dipole": [
+   -0.118278495,
+   0.044950964,
+   -0.764451763
+  ]
+ },
+ "h2co-00--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.089031696024,
+  "gradient": [
+   -0.037182311529,
+   0.011819370833,
+   0.080233426916,
+   0.009940193355,
+   -0.000463276403,
+   -0.065099921437,
+   0.027523733335,
+   -0.005805409047,
+   -0.007944557132,
+   -0.000281615162,
+   -0.005550685383,
+   -0.007188948347
+  ],
+  "dipole": [
+   -0.095011228,
+   0.045305256,
+   -0.764968559
+  ]
+ },
+ "h2co-00-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088816410694,
+  "gradient": [
+   -0.04010594837,
+   0.011712270066,
+   0.080597479549,
+   0.01122995377,
+   -0.000422858261,
+   -0.065346801229,
+   0.02839962958,
+   -0.005821314336,
+   -0.008374557216,
+   0.00047636502,
+   -0.005468097468,
+   -0.006876121104
+  ],
+  "dipole": [
+   -0.048519435,
+   0.046006961,
+   -0.765472419
+  ]
+ },
+ "h2co-00-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088761058371,
+  "gradient": [
+   -0.041563284952,
+   0.011658650919,
+   0.080735464314,
+   0.011874276673,
+   -0.000404004405,
+   -0.065451742163,
+   0.028805767656,
+   -0.005829033285,
+   -0.008577724287,
+   0.000883240623,
+   -0.005425613228,
+   -0.006705997864
+  ],
+  "dipole": [
+   -0.025284094,
+   0.046354766,
+   -0.765459286
+  ]
+ },
+ "h2co-01--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.003000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.089089895138,
+  "gradient": [
+   -0.035627447569,
+   0.012439222829,
+   0.07998275515,
+   0.009277682626,
+   -0.001355580111,
+   -0.064966709733,
+   0.026983167638,
+   -0.005712861087,
+   -0.007691322857,
+   -0.000633402694,
+   -0.005370781631,
+   -0.007324722561
+  ],
+  "dipole": [
+   -0.118986256,
+   0.022889548,
+   -0.762930101
+  ]
+ },
+ "h2co-01--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.001500000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.08897200986,
+  "gradient": [
+   -0.037137336327,
+   0.012102558951,
+   0.080220550091,
+   0.009930982567,
+   -0.000899408237,
+   -0.065102964096,
+   0.02748944358,
+   -0.005757593459,
+   -0.007931578616,
+   -0.000283089819,
+   -0.005445557255,
+   -0.007186007379
+  ],
+  "dipole": [
+   -0.095363517,
+   0.034275464,
+   -0.764217241
+  ]
+ },
+ "h2co-01-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.001500000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088893692645,
+  "gradient": [
+   -0.040152478782,
+   0.011428902294,
+   0.080611460161,
+   0.011240146759,
+   1.4599639e-05,
+   -0.065346395059,
+   0.028431959826,
+   -0.005880194713,
+   -0.0083870081,
+   0.000480372197,
+   -0.005563307221,
+   -0.006878057001
+  ],
+  "dipole": [
+   -0.048169959,
+   0.057034828,
+   -0.766204687
+  ]
+ },
+ "h2co-01-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.003000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088933208055,
+  "gradient": [
+   -0.041657818974,
+   0.011091549907,
+   0.080764536872,
+   0.011895606431,
+   0.000472043396,
+   -0.065453570435,
+   0.028868448636,
+   -0.005957661942,
+   -0.008602085405,
+   0.000893763906,
+   -0.005605931361,
+   -0.006708881032
+  ],
+  "dipole": [
+   -0.024587582,
+   0.068408479,
+   -0.766904753
+  ]
+ },
+ "h2co-02--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.091565987298,
+  "gradient": [
+   -0.035918790487,
+   0.011816369726,
+   0.083249332474,
+   0.009256180548,
+   -0.000360102018,
+   -0.067594824791,
+   0.027581437236,
+   -0.005821591095,
+   -0.008091500859,
+   -0.000918827297,
+   -0.005634676613,
+   -0.007563006823
+  ],
+  "dipole": [
+   -0.117081871,
+   0.046461358,
+   -0.818383409
+  ]
+ },
+ "h2co-02--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.090199406215,
+  "gradient": [
+   -0.037271766034,
+   0.01179162234,
+   0.081853341194,
+   0.009928234682,
+   -0.00040095917,
+   -0.066408932567,
+   0.02777947984,
+   -0.005817533636,
+   -0.008126460628,
+   -0.000435948488,
+   -0.005573129534,
+   -0.007317947999
+  ],
+  "dipole": [
+   -0.094584431,
+   0.046053825,
+   -0.791966059
+  ]
+ },
+ "h2co-02-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.087688496548,
+  "gradient": [
+   -0.040041135848,
+   0.011739080952,
+   0.078978062319,
+   0.01122694654,
+   -0.000485146066,
+   -0.064055792993,
+   0.028159910394,
+   -0.005809299246,
+   -0.008202688483,
+   0.000654278913,
+   -0.00544463564,
+   -0.006719580844
+  ],
+  "dipole": [
+   -0.048592976,
+   0.045272091,
+   -0.738400663
+  ]
+ },
+ "h2co-02-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.086545949194,
+  "gradient": [
+   -0.041458827519,
+   0.011711375552,
+   0.077495472086,
+   0.011853304982,
+   -0.000528624531,
+   -0.062886891113,
+   0.028342122999,
+   -0.0058051013,
+   -0.008244163256,
+   0.001263399538,
+   -0.005377649721,
+   -0.006364417717
+  ],
+  "dipole": [
+   -0.025066793,
+   0.044899197,
+   -0.711229997
+  ]
+ },
+ "h2co-11--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088802744302,
+  "gradient": [
+   -0.038553317749,
+   0.012327136649,
+   0.080409822368,
+   0.010565181955,
+   -0.001312734335,
+   -0.06524038751,
+   0.027902857585,
+   -0.005706597548,
+   -0.008137852113,
+   8.5278209e-05,
+   -0.005307804765,
+   -0.007031582746
+  ],
+  "dipole": [
+   -0.072458605,
+   0.023589404,
+   -0.763810345
+  ]
+ },
+ "h2co-11--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088846406376,
+  "gradient": [
+   -0.038599695428,
+   0.012047802158,
+   0.080418334304,
+   0.010575344905,
+   -0.000878564705,
+   -0.065233103071,
+   0.027938306391,
+   -0.005760041018,
+   -0.008150721772,
+   8.6044133e-05,
+   -0.005409196435,
+   -0.007034509461
+  ],
+  "dipole": [
+   -0.072110069,
+   0.034625846,
+   -0.764563277
+  ]
+ },
+ "h2co-11-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.088983375461,
+  "gradient": [
+   -0.038691228155,
+   0.011481329097,
+   0.080445188996,
+   0.010594761593,
+   -4.92087e-06,
+   -0.065229652916,
+   0.028004932374,
+   -0.005866809536,
+   -0.008176155217,
+   9.1534187e-05,
+   -0.005609598692,
+   -0.007039380864
+  ],
+  "dipole": [
+   -0.071408433,
+   0.056683583,
+   -0.766046862
+  ]
+ },
+ "h2co-11-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.089076667614,
+  "gradient": [
+   -0.038736382448,
+   0.011194316383,
+   0.080463530218,
+   0.010604016092,
+   0.000434489823,
+   -0.065233487581,
+   0.028036105716,
+   -0.005920166135,
+   -0.008188717169,
+   9.626064e-05,
+   -0.005708640071,
+   -0.007041325467
+  ],
+  "dipole": [
+   -0.071055358,
+   0.06770517,
+   -0.766777475
+  ]
+ },
+ "h2co-12--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.091175113083,
+  "gradient": [
+   -0.038709351419,
+   0.012280065141,
+   0.083639910491,
+   0.010555823817,
+   -0.001219356294,
+   -0.067869050568,
+   0.028390674492,
+   -0.005718642574,
+   -0.008474434867,
+   -0.00023714689,
+   -0.005342066274,
+   -0.007296425056
+  ],
+  "dipole": [
+   -0.071932134,
+   0.025107039,
+   -0.817719843
+  ]
+ },
+ "h2co-12--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.090013505773,
+  "gradient": [
+   -0.038677319964,
+   0.012022374775,
+   0.082035529991,
+   0.010570769632,
+   -0.00082408281,
+   -0.066540188489,
+   0.028184115624,
+   -0.005769074224,
+   -0.008323322512,
+   -7.7565292e-05,
+   -0.005429217741,
+   -0.00717201899
+  ],
+  "dipole": [
+   -0.071852398,
+   0.035376138,
+   -0.79155694
+  ]
+ },
+ "h2co-12-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.087854599886,
+  "gradient": [
+   -0.038614422785,
+   0.011510400725,
+   0.078823544649,
+   0.010599134877,
+   -7.5034595e-05,
+   -0.063936957699,
+   0.027755369025,
+   -0.005851680975,
+   -0.007994938577,
+   0.000259918883,
+   -0.005583685155,
+   -0.006891648372
+  ],
+  "dipole": [
+   -0.071654495,
+   0.055950254,
+   -0.738974818
+  ]
+ },
+ "h2co-12-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.086857594825,
+  "gradient": [
+   -0.038583626529,
+   0.01125595918,
+   0.077215640245,
+   0.01061256668,
+   0.000278585934,
+   -0.062662378346,
+   0.027533272967,
+   -0.005883736744,
+   -0.007817671482,
+   0.000437786882,
+   -0.00565080837,
+   -0.006735590417
+  ],
+  "dipole": [
+   -0.071535377,
+   0.066255379,
+   -0.712554438
+  ]
+ },
+ "h2co-22--2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.091283496058,
+  "gradient": [
+   -0.038799974975,
+   0.011711556515,
+   0.083664748184,
+   0.010575861387,
+   -0.000318248211,
+   -0.06786214365,
+   0.028459957777,
+   -0.005837837287,
+   -0.008499111891,
+   -0.000235844189,
+   -0.005555471017,
+   -0.007303492643
+  ],
+  "dipole": [
+   -0.071256288,
+   0.047144855,
+   -0.819226624
+  ]
+ },
+ "h2co-22--1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.090074838507,
+  "gradient": [
+   -0.038722857331,
+   0.011738641807,
+   0.082048424263,
+   0.010580633605,
+   -0.00038038275,
+   -0.066537577744,
+   0.028218087104,
+   -0.005825573905,
+   -0.00833584363,
+   -7.5863378e-05,
+   -0.005532685151,
+   -0.007175002889
+  ],
+  "dipole": [
+   -0.071508084,
+   0.046400016,
+   -0.79230454
+  ]
+ },
+ "h2co-22-1": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.087778949254,
+  "gradient": [
+   -0.038568423574,
+   0.011793199028,
+   0.07880952745,
+   0.01058958308,
+   -0.000504970999,
+   -0.06393775525,
+   0.027722702002,
+   -0.005801439401,
+   -0.00798201285,
+   0.000256138492,
+   -0.005486788628,
+   -0.006889759349
+  ],
+  "dipole": [
+   -0.072011934,
+   0.044916449,
+   -0.738238828
+  ]
+ },
+ "h2co-22-2": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nC -.05 .08 .11\nO .03 -.10 2.316\nH 1.862 .09 -1.031\nH -1.777 -.03 -1.120\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -114.0866919402,
+  "gradient": [
+   -0.038491155164,
+   0.011820735211,
+   0.077186314031,
+   0.010593777552,
+   -0.000567469172,
+   -0.062662035364,
+   0.027469207769,
+   -0.005789577383,
+   -0.007791375755,
+   0.000428169842,
+   -0.005463688656,
+   -0.006732902911
+  ],
+  "dipole": [
+   -0.072263726,
+   0.044177864,
+   -0.711094066
+  ]
+ },
+ "peroxide": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174940054544,
+  "gradient": [
+   1.34e-10,
+   2.5e-11,
+   -1.62e-10,
+   -1.34e-10,
+   -2.5e-11,
+   -1.62e-10,
+   1.9e-11,
+   4.2e-11,
+   1.62e-10,
+   -1.9e-11,
+   -4.2e-11,
+   1.62e-10
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.686275014
+  ],
+  "alpha": [
+   [
+    13.300995558,
+    -1.653103866,
+    -0.0
+   ],
+   [
+    -1.653103866,
+    8.542534583,
+    0.0
+   ],
+   [
+    -0.0,
+    0.0,
+    5.939019262
+   ]
+  ]
+ },
+ "peroxide-00--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174999910136,
+  "gradient": [
+   0.000765397335,
+   -7.2912526e-05,
+   -2.5999721e-05,
+   0.000752984481,
+   -6.4694824e-05,
+   2.0549701e-05,
+   -0.000730957378,
+   7.5554662e-05,
+   0.00027041947,
+   -0.000787424439,
+   6.2052687e-05,
+   -0.00026496945
+  ],
+  "dipole": [
+   -0.039904432,
+   0.00495962,
+   0.686257439
+  ],
+  "alpha": [
+   [
+    13.302442339,
+    -1.653411314,
+    0.011718955
+   ],
+   [
+    -1.653411314,
+    8.542742739,
+    -0.017727704
+   ],
+   [
+    0.011718955,
+    -0.017727704,
+    5.939142328
+   ]
+  ]
+ },
+ "peroxide-00--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174955018235,
+  "gradient": [
+   0.000381158372,
+   -3.5428759e-05,
+   -1.2318504e-05,
+   0.000378054986,
+   -3.3374561e-05,
+   1.095597e-05,
+   -0.000372549265,
+   3.6089048e-05,
+   0.000134528257,
+   -0.000386664092,
+   3.2714272e-05,
+   -0.000133165723
+  ],
+  "dipole": [
+   -0.019951672,
+   0.002479695,
+   0.686270621
+  ],
+  "alpha": [
+   [
+    13.301357342,
+    -1.653180717,
+    0.005857755
+   ],
+   [
+    -1.653180717,
+    8.54258661,
+    -0.008862938
+   ],
+   [
+    0.005857755,
+    -0.008862938,
+    5.939050019
+   ]
+  ]
+ },
+ "peroxide-00-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174955018238,
+  "gradient": [
+   -0.000378054957,
+   3.3374546e-05,
+   1.0955953e-05,
+   -0.000381158365,
+   3.5428742e-05,
+   -1.2318495e-05,
+   0.000386664072,
+   -3.2714266e-05,
+   -0.000133165733,
+   0.00037254925,
+   -3.6089022e-05,
+   0.000134528275
+  ],
+  "dipole": [
+   0.019951672,
+   -0.002479695,
+   0.686270621
+  ],
+  "alpha": [
+   [
+    13.301357343,
+    -1.653180717,
+    -0.005857755
+   ],
+   [
+    -1.653180717,
+    8.54258661,
+    0.008862938
+   ],
+   [
+    -0.005857755,
+    0.008862938,
+    5.939050019
+   ]
+  ]
+ },
+ "peroxide-00-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174999910135,
+  "gradient": [
+   -0.000752984481,
+   6.4694824e-05,
+   2.0549701e-05,
+   -0.000765397335,
+   7.2912525e-05,
+   -2.5999721e-05,
+   0.000787424439,
+   -6.2052687e-05,
+   -0.00026496945,
+   0.000730957378,
+   -7.5554662e-05,
+   0.00027041947
+  ],
+  "dipole": [
+   0.039904432,
+   -0.00495962,
+   0.686257439
+  ],
+  "alpha": [
+   [
+    13.302442339,
+    -1.653411314,
+    -0.011718955
+   ],
+   [
+    -1.653411314,
+    8.542742739,
+    0.017727704
+   ],
+   [
+    -0.011718955,
+    0.017727704,
+    5.939142328
+   ]
+  ]
+ },
+ "peroxide-01--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.175023473091,
+  "gradient": [
+   0.000693045765,
+   0.000595734082,
+   -0.000281698469,
+   0.000700549322,
+   0.000610939853,
+   0.000278960306,
+   -0.000655795649,
+   -0.000570528552,
+   0.00064511348,
+   -0.000737799438,
+   -0.000636145382,
+   -0.000642375317
+  ],
+  "dipole": [
+   -0.034944382,
+   -0.020668361,
+   0.686260003
+  ],
+  "alpha": [
+   [
+    13.302035701,
+    -1.653435303,
+    -0.006012169
+   ],
+   [
+    -1.653435303,
+    8.542935579,
+    0.016018927
+   ],
+   [
+    -0.006012169,
+    0.016018927,
+    5.939074737
+   ]
+  ]
+ },
+ "peroxide-01--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174960909066,
+  "gradient": [
+   0.000347464501,
+   0.000299782402,
+   -0.000140503551,
+   0.000349340119,
+   0.000303583759,
+   0.000139818765,
+   -0.000338152496,
+   -0.000293481241,
+   0.000322213786,
+   -0.000358652123,
+   -0.000309884921,
+   -0.000321529
+  ],
+  "dipole": [
+   -0.017471924,
+   -0.010334154,
+   0.686271261
+  ],
+  "alpha": [
+   [
+    13.301255672,
+    -1.653186732,
+    -0.00300561
+   ],
+   [
+    -1.653186732,
+    8.542634834,
+    0.008009418
+   ],
+   [
+    -0.00300561,
+    0.008009418,
+    5.93903313
+   ]
+  ]
+ },
+ "peroxide-01-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174960909066,
+  "gradient": [
+   -0.000349340119,
+   -0.000303583759,
+   0.000139818765,
+   -0.000347464501,
+   -0.000299782402,
+   -0.000140503551,
+   0.000358652124,
+   0.000309884921,
+   -0.000321529,
+   0.000338152496,
+   0.000293481241,
+   0.000322213786
+  ],
+  "dipole": [
+   0.017471924,
+   0.010334154,
+   0.686271261
+  ],
+  "alpha": [
+   [
+    13.301255672,
+    -1.653186732,
+    0.00300561
+   ],
+   [
+    -1.653186732,
+    8.542634834,
+    -0.008009418
+   ],
+   [
+    0.00300561,
+    -0.008009418,
+    5.93903313
+   ]
+  ]
+ },
+ "peroxide-01-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.175023473091,
+  "gradient": [
+   -0.000700549322,
+   -0.000610939853,
+   0.000278960306,
+   -0.000693045765,
+   -0.000595734082,
+   -0.000281698469,
+   0.000737799438,
+   0.000636145382,
+   -0.000642375317,
+   0.000655795649,
+   0.000570528552,
+   0.00064511348
+  ],
+  "dipole": [
+   0.034944382,
+   0.020668361,
+   0.686260003
+  ],
+  "alpha": [
+   [
+    13.302035701,
+    -1.653435303,
+    0.006012169
+   ],
+   [
+    -1.653435303,
+    8.542935579,
+    -0.016018927
+   ],
+   [
+    0.006012169,
+    -0.016018927,
+    5.939074737
+   ]
+  ]
+ },
+ "peroxide-02--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.003000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.1729679135,
+  "gradient": [
+   0.000735616729,
+   -0.000325240488,
+   0.000892386161,
+   0.000767328837,
+   0.00019942664,
+   0.000917960096,
+   -0.000721065567,
+   0.000428000694,
+   -0.000621736395,
+   -0.000781879999,
+   -0.000302186846,
+   -0.001188609863
+  ],
+  "dipole": [
+   -0.039939963,
+   0.005013375,
+   0.668390274
+  ],
+  "alpha": [
+   [
+    13.314295489,
+    -1.671334305,
+    0.011970449
+   ],
+   [
+    -1.671334305,
+    8.576801281,
+    -0.018110877
+   ],
+   [
+    0.011970449,
+    -0.018110877,
+    5.972419026
+   ]
+  ]
+ },
+ "peroxide-02--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.001500000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.173932299848,
+  "gradient": [
+   0.00036798595,
+   -0.000162523865,
+   0.000446452743,
+   0.000387378625,
+   9.6665891e-05,
+   0.000464498588,
+   -0.000369750344,
+   0.000213264366,
+   -0.000317685724,
+   -0.000385614231,
+   -0.000147406393,
+   -0.000593265607
+  ],
+  "dipole": [
+   -0.019960507,
+   0.002493059,
+   0.677349658
+  ],
+  "alpha": [
+   [
+    13.307247217,
+    -1.66209152,
+    0.005919931
+   ],
+   [
+    -1.66209152,
+    8.559536447,
+    -0.008957767
+   ],
+   [
+    0.005919931,
+    -0.008957767,
+    5.955600314
+   ]
+  ]
+ },
+ "peroxide-02-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001500000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.175991099443,
+  "gradient": [
+   -0.000368338879,
+   0.000162338095,
+   -0.000446951171,
+   -0.000394704652,
+   -9.0594779e-05,
+   -0.000475425256,
+   0.000388186507,
+   -0.000211789214,
+   0.000331301139,
+   0.000374857024,
+   0.000140045899,
+   0.000591075288
+  ],
+  "dipole": [
+   0.019942931,
+   -0.002466471,
+   0.695166889
+  ],
+  "alpha": [
+   [
+    13.295529,
+    -1.644363822,
+    -0.005796875
+   ],
+   [
+    -1.644363822,
+    8.525790801,
+    0.008769949
+   ],
+   [
+    -0.005796875,
+    0.008769949,
+    5.922669483
+   ]
+  ]
+ },
+ "peroxide-02-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.003000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.177085359452,
+  "gradient": [
+   -0.00073702862,
+   0.000324496628,
+   -0.000894378585,
+   -0.000796637464,
+   -0.000175139803,
+   -0.000961669894,
+   0.000794818531,
+   -0.00042210398,
+   0.000676202793,
+   0.000738847553,
+   0.000272747155,
+   0.001179845685
+  ],
+  "dipole": [
+   0.039869639,
+   -0.004906994,
+   0.704025802
+  ],
+  "alpha": [
+   [
+    13.290835761,
+    -1.63586423,
+    -0.01147785
+   ],
+   [
+    -1.63586423,
+    8.509300496,
+    0.017359285
+   ],
+   [
+    -0.01147785,
+    0.017359285,
+    5.906544918
+   ]
+  ]
+ },
+ "peroxide-11--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174978496764,
+  "gradient": [
+   -5.9512992e-05,
+   0.000651616728,
+   -0.000262601568,
+   -6.5274041e-05,
+   0.00069252128,
+   0.000251524994,
+   6.2819993e-05,
+   -0.000653860477,
+   0.000381596096,
+   6.196704e-05,
+   -0.00069027753,
+   -0.000370519522
+  ],
+  "dipole": [
+   0.00495975,
+   -0.025628678,
+   0.686224395
+  ],
+  "alpha": [
+   [
+    13.301203671,
+    -1.653544199,
+    -0.017726631
+   ],
+   [
+    -1.653544199,
+    8.543608207,
+    0.033747906
+   ],
+   [
+    -0.017726631,
+    0.033747906,
+    5.939327318
+   ]
+  ]
+ },
+ "peroxide-11--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174949664946,
+  "gradient": [
+   -3.0484089e-05,
+   0.000330962849,
+   -0.000129909686,
+   -3.1924571e-05,
+   0.000341188703,
+   0.000127140344,
+   3.131102e-05,
+   -0.000331523733,
+   0.000189409961,
+   3.109764e-05,
+   -0.000340627819,
+   -0.000186640619
+  ],
+  "dipole": [
+   0.00247971,
+   -0.012813936,
+   0.68626236
+  ],
+  "alpha": [
+   [
+    13.301047585,
+    -1.653213938,
+    -0.008862804
+   ],
+   [
+    -1.653213938,
+    8.542802961,
+    0.016872515
+   ],
+   [
+    -0.008862804,
+    0.016872515,
+    5.939096272
+   ]
+  ]
+ },
+ "peroxide-11-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174949664946,
+  "gradient": [
+   3.1924558e-05,
+   -0.000341188696,
+   0.000127140342,
+   3.0484081e-05,
+   -0.00033096285,
+   -0.000129909705,
+   -3.1097625e-05,
+   0.000340627816,
+   -0.000186640581,
+   -3.1311015e-05,
+   0.000331523731,
+   0.000189409945
+  ],
+  "dipole": [
+   -0.00247971,
+   0.012813936,
+   0.68626236
+  ],
+  "alpha": [
+   [
+    13.301047584,
+    -1.653213937,
+    0.008862804
+   ],
+   [
+    -1.653213937,
+    8.542802961,
+    -0.016872515
+   ],
+   [
+    0.008862804,
+    -0.016872515,
+    5.939096273
+   ]
+  ]
+ },
+ "peroxide-11-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.174978496765,
+  "gradient": [
+   6.5274038e-05,
+   -0.000692521268,
+   0.000251525003,
+   5.9512978e-05,
+   -0.000651616709,
+   -0.000262601579,
+   -6.1967028e-05,
+   0.000690277532,
+   -0.000370519528,
+   -6.2819988e-05,
+   0.000653860445,
+   0.000381596103
+  ],
+  "dipole": [
+   -0.00495975,
+   0.025628678,
+   0.686224395
+  ],
+  "alpha": [
+   [
+    13.301203672,
+    -1.653544199,
+    0.017726631
+   ],
+   [
+    -1.653544199,
+    8.543608207,
+    -0.033747906
+   ],
+   [
+    0.017726631,
+    -0.033747906,
+    5.939327318
+   ]
+  ]
+ },
+ "peroxide-12--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.003000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.172946600133,
+  "gradient": [
+   -7.8302669e-05,
+   0.000375452114,
+   0.000626522254,
+   -3.9907806e-05,
+   0.000933099878,
+   0.001178017623,
+   6.1770127e-05,
+   -0.000277630774,
+   -0.000509652279,
+   5.6440349e-05,
+   -0.001030921218,
+   -0.001294887598
+  ],
+  "dipole": [
+   0.0050135,
+   -0.025730857,
+   0.668356666
+  ],
+  "alpha": [
+   [
+    13.31304569,
+    -1.671463896,
+    -0.018109755
+   ],
+   [
+    -1.671463896,
+    8.577675454,
+    0.034374709
+   ],
+   [
+    -0.018109755,
+    0.034374709,
+    5.972609441
+   ]
+  ]
+ },
+ "peroxide-12--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.001500000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.173926959011,
+  "gradient": [
+   -4.0914914e-05,
+   0.000197938195,
+   0.000321577849,
+   -1.9855843e-05,
+   0.00046533641,
+   0.000587944243,
+   3.1374632e-05,
+   -0.000148426331,
+   -0.000262602592,
+   2.9396125e-05,
+   -0.000514848274,
+   -0.0006469195
+  ],
+  "dipole": [
+   0.002493076,
+   -0.012839361,
+   0.677341326
+  ],
+  "alpha": [
+   [
+    13.306936084,
+    -1.662124338,
+    -0.008957632
+   ],
+   [
+    -1.662124338,
+    8.559753889,
+    0.017027861
+   ],
+   [
+    -0.008957632,
+    0.017027861,
+    5.955647241
+   ]
+  ]
+ },
+ "peroxide-12-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.001500000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.175985733811,
+  "gradient": [
+   4.4371053e-05,
+   -0.000218096539,
+   -0.000337988583,
+   1.9664326e-05,
+   -0.000462894033,
+   -0.000585772309,
+   -3.2311626e-05,
+   0.000167430585,
+   0.000277973898,
+   -3.1723752e-05,
+   0.000513559987,
+   0.000645786994
+  ],
+  "dipole": [
+   -0.002466486,
+   0.012788742,
+   0.695158697
+  ],
+  "alpha": [
+   [
+    13.2952206,
+    -1.644397441,
+    0.008769818
+   ],
+   [
+    -1.644397441,
+    8.526006067,
+    -0.016719793
+   ],
+   [
+    0.008769818,
+    -0.016719793,
+    5.92271508
+   ]
+  ]
+ },
+ "peroxide-12-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.003000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.177063847772,
+  "gradient": [
+   9.2129883e-05,
+   -0.000456090659,
+   -0.00069216877,
+   3.9142177e-05,
+   -0.000923329168,
+   -0.001169328199,
+   -6.5520967e-05,
+   0.000353648246,
+   0.000571137545,
+   -6.5751093e-05,
+   0.001025771581,
+   0.001290359424
+  ],
+  "dipole": [
+   -0.004907126,
+   0.025528348,
+   0.703993304
+  ],
+  "alpha": [
+   [
+    13.289607878,
+    -1.636000261,
+    0.01735826
+   ],
+   [
+    -1.636000261,
+    8.510157287,
+    -0.033142113
+   ],
+   [
+    0.01735826,
+    -0.033142113,
+    5.906724708
+   ]
+  ]
+ },
+ "peroxide-22--2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.172908004694,
+  "gradient": [
+   -2.212197e-05,
+   -0.00025820481,
+   0.000907945966,
+   2.212197e-05,
+   0.00025820481,
+   0.000907945966,
+   2.25903e-06,
+   0.000358325467,
+   -0.000907945966,
+   -2.25903e-06,
+   -0.000358325467,
+   -0.000907945966
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.668408224
+  ],
+  "alpha": [
+   [
+    13.312834683,
+    -1.671019406,
+    0.0
+   ],
+   [
+    -1.671019406,
+    8.576590237,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    5.972290648
+   ]
+  ]
+ },
+ "peroxide-22--1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField -0.000000000,-0.000000000,-0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.173917329565,
+  "gradient": [
+   -1.1254982e-05,
+   -0.000128565397,
+   0.000456162776,
+   1.1254982e-05,
+   0.000128565397,
+   0.000456162776,
+   8.85209e-07,
+   0.000178644762,
+   -0.000456162776,
+   -8.85209e-07,
+   -0.000178644762,
+   -0.000456162776
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.677354096
+  ],
+  "alpha": [
+   [
+    13.306883701,
+    -1.662013751,
+    -0.0
+   ],
+   [
+    -1.662013751,
+    8.559484069,
+    -0.0
+   ],
+   [
+    -0.0,
+    -0.0,
+    5.955568903
+   ]
+  ]
+ },
+ "peroxide-22-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.001500000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.175976142303,
+  "gradient": [
+   1.1638747e-05,
+   0.00012749105,
+   -0.000460513009,
+   -1.1638747e-05,
+   -0.00012749105,
+   -0.000460513009,
+   -4.03044e-07,
+   -0.000177603015,
+   0.000460513009,
+   4.03044e-07,
+   0.000177603015,
+   0.000460513009
+  ],
+  "dipole": [
+   -0.0,
+   -0.0,
+   0.695171237
+  ],
+  "alpha": [
+   [
+    13.295168924,
+    -1.644287878,
+    -0.0
+   ],
+   [
+    -1.644287878,
+    8.525739122,
+    -0.0
+   ],
+   [
+    -0.0,
+    -0.0,
+    5.922639368
+   ]
+  ]
+ },
+ "peroxide-22-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.000000000,0.000000000,0.003000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "energy": -151.177025556036,
+  "gradient": [
+   2.3657002e-05,
+   0.000253906961,
+   -0.000925346494,
+   -2.3657002e-05,
+   -0.000253906961,
+   -0.000925346494,
+   -3.30566e-07,
+   -0.000354160544,
+   0.000925346494,
+   3.30566e-07,
+   0.000354160544,
+   0.000925346494
+  ],
+  "dipole": [
+   0.0,
+   -0.0,
+   0.704043015
+  ],
+  "alpha": [
+   [
+    13.289402521,
+    -1.635563971,
+    -0.0
+   ],
+   [
+    -1.635563971,
+    8.509095093,
+    0.0
+   ],
+   [
+    -0.0,
+    0.0,
+    5.906426925
+   ]
+  ]
+ },
+ "reject-zero": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ SP Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "2nd derivative MP2 calculations with frozen core orbitals are not supported"
+ },
+ "reject-field": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ SP Bohrs\n%scf EField 0.001200000,-0.000800000,0.000400000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "2nd derivative MP2 calculations with frozen core orbitals are not supported"
+ },
+ "reject-grad": {
+  "input": "! MP2 NoRI FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%scf EField 0.001200000,-0.000800000,0.000400000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": false,
+  "engrad": true,
+  "diagnostic": "2nd derivative MP2 calculations with frozen core orbitals are not supported"
+ },
+ "raman-water-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Raman Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 25,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "MP2 analytic third derivatives for Raman are not implemented"
+ },
+ "num-water-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "atoms": [
+   "O",
+   "H",
+   "H"
+  ],
+  "mass": [
+   15.999,
+   1.008,
+   1.008
+  ],
+  "bohr": [
+   [
+    0.0,
+    0.0,
+    -0.143225816552
+   ],
+   [
+    0.0,
+    1.638036840407,
+    1.136548822547
+   ],
+   [
+    0.0,
+    -1.638036840407,
+    1.136548822547
+   ]
+  ],
+  "hessian_upper": [
+   [
+    0.073424205868,
+    -9.9615366035e-13,
+    2.9679853602e-11,
+    -0.036712077987,
+    -1.1535300865e-11,
+    -1.3414464819e-11,
+    -0.036712127881,
+    1.3090961934e-11,
+    -1.4178169497e-11
+   ],
+   [
+    0.28959268325,
+    -2.499993268e-12,
+    1.5708145704e-12,
+    -0.14479635481,
+    -0.084445164574,
+    -1.1341683187e-12,
+    -0.14479632844,
+    0.084445164575
+   ],
+   [
+    0.24909421939,
+    2.0648226506e-11,
+    -0.035166016191,
+    -0.12454714541,
+    -5.2415299395e-11,
+    0.035166016195,
+    -0.12454707398
+   ],
+   [
+    0.041325222913,
+    -9.970357715e-12,
+    -1.2341137756e-11,
+    -0.0046131449263,
+    9.5458206346e-12,
+    -6.5196296803e-12
+   ],
+   [
+    0.15819361883,
+    0.059805573161,
+    2.035938109e-11,
+    -0.013397264016,
+    -0.024639556963
+   ],
+   [
+    0.11823025456,
+    2.3968143505e-11,
+    0.024639591406,
+    0.0063168908519
+   ],
+   [
+    0.041325272807,
+    -2.093099767e-11,
+    2.4572477534e-11
+   ],
+   [
+    0.15819359246,
+    -0.059805607606
+   ],
+   [
+    0.11823018313
+   ]
+  ],
+  "frequency": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   1739.6224532027466,
+   2268.9978670670803,
+   2458.874291941908
+  ],
+  "derivative": [
+   [
+    -1.3704593016e-10,
+    1.1432632618e-09,
+    7.3896444519e-10,
+    0.0,
+    -2.8689964298,
+    0.0
+   ],
+   [
+    -4.6629367034e-11,
+    -1.6008527837e-09,
+    -6.5103478164e-10,
+    0.0,
+    0.0,
+    -5.0471912062
+   ],
+   [
+    0.1378681132,
+    -5.6042499168,
+    -6.6750928589,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    -1.7879031589e-10,
+    -3.229416734e-10,
+    -3.815614491e-10,
+    2.1425329011,
+    1.4344986101,
+    1.0422019201e-10
+   ],
+   [
+    -0.13917899331,
+    6.2701088688,
+    1.1535288177,
+    0.0,
+    0.0,
+    2.5235963435
+   ],
+   [
+    -0.068933975874,
+    2.8021259896,
+    3.3375498279,
+    0.0,
+    0.0,
+    2.9934258306
+   ],
+   [
+    3.1583624605e-10,
+    -8.2032158844e-10,
+    -3.5740299609e-10,
+    -2.1425329011,
+    1.4344978196,
+    -1.0422019201e-10
+   ],
+   [
+    0.13917899336,
+    -6.2701088672,
+    -1.153528817,
+    -0.0,
+    -0.0,
+    2.5235948627
+   ],
+   [
+    -0.068934137326,
+    2.8021239272,
+    3.337543031,
+    -0.0,
+    -0.0,
+    -2.9934258306
+   ]
+  ],
+  "activity": [
+   10.755561,
+   112.688315,
+   50.495314
+  ],
+  "depolarization": [
+   0.596109,
+   0.182117,
+   0.75
+  ]
+ },
+ "raman-water-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Raman Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.00125 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 25,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "MP2 analytic third derivatives for Raman are not implemented"
+ },
+ "num-water-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.00125 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "atoms": [
+   "O",
+   "H",
+   "H"
+  ],
+  "mass": [
+   15.999,
+   1.008,
+   1.008
+  ],
+  "bohr": [
+   [
+    0.0,
+    0.0,
+    -0.143225816552
+   ],
+   [
+    0.0,
+    1.638036840407,
+    1.136548822547
+   ],
+   [
+    0.0,
+    -1.638036840407,
+    1.136548822547
+   ]
+  ],
+  "hessian_upper": [
+   [
+    0.07342400241,
+    -2.7975405785e-13,
+    2.6149037566e-10,
+    -0.036711987255,
+    -9.5665883057e-11,
+    -1.3265764881e-10,
+    -0.036712015155,
+    9.6301441513e-11,
+    -1.3389534385e-10
+   ],
+   [
+    0.28959205321,
+    -7.5000006206e-12,
+    1.025070181e-12,
+    -0.14479603109,
+    -0.084444652196,
+    -1.1011205213e-12,
+    -0.14479602212,
+    0.084444652201
+   ],
+   [
+    0.24909466073,
+    -2.463707395e-11,
+    -0.035165462495,
+    -0.12454734157,
+    -2.3179068472e-10,
+    0.035165462505,
+    -0.12454731916
+   ],
+   [
+    0.041325140744,
+    -1.1220411355e-12,
+    1.0377049367e-11,
+    -0.004613153489,
+    -8.4160550194e-13,
+    1.3349641706e-11
+   ],
+   [
+    0.15819322804,
+    0.059805049824,
+    9.7726500649e-11,
+    -0.013397196949,
+    -0.024639587328
+   ],
+   [
+    0.1182304196,
+    1.2319098232e-10,
+    0.024639602371,
+    0.0063169219692
+   ],
+   [
+    0.041325168644,
+    -9.6042608069e-11,
+    1.1457270227e-10
+   ],
+   [
+    0.15819321907,
+    -0.059805064875
+   ],
+   [
+    0.11823039719
+   ]
+  ],
+  "frequency": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   1739.6267965089728,
+   2268.993377782735,
+   2458.8705951190373
+  ],
+  "derivative": [
+   [
+    -8.3133500084e-10,
+    1.5790391217e-08,
+    1.0264855632e-08,
+    0.0,
+    -2.8689941046,
+    0.0
+   ],
+   [
+    3.2542857298e-10,
+    2.0392576516e-10,
+    2.2524204724e-09,
+    0.0,
+    0.0,
+    -5.0471948385
+   ],
+   [
+    0.13786804743,
+    -5.6042608439,
+    -6.6750984087,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    -4.1495695768e-10,
+    -4.6178172397e-09,
+    -4.9237058874e-09,
+    2.1425311841,
+    1.434497346,
+    1.5461669243e-11
+   ],
+   [
+    -0.13917898026,
+    6.2701109195,
+    1.1535299699,
+    0.0,
+    0.0,
+    2.5235984744
+   ],
+   [
+    -0.068934028628,
+    2.802130378,
+    3.3375499204,
+    0.0,
+    0.0,
+    2.9934285315
+   ],
+   [
+    1.2462919585e-09,
+    -1.1172573977e-08,
+    -5.3411497447e-09,
+    -2.1425311841,
+    1.4344967585,
+    -1.5461669243e-11
+   ],
+   [
+    0.13917897993,
+    -6.2701109197,
+    -1.1535299721,
+    -0.0,
+    -0.0,
+    2.5235963641
+   ],
+   [
+    -0.068934018803,
+    2.8021304659,
+    3.3375484884,
+    -0.0,
+    -0.0,
+    -2.9934285315
+   ]
+  ],
+  "activity": [
+   10.755559,
+   112.68849,
+   50.495395
+  ],
+  "depolarization": [
+   0.59611,
+   0.182117,
+   0.75
+  ]
+ },
+ "raman-peroxide-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Raman Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 25,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "MP2 analytic third derivatives for Raman are not implemented"
+ },
+ "num-peroxide-1": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "atoms": [
+   "H",
+   "H",
+   "O",
+   "O"
+  ],
+  "mass": [
+   1.008,
+   1.008,
+   15.999,
+   15.999
+  ],
+  "bohr": [
+   [
+    -1.780954530308,
+    1.411647335546,
+    0.872055376437
+   ],
+   [
+    1.780954530308,
+    -1.411647335546,
+    0.872055376437
+   ],
+   [
+    -1.371214332647,
+    -0.11552524976,
+    -0.054947416764
+   ],
+   [
+    1.371214332647,
+    0.11552524976,
+    -0.054947416764
+   ]
+  ],
+  "hessian_upper": [
+   [
+    0.087553169014,
+    -0.082738881775,
+    -0.050013265518,
+    -0.0069320973266,
+    0.0010639750889,
+    0.0024994926358,
+    -0.04722577129,
+    0.046041366365,
+    0.030607404236,
+    -0.033395300397,
+    0.035633540308,
+    0.016906368636
+   ],
+   [
+    0.36634965213,
+    0.21977960462,
+    0.0010639753225,
+    -0.00078928483789,
+    -0.0012975486917,
+    0.10180450404,
+    -0.37292947351,
+    -0.2252021963,
+    -0.020129597575,
+    0.0073691062149,
+    0.0067201403631
+   ],
+   [
+    0.13485543911,
+    -0.002499492602,
+    0.0012975487043,
+    0.0010020703279,
+    0.058365599378,
+    -0.22525965972,
+    -0.13710373046,
+    -0.0058528412472,
+    0.0041825063978,
+    0.001246221019
+   ],
+   [
+    0.087553170311,
+    -0.082738881616,
+    0.050013265651,
+    -0.033395348408,
+    0.035633569612,
+    -0.016906428912,
+    -0.047225724576,
+    0.046041336659,
+    -0.030607344135
+   ],
+   [
+    0.36634965197,
+    -0.21977960405,
+    -0.020129653691,
+    0.0073691372868,
+    -0.0067201525886,
+    0.10180456024,
+    -0.37292950442,
+    0.22520220794
+   ],
+   [
+    0.13485544093,
+    0.005852883281,
+    -0.004182467981,
+    0.0012462295827,
+    -0.05836564157,
+    0.22525962072,
+    -0.13710374084
+   ],
+   [
+    0.31516147931,
+    -0.089747031997,
+    -0.038959712057,
+    -0.23454035961,
+    0.0080721816157,
+    -0.025258770584
+   ],
+   [
+    0.42027093513,
+    0.23068220134,
+    0.0080720960517,
+    -0.054710598906,
+    -0.0012400736393
+   ],
+   [
+    0.15314320606,
+    0.025258736715,
+    0.001240147554,
+    -0.017285705182
+   ],
+   [
+    0.31516138458,
+    -0.08974705865,
+    0.038959746093
+   ],
+   [
+    0.42027099711,
+    -0.23068227467
+   ],
+   [
+    0.153143225
+   ]
+  ],
+  "frequency": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   338.4408721398672,
+   920.3930113164848,
+   1306.8421441821167,
+   1443.128915280121,
+   3810.0084739775743,
+   3812.535295763166
+  ],
+  "derivative": [
+   [
+    -1.3790456038,
+    -0.64002168845,
+    -0.17053943839,
+    1.4264164871,
+    0.85327292129,
+    -0.36274828163
+   ],
+   [
+    0.91296927286,
+    4.5448188919,
+    0.47757457146,
+    -1.8841230091,
+    -0.65394905552,
+    1.9684085863
+   ],
+   [
+    0.60548193477,
+    1.2307026916,
+    1.9333322776,
+    -0.76597353901,
+    -1.1586992191,
+    2.0647130938
+   ],
+   [
+    1.379045592,
+    0.6400216784,
+    0.17053942815,
+    -1.4264164711,
+    0.85327291725,
+    -0.36274828639
+   ],
+   [
+    -0.91296927569,
+    -4.544818893,
+    -0.47757459099,
+    1.8841230126,
+    -0.6539490613,
+    1.9684086015
+   ],
+   [
+    0.6054819195,
+    1.2307027214,
+    1.9333322497,
+    -0.76597354775,
+    1.1586991876,
+    -2.0647130576
+   ],
+   [
+    -6.2727977486,
+    -0.094735642756,
+    -0.21423522254,
+    -1.3715317176,
+    -0.85327625535,
+    0.36275056021
+   ],
+   [
+    -1.500138119,
+    -4.0463860838,
+    -0.46276442823,
+    -0.87202472599,
+    0.65394819435,
+    -1.968407992
+   ],
+   [
+    -0.60547935578,
+    -1.2307018686,
+    -1.9333297286,
+    0.76597315626,
+    -1.7563882724,
+    -1.8336568667
+   ],
+   [
+    6.2727977604,
+    0.094735652808,
+    0.21423523278,
+    1.3715317016,
+    -0.85326958318,
+    0.36274600782
+   ],
+   [
+    1.5001381218,
+    4.0463860849,
+    0.46276444776,
+    0.87202472248,
+    0.65394992247,
+    -1.9684091958
+   ],
+   [
+    -0.60548449849,
+    -1.2307035444,
+    -1.9333347987,
+    0.7659739305,
+    1.7563883039,
+    1.8336568304
+   ]
+  ],
+  "activity": [
+   6.389966,
+   5.852615,
+   1.916778,
+   6.584465,
+   31.700781,
+   70.31048
+  ],
+  "depolarization": [
+   0.749701,
+   0.208007,
+   0.75,
+   0.656609,
+   0.75,
+   0.201637
+  ]
+ },
+ "raman-peroxide-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Raman Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.00125 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 25,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "MP2 analytic third derivatives for Raman are not implemented"
+ },
+ "num-peroxide-2": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.00125 end\n*xyz 0 1\nH -1.780954530308296   1.411647335546379   0.872055376436941\nH  1.780954530308296  -1.411647335546379   0.872055376436941\nO -1.371214332646589  -0.115525249760340  -0.054947416764017\nO  1.371214332646589   0.115525249760340  -0.054947416764017\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "atoms": [
+   "H",
+   "H",
+   "O",
+   "O"
+  ],
+  "mass": [
+   1.008,
+   1.008,
+   15.999,
+   15.999
+  ],
+  "bohr": [
+   [
+    -1.780954530308,
+    1.411647335546,
+    0.872055376437
+   ],
+   [
+    1.780954530308,
+    -1.411647335546,
+    0.872055376437
+   ],
+   [
+    -1.371214332647,
+    -0.11552524976,
+    -0.054947416764
+   ],
+   [
+    1.371214332647,
+    0.11552524976,
+    -0.054947416764
+   ]
+  ],
+  "hessian_upper": [
+   [
+    0.08755323734,
+    -0.082738696442,
+    -0.050013427938,
+    -0.006932104572,
+    0.0010639768255,
+    0.0024995086105,
+    -0.047225879178,
+    0.04604110321,
+    0.030607499964,
+    -0.03339525359,
+    0.03563361646,
+    0.016906419374
+   ],
+   [
+    0.3663485578,
+    0.21977875103,
+    0.0010639763443,
+    -0.0007892843505,
+    -0.0012975561129,
+    0.10180440885,
+    -0.37292840017,
+    -0.22520134205,
+    -0.020129688806,
+    0.0073691267178,
+    0.0067201471181
+   ],
+   [
+    0.13485614186,
+    -0.0024995083803,
+    0.0012975561454,
+    0.0010020782473,
+    0.058365849015,
+    -0.22525879566,
+    -0.13710445536,
+    -0.0058529127079,
+    0.004182488497,
+    0.0012462352486
+   ],
+   [
+    0.087553233215,
+    -0.082738696233,
+    0.050013427691,
+    -0.033395269664,
+    0.035633625168,
+    -0.016906446038,
+    -0.047225858979,
+    0.046041094737,
+    -0.030607473283
+   ],
+   [
+    0.36634855568,
+    -0.2197787508,
+    -0.020129681939,
+    0.0073691430662,
+    -0.0067201456273,
+    0.10180440133,
+    -0.3729284144,
+    0.22520134029
+   ],
+   [
+    0.13485614158,
+    0.0058529274352,
+    -0.0041824762623,
+    0.0012462433813,
+    -0.058365863727,
+    0.22525878316,
+    -0.13710446321
+   ],
+   [
+    0.31515980498,
+    -0.089746948343,
+    -0.038959912068,
+    -0.23453865614,
+    0.0080722214183,
+    -0.025258864366
+   ],
+   [
+    0.42026998483,
+    0.23068134197,
+    0.0080722199779,
+    -0.054710727731,
+    -0.0012400700425
+   ],
+   [
+    0.15314396578,
+    0.025258858125,
+    0.0012401457093,
+    -0.017285753798
+   ],
+   [
+    0.31515976871,
+    -0.089746932559,
+    0.038959918292
+   ],
+   [
+    0.42027001541,
+    -0.23068141737
+   ],
+   [
+    0.15314398176
+   ]
+  ],
+  "frequency": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   338.4816229591771,
+   920.3899161497858,
+   1306.8424967564729,
+   1443.1294163670912,
+   3810.003617061052,
+   3812.530401322512
+  ],
+  "derivative": [
+   [
+    -1.3790411266,
+    -0.6400212681,
+    -0.17053887612,
+    1.4264145114,
+    0.85327173938,
+    -0.36274800784
+   ],
+   [
+    0.91296972245,
+    4.5448159031,
+    0.47757483423,
+    -1.8841230796,
+    -0.65394963657,
+    1.9684091571
+   ],
+   [
+    0.60548237339,
+    1.2307034003,
+    1.933328625,
+    -0.76597378188,
+    -1.158698038,
+    2.064711956
+   ],
+   [
+    1.3790411525,
+    0.64002128352,
+    0.17053891777,
+    -1.4264145199,
+    0.8532717558,
+    -0.36274804605
+   ],
+   [
+    -0.91296971157,
+    -4.5448160064,
+    -0.47757481291,
+    1.884123111,
+    -0.65394962859,
+    1.9684091759
+   ],
+   [
+    0.60548237076,
+    1.2307034259,
+    1.933328615,
+    -0.7659737923,
+    1.1586980263,
+    -2.0647119534
+   ],
+   [
+    -6.2728510659,
+    -0.094741295373,
+    -0.21423799113,
+    -1.3715210306,
+    -0.85327272603,
+    0.36274861638
+   ],
+   [
+    -1.5001436879,
+    -4.046387302,
+    -0.46276541871,
+    -0.87202351176,
+    0.65394930393,
+    -1.9684090524
+   ],
+   [
+    -0.60548128854,
+    -1.2307032525,
+    -1.9333278701,
+    0.76597354066,
+    -1.7563891694,
+    -1.8336566672
+   ],
+   [
+    6.2728510399,
+    0.094741279953,
+    0.21423794947,
+    1.3715210391,
+    -0.85327076915,
+    0.36274743751
+   ],
+   [
+    1.500143677,
+    4.0463874054,
+    0.46276539739,
+    0.87202348032,
+    0.65394996123,
+    -1.9684092806
+   ],
+   [
+    -0.60548345561,
+    -1.2307035737,
+    -1.93332937,
+    0.76597403352,
+    1.7563891811,
+    1.8336566646
+   ]
+  ],
+  "activity": [
+   6.389958,
+   5.852704,
+   1.916771,
+   6.584422,
+   31.700777,
+   70.310406
+  ],
+  "depolarization": [
+   0.749701,
+   0.208007,
+   0.75,
+   0.65661,
+   0.75,
+   0.201638
+  ]
+ },
+ "reverse": {
+  "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ Raman NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 25,
+  "normal": false,
+  "engrad": false,
+  "diagnostic": "MP2 analytic third derivatives for Raman are not implemented"
+ },
+ "hf": {
+  "input": "! RHF NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ Raman NumFreq Bohrs\n%scf ConvCheckMode 0 TolE 1e-12 TolG 1e-8 TolErr 1e-9 TolX 1e-8 TolMaxP 1e-9 TolRMSP 1e-10 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-11 end\n%freq Increment 0.0025 end\n*xyz 0 1\nO  0.000000000000  0.000000000000 -0.143225816552\nH  0.000000000000  1.638036840407  1.136548822547\nH  0.000000000000 -1.638036840407  1.136548822547\n*\n",
+  "status": 0,
+  "normal": true,
+  "engrad": true,
+  "atoms": [
+   "O",
+   "H",
+   "H"
+  ],
+  "mass": [
+   15.999,
+   1.008,
+   1.008
+  ],
+  "bohr": [
+   [
+    0.0,
+    0.0,
+    -0.143225816552
+   ],
+   [
+    0.0,
+    1.638036840407,
+    1.136548822547
+   ],
+   [
+    0.0,
+    -1.638036840407,
+    1.136548822547
+   ]
+  ],
+  "hessian_upper": [
+   [
+    0.097365853576,
+    -5.869146705e-13,
+    2.7750333802e-11,
+    -0.048682895278,
+    -1.1925875964e-11,
+    -1.4681000162e-11,
+    -0.048682958298,
+    1.2591012338e-11,
+    -1.5101041775e-11
+   ],
+   [
+    0.29084350494,
+    -2.4999950027e-12,
+    2.0256678141e-12,
+    -0.14542176411,
+    -0.075581153536,
+    -1.5169748471e-12,
+    -0.14542174083,
+    0.075581153537
+   ],
+   [
+    0.27918315371,
+    2.295780179e-11,
+    -0.030890551139,
+    -0.13959162039,
+    -4.8676427457e-11,
+    0.030890551143,
+    -0.13959153332
+   ],
+   [
+    0.051455660072,
+    -1.185677857e-11,
+    -1.2677780795e-11,
+    -0.0027727647942,
+    9.4969143723e-12,
+    -1.1012768191e-11
+   ],
+   [
+    0.16359248131,
+    0.053235830358,
+    2.4116850917e-11,
+    -0.018170717205,
+    -0.022345279219
+   ],
+   [
+    0.12643486711,
+    2.8091528154e-11,
+    0.022345323179,
+    0.013156753283
+   ],
+   [
+    0.051455723092,
+    -2.234390139e-11,
+    2.3349354634e-11
+   ],
+   [
+    0.16359245803,
+    -0.05323587432
+   ],
+   [
+    0.12643478004
+   ]
+  ],
+  "frequency": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   1877.4912164322118,
+   2315.257130166678,
+   2415.606926489645
+  ],
+  "derivative": [
+   [
+    -5.8975047068e-11,
+    1.9639401216e-09,
+    1.083577672e-09,
+    0.0,
+    -2.8731303774,
+    0.0
+   ],
+   [
+    7.2652994731e-11,
+    -1.6502355038e-09,
+    -4.1939784978e-10,
+    0.0,
+    0.0,
+    -6.3125985291
+   ],
+   [
+    0.17436179464,
+    -7.676532128,
+    -7.0233034887,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    -1.7763568394e-12,
+    5.4427573559e-10,
+    1.4850343177e-10,
+    2.2983588044,
+    1.4365657321,
+    1.5146319359e-10
+   ],
+   [
+    -0.12569069147,
+    7.4240433989,
+    1.2780139334,
+    0.0,
+    0.0,
+    3.1563006684
+   ],
+   [
+    -0.087180917154,
+    3.8382608837,
+    3.5116575835,
+    0.0,
+    0.0,
+    3.6419616717
+   ],
+   [
+    6.0751403907e-11,
+    -2.5082158572e-09,
+    -1.2320811038e-09,
+    -2.2983588044,
+    1.4365646453,
+    -1.5146319359e-10
+   ],
+   [
+    0.1256906914,
+    -7.4240433973,
+    -1.278013933,
+    -0.0,
+    -0.0,
+    3.1562978607
+   ],
+   [
+    -0.087180877487,
+    3.8382712444,
+    3.5116459052,
+    -0.0,
+    -0.0,
+    -3.6419616717
+   ]
+  ],
+  "activity": [
+   10.664026,
+   162.898009,
+   77.058807
+  ],
+  "depolarization": [
+   0.569659,
+   0.191564,
+   0.75
+  ]
+ }
+}

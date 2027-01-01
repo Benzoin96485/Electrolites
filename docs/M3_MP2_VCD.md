@@ -54,6 +54,9 @@ ERIs is stored. The memory check is an estimate. Use `tensors` for a property
 calculation without force constants. The [RI-MP2 magnetic properties](M3_MP2_MAGNETIC.md)
 are a separate implementation.
 
+[Static MP2 Raman](M3_MP2_RAMAN.md) reuses the force constants and
+differentiates the relaxed density through second order in the electric field.
+
 ## Electronic response
 
 The implementation works in transported orthonormal frames. For half-overlap
