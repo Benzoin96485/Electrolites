@@ -1,5 +1,6 @@
 """Joint nuclear and density response of a projected electron density contour."""
 
+from contextlib import contextmanager
 from copy import copy
 import warnings
 
@@ -107,7 +108,7 @@ def _reference(source, require):
     return mf
 
 
-def _change(left, right):
+def _change(left, right, *, region=None):
     """Check all projections, including competitors outside the area cutoff."""
     if not hasattr(left, '_state'):
         if (not np.array_equal(left['gslice_by_atom'], right['gslice_by_atom'])
@@ -133,6 +134,12 @@ def _change(left, right):
         return 'active surface points'
     if np.max(np.linalg.norm(r-s[order], axis=1)) > .1:
         return 'stationary point moved over 0.1 bohr'
+    if region is not None:
+        # Optional piecewise functions on active points, e.g. pressure
+        # windows. Compare their regions after matching all projections.
+        i = (np.cumsum(b['kept'])-1)[order[a['kept']]]
+        if not np.array_equal(region[0], region[1][i]):
+            return 'GOSTSHYP pressure switch'
 
 
 def _stencil(mf, step, order, strict_surface, result):
@@ -161,18 +168,9 @@ def _stencil(mf, step, order, strict_surface, result):
     return data[:, :3*n], data[:, 3*n:].reshape(n, 3, 3)
 
 
-def _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, label):
-    from ._draco_response import coupled
-    solvent, load = _models(mf)
-    dm = mf.make_rdm1()
-    fixed = derivatives(dm, solvent=solvent, load=load, max_memory=mf.max_memory)
-    check = sum(host(x.grad(dm)) for x in (solvent, load) if x is not None)
-    delta = abs(check-fixed['gradient']).max()
-    if not np.isfinite(delta) or delta > 1.e-7:
-        raise RuntimeError(f'inconsistent {label} gradient ({delta:g} Eh/bohr)')
-    # Use the unwrapped electronic Hessian with the converged orbitals
-    # and orbital energies including the medium. Add its explicit Fock
-    # derivative once in H1 and its density derivative once per Krylov step.
+@contextmanager
+def _response_model(mf, fixed):
+    """Keep the central orbitals and add one medium kernel per Krylov step."""
     bare, reaction = scf.bare(mf), fixed['response']
     xp = array_module(bare.mo_coeff)
     if xp is not np and 'density_kernel' in fixed:
@@ -192,6 +190,19 @@ def _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, lab
         return apply
 
     with lib.temporary_env(bare, gen_response=gen_response):
+        yield bare, reaction
+
+
+def _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, label):
+    from ._draco_response import coupled
+    solvent, load = _models(mf)
+    dm = mf.make_rdm1()
+    fixed = derivatives(dm, solvent=solvent, load=load, max_memory=mf.max_memory)
+    check = sum(host(x.grad(dm)) for x in (solvent, load) if x is not None)
+    delta = abs(check-fixed['gradient']).max()
+    if not np.isfinite(delta) or delta > 1.e-7:
+        raise RuntimeError(f'inconsistent {label} gradient ({delta:g} Eh/bohr)')
+    with _response_model(mf, fixed) as (bare, reaction):
         h, apt, residual = coupled(bare, fixed, response_tol, max_cycle, level_shift,
                                    reaction=reaction, label=label)
     n = 3*mf.mol.natm
