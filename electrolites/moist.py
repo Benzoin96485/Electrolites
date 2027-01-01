@@ -1025,6 +1025,9 @@ def _mixin(base):
             scanner = super().as_scanner()
             if scanner is not self and scanner.with_solvent is self.with_solvent:
                 scanner.with_solvent = copy(self.with_solvent)
+            if (scanner is not self and getattr(self, 'only_dfj', False)
+                    and scanner.with_df is self.with_df):
+                scanner.with_df = copy(self.with_df)
             return scanner
 
         def undo_solvent(self):
