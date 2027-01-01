@@ -74,7 +74,8 @@ class StaticResponse(contour.SurfaceResponse):
     def _projections(self, fields, room):
         s, n = self.surface, self.z.n
         st, level = s._state, s._level
-        w0, xi, active = projection._anchors(level, s['ng'])
+        s._check_pruning()
+        w0, xi, active = projection._anchors(level, s['ng'], st['pruning'])
         br = st['branches']
         if not np.array_equal(np.union1d(br['anchor'], st['closed_anchors']), active):
             raise ValueError('missing stationary DROP projection, check the reference anchors')

@@ -246,7 +246,7 @@ def _shares(phi, gate, n, scheme):
     return _Jet(*(join(list(t)) for t in zip(*[(x.v, x.d, x.h) for x in values])))
 
 
-def _anchors(level, ng):
+def _anchors(level, ng, pruning=None):
     """Recover unprojected areas and inspect the discrete anchor mask."""
     unit = gen_grid.MakeAngularGrid(ng)
     if np.min(unit[:, 3]) <= 0.:
@@ -260,8 +260,19 @@ def _anchors(level, ng):
         d = np.linalg.norm(x-c, axis=1)
         factor = 1.-.5*(erf(widths*(rad-d))+erf(widths*(rad+d)))
         area *= np.where(owner == i, 1., np.maximum(factor, 0.))
-    _near_cutoff(area, drop.CUTOFF)
-    return weights, widths, np.flatnonzero(area > drop.CUTOFF)
+    cutoff = drop.CUTOFF if pruning is None else pruning.threshold(level.radii[owner])
+    _near_cutoff(area, cutoff)
+    return weights, widths, np.flatnonzero(area > cutoff)
+
+
+def _pruned_gate(jac, gate, state, rows, weights):
+    """Prune projected angular weights before branch sharing and iSwiG."""
+    pruning = state['pruning']
+    if not pruning.level:
+        return gate
+    radius = state['branches']['radius'][rows]
+    x = jac*gate*(weights/radius**2)
+    return gate*x.chain(*pruning.switch(x.v))
 
 
 def _switch(level, a, owner, xi):
@@ -298,13 +309,15 @@ def _block(surface, idx, global_ids, weights, widths):
     a = [_coordinate(x, owner, k, 3*len(level.centers)) for k, x in enumerate(br['a'][rows].T)]
     r = _project(level, xyz, br['lam'][rows], a)
     normal, phi, jac, gate = _geometry(level, a, r, br['u'][rows], scheme)
+    gate = _pruned_gate(jac, gate, st, rows, weights[anchors])
     fraction = _shares(phi, gate, count, scheme)
     switch = _switch(level, a, owner, widths[anchors])
     area = weights[anchors]*jac*switch*fraction
-    _near_cutoff(area.v, drop.CUTOFF)
+    cutoff = st['pruning'].threshold(br['radius'][rows])
+    _near_cutoff(area.v, cutoff)
     keep = st['kept'][rows]
     ids = global_ids[rows[keep]]
-    if (not np.array_equal(keep, area.v > drop.CUTOFF)
+    if (not np.array_equal(keep, area.v > cutoff)
             or not np.allclose(area.v[keep], surface['area'][ids], rtol=2.e-9, atol=2.e-12)):
         raise ValueError('DROP branch table is inconsistent with the surface')
     if 'window' in scheme and count > 1 and np.any((~keep) & (gate.v > 0.)):
@@ -322,7 +335,8 @@ def blocks(surface, max_memory):
     level, st = surface._level, surface._state
     if type(level) is not drop.SvdW:
         raise NotImplementedError('only static SvdW-DROP projections have second derivatives')
-    weights, widths, active = _anchors(level, surface['ng'])
+    surface._check_pruning()
+    weights, widths, active = _anchors(level, surface['ng'], st['pruning'])
     br = st['branches']
     if not np.array_equal(np.unique(br['anchor']), active):
         raise ValueError('missing stationary DROP projection, cannot select a regular branch')

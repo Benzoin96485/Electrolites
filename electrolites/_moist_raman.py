@@ -21,10 +21,11 @@ def _regular_surface(surface):
     if not isinstance(surface, drop.Surface):
         _check_spheres(surface)
         return
+    surface._check_pruning()
     state = surface._state
     branches = state['branches']
-    _near_cutoff(branches['area'], drop.CUTOFF)
-    _, _, active = _anchors(surface._level, surface['ng'])
+    _near_cutoff(branches['area'], state['pruning'].threshold(branches['radius']))
+    _, _, active = _anchors(surface._level, surface['ng'], state['pruning'])
     if not np.array_equal(np.union1d(branches['anchor'], state['closed_anchors']), active):
         raise ValueError('missing stationary DROP projection')
     if (np.max(np.linalg.cond(state['kkt'])) > 1.e8 or np.min(state['jac']) < 1.e-7

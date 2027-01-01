@@ -12,7 +12,8 @@ def topology(solvent):
     level = drop.SvdW(s['atom_coords'], s['R_J'])
     grid = gen_grid.MakeAngularGrid(s['ng'])
     index, margin = drop._anchors(level, grid, width_table=solvent.width_table,
-                                  switch_cutoff=solvent.switch_cutoff, audit=True)
+                                  switch_cutoff=solvent.switch_cutoff, audit=True,
+                                  pruning=s._state['pruning'] if isinstance(s, drop.Surface) else None)
     if margin < 1.e-8:
         raise ValueError('a surface anchor lies on the hard screening cutoff')
     if 'anchor' in s:  # DROP may keep several projections of an anchor

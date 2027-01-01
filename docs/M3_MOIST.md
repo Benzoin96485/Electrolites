@@ -76,7 +76,9 @@ anchor has several solutions or lies close to a gate. The first two can jump
 where a second solution appears.
 
 The cavity can also be a [contour of the electron density](M3_CAVITY_TERMS.md#isodensity-cavity)
-with `cavity='ISODENSITY'`.
+with `cavity='ISODENSITY'`. Both DROP cavities support explicit
+[angular pruning levels 0–5](M3_DROP_PRUNING.md) with `scheme='ORCA7'`.
+Omitting `wleb_prune` preserves the original area cutoff.
 
 ## Models
 
@@ -335,7 +337,7 @@ The summary's energy-change field then displays the total energy
 
 ## Not done
 
-- **CFC-DROP cavity,** grid pruning and the resolution of the identity for the potential.
+- **CFC-DROP cavity** and the resolution of the identity for the potential.
 - Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 
