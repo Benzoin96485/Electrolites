@@ -5,7 +5,9 @@ electronic manifold to explicit nuclei. The result can be used in
 [CW-EPR](M3_ANISO_CW_EPR.md) for crystal and powder spectra, transition
 strengths, field derivatives and finite-amplitude modulation.
 For coherent microwave and RF pulses on a resolved electronic
-doublet see [Mims and Davies ENDOR](M3_ANISO_ENDOR.md).
+doublet see [Mims and Davies ENDOR](M3_ANISO_ENDOR.md). Use
+[`from_kramers`, ESEEM and HYSCORE](M3_ANISO_ESEEM.md) to start
+directly from a CAS/RAS spin–orbit interaction.
 
 ```python
 import numpy as np

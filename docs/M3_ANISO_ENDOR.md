@@ -7,6 +7,8 @@ Hamiltonian](M3_ANISO_HYPERFINE_EPR.md) of a spin-half electron or
 effective doublet with one or more nuclei. The pulses are an independent
 extension. [ORCA 7 section 5.23](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/epr.html)
 describes the static EPR tensors used in the last example.
+For time-dependent modulation and two-dimensional nuclear correlations
+with microwave pulses alone see [ESEEM and HYSCORE](M3_ANISO_ESEEM.md).
 
 ```python
 import numpy as np
