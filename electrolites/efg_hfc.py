@@ -44,8 +44,10 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
 import numpy as np
 
 from pyscf.data import nist
-from pyscf.data.nucprop import ISOTOPE_GYRO, ISOTOPE_QUAD_MOMENT
+from pyscf.data.nucprop import ISOTOPE_QUAD_MOMENT
 from pyscf.lib import logger
+
+from . import nuclear_isotopes as ni
 
 __all__ = ['field_gradient_integrals', 'efg', 'hfc', 'quadrupole_moment',
            'gradients', 'efg_grad', 'hfc_grad']
@@ -122,7 +124,8 @@ def _total_dm(dm):
 def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
     """EFG tensors at the listed nuclei (default all).
 
-    ``quad_moments`` maps an atom index or element symbol to ``Q`` (barn).
+    ``quad_moments`` maps an atom index or symbol to Q (barn) or an
+    Isotope record from nuclear_isotopes.select.
     Returns a list of dicts: ``atom``, ``symbol``, ``V`` (3x3, a.u.),
     ``V_el`` / ``V_nuc`` (its parts), ``principal`` (Vxx, Vyy, Vzz), ``axes``,
     ``eta``, ``rho0`` (contact density in bohr^-3), ``isotope``, ``I``,
@@ -153,15 +156,22 @@ def _efg_records(mol, atoms, m, quad_moments, log):
         e, pas, eta = _principal(v)
         z = int(mol.atom_charge(k) + mol.atom_nelec_core(k))
         symb = mol.atom_pure_symbol(k)
-        iso, spin_i, q = quadrupole_moment(z)
-        if quad_moments:
-            q = quad_moments.get(k, quad_moments.get(symb, q))
+        value = quad_moments.get(k, quad_moments.get(symb)) if quad_moments else None
+        if isinstance(value, ni.Isotope):
+            ni._check_site(mol, k, value)
+            iso, spin_i, q = value.A, value.I, value.Q
+            if q is None:
+                raise ValueError(f'unknown quadrupole moment of {iso}{symb}')
+        else:
+            iso, spin_i, q = quadrupole_moment(z)
+            if value is not None:
+                q = value
         res = dict(atom=k, symbol=symb, V=v, V_el=v_el, V_nuc=v_nuc,
                    rho0=-np.trace(mk)/(4*np.pi),
                    principal=e, axes=pas, eta=eta, isotope=iso, I=spin_i,
                    Q=q, C_Q_MHz=(e[2] * q * AU_BARN_TO_MHZ
                                  if spin_i > .5 else None))
-        if symb == 'Fe':
+        if symb == 'Fe' and (not isinstance(value, ni.Isotope) or iso == 57):
             # Delta E_Q = e Q Vzz / 2 sqrt(1 + eta^2 / 3) -> mm/s via
             # E_gamma / c
             de_mhz = .5 * e[2] * FE57_Q_EXCITED * AU_BARN_TO_MHZ \
@@ -179,11 +189,7 @@ def _efg_records(mol, atoms, m, quad_moments, log):
 
 
 def _hyperfine_site(mol, k, g_factors):
-    z = int(mol.atom_charge(k) + mol.atom_nelec_core(k))
-    symbol = mol.atom_pure_symbol(k)
-    iso, _, g_n = ISOTOPE_GYRO[z][0]
-    if g_factors:
-        g_n = g_factors.get(k, g_factors.get(symbol, g_n))
+    iso, g_n = ni._magnetic(mol, k, g_factors)
     fac = (nist.ALPHA**2 * .5 * nist.G_ELECTRON
            * .5 * (nist.E_MASS / nist.PROTON_MASS) / mol.spin
            * nist.HARTREE2J / nist.PLANCK * 1e-6)

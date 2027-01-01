@@ -11,9 +11,8 @@ from numbers import Integral, Real
 
 import numpy as np
 from pyscf.data import nist
-from pyscf.data.nucprop import ISOTOPE_GYRO
 
-from . import magnetic_pc, x2c_spinor
+from . import magnetic_pc, nuclear_isotopes, x2c_spinor
 from ._population import array_module, host
 from ._sf_dhf import adjoint, blocks
 from ._spinor_eri import matrix, quaternion
@@ -138,8 +137,7 @@ def _nuclear(system, k, zeta):
 
 
 def _factor(mol, k, g_factors):
-    isotope, _, default = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
-    g = g_factors.get(k, g_factors.get(mol.atom_pure_symbol(k), default))
+    isotope, g = nuclear_isotopes._magnetic(mol, k, g_factors)
     if not isinstance(g, Real) or isinstance(g, bool) or not np.isfinite(g):
         raise ValueError('give a finite real nuclear g factor')
     # The Dirac magnetic moment is already in the alpha operator. The
@@ -158,6 +156,11 @@ class Hyperfine:
     operator: np.ndarray
     reduced: np.ndarray
     A: np.ndarray
+
+    @property
+    def isotope(self):
+        """Mass number of the selected or default nucleus."""
+        return self.default_isotope
 
     @property
     def principal_magnitudes(self):
@@ -217,7 +220,8 @@ def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors
             frame='g', gauge='common', balance='rkb'):
     """Project a single odd-electron determinant and its time reverse.
 
-    Nuclear g factors may be supplied by atom index or element symbol.
+    Nuclear g factors or Isotope records may be supplied by atom index
+    or element symbol.
     Magnetization follows the charge model, or use 'point' or a positive
     Gaussian exponent in bohr**-2. The common Zeeman origin defaults to
     the center of nuclear charge. The selected pair need not be isolated
