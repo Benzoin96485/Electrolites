@@ -85,7 +85,7 @@ def _eigenpairs(h, order, ns, nt):
 
 
 def determinants(mf, frozen, ns, nt, eri=None, *, core_orbitals=(), correlate_core=False,
-                 include_double_core=False):
+                 include_double_core=False, valence_roots=None):
     """Dense tiny-basis reference with explicit triples. Interleave alpha and beta."""
     ids = [i for i in range(len(mf.mo_occ)) if i not in frozen]
     n = len(ids)
@@ -137,6 +137,8 @@ def determinants(mf, frozen, ns, nt, eri=None, *, core_orbitals=(), correlate_co
     h[:k, :k] += .5*(z+z.T)-np.eye(k)*mp2
     h[:k] += [[v(i, j) for j in order] for i in order[:k]]
     h[k:, :k] = h[:k, k:].T
+    if valence_roots is not None and (not core_orbitals or correlate_core):
+        raise ValueError('joint valence and CVS checks require frozen-core MP amplitudes')
     if core_orbitals:
         keep = [i for i, det in enumerate(order)
                 if holes[det] == 1 or (include_double_core and holes[det] == 2)]
@@ -144,6 +146,17 @@ def determinants(mf, frozen, ns, nt, eri=None, *, core_orbitals=(), correlate_co
         # The operator still acts on the full reference and its MP corrections.
         vec = np.zeros((len(order), ns+nt))
         vec[keep] = sub
+        if valence_roots is not None:
+            # Diagonalize the complementary zero-core-hole block in the
+            # very same determinant basis. Retain mutual transitions.
+            vs, vt = valence_roots
+            keep = [i for i, det in enumerate(order) if not holes[det]]
+            e, sub = _eigenpairs(h[np.ix_(keep, keep)], [order[i] for i in keep], vs, vt)
+            val = np.zeros((len(order), vs+vt))
+            val[keep] = sub
+            vec = np.column_stack((val[:, :vs], vec[:, :ns], val[:, vs:], vec[:, ns:]))
+            levels = np.r_[e[:vs+1], levels[1:ns+1], e[vs+1:], levels[ns+1:]]
+            ns += vs
     else:
         levels, vec = _eigenpairs(h, order, ns, nt)
     y = dict(zip(order, vec, strict=True))

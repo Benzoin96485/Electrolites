@@ -6,6 +6,9 @@ or one GPU. [`adc_soc`](../electrolites/adc_soc.py) mixes the ground
 state with these two sets of core-excited states. A core hole and a
 promoted electron are both present. For electron removal use
 [CVS-IP](M1_RADC_CVS.md) instead.
+For resonant scattering into valence states, see
+[spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its CVS intermediate
+block excludes the ground state and uses the valence ground energy.
 
 ## Atomic L-edge example
 

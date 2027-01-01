@@ -166,12 +166,8 @@ class Transitions:
             return host(self._core + c @ (self._mp + delta/(len(self._ss)+len(self._tt))) @ c.T)
         raise ValueError("mean_field must be 'scf', 'mp2' or 'average'")
 
-    def interact(self, z, *, origin=None):
-        """Use supplied real antisymmetric AO integrals z[3,nao,nao].
-
-        The physical operator is i z dot s, in hartree, including
-        the relativistic prefactor in z. origin is a point in bohr.
-        """
+    def _soc(self, z, *, with_reference=True):
+        """Contract i z dot s. A CVS intermediate block excludes the reference."""
         xp = array_module(self._ss)
         c = self._coeff
         z = xp.asarray(z)
@@ -179,30 +175,40 @@ class Transitions:
                 or not bool(xp.isfinite(z).all())
                 or not bool(xp.allclose(z, -z.swapaxes(1, 2), atol=1.e-12, rtol=0.))):
             raise ValueError('expected three finite real antisymmetric AO matrices')
+        z = c.T @ z @ c
+        # soc_td._spin_matrix takes minus the M=0 triplet-singlet
+        # longitudinal vector. Its triplet-triplet coefficient uses M=+1.
+        ts = _contract(z, self._ts_spin)
+        if not with_reference:
+            ts = ts[:, :, 1:]
+        so = host(soc_td._spin_matrix(-ts, _contract(z, self._tt_spin), xp))
+        if not np.isfinite(so).all() or not np.allclose(so, so.conj().T, rtol=0., atol=1.e-11):
+            raise ArithmeticError('nonfinite or non-Hermitian SOC matrix')
+        return so
+
+    def interact(self, z, *, origin=None):
+        """Use supplied real antisymmetric AO integrals z[3,nao,nao].
+
+        The physical operator is i z dot s, in hartree, including
+        the relativistic prefactor in z. origin is a point in bohr.
+        """
+        so = self._soc(z)
+        xp = array_module(self._ss)
+        c = self._coeff
         origin = np.zeros(3) if origin is None else np.asarray(origin)
         if origin.shape != (3,) or origin.dtype.kind not in 'fiu' or not np.isfinite(origin).all():
             raise ValueError('origin must be a finite Cartesian point in bohr')
         with self.mol.with_common_orig(origin):
             r = self.mol.intor_symmetric('int1e_r', comp=3)
-        z = c.T @ z @ c
         r = c.T @ xp.asarray(r) @ c
-
-        def contract(op, dm):
-            m, n = dm.shape[:2]
-            return (op.reshape(3, -1) @ dm.reshape(m*n, -1).T).reshape(3, m, n)
-
-        # soc_td._spin_matrix takes minus the M=0 triplet-singlet
-        # longitudinal vector. Its triplet-triplet coefficient uses M=+1.
-        so = soc_td._spin_matrix(-contract(z, self._ts_spin), contract(z, self._tt_spin), xp)
         k = len(self._ss)
         mu = xp.zeros((3, len(so), len(so)))
-        mu[:, :k, :k] = -contract(r, self._ss)
-        mu[:, k:, k:] = -xp.kron(contract(r, self._tt), xp.eye(3))
-        so, mu = host(so), host(mu)
-        if (not np.isfinite(so).all() or not np.isfinite(mu).all()
-                or not np.allclose(so, so.conj().T, rtol=0., atol=1.e-11)
+        mu[:, :k, :k] = -_contract(r, self._ss)
+        mu[:, k:, k:] = -xp.kron(_contract(r, self._tt), xp.eye(3))
+        mu = host(mu)
+        if (not np.isfinite(mu).all()
                 or not np.allclose(mu, mu.swapaxes(1, 2), rtol=0., atol=1.e-10)):
-            raise ArithmeticError('nonfinite or non-Hermitian SOC or dipole matrix')
+            raise ArithmeticError('nonfinite or non-Hermitian dipole matrix')
         e, u = np.linalg.eigh(np.diag(self.spin_free) + so)
         if e[1]-e[0] <= 1.e-10:
             raise ValueError('a unique mixed ground state is required for absorption')
@@ -216,23 +222,32 @@ class Transitions:
         The exact two-electron part supports explicit CPU and GPU devices.
         The nuclear integrals and auxiliary-basis fits are CPU operations.
         """
-        if method not in ('1e', 'exact', 'ri', 'ri1x', 'rijk'):
-            raise ValueError("use method='1e', 'exact', 'ri', 'ri1x' or 'rijk'")
-        device = somf.resolve_device(self.mol, somf_device)
-        if method not in ('exact', 'ri'):
-            if somf_device == 'gpu':
-                raise ValueError('GPU SOMF requires an exact Coulomb or exchange term')
-            device = 'cpu'
-        if method == '1e' and mean_field != 'scf':
-            raise ValueError('a one-electron operator has no mean-field choice')
-        z = somf.somf_integrals(self.mol, self.mean_density(mean_field), method,
-                                auxbasis=somf_auxbasis, device=device)
+        z, info = _operator(self, method, somf_device, mean_field, somf_auxbasis)
         result = self.interact(z, origin=origin)
-        result.metadata.update(method=method, somf_device=device,
-                               mean_field=None if method == '1e' else mean_field,
-                               somf_auxbasis=somf_auxbasis if method.startswith('ri') else None)
+        result.metadata.update(info)
         return result
 
+
+def _contract(op, dm):
+    m, n = dm.shape[:2]
+    return (op.reshape(3, -1) @ dm.reshape(m*n, -1).T).reshape(3, m, n)
+
+
+def _operator(data, method, somf_device, mean_field, somf_auxbasis):
+    if method not in ('1e', 'exact', 'ri', 'ri1x', 'rijk'):
+        raise ValueError("use method='1e', 'exact', 'ri', 'ri1x' or 'rijk'")
+    device = somf.resolve_device(data.mol, somf_device)
+    if method not in ('exact', 'ri'):
+        if somf_device == 'gpu':
+            raise ValueError('GPU SOMF requires an exact Coulomb or exchange term')
+        device = 'cpu'
+    if method == '1e' and mean_field != 'scf':
+        raise ValueError('a one-electron operator has no mean-field choice')
+    z = somf.somf_integrals(data.mol, data.mean_density(mean_field), method,
+                            auxbasis=somf_auxbasis, device=device)
+    return z, dict(method=method, somf_device=device,
+                   mean_field=None if method == '1e' else mean_field,
+                   somf_auxbasis=somf_auxbasis if method.startswith('ri') else None)
 
 
 def _close(xp, a, b, message, atol=1.e-8):
