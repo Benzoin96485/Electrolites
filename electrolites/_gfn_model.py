@@ -56,7 +56,7 @@ class Model:
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
                  spin_polarized=False, solvent=None, state='gsolv', model=None,
                  pressure=None, medium=None, field=None, field_origin=(0., 0., 0.),
-                 qfield=None, deriv=False):
+                 qfield=None, point_charges=None, deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -96,6 +96,14 @@ class Model:
                 self.qfield_core = -self.ref@((pos[:, _I]*pos[:, _J])@q)
                 self.h = self.h+self.qfield_op
         self.gamma = self._gamma()
+        self.embedding = None
+        if point_charges is not None:
+            from .gfn_point_charges import _Embedding
+            self.embedding = _Embedding(self, point_charges)
+            self.site_potential = self.embedding.potential()
+            # q_s = n_ref,s - sum_{mu in s,nu} P_mu,nu S_mu,nu.
+            v = self.site_potential[self.sh, None]*self.s
+            self.h = self.h-.5*(v+v.T)
         self.gam3 = self.atoms('gam3')
         self.polarized = spin_polarized
         if spin_polarized:
@@ -306,6 +314,8 @@ class Model:
     def energy(self, dm):
         terms = {**self.classical, 'one_electron': (dm*self.h0).sum(),
                  **self.corrections(self.populations(dm))}
+        if self.embedding is not None:
+            terms['point_charges'] = self.charges(dm.sum(0) if self.polarized else dm)@self.site_potential
         if self.field_op is not None:
             terms['field'] = (dm*self.field_op).sum()+self.field_core
         if self.qfield_op is not None:

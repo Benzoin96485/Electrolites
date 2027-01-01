@@ -15,6 +15,7 @@ import torch
 from ._gfn_basis import Basis
 from ._gfn_model import Model, _sum_by
 from .gfn_parameters import parameters as read_parameters
+from ._gfn_sites import PointCharges
 from .xtb import _integer, _positive, _molecule, _KB, _solvation, _STATIC_SURFACE_KEYS
 
 
@@ -107,6 +108,8 @@ class GFN:
     The optional qfield couples to XX, YY, ZZ, XY, XZ, YZ products
     about the same origin, each once. See docs/M6_GFN_ELECTRIC.md
     and docs/M6_GFN_QFIELD.md.
+    Use point_charges=PointCharges(coords, charges) for fixed external
+    sites in bohr. See docs/M6_GFN_POINT_CHARGES.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
@@ -114,7 +117,7 @@ class GFN:
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
                  solvent=None, state='gsolv', model=None, pv=None, gostshyp=None,
                  pressure_options=None, moist_options=None, field=None, field_origin=None,
-                 qfield=None):
+                 qfield=None, point_charges=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
         self.model = 'alpb' if solvent is not None and model is None else model
@@ -123,6 +126,7 @@ class GFN:
         self.pressure_options = deepcopy(pressure_options)
         self.moist_options = deepcopy(moist_options)
         self.field, self.field_origin, self.qfield = field, field_origin, qfield
+        self.point_charges = point_charges
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -208,7 +212,17 @@ class GFN:
         q = None if self.qfield is None else _vector('qfield', self.qfield, 6)
         return f, o, q
 
+    def _embedding(self):
+        if self.point_charges is not None:
+            if not isinstance(self.point_charges, PointCharges):
+                raise ValueError('use a PointCharges object for point_charges')
+            if (self.model not in (None, 'alpb', 'xtb-cosmo')
+                    or self.pv is not None or self.gostshyp is not None):
+                raise ValueError('GFN point charges support gas, ALPB and xTB COSMO')
+        return self.point_charges
+
     def _setup(self):
+        self._embedding()
         self.field, self.field_origin, self.qfield = self._field_options()
         self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
         self.state = state or 'gsolv'
@@ -226,7 +240,8 @@ class GFN:
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                      spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
                      model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
-                     field=field, field_origin=origin, qfield=qfield)
+                     field=field, field_origin=origin, qfield=qfield,
+                     point_charges=self.point_charges)
 
     @staticmethod
     def _numpy(x):
@@ -417,7 +432,7 @@ class GFN:
         pressure, medium = self._surface_models()
         return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
                 self.model, self.solvent, self.state, self.gostshyp is None, self.pv is None,
-                self._field_options(),
+                self._field_options(), self._embedding(),
                 None if medium is None else medium.signature(),
                 None if self.with_solvent is None else self.with_solvent.signature(),
                 None if pressure is None else pressure._parameters(),
@@ -491,6 +506,20 @@ class GFN:
         from .gfn_grid import cube
         return cube(self, outfile, field, **options)
 
+    def point_charge_properties(self):
+        """Embedding energy and derivatives by position, charge and hardness."""
+        from .gfn_point_charges import properties
+        return properties(self)
+
+    def point_charge_gradient(self):
+        """Analytic site gradient of the free energy in Eh/bohr."""
+        return self.point_charge_properties().gradient
+
+    def point_charge_response(self, **options):
+        """Relaxed response to changes in site positions, charges or hardness."""
+        from .gfn_point_charges import response
+        return response(self, **options)
+
     def moments(self, origin=None):
         """Valence dipole and raw and traceless quadrupoles at a fixed point in bohr."""
         from .gfn_electric import moments
@@ -547,5 +576,6 @@ class GFN:
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
                   model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
-                  field=field, field_origin=origin, qfield=qfield, deriv=True)
+                  field=field, field_origin=origin, qfield=qfield,
+                  point_charges=self.point_charges, deriv=True)
         return m.gradient(self._dm, self._weighted)

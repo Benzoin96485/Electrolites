@@ -21,6 +21,7 @@ class IRResponse:
     dimension: int
     residuals: np.ndarray
     charge_error: float
+    point_charge_derivative: np.ndarray | None = None
 
 
 def _weighted(mf, op, operators, mo, density):
@@ -47,7 +48,7 @@ def _geometry(mf):
               spin_polarized=mf.spin_polarized,
               solvent=mf.solvent if mf.with_solvent is None else None, state=mf.state,
               model=mf.model, field=field or (0., 0., 0.), field_origin=origin,
-              qfield=qfield, deriv=True)
+              qfield=qfield, point_charges=mf.point_charges, deriv=True)
     d = mf._dm.detach().requires_grad_()
     energy = sum(m.corrections(m.populations(d)).values())
     correction, = torch.autograd.grad(energy, d, create_graph=True)
@@ -130,18 +131,24 @@ def analyze(mf, *, method='auto', tol=1.e-10, max_cycle=200, cutoff=1.e-12, thre
 
     The field acts on the solute at fixed temperature and spin numbers.
     d_density has spin blocks. d_weighted is the spin sum for a field
-    centered at mf.basis.center. No geometry or field step is used.
+    centered at mf.basis.center. point_charge_derivative gives the
+    solute dipole derivatives for external site displacements, when
+    present. No geometry or field step is used.
     """
     op = LinearResponse(mf, method, tol, max_cycle, cutoff, threshold, 1.e-9)
     operators = _raw(mf, 1)[1]
     alpha, mo, density, low, residuals = _solve_fields(mf, op, operators)
     weighted = _weighted(mf, op, operators, mo, density)
     gradient = _lagrangian(mf, density, weighted)
+    sites = None
+    if mf.point_charges is not None:
+        from .gfn_point_charges import _field_gradient
+        sites = -_field_gradient(mf, density).transpose(1, 2, 0)
     density = mf._numpy(density)
     if mf.with_solvent is not None or mf.gostshyp:
         gradient += _medium(mf, density.sum(1))
     apt = -gradient.transpose(1, 2, 0).copy()
-    if not np.isfinite(apt).all():
+    if not np.isfinite(apt).all() or (sites is not None and not np.isfinite(sites).all()):
         raise RuntimeError('nonfinite GFN atomic polar tensor')
     # A uniform translation in a quadratic potential also changes the
     # effective homogeneous field by B times the translation vector.
@@ -151,8 +158,10 @@ def analyze(mf, *, method='auto', tol=1.e-10, max_cycle=200, cutoff=1.e-12, thre
         b = np.zeros((3, 3))
         b[_I, _J] = mf.qfield
         target += (b+b.T)@alpha.T
+    if sites is not None:
+        target -= sites.sum(0)
     error = float(np.max(abs(apt.sum(0)-target)))
-    return IRResponse(apt, density, mf._numpy(weighted), alpha, low, op.n, residuals, error)
+    return IRResponse(apt, density, mf._numpy(weighted), alpha, low, op.n, residuals, error, sites)
 
 
 def _surface_change(mf, point):
@@ -242,6 +251,8 @@ def numerical_hessian(mf, *, step=None, order=2, strict_surface=True):
 def vibrational(mf, hessian=None, *, mass=None, cutoff=0., step=None, order=2,
                 strict_surface=True, **options):
     """Project analytic dipole derivatives on the supplied or numerical Hessian."""
+    if mf.point_charges is not None:
+        raise ValueError('rigid mode projection is invalid for fixed sites, use ir_response()')
     from .vibrations import ir_modes
     ir = analyze(mf, **options)
     if hessian is None:

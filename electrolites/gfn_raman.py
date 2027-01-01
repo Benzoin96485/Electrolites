@@ -27,6 +27,7 @@ class RamanResponse:
     translation_error: float
     freeze_solvent: bool
     polarizability_field_derivative: np.ndarray
+    point_charge_derivative: np.ndarray | None = None
 
 
 def _band(e, f, w, kt, screened, block_size):
@@ -141,6 +142,8 @@ def analyze(mf, *, method='auto', tol=1.e-10, max_cycle=200, cutoff=1.e-12,
     freeze_solvent holds the equilibrium solvent potential fixed under
     the probe fields, re-equilibrating at each nuclear geometry and
     background field. The pressure response stays active.
+    point_charge_derivative gives the solute alpha derivatives for
+    external site displacements, when present.
     """
     settings = (mf, method, tol, max_cycle, cutoff, threshold, 1.e-9)
     op = LinearResponse(*settings, freeze_solvent=freeze_solvent)
@@ -180,6 +183,11 @@ def analyze(mf, *, method='auto', tol=1.e-10, max_cycle=200, cutoff=1.e-12,
         b = np.zeros((3, 3))
         b[_I, _J] = mf.qfield
         expected = np.einsum('xi,ijk->xjk', b+b.T, field_derivative)
+    sites = None
+    if mf.point_charges is not None:
+        from .gfn_point_charges import _field_gradient
+        sites = -_tensor(_field_gradient(mf, effective))
+        expected -= sites.sum(0)
     error = float(abs(derivative.sum(0)-expected).max())
     if not np.isfinite(derivative).all() or not np.isfinite(beta).all() or not np.isfinite(error):
         raise RuntimeError('nonfinite GFN Raman response')
@@ -188,7 +196,7 @@ def analyze(mf, *, method='auto', tol=1.e-10, max_cycle=200, cutoff=1.e-12,
         return np.moveaxis(_tensor(mf._numpy(t)), (-2, -1), (0, 1))
 
     return RamanResponse(derivative, alpha, beta, unpack(second), unpack(weighted),
-                         low, op.n, np.r_[r1, r2, r3], error, freeze_solvent, field_derivative)
+                         low, op.n, np.r_[r1, r2, r3], error, freeze_solvent, field_derivative, sites)
 
 
 def vibrational(mf, hessian=None, *, mass=None, laser_nm=None, temperature=298.15,
@@ -198,6 +206,8 @@ def vibrational(mf, hessian=None, *, mass=None, laser_nm=None, temperature=298.1
     temperature is the vibrational temperature in K for the Stokes
     weights. The electronic occupation temperature belongs to mf.
     """
+    if mf.point_charges is not None:
+        raise ValueError('rigid mode projection is invalid for fixed sites, use raman_response()')
     from .vibrations import raman_modes
     response = analyze(mf, **options)
     if hessian is None:
