@@ -179,7 +179,9 @@ probably the integration grid. A finer grid for wB97X (level 9, unpruned) change
 
 * The terms depend on the chosen fragment states, and for polar bonds on the choice between ions
   and radicals. Only the sum is a physical energy difference.
-* Not tested: d- and f-element fragments, large molecules and VV10 with own-basis fragments.
+* [Metal benchmarks and fragment populations](M3_EDA_CHANNELS.md) cover d and f elements,
+  degenerate subspaces and spin-resolved traces. Large molecules and VV10 with own-basis
+  fragments have not been tested.
 * ORCA comparisons use two fragments. See [PCM](M3_SOLVENT_CORR.md) and
   [double hybrids](M3_EDA_DH.md) for additional comparisons.
 

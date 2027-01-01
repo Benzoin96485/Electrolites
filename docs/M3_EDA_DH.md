@@ -368,7 +368,10 @@ MP2, DFT-grid and XC-kernel dependence. For both references the residual
 ratio Boole/Simpson agrees with the endpoint weight ratio
 $(7/90)/(1/6)=7/15$ to printed precision. The result implicates an
 endpoint contribution in ORCA's open-shell quadrature. These data do
-not establish which internal operation causes the error.
+not establish which internal operation causes the error. A [follow-up with exported
+spin Fock matrices](M3_EDA_CHANNELS.md#spin-at-the-final-quadrature-point)
+reproduces the changes on NH₂, Mn²⁺ and Gd³⁺ when the final beta trace
+uses the alpha operator.
 
 The UHF ethane control has a residual of only $10^{-10}$ Eh. For
 B2PLYP ethane, the actual Simpson integration error is about 38 µEh,

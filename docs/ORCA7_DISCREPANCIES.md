@@ -5519,3 +5519,22 @@ Use a new gradient calculation for the final geometry or read each
 indexed gradient with its own geometry. This check concerns the saved
 file and these converged runs. It does not establish a failure of the
 optimization criteria or of the standalone gradient.
+
+## Open-shell EDA orbital energy and spin at the endpoint
+
+The [native Fock reconstruction](M3_EDA_CHANNELS.md#spin-at-the-final-quadrature-point)
+on Mn²⁺–OH₂ and Gd³⁺–OH₂ explains the weight dependence also seen for
+[NH₂···H₂](#double-hybrid-eda-nocv). At HF the midpoint rule closes the
+interaction. Simpson and Boole must be equally exact on a linear density
+path, yet the summed components fall short by 262–1244 µEh for the metal
+examples. Changing only the beta operator at the final quadrature point
+to the exported alpha Fock predicts all eight differences within 0.0073 µEh.
+The reverse substitution leaves at least 108 µEh. The printed alpha pair
+energies stay fixed and the beta pair shifts match this model within the
+two-decimal reporting precision. The HF and B2PLYP NH₂ tests reproduce the
+opposite sign. A closed-shell Cu⁺ control suppresses the effect.
+
+This is evidence for an incorrect spin assignment in the numerical
+result. The internal cause cannot be determined from the output alone.
+Retain the printed values for comparison and use separate spin matrices
+at both endpoints. Do not fit a shift to either family of compounds.
