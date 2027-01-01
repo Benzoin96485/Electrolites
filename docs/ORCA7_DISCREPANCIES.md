@@ -5557,3 +5557,21 @@ The native energy and gradients cannot represent a single differentiable
 energy on this scan. This conclusion does not extend to the native GFN2
 or external-driver controls. The self-consistent implementation uses the
 same field in the variational energy, Fock matrix and gradients.
+
+## Counterpoise grids and molecular orientation
+
+The [fixed-density replays](M3_EDA_GHOST_GRID.md) on four complexes reproduce
+the native electrostatics within 0.0091 µEh. The earlier 11–16 µEh differences
+for Zn and Cu arise mainly in our ligand SCF. Keeping the full angular rule
+on the ghost center brings both below 0.057 µEh on CPU and A100.
+
+The Li tricarbonyl test gives a separate signature. With the original metal
+density held fixed, the exported ligand density changes the grid-7 cross
+energy by up to 2.115 µEh under rigid rotations. One lower Lebedev rule at
+the ghost predicts nine measurements with RMS error 0.168 µEh versus
+4.449 µEh with the nominal rule everywhere. At 4334 points on the Li ghost
+an independent three-orientation check spans only 0.000220 µEh. The data
+support an effective angular reduction at this center. They do not identify
+which internal setting accounts for it. Angular grid 8 in these tests
+produces a startup error with status zero, so a normal termination check
+is essential.

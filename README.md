@@ -268,6 +268,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Dirac nuclear couplings](docs/M6_SPINOR_SSC.md) | `spinor_ssc.kernel` [E] | Pair tensors, reduced couplings and signed J from the static magnetic response. |
 | [Sternheim approximation](docs/M6_SPINOR_STERNHEIM.md) | `spinor_ssc.sternheim` [E] | Electronic rotations and separate large and small orbital diamagnetic terms. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
+| [Four-component plane integrals](docs/M6_SPINOR_DISPLACEMENT.md) | `spinor_displacement.kernel` [E] | Resolve large and small components and project the induced charge along an arbitrary direction. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
 | [Dirac Kramers doublets](docs/M6_SPINOR_DOUBLET.md) | `spinor_doublet.project(state)`, `.one_electron(mol)` [E] | Pseudospin g and magnetic hyperfine tensors on CPU and CUDA. [London and magnetic balance](docs/M6_SPINOR_LONDON.md) for one or many electrons. |
@@ -574,6 +575,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [EDA fragment optimization](docs/M3_EDA_PREPARATION.md) | `eda_nocv.eda` [E] | Optimize isolated fragments in their own basis with or without counterpoise in the interaction. |
 | [EDA fragment populations](docs/M3_EDA_CHANNELS.md) | `eda_channels.analyze` [E] | Resolve spin, orbital, Pauli and MP2 changes on two or more fragments. |
+| [Counterpoise angular grids](docs/M3_EDA_GHOST_GRID.md) | `eda_nocv.refine_grid` [E] | Keep the full angular rule on selected elements, including their ghost centers. |
 | [Directional charge displacement](docs/M3_EDA_DISPLACEMENT.md) | `eda_displacement.analyze` [E] | Calculate the charge moved across arbitrary planes and locate fragment density crossings. |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CC3 and CCSDT-1a, -1b, -2, -3 and -4](docs/M6_APPROX_GRAD.md) | `projected_grad.kernel(calc)`, `integral_derivatives` [E] | Analytic gradients and relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and CUDA. The two-electron derivatives need not obey density contraction identities. |

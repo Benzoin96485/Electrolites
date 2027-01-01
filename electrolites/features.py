@@ -316,6 +316,8 @@ register('aniso_local', 'aniso_local',
          doc='[I10] Local moments, exchange derivatives and intersite thermal response.')
 register('spinor_efg', 'spinor_efg',
          doc='[B02, I02, I08] Four-component field-gradient, contact and quadrupole derivatives.')
+register('spinor_displacement', 'spinor_displacement',
+         doc='[B02, I11, J01] Integrate Dirac densities and complex electric response over parallel half-spaces.')
 register('spinor_multipole', 'spinor_multipole',
          doc='[B02, I11] Spinor electric multipoles, mixed response and atomic partitions.')
 register('aniso_data', 'aniso_data',
@@ -479,7 +481,7 @@ register('adc_vibration', 'adc_vibration',
 register('adc_excited_polarizability', 'adc_excited_polarizability',
          doc='[G06, G12] Evaluate static and complex-frequency excited-state polarizabilities with projected ADC resolvents.')
 register('adc_raman', 'adc_raman',
-         doc='[G12, I01, I13] Resolve Stokes and anti-Stokes scattering with a frequency-dependent ADC polarizability.')
+         doc='[G12, I11, I13] Resolve Stokes and anti-Stokes scattering with a frequency-dependent ADC polarizability.')
 register('adc_second_hyperpolarizability', 'adc_second_hyperpolarizability',
          doc='[G12, I12] Evaluate the third-order ADC electric response with all intermediate states.')
 register('adc_light_scattering', 'adc_light_scattering',
