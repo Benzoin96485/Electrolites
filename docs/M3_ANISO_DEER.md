@@ -15,7 +15,9 @@ It provides two levels of description.
 and [the SOC workflow](M3_ANISO.md) supply static magnetic quantities.
 Pulse propagation and distance inference are independent extensions.
 See [ENDOR](M3_ANISO_ENDOR.md) and [ESEEM](M3_ANISO_ESEEM.md) for
-experiments involving explicit nuclear spins.
+experiments involving explicit nuclear spins. For spin-selective
+chemistry of a pair of radicals, see [product yields and transient
+survival](M3_ANISO_RADICAL_PAIR.md).
 
 ## Public NO–NO ruler data
 
