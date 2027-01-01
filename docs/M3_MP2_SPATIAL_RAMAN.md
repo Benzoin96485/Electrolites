@@ -52,7 +52,9 @@ print(p.first.derivative.charge[0, 100], p.second.derivative.charge[0, 100])
 - Supply `polarization` as a real nonzero three-vector to contract every
   incident field index. Doubling it doubles the first response and
   quadruples the second. This vector stays fixed in the laboratory as a
-  bond rotates. In a rigid rotation the three incident components of a
+  bond rotates. To [rotate the incident field](M3_DISPLACEMENT_MOTION.md#moving-incident-polarization),
+  omit `polarization` and call `first.polarize()` or `second.polarize()`
+  on the resulting profiles. In a rigid rotation the three incident components of a
   scalar plane population rotate as a vector, and its second derivatives
   as a symmetric second-rank tensor. Translation of both molecule and
   surface gives zero. Use `correlation_only=True` to remove the complete

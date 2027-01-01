@@ -78,6 +78,47 @@ np.testing.assert_allclose(fixed.dipole, ir['polar'][:, 2], atol=1.e-8)
   number of simultaneously augmented density matrices to four. The
   response and derivative basis still require dense arrays.
 
+## Moving incident polarization
+
+The [MP2](M3_MP2_SPATIAL_RAMAN.md) and
+[four-component](M6_SPINOR_SPATIAL_RAMAN.md) spatial Raman calculations
+can return all Cartesian field components. When using that output,
+`Motion.polarize()` projects the incident light along the **moving unit
+normal**. This leaves the full result available for other incident fields.
+For example, after computing an MP2 profile `r` with `order=2` and
+omitting `polarization` in the kernel, compare the following projections.
+
+```python
+fixed = r.first.polarize(r.first.reference.axis)
+following = r.first.polarize()
+hyper = r.second.polarize()
+print(following.derivative.charge - fixed.derivative.charge)
+print(hyper.dipole)
+```
+
+Use `spinor_result.total.polarize()` for spinors, or apply the same
+operation separately to `large` and `small`. Passing a vector alone
+keeps it fixed in the laboratory. `line.polarize(e, derivative=de)`
+takes an arbitrary finite nonzero incident vector and its derivative
+of shape `(number_of_directions, 3)`. For one direction, `de` may be
+a three-vector. For a rigid rotation with angular velocity $\Omega$,
+use `de = np.cross(omega, e)`. Complex vectors retain both amplitude
+and phase. There is no conjugation.
+
+For a reference profile $P$ and a derivative $P'$ already following
+the observation frame, the first response becomes $P'e + P e'$.
+The second becomes $P'(e,e) + P(e',e) + P(e,e')$. This rule applies
+to the population, the plane density, the count and the first moment.
+The returned `dipole` is the negative derivative of the first moment.
+No new electronic response solve or plane integral is needed. The
+original electronic Hamiltonian, including any dc bias, is unchanged.
+
+The [tests](../tests/test_moving_polarization.py) rotate water, the
+plane and the light together in zero dc field. Both response orders and
+both spinor components have vanishing derivatives. An independent
+four-point displacement of water with a frozen core checks a varying
+complex input and a normal following the O–H bond.
+
 ## Construction
 
 Let **n** be the unit normal, **o** the origin, and let the half-space end

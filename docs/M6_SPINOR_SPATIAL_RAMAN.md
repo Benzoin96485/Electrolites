@@ -162,4 +162,6 @@ agrees to 1.43e−10. Including it reduces the matrix difference to
 2.47e−10 on CPU and 4.16e−10 on A100. At physical $c$ and step 0.0052
 bohr the static and damped matrix differences are 4.22e−9 and 4.39e−9.
 These are finite-basis electronic checks. Vibronic resonances, magnetic
-interactions and a changing incident polarization are outside this model.
+interactions and changes in the dc bias are outside this model. To
+[rotate the incident polarization](M3_DISPLACEMENT_MOTION.md#moving-incident-polarization),
+retain all incoming components, then call `total.polarize()` on the result.

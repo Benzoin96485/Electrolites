@@ -1,5 +1,5 @@
 """Analytic density and charge derivatives for fixed and moving planes (J01/I13)."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from numbers import Integral
 
 import numpy as np
@@ -29,6 +29,58 @@ class Motion:
     distance_derivative: np.ndarray
     dipole: np.ndarray | None = None
     residual: float | None = None
+
+    def polarize(self, polarization=None, *, derivative=None):
+        """Contract a full spatial Raman or hyper-Raman profile after projection.
+
+        With no arguments, follow the moving unit normal for every incident
+        field. An explicit laboratory polarization is fixed unless its
+        derivative is supplied, one row per nuclear direction. Complex
+        vectors are contracted without conjugation or normalization.
+        """
+        return _polarize(self, polarization, derivative)
+
+
+def _polarize(line, polarization, derivative):
+    n = len(line.directions)
+    shape = np.shape(line.reference.electrons)
+    if shape not in ((3,), (3, 3)):
+        raise ValueError('expected uncontracted Raman or hyper-Raman field axes')
+    if polarization is None:
+        if derivative is not None:
+            raise ValueError('a custom derivative requires a polarization')
+        e, de = line.reference.axis, line.axis_derivative
+    else:
+        e = host(polarization)
+        if (e.shape != (3,) or e.dtype.kind not in 'iufc' or not np.isfinite(e).all()
+                or not np.any(e)):
+            raise ValueError('polarization must be a finite nonzero vector')
+        de = np.zeros((n, 3)) if derivative is None else host(derivative)
+        if de.shape == (3,) and n == 1:
+            de = de[None]
+        if de.shape != (n, 3) or de.dtype.kind not in 'iufc' or not np.isfinite(de).all():
+            raise ValueError('expected a finite polarization derivative per direction')
+
+    ref, rate = [], []
+    for name in ('charge', 'density', 'electrons', 'first_moment'):
+        a = getattr(line.reference, name)
+        b = getattr(line.derivative, name)
+        if len(shape) == 1:
+            value = np.einsum('a...,a->...', a, e)
+            change = np.einsum('na...,a->n...', b, e)+np.einsum('a...,na->n...', a, de)
+        else:
+            value = np.einsum('ab...,a,b->...', a, e, e)
+            # Each incident leg changes, even for a symmetric field tensor.
+            change = (np.einsum('nab...,a,b->n...', b, e, e)
+                      +np.einsum('ab...,na,b->n...', a, de, e)
+                      +np.einsum('ab...,a,nb->n...', a, e, de))
+        ref.append(value)
+        rate.append(change)
+
+    base = line.reference
+    p = cd.Profile(base.distances, base.axis, base.origin, *ref)
+    q = cd.Profile(base.distances, base.axis, base.origin, *rate)
+    return replace(line, reference=p, derivative=q, dipole=-q.first_moment)
 
 
 @dataclass(frozen=True)
