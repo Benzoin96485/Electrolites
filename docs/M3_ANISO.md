@@ -234,6 +234,11 @@ H=\sum_iH_i-\sum_{ij}\mathbf S_i\cdot\mathbf J_{ij}\cdot\mathbf S_j
   Use `aniso_data.fit_lines` to include finite-field isotherms or
   `aniso_data.fit` for a custom model.
 
+[Site-resolved observables](M3_POLY_ANISO_LOCAL.md) give reduced densities,
+local moments, response to uniform and site-specific fields, spin
+correlations and exchange gradients. The POLY_ANISO expectation table
+has an empirical 0.01 T probe convention in the tested calculations.
+
 ## Validation
 
 `python -m pytest -q tests/test_aniso.py` runs 30 tests in about 15 s:

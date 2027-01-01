@@ -789,15 +789,8 @@ def _embed(matrix, sites, dims):
     return full.transpose(*back, *(back + n)).reshape(prod(dims), prod(dims))
 
 
-def couple(centers, exchange=(), *, dipolar=False, excited=True, max_states=4096):
-    """Exchange-coupled states of several centers as a SpinOrbitModel.
-
-    exchange lists (i, j, J) for H = -S_i.J.S_j with the local spin
-    operators (Lines model), J a number, 3-vector or 3x3 tensor in cm^-1.
-    dipolar couples L + g_e S of all pairs as point dipoles at the center
-    positions. excited adds, as independent centers, the response of the
-    local states above the exchange basis.
-    """
+def _product_hamiltonian(centers, exchange, dipolar, max_states):
+    """Return the unshifted Hamiltonian and local operators in product order."""
     centers = list(centers)
     if len(centers) < 2:
         raise ValueError('need at least two centers')
@@ -833,6 +826,20 @@ def couple(centers, exchange=(), *, dipolar=False, excited=True, max_states=4096
                     raise ValueError('positions must be distinct finite 3-vectors')
                 t = DIPOLAR / d**3 * (np.eye(3) - 3*np.outer(r, r)/d**2)
                 h += pair(i, j, local[i].moment, t, local[j].moment)
+    return centers, local, ops, h
+
+
+def couple(centers, exchange=(), *, dipolar=False, excited=True, max_states=4096):
+    """Exchange-coupled states of several centers as a SpinOrbitModel.
+
+    exchange lists (i, j, J) for H = -S_i.J.S_j with the local spin
+    operators (Lines model), J a number, 3-vector or 3x3 tensor in cm^-1.
+    dipolar couples L + g_e S of all pairs as point dipoles at the center
+    positions. excited adds, as independent centers, the response of the
+    local states above the exchange basis.
+    """
+    centers, local, _, h = _product_hamiltonian(centers, exchange, dipolar, max_states)
+    dims = [c.nstates for c in centers]
     e, u = np.linalg.eigh(h)
 
     def total(name):
