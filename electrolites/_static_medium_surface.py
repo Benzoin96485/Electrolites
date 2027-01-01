@@ -12,6 +12,8 @@ from ._pressure_hessian import _check_spheres, _sphere_block
 
 
 def compatible_static(solvent, load):
+    if getattr(solvent, 'esp', None) == 'ri':
+        raise NotImplementedError('MOIST ESP ri supports first nuclear derivatives, not Hessians')
     if (not isinstance(solvent, moist._Continuum) or solvent.follows_density
             or solvent.surface_discretization_method not in ('DROP', 'ISWIG', 'SWIG')
             or solvent.radii is not None or solvent.frozen
