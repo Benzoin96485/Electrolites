@@ -262,6 +262,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [One-electron magnetic curvature](docs/M6_SPINOR_MAGNETISM.md) | `spinor_magnetism.one_electron` [E] | Mean doublet curvature, signed contributions, point and Gaussian nuclear moments. |
 | [London magnetic curvature](docs/M6_SPINOR_MAGNETIC_BALANCE.md) | `spinor_magnetism.one_electron` [E] | Select `gauge='london'` and `balance='rmb'` independently for a Kramers pair. |
 | [Self-consistent spinor magnetism](docs/M6_SPINOR_MAGNETIC_RESPONSE.md) | `spinor_magnetic_response.kernel` [E] | Coupled magnetic and nuclear perturbations, both shielding orders and density derivatives. |
+| [Self-consistent London magnetism](docs/M6_SPINOR_LONDON_RESPONSE.md) | `spinor_london_response.kernel` [E] | Magnetizability and shielding in moving bases, with a three-field shielding path. |
 | [Dirac nuclear couplings](docs/M6_SPINOR_SSC.md) | `spinor_ssc.kernel` [E] | Pair tensors, reduced couplings and signed J from the static magnetic response. |
 | [Sternheim approximation](docs/M6_SPINOR_STERNHEIM.md) | `spinor_ssc.sternheim` [E] | Electronic rotations and separate large and small orbital diamagnetic terms. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
@@ -420,6 +421,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Rootwise ADC(2)](docs/M3_ADC_ROOTWISE.md) | `adc_ee.solve` [E] | `solver='rootwise'` locks earlier states in the physical metric and checks the final subspace. |
 | [CIS-guided ADC(2)](docs/M3_ADC_CIS_HOMING.md) | `adc_cis_homing.select` [E] | Match singles projectors with explicit checks for unresolved character outside the window. |
 | [Charged ADC(2) windows](docs/M3_ADC_CHARGED.md) | `adc_charged.solve` [E] | Resolve IP and EA poles, degenerate groups and Dyson moments for restricted and unrestricted references. |
+| [Core ionization windows](docs/M3_ADC_CVS_IP_WINDOW.md) | `adc_charged.solve` [E] | Choose separate core orbitals for each spin and include weak satellites. |
 | [Spin-resolved ADC(2) counts](docs/M1_UADC_COUNT.md) | `radc_count.audit`, `uadc_count.audit` [E] | Independent rank checks for valence and CVS windows on CPU and GPU, with [core-space controls](docs/M1_RADC_LOWEST.md#core-projections). |
 | [Triplet EE-ADC(2)](docs/M3_RADC_TRIPLET.md) | `radc_triplet.solve` [E] | Spin-projected RHF valence and [core triplets](docs/M3_RADC_TRIPLET_CVS.md) with transition orbitals, state densities, gradients and triplet-to-triplet spectra on CPU and GPU. |
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
@@ -574,6 +576,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetocaloric response](docs/M3_ANISO_MAGNETOCALORIC.md) | `aniso_magnetocaloric.thermodynamics` [E] | Isothermal entropy and adiabatic temperature changes for single crystals and powders. |
 | [Giant-spin spectra](docs/M3_ANISO_GIANT_SPIN.md) | `aniso_giant_spin.from_pseudospin` [E] | Set separate rank cutoffs for zero-field splittings and magnetic moments. Check the selected multiplet in applied fields. |
 | [Virtual magnetic excitations](docs/M3_POLY_ANISO_VIRTUAL.md) | `aniso_virtual.downfold` [E] | Include virtual states in exchange and magnetic probes. Check isolation of the retained product space. |
+| [Magnetic tunneling](docs/M3_ANISO_TUNNELING.md) | `aniso_tunneling.crossing` [E] | Resolve tunnel splittings and field sweeps in a finite spin space. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |
@@ -581,6 +584,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
+| [Magnetic reversal paths](docs/M3_MAGRELAX_PATHWAYS.md) | `magrelax.magnetic_pathways` [E] | Extract reversal currents and first passage times from population rates. |
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Dispersion interaction density and atomic partitioning](docs/M3_ADLD_DID.md), [frozen-core QRO selection](docs/HFLD_QRO.md) | `adld.local`, `adld.interaction_density`, `adld.nonlocal_vv10`, `qro_fock="spin_blocks"` for open LED or HFLD |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3 and D4 atomic and group partitions in EDA |

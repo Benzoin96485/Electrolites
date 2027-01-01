@@ -222,6 +222,8 @@ register('x2c_spinor', 'x2c_spinor',
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
 register('spinor_ssc', 'spinor_ssc',
          doc='[B02, I07] Four-component coupling of nuclear moments with signed isotope factors.')
+register('spinor_london_response', 'spinor_london_response',
+         doc='[B02, I04, I05] Static Dirac magnetism with field-dependent Coulomb, exchange and metric terms.')
 register('spinor_magnetic_response', 'spinor_magnetic_response',
          doc='[B02, I04, I05] Static and damped magnetic response of stationary Dirac-Coulomb states.')
 register('spinor_response', 'spinor_response',
@@ -246,6 +248,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_tunneling', 'aniso_tunneling',
+         doc='[I10] Resolve avoided crossings, quenched tunneling and magnetic sweep probabilities.')
 register('aniso_virtual', 'aniso_virtual',
          doc='[I10] Second-order exchange and transformed magnetic moments from virtual local states.')
 register('aniso_exchange', 'aniso_exchange',
