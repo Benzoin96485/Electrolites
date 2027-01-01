@@ -23,6 +23,9 @@ for name, spin in f.channels.items():
         d = eda_channels.subspace_density(r, spin.groups[0])
 ```
 
+See [directional charge displacement](M3_EDA_DISPLACEMENT.md) for real-space
+plane integrals of the same subspaces.
+
 ## Conventions
 
 * Vectors follow input fragment order, including fragments with
