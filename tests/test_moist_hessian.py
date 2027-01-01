@@ -223,3 +223,21 @@ def test_independent_pcm_hessian(name, cavity):
     np.testing.assert_allclose(out['fock1'], analytical_grad_vmat(s, dm), atol=1.e-9, rtol=0.)
     np.testing.assert_allclose(out['hessian'], s.hess(dm), atol=1.e-9, rtol=0.)
     np.testing.assert_allclose(mf.Hessian().kernel(), ref.Hessian().kernel(), atol=1.e-8, rtol=0.)
+
+
+def test_charged_slic_static_potential():
+    """A constant interface potential shifts a charged solute by Q phi."""
+    mol = gto.M(atom='O 0 0 .2; H .3 .8 -.3; H -.92 .03 -.3; H .5 -.75 -.3',
+                charge=1, basis='sto-3g', verbose=0)
+    options = dict(method='SLIC', eps=20., slic=moist.SLIC_WATER, lebedev_order=7)
+    mf = moist.attach(scf.RHF(mol), phi_static=.07, **options)
+    mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+    result = hess.analyze(mf)
+    assert result['translation'] < 1.e-8
+    np.testing.assert_allclose(result['dipole_derivative'].sum(axis=0),
+                               mol.charge*np.eye(3), atol=1.e-8, rtol=0.)
+    base = hess.fixed_derivatives(mf.make_rdm1(), solvent=moist.Continuum(mol, **options))
+    medium = result['fixed']
+    assert medium['energy']-base['energy'] == pytest.approx(mol.charge*.07, abs=1.e-13)
+    for key in ('fock', 'gradient', 'fock1', 'hessian'):
+        np.testing.assert_allclose(medium[key], base[key], atol=1.e-11, rtol=0.)
