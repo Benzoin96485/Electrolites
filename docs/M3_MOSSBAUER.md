@@ -6,6 +6,9 @@ A nuclear spin Hamiltonian combines the EFG with a magnetic field. Spectra
 can describe a single orientation or a powder, including a laboratory-fixed
 applied field. [Analytic derivatives](M3_MOSSBAUER_GRAD.md) cover the
 calibrated shift, splitting, hyperfine field and broadened spectrum.
+[Stochastic spectra](M3_MOSSBAUER_DYNAMICS.md) allow the internal
+field and EFG to change during nuclear precession, using a supplied
+jump process or `magrelax` electronic populations.
 All atom indices start at zero.
 
 ## Molecular calculation
