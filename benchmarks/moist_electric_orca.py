@@ -46,6 +46,11 @@ def _point(case, folder, exe, job):
     label, field, inp = job
     path = folder/label
     row = _measurement(case, path, inp, exe)
+    dipole = _dipole(path, field)
+    return [*field, *row['values'], *dipole, row['orbital'], row['points']]
+
+
+def _dipole(path, field):
     text = (path/'case.out').read_text()
     applied = re.findall(r'An Electric Field will be added: (.+) au\s+origin:\s+(.+) au', text)
     if np.any(field):
@@ -66,7 +71,7 @@ def _point(case, folder, exe, job):
     if (not np.isfinite(dipole).all() or np.max(abs(dipole-printed)) > 5.1e-10
             or np.max(abs(moment('ElecContrib')+moment('NucContrib')-dipole)) > 1.e-12):
         raise ValueError(f'inconsistent SCF dipole at {path}')
-    return [*field, *row['values'], *dipole, row['orbital'], row['points']]
+    return dipole
 
 
 def reference(case, folder, exe, workers, standard=False):
@@ -114,8 +119,8 @@ def _cubic(directional):
 def estimates(data):
     """Recover each property from independent energy, moment or gradient stencils."""
     rows = np.array(data['rows'])
-    center = rows[0, 3:16]
-    raw = rows[1:, 3:16].reshape(len(STEPS), len(DIRECTIONS), 2, len(center))
+    center = rows[0, 3:-2]
+    raw = rows[1:, 3:-2].reshape(len(STEPS), len(DIRECTIONS), 2, len(center))
     estimates = {}
     previous = None
     for h, pair in zip(STEPS, raw):
@@ -123,9 +128,9 @@ def estimates(data):
         odd = (plus-minus)/(2.*h)
         even = ((plus-center)+(minus-center))/h**2
         curvature = np.stack([_matrix(v) for v in even[:6].T])
-        out = estimates[h] = dict(dipole=-odd[:3, 0], polarizability=odd[:3, 10:].T,
-                                  apt=-odd[:3, 1:10].T, energy_alpha=-curvature[0],
-                                  beta=curvature[10:], derivative=-curvature[1:10])
+        out = estimates[h] = dict(dipole=-odd[:3, 0], polarizability=odd[:3, -3:].T,
+                                  apt=-odd[:3, 1:-3].T, energy_alpha=-curvature[0],
+                                  beta=curvature[-3:], derivative=-curvature[1:-3])
         if previous is not None:
             out['energy_beta'] = _cubic(2.*(odd[:, 0]-previous)/h**2)
         previous = odd[:, 0]
@@ -141,7 +146,7 @@ def _modes(mol, samples):
     from scipy.linalg import null_space
 
     def cartesian(row):
-        h = np.empty((9, 9))
+        h = np.empty((3*mol.natm, 3*mol.natm))
         for i, values in enumerate(row['hessian']):
             h[i, i:] = h[i:, i] = values
         return h
@@ -153,8 +158,8 @@ def _modes(mol, samples):
     mass = np.array(samples[0]['mass'])
     r = mol.atom_coords()
     r -= np.average(r, weights=mass, axis=0)
-    translations = np.tile(np.eye(3), (3, 1))
-    rotations = np.cross(np.eye(3)[:, None], r).reshape(3, 9).T
+    translations = np.tile(np.eye(3), (mol.natm, 1))
+    rotations = np.cross(np.eye(3)[:, None], r).reshape(3, -1).T
     root = np.repeat(mass**.5, 3)[:, None]
     internal = null_space((root*np.hstack((translations, rotations))).T)/root
     _, vectors = np.linalg.eigh(internal.T @ a @ internal)

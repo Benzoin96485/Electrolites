@@ -87,3 +87,23 @@ def test_modes_and_guards():
     drop = _case(molecule(), order=11, drop=True)
     with pytest.raises(NotImplementedError, match='iSwiG'):
         electric.raman_response(drop)
+
+
+def test_cds_projection():
+    """A geometry-only CDS term changes the modes, leaving d alpha/dX invariant."""
+    from benchmarks.draco_hessian import EXAMPLE
+    from electrolites import draco
+
+    mol = molecule()
+    vacuum_cds = _case(mol, order=11)
+    reference = electric.raman(vacuum_cds)
+    mf = moist.attach(scf.RHF(mol), radii=draco.Draco(EXAMPLE, acidity=.10),
+                      cavity='ISWIG', lebedev_order=11, point_potential=True,
+                      nonelectrostatic=draco._CDS('water'))
+    mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+    assert mf.converged
+    modes = electric.raman(mf)
+    assert modes['cds_stencil_evaluations'] == 12*mol.natm
+    assert modes['stencil_evaluations'] == 0
+    assert abs(modes['frequency']-reference['frequency']).max() > .01
+    np.testing.assert_allclose(modes['derivative'], reference['derivative'], atol=1.e-7, rtol=0.)
