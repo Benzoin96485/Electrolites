@@ -115,8 +115,21 @@ def _solve(h, z, rhs):
             b[null] = 0.
             e[null] = 1.
         x = v @ (b/e[:, None])
-    error = float(xp.max(xp.abs(a@x-rhs)))
-    if not error < 1.e-8*max(1., float(xp.max(xp.abs(rhs)))):
+    defect = rhs-a@x
+    error = float(xp.max(xp.abs(defect)))
+    scale = max(1., float(xp.max(xp.abs(rhs))))
+    if not z.imag and error > 1.e-12*scale:
+        # An O(c^2) negative branch can limit the absolute accuracy of
+        # small eigenvalues near a valence excitation. Refine against the
+        # original system, retaining the same undriven nullspace.
+        delta = adjoint(v) @ defect
+        if nullity:
+            delta[null] = 0.
+        refined = x + v @ (delta/e[:, None])
+        after = float(xp.max(xp.abs(rhs-a@refined)))
+        if after < error:
+            x, error = refined, after
+    if not error < 1.e-8*scale:
         raise ArithmeticError(f'spinor response residual {error:.3g} at {z}')
     return x, error, nullity
 
@@ -169,13 +182,23 @@ def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, densi
     negative = fixed._boolean(negative, 'negative')
     density = fixed._boolean(density, 'density')
     sys = state._system
-    xp, m = sys.xp, sys.m
-    output = freq.size*(16*(9+12*m*m*density)+32)
+    output = _storage(sys, 3, freq, density)
     rot, stationarity, h, symmetry, r = _prepare(state, negative, origin, max_memory, output)
-    dim = len(h)
+    return _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density)
+
+
+def _storage(sys, count, freq, density):
+    return freq.size*(16*(count**2+4*count*sys.m**2*density)+32)
+
+
+def _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density):
+    """Joint response to an ordered set of Hermitian one-electron operators."""
+    sys = rot.system
+    xp, m = sys.xp, sys.m
+    count, dim = len(r), len(h)
     q = _source(rot, r)
-    alpha = xp.empty((freq.size, 3, 3), dtype=xp.complex128)
-    dm = xp.zeros((freq.size, 3, 2*m, 2*m), dtype=xp.complex128) if density else None
+    alpha = xp.empty((freq.size, count, count), dtype=xp.complex128)
+    dm = xp.zeros((freq.size, count, 2*m, 2*m), dtype=xp.complex128) if density else None
     residual, nullity = np.empty(freq.size), np.empty(freq.size, dtype=int)
     for i, omega in enumerate(freq.ravel()):
         w, residual[i], nullity[i] = _solve(h, complex(omega, damping), -q)

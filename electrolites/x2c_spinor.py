@@ -68,7 +68,13 @@ class _Core(fixed._MolecularSystem):
     """Orthogonal RKB Hamiltonian with the full small-component Pauli terms."""
     block_size = None
 
-    def __init__(self, helper, field, origin, max_memory):
+    def _signature(self):
+        return super()._signature()+(self.qfield.tobytes(),)
+
+    def __init__(self, helper, field, origin, max_memory, qfield=None):
+        from . import multipole
+        self.qfield = multipole._vector(qfield, 6, 'qfield')
+        self.qfield.flags.writeable = False
         self.mol = self.xmol = mol = helper.mol
         self.helper = helper
         self.xp = xp = helper.xp
@@ -107,13 +113,24 @@ class _Core(fixed._MolecularSystem):
         self.h = _hermitian(dhf.blocks(ll, ls, eri.matrix(self.q, core)-2.*c*c*xp.eye(m)))
         self.nuclear = float(mol.energy_nuc() -
                              mol.atom_charges() @ (mol.atom_coords()-origin) @ field)
+        if np.any(self.qfield):
+            from ._spinor_qfield import _weighted
+            pert = _weighted(self, mol)
+            self.h += _hermitian(self.ao.T @ pert @ self.ao)
+            self.nuclear -= float(self.qfield @ multipole._nuclear(mol, origin)[3:])
+
+    @property
+    def field_gradient(self):
+        """Hessian of the scalar one-electron external potential."""
+        xx, yy, zz, xy, xz, yz = self.qfield
+        return np.array([[2*xx, xy, xz], [xy, 2*yy, yz], [xz, yz, 2*zz]])
 
 
 class _System(_Core):
     """Dirac-Coulomb mean field in the kinetic-balance basis."""
 
-    def __init__(self, helper, field, origin, max_memory):
-        super().__init__(helper, field, origin, max_memory)
+    def __init__(self, helper, field, origin, max_memory, qfield=None):
+        super().__init__(helper, field, origin, max_memory, qfield)
         self.g = eri.Coulomb(self.mol, self.xp, max_memory)
 
     def guess(self, dm0, paired):
@@ -253,6 +270,13 @@ class Result:
         in atomic units. Include negative-energy rotations by default.
         """
         from .spinor_response import kernel
+        return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
+                      density=density, max_memory=max_memory)
+
+    def multipole(self, frequency=0., *, damping=0., negative=True, origin=None, density=False,
+                  max_memory=None):
+        """Joint response to the three dipole and six raw quadrupole fields."""
+        from .spinor_multipole import kernel
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
                       density=density, max_memory=max_memory)
 
@@ -400,7 +424,7 @@ def _kernel(system, paired, dm0, conv_tol, conv_tol_grad, max_cycle, perturbatio
 
 
 def _setup(mol, paired, light_speed, gpu, max_memory, field, origin, conv_tol, conv_tol_grad,
-           max_cycle, newton):
+           max_cycle, newton, qfield=None):
     helper, field, origin = fixed._helper(mol, False, light_speed, gpu, field, origin)
     paired = (mol.spin == 0) if paired is None else fixed._boolean(paired, 'paired')
     if paired and mol.spin:
@@ -409,7 +433,7 @@ def _setup(mol, paired, light_speed, gpu, max_memory, field, origin, conv_tol, c
         raise ValueError('max_cycle must be a positive integer')
     newton = fixed._boolean(newton, 'newton')
     budget = mol.max_memory if max_memory is None else max_memory
-    system = _System(helper, field, origin, fixed._positive(budget, 'max_memory'))
+    system = _System(helper, field, origin, fixed._positive(budget, 'max_memory'), qfield)
     return dict(system=system, paired=paired, conv_tol=fixed._positive(conv_tol, 'conv_tol'),
                 conv_tol_grad=fixed._positive(conv_tol_grad, 'conv_tol_grad'),
                 max_cycle=int(max_cycle), newton=newton)
@@ -417,7 +441,7 @@ def _setup(mol, paired, light_speed, gpu, max_memory, field, origin, conv_tol, c
 
 def solve(mol, *, paired=None, dm0=None, light_speed=None, gpu=False, max_memory=None,
           field=(0., 0., 0.), origin=(0., 0., 0.), conv_tol=1.e-11, conv_tol_grad=1.e-8,
-          max_cycle=120, newton=True):
+          max_cycle=120, newton=True, qfield=None):
     """Optimize a positive-energy determinant and decouple the complex Fock matrix.
 
     The supplied basis is used as given. paired=True imposes time reversal
@@ -425,17 +449,20 @@ def solve(mol, *, paired=None, dm0=None, light_speed=None, gpu=False, max_memory
     mol.spin sets the initial population and does not constrain the final
     magnetization. dm0 may be a complex two-component AO matrix or two
     real collinear blocks. A paired guess may also be spin-summed.
+    qfield adds the six coefficients of xx, yy, zz, xy, xz, yz to the
+    one-electron potential around origin in bohr, with opposite nuclear
+    coupling. Each mixed coefficient occurs only once.
     If DIIS stalls near stationarity, newton=True uses a real-linear
     Krylov orbital refinement within the same total iteration limit.
     """
     options = _setup(mol, paired, light_speed, gpu, max_memory, field, origin,
-                     conv_tol, conv_tol_grad, max_cycle, newton)
+                     conv_tol, conv_tol_grad, max_cycle, newton, qfield)
     return _kernel(dm0=dm0, **options)
 
 
 def scan_axes(mol, axes=None, *, light_speed=None, gpu=False, max_memory=None,
               field=(0., 0., 0.), origin=(0., 0., 0.), conv_tol=1.e-11,
-              conv_tol_grad=1.e-9, max_cycle=120, newton=True):
+              conv_tol_grad=1.e-9, max_cycle=120, newton=True, qfield=None):
     """Unrestricted stationary determinants starting from different spin axes.
 
     Use a common spatial MINAO guess scaled to the collinear occupations
@@ -450,7 +477,7 @@ def scan_axes(mol, axes=None, *, light_speed=None, gpu=False, max_memory=None,
         raise ValueError('give at least one nonzero spin axis')
     axes /= np.linalg.norm(axes, axis=1)[:, None]
     options = _setup(mol, False, light_speed, gpu, max_memory, field, origin,
-                     conv_tol, conv_tol_grad, max_cycle, newton)
+                     conv_tol, conv_tol_grad, max_cycle, newton, qfield)
     m = options['system'].mol
     if not m.spin:
         raise ValueError('spin axis scans require a nonzero spin')

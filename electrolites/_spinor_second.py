@@ -98,7 +98,11 @@ def one_body(state, response):
     metric = ov*_weights(sys, y, 0, 0)+kin*_weights(sys, y, 1, 1)
     metric = _completion(-2.*_group(labels, metric))
     ids = list(response.atoms)
-    return host(one)[ids][:, ids], host(metric)[ids][:, ids]
+    core = host(one)[ids][:, ids]
+    if np.any(sys.qfield):
+        from ._spinor_qfield import second
+        core += second(state, response.atoms, labels)
+    return core, host(metric)[ids][:, ids]
 
 
 def _quartets(loc, limits, capacity, budget):

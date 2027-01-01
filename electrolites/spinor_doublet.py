@@ -241,7 +241,7 @@ def project(state, atoms=None, *, origin=None, magnetization='charge', g_factors
         raise ValueError("choose 'rkb' or 'rmb' with 'common' or 'london' gauge")
     system = state._system
     system._check()
-    if np.any(system.field) and (gauge == 'london' or balance == 'rmb'):
+    if (np.any(system.field) or np.any(system.qfield)) and (gauge == 'london' or balance == 'rmb'):
         raise NotImplementedError('field-dependent magnetic bases require zero electric field')
     c = system.xp.vstack((state.large, state.small))@state.mo_coeff[:, :system.nelec]
     return _build(system, c, state.e_tot, atoms, origin, magnetization, g_factors, frame,

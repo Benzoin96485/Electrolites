@@ -45,6 +45,10 @@ With \(J(x,y)=(y,-x)\) the driven equation and response are
 At zero damping the shifted matrix is Hermitian. A mode within 1e−10 Eh
 of zero is removed only if every driving projection is at most 1e−9
 in absolute value. Otherwise the calculation raises a pole error.
+For undamped equations with separated valence and negative-energy
+scales, one correction solves for the residual in the same projected
+space. It is retained only if it improves the original residual. The
+pole and nullspace checks precede the correction.
 Positive damping uses a complex linear solve. Check `residual`, `nullity`
 and `stationarity`, particularly near poles. Static open-shell systems
 can have spin rotation zero modes. Resolving a soft mode reliably can
