@@ -117,3 +117,85 @@ defines this convention and the [frequency options](https://www.faccts.de/docs/o
 set the cutoffs and reference wavenumber. The [GSOLV section of the
 solvation manual](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html)
 specifies the two optimizations and the common standard state.
+
+## Independent ORCA 7.0.0 comparisons
+
+[Archived inputs and numbers](../benchmarks/data/moist_gsolv_orca7.json)
+come from ORCA 7.0.0 and its linked MOIST 1.2.1-alpha. The
+[comparison program](../benchmarks/moist_gsolv_orca.py) checks the exact
+inputs, both optimization reports, every numerical gradient displacement,
+the two Hessian files, selected modes, component sums, standard state,
+temperature/pressure ordering and GSOLV summary. It also verifies that
+ORCA rejects `Freq GSOLV` without an optimization.
+
+The ten `TightOpt Freq GSOLV` controls use HF/def2-SVP, unrestricted
+for NH₂, no SOSCF and a direct reset frequency of one. They use water
+with ε = 78.355 and 110 Lebedev directions. For the solution Hessian,
+ORCA takes both displacements on every Cartesian axis with a step of
+0.00125 bohr and translation shortcuts disabled. The calculations cover
+
+- water in CPCM and IEF-PCM and linear CO₂ on SvdW-DROP,
+- the NH₂ radical and two temperature/pressure series for hydrogen fluoride
+  on CFC-DROP, including a 2 × 2 grid,
+- methanol at 240, 310 and 425 K and H₂O₂ at 315 K on iSwiG. Three H₂O₂
+  runs use identical geometries with a 500 cm⁻¹ reference, conventional
+  RRHO or a 500 cm⁻¹ cutoff, respectively.
+
+Absolute maxima against these records on CPU are listed below. The first
+state compares to the nine-decimal GSOLV summary. The full 17-state
+comparison uses the difference between the two eight-decimal phase
+Gibbs energies. The first two rows reuse the native electronic energies.
+All comparisons use masses from the ORCA Hessian files.
+
+| Input to Electrolites | Frequency (cm⁻¹) | First thermal part (Eh) | First ΔG(T) (Eh) | All ΔG(T) (Eh) |
+| --- | ---: | ---: | ---: | ---: |
+| Native vibrational wavenumbers | supplied | 4.56e−9 | 4.56e−9 | 1.02e−8 |
+| Native Cartesian Hessians | 2.51e−4 | 4.57e−9 | 4.57e−9 | 1.02e−8 |
+| New SCF and Hessians on both native optimized structures | 1.36e−2 | 3.08e−8 | 3.11e−8 | 3.81e−8 |
+| New optimizations and Hessians starting from the input | 5.36e−1 | 6.82e−7 | 6.76e−7 | 8.01e−7 |
+
+At the native structures, the maximum absolute differences for `dgsolv`
+and `model` are 3.99e−10 and 7.85e−10 Eh. Independent geomeTRIC
+optimizations give 4.18e−8 and 1.41e−6 Eh. The latter include geometry
+and orientation differences with finite angular grids. The largest
+independent ΔG(T) discrepancy is for methanol. The SCF controls in the
+script use `conv_tol=1.e-12`, `conv_tol_grad=1.e-7` and up to 250 cycles.
+
+**Low-frequency controls.** A further 24 `PrintThermoChem` jobs give
+30 individual tables. The input geometry and gas Hessian come from the
+water or CO₂ control. Only the Cartesian force matrix is multiplied by
+10⁻⁴ or 10⁻⁷, so ORCA must re-diagonalize it. These deliberately soft
+modes are a numerical test of the thermochemical equations. For water
+at 298.15 K and 1 atm the 10⁻⁷ case yields 0.55, 1.31 and 1.34 cm⁻¹.
+Both the default quasi-RRHO and RRHO with no explicit cutoff retain
+the last two. Explicit RRHO at 1 cm⁻¹ gives the same table. Lowering the
+cutoff to 0.1 cm⁻¹ restores all three. At 10⁻⁴ the modes are 17.50,
+41.49 and 42.45 cm⁻¹. Both models remove the first at a cutoff of 35 cm⁻¹.
+The 10⁻⁷ CO₂ case removes all four modes at the default cutoff.
+
+The absolute phase corrections are less closely matched than their
+differences. With unscaled native frequencies, maximum errors are
+1.42e−7 Eh in vibrational $TS$ and 1.02e−7 Eh in the total Gibbs
+correction. On the scaled tests these become 3.64e−7 and 1.81e−7 Eh.
+The implementation uses SciPy SI constants. It applies no fitted offsets.
+The DF-PBE gas Hessian is separately checked against fourth-order
+differences of gradients including moving-grid terms. At steps of 0.003
+and 0.001 bohr the maximum directional discrepancy on water and NH₂
+is 6.05e−9 Eh/bohr².
+
+### Reproduction
+
+```bash
+python -m benchmarks.moist_gsolv_orca
+python -m benchmarks.moist_gsolv_orca --hessian
+python -m benchmarks.moist_gsolv_orca --scf
+python -m benchmarks.moist_gsolv_orca --optimize
+python -m benchmarks.moist_gsolv_orca --folder /scratch/new-gsolv --orca /path/to/orca --workers 3 --save --data /scratch/gs.json
+python -m benchmarks.moist_gsolv_orca --folder /scratch/new-gsolv
+```
+
+Use a fresh directory with `--orca`. Omitting `--orca` reads the recorded
+raw files. Add `--gpu` to `--scf` or `--optimize` for GPU4PySCF. The
+small normal-mode and thermochemical calculations run on the host.
+`--case water nh2` selects electronic comparisons after reference loading.
+The native regeneration uses the full collection.
