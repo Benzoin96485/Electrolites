@@ -29,6 +29,7 @@ class Result:
     Charges and occupations in e, dipole in e Bohr, orbital energies in Eh.
     For applied pressure, pv is in GPa, volume in bohr^3 and pv_energy in Eh.
     gostshyp and gostshyp_energy use GPa and Eh respectively.
+    moist_energy is the self-consistent MOIST polarization energy in Eh.
     CPCM-X is a post-SCF energy, with no final-state orbital properties.
     """
     energy: float
@@ -49,6 +50,7 @@ class Result:
     pv_energy: float | None = None
     gostshyp: float | None = None
     gostshyp_energy: float | None = None
+    moist_energy: float | None = None
 
 
 def _integer(name, x, low, high=2**31-1):
@@ -83,11 +85,20 @@ def _molecule(mol):
     return np.ascontiguousarray(z, dtype=np.int32), xyz, q, spin
 
 
+_STATIC_SURFACE_KEYS = frozenset({'cavity', 'radii_table', 'lebedev_order', 'wleb_prune',
+                                  'drop_tolerance', 'cut_f', 'cut_a', 'cfc', 'blend'})
+
+
 def _solvation(backend, gfn, model, solvent, state):
     if model is None:
         if solvent is not None or state != 'gsolv':
             raise ValueError('a solvent or solution state requires a model')
         return None, None
+    if isinstance(model, str) and model.startswith('moist-'):
+        if backend != 'native' or gfn == 0 or state != 'gsolv':
+            raise ValueError("MOIST requires GFN1/2, backend='native' and the default state")
+        from ._gfn_moist import resolve
+        return resolve(model, solvent), None
     choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
                'native': ('alpb', 'xtb-cosmo')}
     if model not in choices[backend]:
@@ -269,7 +280,7 @@ def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
 def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solvent=None, state='gsolv',
         grad=False, step=2.e-4, accuracy=.01, max_cycle=250, temperature=300.,
         executable=None, scratch=None, timeout=None, device='cpu', pv=None, gostshyp=None,
-        pressure_options=None):
+        pressure_options=None, moist_options=None):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
     backend='native' supports GFN0/1/2 on CPU or CUDA.
@@ -287,11 +298,16 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     derivatives, grad='central' an explicit two-sided energy difference
     with a step in Bohr. Native GFN1/2 support static cavity work via
     pv (GPa) and optional density compression via gostshyp (GPa).
-    See docs/M6_XTB.md, docs/M6_GFN_PV.md and docs/M6_GFN_GOSTSHYP.md.
+    Native GFN1/2 also take model='moist-cpcm' and related MOIST
+    methods with a solvent name or dielectric constant and moist_options.
+    See docs/M6_XTB.md, docs/M6_GFN_PV.md, docs/M6_GFN_GOSTSHYP.md
+    and docs/M6_GFN_MOIST.md.
     """
     gfn = _integer('gfn', gfn, 0, 2)
     if backend not in ('tblite', 'xtb', 'native'):
         raise ValueError("backend must be 'tblite', 'xtb' or 'native'")
+    if moist_options is not None and not (isinstance(model, str) and model.startswith('moist-')):
+        raise ValueError('moist_options require a native GFN MOIST model')
     pressure = pv is not None or gostshyp is not None or pressure_options is not None
     if pressure and (backend != 'native' or gfn == 0):
         raise ValueError("GOSTSHYP or pV work requires GFN1/2 and backend='native'")
@@ -336,8 +352,12 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                          model=model, solvent=solvent, state=state or 'gsolv',
                          temperature=temperature, max_cycle=max_cycle,
                          pv=pv, gostshyp=gostshyp, pressure_options=pressure_options,
+                         moist_options=moist_options,
                          conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
             info = dict(meta, version='native')
+            if model and model.startswith('moist-'):
+                info['moist_energy'] = mf.components['moist']
+                info['volume'] = mf.with_solvent._host.volume()
             if pressure:
                 load = mf.with_pressure
                 info['volume'] = load.volume()
@@ -378,6 +398,13 @@ def solvation(mol, gfn=2, *, model='alpb', solvent, state='gsolv', **kwargs):
     use the same geometry, backend, temperature, charge and spin.
     """
     solution = run(mol, gfn, model=model, solvent=solvent, state=state, **kwargs)
+    # Remove solvent-only settings while preserving the geometry of any
+    # pressure contribution in the independently relaxed reference.
+    options = kwargs.pop('moist_options', None)
+    if options and (kwargs.get('pv') is not None or kwargs.get('gostshyp') is not None):
+        pressure = dict(kwargs.get('pressure_options') or {})
+        pressure.update((k, v) for k, v in options.items() if k in _STATIC_SURFACE_KEYS)
+        kwargs['pressure_options'] = pressure
     gas = run(mol, gfn, **kwargs)
     dg = None if gas.gradient is None else solution.gradient - gas.gradient
     return Solvation(solution.energy - gas.energy, dg, solution, gas)

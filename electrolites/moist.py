@@ -736,13 +736,17 @@ class _Continuum:
         return self
 
     # ---- solute potential ---------------------------------------------------
+    def _core_charges(self):
+        """Effective nuclear charges consistent with the electronic AO density."""
+        return self.mol.atom_charges().astype(float)
+
     def _nuclear(self, charge=None, dipole=None):
         """Potential of the nuclei and its gradient at the points.
 
         With charges and dipole vectors on the points: derivatives of their
         energy for the atoms, the points and the Gaussian exponents.
         """
-        x, z = self.mol.atom_coords(), self.mol.atom_charges().astype(float)
+        x, z = self.mol.atom_coords(), self._core_charges()
         d = self._host['grid_coords'][:, None]-x
         r = np.linalg.norm(d, axis=2)
         xi = np.repeat(np.sqrt(self._exponent)[:, None], len(x), axis=1)
