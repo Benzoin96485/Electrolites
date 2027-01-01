@@ -6,6 +6,9 @@ outgoing photon leaves the molecule in one of the selected valence
 states or, optionally, in its ground state. To model fluorescence after
 preparation of an incoherent core population, use
 [`adc_ops.core_valence`](M3_ADC_CORE_VALENCE.md).
+For a closed-shell reference with spin-orbit mixing in the intermediate
+and final windows, see [spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its
+complex moments use the same amplitude and map functions below.
 
 ## Oxygen K edge of water
 

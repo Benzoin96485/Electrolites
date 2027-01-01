@@ -81,9 +81,11 @@ reduces the resolving power of the test. It does not improve a vector.
 Counts regenerate integrals and use a shifted singles matrix per cut.
 For timing or a large unverified calculation use `verify_count=False`
 to disable the rank test, retries and group extension together. In that
-case `rank_check` is `None`. The API covers valence excitation energies
-and full second-order transition moments. It does not target core
-windows or include spin–orbit coupling.
+case `rank_check` is `None`. The default window covers valence
+excitation energies and full second-order transition moments. For RHF
+singlets or triplets, select a [neutral core window](M3_ADC_CVS_SOC.md)
+with `ncvs` or `core_orbitals`. Use [`adc_soc`](M3_ADC_SOC.md) for a
+separate spin-orbit calculation on two matched spin windows.
 
 ## Controls and reproducible limits
 

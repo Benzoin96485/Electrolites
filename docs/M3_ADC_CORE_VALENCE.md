@@ -66,7 +66,11 @@ valence parent. On the CPU, `b.E` and `b.U` are the energy vector in
 hartree and full active columns of a projected solve for mixed lines
 and resonant scattering. On the GPU, `b` is a regular [restricted](M1_RADC_CVS.md) or
 [unrestricted](M1_UADC_XAS.md) `CVSEE` solver. A compatible native GPU
-solver constructed independently works as well. For ground-state
+solver constructed independently works as well. For RHF singlets
+or triplets on either backend, [`adc_ee.solve`](M3_ADC_CVS_SOC.md)
+also supplies a compatible core parent. Use the same spectators and
+fit, keep the selected holes active and leave `correlate_core=False`.
+For ground-state
 absorption use [`analyze`](M3_ADC_OPS.md). For excited states within
 one solve use [`transient`](M3_ADC_ESA.md).
 

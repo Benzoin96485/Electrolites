@@ -66,9 +66,13 @@ def _check_roots(es, indices):
     # convergence flags. A changed E or U invalidates a stored residual.
     if not hasattr(es, 'conv') or (es.method_type == 'ee' and array_module(es.t2[0]) is np):
         action, _ = es.gen_matvec(eris=es.transform_integrals())
+        space = getattr(es, '_cvs_space', None)
         for i in indices:
             v = es.U[:, i]
-            residual = np.linalg.norm(action(v.copy()) - es.E[i]*v)
+            error = action(v.copy()) - es.E[i]*v
+            if space is not None:
+                error = space.projected_residual(v, error)
+            residual = np.linalg.norm(error)
             if not np.isfinite(residual) or residual > es.tol_residual * max(1., np.linalg.norm(v)):
                 raise RuntimeError('requested ADC root exceeds the residual tolerance')
 

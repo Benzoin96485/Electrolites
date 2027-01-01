@@ -229,8 +229,10 @@ def _validate(adc, es, xp, indices, tol, *, check_block=False):
             raise ValueError('CVS selection changed after the solve')
         core = np.flatnonzero(adc.get_frozen_mask())[:es.ncvs]
     elif hasattr(es, 'cvs_core_orbitals'):
+        if es.cvs_core_orbitals != adc.core_orbitals or adc.ncvs != adc._selector:
+            raise ValueError('CVS selection changed after the solve')
         core = np.asarray(es.cvs_core_orbitals)
-        space = adc._space.device()
+        space = adc._space if xp is np else adc._space.device()
         if not adc.correlate_core:
             excluded = adc._holes
     elif adc.ncvs is not None:
@@ -253,9 +255,7 @@ def _validate(adc, es, xp, indices, tol, *, check_block=False):
             z = y+(es.E[i]-omega)*u
             errors.append(space.reduce(z) if space else z)
         if space:
-            if float(xp.linalg.norm(u-space.expand(space.reduce(u)))) > 1.e-8:
-                raise ValueError('vector outside the selected CVS space')
-            y = space.reduce(y)
+            y = space.projected_residual(u, y)
         norm = float(xp.linalg.norm(y) / xp.linalg.norm(u))
         if not norm <= tol:
             raise RuntimeError(f'ADC residual {norm:.3g} exceeds {tol:.3g}')

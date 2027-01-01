@@ -1,8 +1,9 @@
 # Singlet and triplet EE-ADC(2) with spin-orbit coupling
 
 [`adc_soc`](../electrolites/adc_soc.py) mixes the correlated ground
-state, closed-shell valence singlets and all three spin projections of
-each triplet. It returns the spin-orbit matrix in the spin-free basis,
+state, closed-shell singlets and all three spin projections of
+each triplet. Use a valence window or [matched neutral core
+windows](M3_ADC_CVS_SOC.md). It returns the spin-orbit matrix in the spin-free basis,
 the mixed energy levels, signed complex electric dipoles and borrowed
 length-gauge intensities. The spin-free inputs come from
 [`adc_ee.solve`](M3_ADC_EE.md) on the **same canonical RHF orbitals**.
@@ -60,8 +61,10 @@ assert np.allclose(flip, -np.sqrt(2.)*st[0, 0])
   solve](M3_RADC_TRIPLET.md) with $M_S=0$ for each multiplet. A
   general spin-conserving UHF spectrum may contain singlets and
   quintets and is rejected. Use real all-electron spherical orbitals
-  in vacuum. The valence interface excludes CVS, charged sectors,
-  DFT, spinors, ECPs and scalar relativistic references.
+  in vacuum. For core spectra use [matched CVS singlets and
+  triplets](M3_ADC_CVS_SOC.md) with the same selection in both
+  sectors. Charged states, DFT, spinors, ECPs and scalar
+  relativistic references are excluded.
 - `frozen` is a count of occupied spatial orbitals or their original
   zero-based MO indices, with explicit virtual freezing also possible.
   A frozen/active orbital separation of $10^{-7}$ Eh or less is

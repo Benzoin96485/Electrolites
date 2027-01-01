@@ -186,6 +186,7 @@ and a hidden lower pair in all three valence sectors.
 
 For IP-CVS in PySCF the single-hole block already uses the first
 `ncvs` *active* occupied orbitals. For [RHF GPU projections](M1_RADC_CVS.md)
+and [`adc_ee.solve` core windows](M3_ADC_CVS_SOC.md) on either backend
 use the selected original MO numbers, converted through the frozen
 mask. For singlet or UHF neutral core states from
 [`adc_ops.core_states`](M3_ADC_CORE_VALENCE.md) the CPU counter retains

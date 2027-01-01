@@ -5,7 +5,6 @@ project the restricted ADC(2) action in an orthonormal physical basis
 and return *full* active-space PySCF coordinates normalized in the
 restricted metric. See docs/M1_RADC_CVS.md for the two CVS conventions.
 """
-from types import SimpleNamespace
 import warnings
 
 import cupy as cp
@@ -13,7 +12,7 @@ import numpy as np
 from pyscf import scf
 from pyscf.lib import logger
 
-from ._radc_space import _Space
+from ._radc_space import _Core, _Space as _Space
 from .adc_gpu import RADC, _ERIs
 from .uadc_cvs import _Spectrum
 from .uadc_gpu import _device_transform, _integer, _orth, _solve_block
@@ -29,7 +28,7 @@ def _indices(values, limit, name):
     return tuple(sorted(map(int, values)))
 
 
-class _CVS(_Spectrum, RADC):
+class _CVS(_Core, _Spectrum, RADC):
     def __init__(self, mf, ncvs, core_orbitals, frozen, correlate_core, include_double_core,
                  method, compute_properties, approx_trans_moments):
         if getattr(mf, 'device', 'cpu') == 'gpu':
@@ -66,42 +65,9 @@ class _CVS(_Spectrum, RADC):
         super().__init__(mf, frozen, self._kind, method, compute_properties, approx_trans_moments)
         self._check_reference(1, None)
         self._frozen = self.frozen
-        self._selector = self.ncvs = ncvs
-        self._core = core
-        self._correlate_core = bool(correlate_core)
-        self._include_double_core = bool(include_double_core)
-        selected = np.zeros(len(self.mo_occ), dtype=bool)
-        selected[list(core)] = True
-        selected = selected[self.get_frozen_mask()][:self._nocc]
-        self._holes = np.flatnonzero(selected)
-        self._space = _Space(self._kind, selected, self._nvir, self.include_double_core)
+        self._select_core(ncvs, core, correlate_core, include_double_core)
         self.max_cycle, self.max_space = 100, 60
         self.conv_tol, self.tol_residual = 1.e-10, 1.e-8
-
-    @property
-    def core_orbitals(self):
-        """Original occupied spatial MO indices, in ascending order."""
-        return self._core
-
-    @property
-    def correlate_core(self):
-        return self._correlate_core
-
-    @property
-    def include_double_core(self):
-        return self._include_double_core
-
-    @property
-    def dimension(self):
-        """Number of independent physical configurations after projection."""
-        return self._space.size
-
-    @property
-    def configuration_indices(self):
-        """All permitted rows of the full restricted vector, including EE partners."""
-        s = self._space
-        pairs = s.first if s.mirror is None else np.union1d(s.first, s.mirror)
-        return np.concatenate((s.singles, pairs))
 
     def _clear(self):
         super()._clear()
@@ -140,24 +106,6 @@ class _CVS(_Spectrum, RADC):
     def _full_moments(self, log):
         return self.compute_properties and not self.approx_trans_moments
 
-    def compute_amplitudes(self, eris):
-        if self.correlate_core:
-            return super().compute_amplitudes(eris)
-        # Canonical MP1 doubles have exactly two occupied endpoints.
-        # Mask the driving term privately before the MP2 contractions.
-        keep = SimpleNamespace(**vars(eris))
-        core = cp.asarray(self._holes)
-        keep.ovvo = eris.ovvo.copy()
-        keep.ovvo[core] = 0.
-        keep.ovvo[..., core] = 0.
-        t1, t2, ladder = super().compute_amplitudes(keep)
-        if t1[0] is not None:
-            t1[0][core] = 0.
-        if t2[1] is not None:
-            t2[1][core] = 0.
-            t2[1][:, core] = 0.
-        return t1, t2, ladder
-
     def _solve_es(self, es, nroots, guess, eris):
         space = self._space.device()
         if guess is not None:
@@ -193,6 +141,7 @@ class _CVS(_Spectrum, RADC):
             raise RuntimeError(f'CVS-{self._kind.upper()} did not converge. Residuals {cp.asnumpy(res)}')
         es.cvs_core_orbitals = self.core_orbitals
         es.cvs_group_tol = 1.e-8
+        es.next_energy = float(w[nroots]) if count > nroots else np.inf
         split = count > nroots and float(abs(w[nroots]-w[nroots-1])) <= es.cvs_group_tol
         if split:
             warnings.warn('nroots cuts a degenerate CVS group. Increase nroots and sum '

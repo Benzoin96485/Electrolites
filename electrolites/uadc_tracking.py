@@ -132,8 +132,10 @@ def _frame(adc):
     if label.startswith('CVS-'):
         # PySCF CVS-IP uses the active prefix. Electrolites also permits
         # noncontiguous spin-specific selections in the original orbitals.
-        indices = ((np.arange(es.ncvs),)*2 if xp is np else
-                   tuple(np.flatnonzero(mask) for mask in adc._core_masks))
+        if hasattr(adc, '_core_masks'):
+            indices = tuple(np.flatnonzero(mask) for mask in adc._core_masks)
+        else:
+            indices = (np.arange(es.ncvs),)*2
         core = tuple(host(c[:, idx]).copy() for c, idx in zip(es.mo_coeff, indices, strict=True))
     atoms = tuple((mol.atom_pure_symbol(i), mol.atom_charge(i)) for i in range(mol.natm))
     problem = (label, mol.charge, mol.spin, tuple(adc._scf.nelec), atoms,
