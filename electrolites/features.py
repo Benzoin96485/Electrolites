@@ -444,6 +444,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_cvs_vibration', 'adc_cvs_vibration',
+         doc='[G12, G14] Follow neutral core excited states through nuclear displacements and band scans.')
 register('adc_ion_vibration', 'adc_ion_vibration',
          doc='[G12, G14] IP, EA and CVS-IP ADC(2) vibrational spectra, '
              'tracked ionic surfaces and Dyson weight derivatives on CPU and GPU')
@@ -755,6 +757,8 @@ register('csf_ropt2', 'csf_ropt2',
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
+register('mp2_vcd', 'mp2_vcd',
+         doc='[D04, I13] Compute analytic conventional MP2 IR and VCD spectra.')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
@@ -830,6 +834,8 @@ register('cas_pcm', 'cas_pcm',
 register('magnetizability', 'magnetizability',
          doc='[I04, I06] Orbital magnetizability in vacuum or C-PCM with optional scalar '
              'ECP paths. All-electron spin-rotation and rotational g in vacuum or C-PCM.')
+register('pnmr_relaxation', 'pnmr_relaxation',
+         doc='[I01, I02, I10] Compute nuclear relaxation from paramagnetic fluctuations and diffusion.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')

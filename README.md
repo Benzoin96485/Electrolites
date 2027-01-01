@@ -433,6 +433,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Triplet EE-ADC(2)](docs/M3_RADC_TRIPLET.md) | `radc_triplet.solve` [E] | Spin-projected RHF valence and [core triplets](docs/M3_RADC_TRIPLET_CVS.md) with transition orbitals, state densities, gradients and triplet-to-triplet spectra on CPU and GPU. |
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
 | [State-following EE-ADC(2) vibrations](docs/M3_ADC_VIBRATION.md) | `adc_vibration.Scanner` [E] | Optimizations and semianalytic Hessians for isolated valence states, IR, isotope shifts and phase-aligned Herzberg–Teller derivatives. |
+| [Core-excited ADC vibrations](docs/M3_ADC_CVS_VIBRATION.md) | `adc_cvs_vibration.Scanner` [E] | Track a core window, locate stationary points and compute vibrational band observables. |
 | [Local EE-ADC(2) vibronic couplings](docs/M3_ADC_IC.md) | `adc_ic.blocks`, `.lvc`, `.dynamics` [E] | Valence singlets, a selected triplet component and spin-conserving UHF roots. Orbital-label transport with explicit checks on root isolation. |
 | [Full final-state RIXS](docs/M3_ADC_RIXS_FINAL_RESOLVENT.md) | `adc_rixs_final_resolvent.run` [E] | Singlet intermediate and valence propagation, energy-loss and emission axes, spin-adapted ISR. |
 | [UADC(2) final-state RIXS](docs/M3_UADC_RIXS_FINAL_RESOLVENT.md) | `uadc_rixs_final_resolvent.run` [E] | Coherent spin channels in both absorption and emission, with moment checks. |
@@ -540,6 +541,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |
 | NMR spin–spin couplings (DSO, PSO, FC, FC+SD), RHF/RKS | `enable('ssc')` [E] | 16–67x |
 | [Paramagnetic NMR](docs/M3_PNMR.md) | `pnmr.shielding`, `pnmr.from_tensors`, `pnmr.state_shielding` [E] | Thermal spin response of a split multiplet or specified states. Combine with orbital shielding where appropriate |
+| [Paramagnetic nuclear relaxation](docs/M3_PNMR_RELAXATION.md) | `pnmr_relaxation.ElectronicNoise` [E] | Resolve thermal electronic noise and calculate solution relaxation and field dispersion. |
 | [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum.simulate` [E] | Coherent intensities for coupled spins, equivalent nuclei and isotope satellites. CPU or GPU |
 | [Magnetic isotopes](docs/M3_NUCLEAR_ISOTOPES.md) | `nuclear_isotopes.select` [E] | Use one site map for signed hyperfine, indirect coupling and quadrupole tensors. |
 | [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA in vacuum and [equilibrium C-PCM](docs/M3_NMR_CPCM.md) |
@@ -618,6 +620,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
+| [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
 | [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops, [spin mixtures](docs/M3_ROTOR_SPIN.md) and [diatomic exchange](docs/M3_ROTOR_PAIR.md) |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
