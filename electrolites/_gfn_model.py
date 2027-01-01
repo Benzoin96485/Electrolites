@@ -44,7 +44,7 @@ class Model:
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
                  spin_polarized=False, solvent=None, state='gsolv', model=None,
-                 pressure=None, medium=None, deriv=False):
+                 pressure=None, medium=None, field=None, field_origin=(0., 0., 0.), deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -56,7 +56,7 @@ class Model:
         self.ao = self.at[self.sh]
         self.ref = self.value(basis.refs)
         self.raw = [self.value(m).requires_grad_(deriv)
-                    for m in basis.moments(2 if gfn == 2 else 0)]
+                    for m in basis.moments(2 if gfn == 2 else int(field is not None))]
         self.s = self.raw[0]
         self.dr = self.x[:, None] - self.x[None, :]
         self.eye = torch.eye(self.n, device=device, dtype=torch.bool)
@@ -64,7 +64,16 @@ class Model:
         self.radii = data.radii.ATOMIC_RADII(**self.opts)[self.z]
         self.cn = ncoord.cn_d3(self.z, self.x,
                                ncoord.exp_count if gfn == 1 else ncoord.gfn2_count)
-        self.h = self._hcore()
+        self.h0 = self.h = self._hcore()
+        self.field_op = None
+        if field is not None:
+            # The basis integrals have a fixed origin at basis.center.
+            # The positive cores carry shell valence charges.
+            f, o = self.value(field), self.value(field_origin)
+            offset = (self.value(basis.center)-o)@f
+            self.field_op = torch.einsum('x,xij->ij', f, self.raw[1])+offset*self.s
+            self.field_core = -self.ref@((self.x[self.at]-o)@f)
+            self.h = self.h0+self.field_op
         self.gamma = self._gamma()
         self.gam3 = self.atoms('gam3')
         self.polarized = spin_polarized
@@ -247,15 +256,15 @@ class Model:
             out.append(spin)
         return tuple(out)
 
-    def corrections(self, state):
+    def corrections(self, state, *, omit_reaction=False):
         q = state[0]
         atom = _sum_by(q, self.at, self.n)
         cubic = atom if self.gfn == 1 else q
         terms = {'second_order': .5*q@(self.gamma@q),
                  'third_order': self.gam3@cubic.pow(3)/3}
-        if self.solvent is not None:
+        if self.solvent is not None and not omit_reaction:
             terms.update(self.solvent.energy(atom))
-        if self.moist is not None:
+        if self.moist is not None and not omit_reaction:
             terms['moist'] = self.moist.energy(state[-2 if self.polarized else -1])
         if self.gost is not None:
             terms['gostshyp'] = self.gost.energy(state[-2 if self.polarized else -1])
@@ -274,8 +283,11 @@ class Model:
         return terms
 
     def energy(self, dm):
-        return {**self.classical, 'one_electron': (dm*self.h).sum(),
-                **self.corrections(self.populations(dm))}
+        terms = {**self.classical, 'one_electron': (dm*self.h0).sum(),
+                 **self.corrections(self.populations(dm))}
+        if self.field_op is not None:
+            terms['field'] = (dm*self.field_op).sum()+self.field_core
+        return terms
 
     def fock(self, state):
         # Differentiate the low-dimensional interaction energy. No SCF

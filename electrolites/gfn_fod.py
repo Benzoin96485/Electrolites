@@ -6,11 +6,9 @@ Mulliken tables follow ORCA 7 native XTBFOD. See docs/M6_GFN_MOIST_FOD.md.
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse.linalg import LinearOperator, cg
 import torch
 
-from .gfn_stability import _Curvature
-from .xtb import _integer, _positive
+from ._gfn_response import LinearResponse
 
 ORBITALS = ('s', 'px', 'py', 'pz', 'dxy', 'dyz', 'dz2', 'dxz', 'dx2y2')
 
@@ -91,18 +89,18 @@ class ThermalResponse:
         return np.diagonal(self.d_mo_density, axis1=-2, axis2=-1).copy()
 
 
-def _fod_tangent(mf, op, mo, density, gap_tol):
+def _fod_tangent(mf, op, mo, density, external=0.):
     eps, w = np.atleast_2d(mf.mo_energy), np.atleast_2d(mf._fod_weights())
     ns = mf.nelec if mf.spin_polarized else mf.nelec[:1]
     gap = min((e[n]-e[n-1] for n, e in zip(ns, eps) if 0 < n < len(e)), default=np.inf)
-    if gap <= gap_tol:
+    if gap <= op.gap_tol:
         return None, float(gap)
     # Within a fixed block the FOD density equals the particle density
     # or its hole complement. Across the occupation boundary the weight
     # changes definition, so differentiate the orbital projectors.
     # Mulliken moments use one AO index for atom ownership. Their raw
     # derivative must be symmetrized, just as in Model.fock.
-    hv = op.potential(density)
+    hv = op.potential(density)+external
     dv = mf._numpy(op.coeff.mT@(.5*(hv+hv.mT))@op.coeff)
     tangent = mo.copy() if mf.spin_polarized else mo.sum(0, keepdims=True)
     for n, e, weight, h, a in zip(ns, eps, w, dv, tangent):
@@ -118,32 +116,6 @@ def _fod_tangent(mf, op, mo, density, gap_tol):
     return _partition(mf, d_weights, dm, derivative=True), float(gap)
 
 
-def _solve(op, rhs, method, tol, max_cycle, threshold):
-    if op.n == 0:
-        return np.empty(0), np.inf, 0.
-    dense = op.n == 1 or method == 'dense' or (method == 'auto' and op.n <= 40)
-    values, u = op.eigenpairs(op.n if dense else 1, method, tol, max_cycle)
-    lowest = float(values[0])
-    error = np.linalg.norm(op.action(u[0])-lowest*u[0])
-    if not np.isfinite(lowest) or error > max(1.e-10, 10*tol)*(1+abs(lowest)):
-        raise RuntimeError('inaccurate thermal curvature eigenpair')
-    if lowest <= threshold:
-        raise RuntimeError(f'GFN thermal response needs a stable regular branch, '
-                           f'lowest scaled curvature {lowest:.6g}')
-    if dense:
-        x = u.T@((u@rhs)/values)
-    else:
-        a = LinearOperator((op.n, op.n), op.action, dtype=float)
-        x, info = cg(a, rhs, rtol=tol, atol=0., maxiter=max_cycle)
-        if info:
-            raise RuntimeError('GFN thermal response did not converge')
-    scale = np.linalg.norm(rhs)
-    residual = float(np.linalg.norm(op.action(x)-rhs)/(scale or 1.))
-    if not np.isfinite(residual) or residual > max(1.e-10, 10*tol):
-        raise RuntimeError('inaccurate GFN thermal response')
-    return x, lowest, residual
-
-
 @torch.enable_grad()
 def thermal_response(mf, *, method='auto', tol=1.e-9, max_cycle=200,
                      cutoff=1.e-12, threshold=1.e-7, gap_tol=1.e-9):
@@ -156,35 +128,18 @@ def thermal_response(mf, *, method='auto', tol=1.e-9, max_cycle=200,
     occupation cut falls in a gap <= gap_tol (Eh), d_fod is None. Other
     fields still give the analytic density and free-energy derivatives.
     """
-    mf._check()
-    if method not in ('auto', 'dense', 'iterative'):
-        raise ValueError("method must be 'auto', 'dense' or 'iterative'")
-    tol = _positive('tol', tol)
-    cutoff = _positive('cutoff', cutoff)
-    threshold = _positive('threshold', threshold)
-    gap_tol = _positive('gap_tol', gap_tol)
-    max_cycle = _integer('max_cycle', max_cycle, 1)
-    # The SLIC warm start and diagnostics belong to the electronic SCF.
-    interface = getattr(mf._model.moist, 'interface', None)
-    if interface is not None:
-        q, info = interface.q, interface.newton_info
-        interface.newton_info = info.copy()
-    try:
-        op = _Curvature(mf, cutoff)
-    finally:
-        if interface is not None:
-            interface.q, interface.newton_info = q, info
+    op = LinearResponse(mf, method, tol, max_cycle, cutoff, threshold, gap_tol)
     # At stationarity k_B logit(f) = (mu-eps)/T. The tangent mapping
     # already removes one trace per spin and therefore both mu terms.
     eps = np.broadcast_to(mf.mo_energy, mf.occupations.shape)
     rhs = torch.cat([ch.pack(torch.diag(op.m.value(e/mf.temperature)))
                      for ch, e in zip(op.channels, eps)])
     rhs = mf._numpy(rhs)
-    x, lowest, residual = _solve(op, rhs, method, tol, max_cycle, threshold)
+    (x,), lowest, (residual,) = op.solve(rhs[None])
     mo = op.unpack(op.m.value(x))
     density = op.to_ao(mo)
     mo = mf._numpy(mo)
-    tangent, gap = _fod_tangent(mf, op, mo, density, gap_tol)
+    tangent, gap = _fod_tangent(mf, op, mo, density)
     minus_ts = mf.components['entropy']
     d2 = -float(rhs@x)
     return ThermalResponse(mf.e_tot-minus_ts, -minus_ts/mf.temperature,
