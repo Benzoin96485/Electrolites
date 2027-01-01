@@ -169,3 +169,44 @@ def from_states(model, nuclei, *, max_states=512):
     dims = _dimensions(len(model.energies_cm), nuclei, max_states)
     operators = (aniso._vector(x.a_mhz, dims[0], 'A') for x in nuclei)
     return _joint(np.diag(model.energies_cm), model.spin, model.moment, nuclei, dims, operators)
+
+
+@dataclass(frozen=True)
+class Isotope:
+    """Inputs for a hyperfine operator computed from a Kramers doublet.
+
+    Supply the isotope spin, its signed nuclear g factor and optionally
+    the I.Q.I tensor in MHz in the same Cartesian frame as the molecule.
+    """
+    spin: float
+    g_n: float
+    q_mhz: np.ndarray | None = None
+
+
+def from_kramers(interaction, isotopes, *, first=0, max_states=512, **options):
+    """Build an electron-nuclear system directly from a CAS/RAS interaction.
+
+    isotopes maps zero-based atom numbers to Isotope. Nuclear operators
+    follow mapping iteration order. Additional options (origin, gauge,
+    gauge_2e, etc.) are passed to kramers_tensors.
+    """
+    from collections.abc import Mapping
+
+    from .kramers import kramers_tensors
+
+    if not isinstance(isotopes, Mapping) or not all(isinstance(x, Isotope)
+                                                    for x in isotopes.values()):
+        raise TypeError('supply a mapping of atom indices to Isotope')
+    if any(not isinstance(i, (int, np.integer)) or isinstance(i, bool) or i < 0 for i in isotopes):
+        raise ValueError('atom indices must be nonnegative integers')
+    _dimensions(2, list(isotopes.values()), max_states)
+    for site in isotopes.values():
+        _check_real(site.g_n)
+    moments = {i: site.g_n for i, site in isotopes.items()}
+    tensors = kramers_tensors(interaction, first, atoms=list(isotopes), g_factors=moments,
+                              **options)
+    # kramers_tensors uses I.A.S. Both g and A must keep the same
+    # pseudospin frame, including in a degenerate principal subspace.
+    nuclei = [Nucleus(site.spin, site.g_n, tensors.hyperfine[i].matrix.T, site.q_mhz)
+              for i, site in isotopes.items()]
+    return from_tensors(.5, nuclei, g=tensors.g.matrix, max_states=max_states)
