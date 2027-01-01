@@ -267,7 +267,7 @@ NEVPT2 parameters of high-symmetry systems therefore vary between runs, by about
 ## Limits
 
 - One shell on one centre with a minimal active space. Two shells and extended active
-  spaces are in [M4_AILFT_SHELLS.md](M4_AILFT_SHELLS.md). Multistate PT2 and effective Slater exponents (F⁰ after NEVPT2) are not implemented.
+  spaces are in [M4_AILFT_SHELLS.md](M4_AILFT_SHELLS.md). Multistate PT2 is in [M4_AILFT_MULTISTATE.md](M4_AILFT_MULTISTATE.md). Effective Slater exponents (F⁰ after NEVPT2) are not implemented.
 - The core must be closed-shell. The molecule needs spherical functions and
   no point-group symmetry.
 - NEVPT2 needs exact integrals. $\zeta$ is not available with an ECP or X2C, and NEVPT2 not with X2C.
