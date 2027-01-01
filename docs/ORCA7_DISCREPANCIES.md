@@ -5360,3 +5360,42 @@ The native linear molecule equations are redundant. These observations
 do not identify a particular solver or internal tolerance. A different
 effect on OH without dipole constraints is traced to degenerate π
 occupations in the [state comparison](M3_CHELPG.md).
+
+### LiF dipole constraints
+
+In ORCA 7.0.0, an identical neutral LiF bond can either give charges
+or terminate in LEANSCF with `Error in LINEQ_Gauss_Jordan` (exit 6).
+One failing [RESP](M3_RESP.md) input is
+
+```text
+! RHF def2-SVP ExtremeSCF NoRI NoCOSX NoSym NoAutoStart RESP
+%chelpg dipole True resppenalty quadratic end
+*xyz 0 1
+Li 0 0 0
+F 0.1 0.17 1.543
+*
+```
+
+[Generator and checker](../benchmarks/resp_linear.py) and
+[extracted records](../benchmarks/data/resp_linear.json) cover four
+orientations and translations of zero or (0.371, −0.52, 0.314) Å. Let
+L be the norm of the vector in the input. The other three bond vectors
+are L times (0,0,1), (3/5,0,4/5) and (1,−2,2)/3. Two independent runs
+of the 48 inputs gave identical extracted records. Every SCF converged,
+the energy span was 4.13 × 10⁻¹³ Eh or less and the potential files exist.
+
+| Method | No dipole constraint | With dipole constraint | Failed orientations with constraint |
+|---|---:|---:|---|
+| CHELPG | 8/8 | 6/8 | Both oblique placements |
+| Quadratic RESP | 8/8 | 5/8 | Both placements of the input vector and the unshifted oblique |
+| Hyperbolic RESP | 8/8 | 5/8 | Both placements of the input vector and the unshifted oblique |
+
+The charge and three moment rows have rank two for two distinct sites.
+For `R = R_F − R_Li` in bohr, neutrality gives `μ = −q_Li R`. The
+independent SCF moment yields `q_Li = −R·μ/(R·R) = 0.831253291079 e`.
+There is no remaining fitting freedom. All 16 successful constrained jobs
+agree within 1.53 × 10⁻⁸ e. A change in cubic grid sampling therefore
+cannot explain the failed constrained solves. The pattern is consistent
+with sensitivity to redundant equations. The exact internal pivot or
+threshold is unknown. The nullspace solve checks consistency before
+dropping dependent directions.
