@@ -156,7 +156,7 @@ Weights include both the zeroth and first overlap traces.
 
 ## Native ORCA 7.0.0 diagnostics
 
-[ORCA 7 `5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+[ORCA 7, Sec. 5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes closed-shell ADC2 with EOM-like transition moments. The
 [dispatch probe](../benchmarks/adc_charged_orca.py) records the actual
 solver, simultaneous or separate batches, effective dimensions, residuals
