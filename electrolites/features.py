@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_radical_pair', 'aniso_radical_pair',
+         doc='[I01, I02, I10] Resolve spin-selective yields, transient populations and quantum nuclear effects.')
 register('aniso_nuclear_bath', 'aniso_nuclear_bath',
          doc='[I02, I10] Compute Hahn and CPMG coherence in interacting nuclear spin clusters.')
 register('aniso_deer', 'aniso_deer',
@@ -568,6 +570,8 @@ register('isodensity_electric', 'isodensity_electric',
 register('isodensity_hessian', 'isodensity_hessian',
          doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
              'Hessians with equilibrium orbital response and IR')
+register('moist_nle', 'moist_nle',
+         doc='[C02] Differentiate nonlocal solvation with respect to dielectric constants, optical index and correlation length.')
 register('nle_hessian', 'nle_hessian',
          doc='[C02] Mixed-source nonlocal dielectric Hessians and dipole '
              'derivatives for fixed radii and moving isodensity contours.')
