@@ -14,7 +14,7 @@ from pyscf.data import nist
 from . import nmr
 
 __all__ = ['shielding', 'from_tensors', 'state_shielding', 'cas_shielding', 'thermal_response',
-           'spin_dyadic', 'susceptibility', 'point_dipole', 'PNMR']
+           'spin_dyadic', 'susceptibility', 'point_dipole', 'cas_hyperfine', 'PNMR']
 
 KT_CM = nist.BOLTZMANN/(nist.PLANCK*nist.LIGHT_SPEED_SI*100)        # cm^-1 per K
 MU0 = 1/(8.8541878128e-12*nist.LIGHT_SPEED_SI**2)
@@ -142,6 +142,33 @@ def state_shielding(energies, moment, hyperfine, nuclear_g, temperature):
         nist.BOLTZMANN*t*nuclear_g*nist.NUC_MAGNETON)
 
 
+def cas_hyperfine(interaction, atom, nuclear_g):
+    """Electronic operators multiplying I_x,I_y,I_z, in cyclic MHz.
+
+    Return shape (3, N, N) in the full spin-orbit eigenbasis. This is the
+    same one-electron hyperfine approximation used by cas_shielding.
+    """
+    from .kramers import hyperfine_integrals, spin_operator
+
+    mol, act = interaction.mol, interaction.active
+    if mol is None or act is None:
+        raise ValueError('the interaction has no orbital information')
+    if (not isinstance(atom, (int, np.integer)) or isinstance(atom, bool)
+            or not 0 <= atom < mol.natm):
+        raise ValueError('atom index out of range')
+    if mol.atom_nelec_core(atom):
+        raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    if (not np.isscalar(nuclear_g) or not np.isrealobj(nuclear_g)
+            or not np.isfinite(nuclear_g) or not nuclear_g):
+        raise ValueError('use a nonzero nuclear g factor')
+    pso, dip, contact = hyperfine_integrals(mol, atom, act)
+    field = dip+np.einsum('kl,pq->klpq', np.eye(3), contact)*(8*np.pi/3)
+    c = interaction.vectors
+    spin = c.conj().T @ spin_operator(interaction, field) @ c
+    unit = nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS*nist.HARTREE2J/nist.PLANCK*1e-6
+    return (unit*nuclear_g)*(interaction.one_body(-1j*pso)+.5*nist.G_ELECTRON*spin)
+
+
 def cas_shielding(interaction, atoms, temperature, *, origin=None):
     """Shieldings in ppm [T, N, B, m] from the spin-orbit states of a CAS interaction.
 
@@ -151,8 +178,6 @@ def cas_shielding(interaction, atoms, temperature, *, origin=None):
     diamagnetic one. origin (bohr) is the gauge origin, by default the center of
     nuclear charge.
     """
-    from .kramers import hyperfine_integrals, spin_operator
-
     mol, act = interaction.mol, interaction.active
     if mol is None or act is None:
         raise ValueError('the interaction has no orbital information')
@@ -167,15 +192,11 @@ def cas_shielding(interaction, atoms, temperature, *, origin=None):
         ang = mol.intor('int1e_cg_irxp', comp=3, hermi=2)
     moment = (interaction.one_body(-1j*(act.T @ ang @ act))
               + nist.G_ELECTRON*(c.conj().T @ interaction.spin @ c))
-    # alpha^2 beta_N in MHz; the nuclear g factor cancels
-    unit = nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS*nist.HARTREE2J/nist.PLANCK*1e-6
     t = np.atleast_1d(_temperatures(temperature))
     out = np.empty((len(t), len(atoms), 3, 3))
     for k, a in enumerate(atoms):
-        pso, dip, contact = hyperfine_integrals(mol, a, act)
-        field = dip+np.einsum('kl,pq->klpq', np.eye(3), contact)*(8*np.pi/3)
-        spin = c.conj().T @ spin_operator(interaction, field) @ c
-        op = unit*(interaction.one_body(-1j*pso)+.5*nist.G_ELECTRON*spin)
+        # The nuclear g factor cancels from the shielding.
+        op = cas_hyperfine(interaction, a, 1.)
         for i, x in enumerate(t):
             out[i, k] = state_shielding(energies, moment, op, 1., x)
     return out
