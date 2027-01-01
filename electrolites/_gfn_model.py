@@ -7,9 +7,20 @@ import numpy as np
 import torch
 from tad_mctc import data, ncoord
 
+from .multipole import _I, _J
+
 # Retain the eV convention of the fitted Hamiltonians (tblite 0.8.0,
 # src/tblite/xtb/gfn{1,2}.f90). Newer CODATA choices shift total energies.
 _EV_TO_EH = 1/27.21138505
+
+
+def _second_moments(raw, shift, *, include_constant=True):
+    """Packed (r+shift)_i (r+shift)_j integrals with one copy of each xy."""
+    s, r, rr = raw
+    x = shift[_I, None, None]
+    y = shift[_J, None, None]
+    result = rr[_I, _J]+x*r[_J]+y*r[_I]
+    return result+x*y*s if include_constant else result
 
 
 def _sum_by(x, index, size):
@@ -44,7 +55,8 @@ class Model:
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
                  spin_polarized=False, solvent=None, state='gsolv', model=None,
-                 pressure=None, medium=None, field=None, field_origin=(0., 0., 0.), deriv=False):
+                 pressure=None, medium=None, field=None, field_origin=(0., 0., 0.),
+                 qfield=None, deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -55,8 +67,8 @@ class Model:
         self.at = torch.as_tensor(basis.atom, device=device)
         self.ao = self.at[self.sh]
         self.ref = self.value(basis.refs)
-        self.raw = [self.value(m).requires_grad_(deriv)
-                    for m in basis.moments(2 if gfn == 2 else int(field is not None))]
+        rank = 2 if gfn == 2 or qfield is not None else int(field is not None)
+        self.raw = [self.value(m).requires_grad_(deriv) for m in basis.moments(rank)]
         self.s = self.raw[0]
         self.dr = self.x[:, None] - self.x[None, :]
         self.eye = torch.eye(self.n, device=device, dtype=torch.bool)
@@ -65,15 +77,24 @@ class Model:
         self.cn = ncoord.cn_d3(self.z, self.x,
                                ncoord.exp_count if gfn == 1 else ncoord.gfn2_count)
         self.h0 = self.h = self._hcore()
-        self.field_op = None
-        if field is not None:
+        self.field_op = self.qfield_op = None
+        if field is not None or qfield is not None:
             # The basis integrals have a fixed origin at basis.center.
             # The positive cores carry shell valence charges.
-            f, o = self.value(field), self.value(field_origin)
-            offset = (self.value(basis.center)-o)@f
-            self.field_op = torch.einsum('x,xij->ij', f, self.raw[1])+offset*self.s
-            self.field_core = -self.ref@((self.x[self.at]-o)@f)
-            self.h = self.h0+self.field_op
+            o = self.value(field_origin)
+            shift = self.value(basis.center)-o
+            pos = self.x[self.at]-o
+            if field is not None:
+                f = self.value(field)
+                self.field_op = torch.einsum('x,xij->ij', f, self.raw[1])+(shift@f)*self.s
+                self.field_core = -self.ref@(pos@f)
+                self.h = self.h+self.field_op
+            if qfield is not None:
+                q = self.value(qfield)
+                rr = _second_moments(self.raw, shift)
+                self.qfield_op = torch.einsum('x,xij->ij', q, rr)
+                self.qfield_core = -self.ref@((pos[:, _I]*pos[:, _J])@q)
+                self.h = self.h+self.qfield_op
         self.gamma = self._gamma()
         self.gam3 = self.atoms('gam3')
         self.polarized = spin_polarized
@@ -287,6 +308,8 @@ class Model:
                  **self.corrections(self.populations(dm))}
         if self.field_op is not None:
             terms['field'] = (dm*self.field_op).sum()+self.field_core
+        if self.qfield_op is not None:
+            terms['qfield'] = (dm*self.qfield_op).sum()+self.qfield_core
         return terms
 
     def fock(self, state):
