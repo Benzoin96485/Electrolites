@@ -157,3 +157,22 @@ def test_rejected_inputs(gfn, kw):
 def test_rejected_backends(level, backend):
     with pytest.raises(ValueError, match='GOSTSHYP'):
         xtb.run(water(), level, backend=backend, gostshyp=1.)
+
+
+@pytest.mark.parametrize('cavity', pv.CAVITIES.values())
+def test_relaxed_oh_gradient(gfn, cavity):
+    require_data()
+    mol = pv.molecule(pv.SYSTEMS['oh'])
+    kw = dict(gostshyp=2., pressure_options=dict(cavity=cavity), spin_polarized=True)
+    mf = gfn(mol, 2, **kw).run()
+    h = .0001
+    energies = []
+    for k in (-2, -1, 1, 2):
+        xyz = mol.atom_coords()
+        xyz[1, 2] += k*h
+        shifted = mol.set_geom_(xyz, unit='Bohr', inplace=False)
+        sd = gfn(shifted, 2, **kw).run()
+        assert sd.stability().stable and .943 < sd.mo_occ[1, 2] < .945
+        energies.append(sd.e_tot)
+    fd = np.dot([1., -8., 8., -1.], energies)/(12*h)
+    assert abs(fd-mf.gradient()[1, 2]) < 1.e-8

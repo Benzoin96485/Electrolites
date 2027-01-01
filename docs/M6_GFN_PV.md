@@ -46,7 +46,7 @@ a numerical check on the analytic Cartesian gradient in hartree/bohr.
 * This interface uses a vacuum reference. It excludes ALPB, xTB COSMO,
   the GFN0 driver, external executables and tblite. The static pressure
   contribution has no density derivative. A moving isodensity contour
-  or GOSTSHYP requires an additional Fock term.
+  or [GOSTSHYP](M6_GFN_GOSTSHYP.md) requires an additional Fock term.
 * Set `device='cuda'` for the native PyTorch electronic model. Cavity
   construction and geometric derivatives run on the CPU. No AO basis
   from the input molecule enters this static pressure term.
