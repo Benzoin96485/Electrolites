@@ -8,7 +8,8 @@ import numpy as np
 
 from . import _cosmors_geometry, cosmors
 
-__all__ = ['activity_derivatives', 'gsolv_derivatives']
+__all__ = ['activity_derivatives', 'gsolv_derivatives', 'segment_response',
+           'activity_geometry', 'gsolv_geometry']
 
 
 def _neutral(molecules):
@@ -63,3 +64,64 @@ def gsolv_derivatives(solute, solvent, *, molar_volume=None, step=.001, backend=
     _neutral((solute, solvent))
     return _total(_cosmors_geometry.solvation(solute, solvent, molar_volume, step, backend,
                                                max_memory, branch_tol))
+
+
+def segment_response(mf, *, response_tol=1.e-9, max_cycle=80, level_shift=0., **options):
+    """Compute a neutral conductor surface and its first nuclear derivatives.
+
+    Give a gas-phase SCF and the options of cosmors.segments. The result
+    contains segments and derivatives[field] with leading axes (atom, xyz),
+    in the native Segments units per bohr. response_residual is the maximum
+    equilibrium CPHF/CPKS residual in Eh/bohr. The corrected conductor and
+    outlying-charge energy gradients are in Eh/bohr. Reuse the result in
+    activity_geometry or gsolv_geometry for any number of mixtures.
+    """
+    from ._cosmors_conductor import response
+    return response(mf, response_tol, max_cycle, level_shift, options)
+
+
+def _surfaces(responses):
+    if any(not isinstance(r, dict) or 'segments' not in r or 'derivatives' not in r
+           for r in responses):
+        raise TypeError('nuclear gradients need segment_response results for every component')
+    return [r['segments'] for r in responses]
+
+
+def _geometry(result, responses):
+    leading = np.shape(result.get('ln_gamma', 0.))
+
+    def contract(weights, response):
+        jac = response['derivatives']
+        n = len(response['segments'].z)
+        block = sum(np.reshape(w, (int(np.prod(leading)), -1)) @ jac[k].reshape(3*n, -1).T
+                    for k, w in weights.items())
+        return block.reshape(leading+(n, 3))
+
+    result['term_gradients'] = {
+        name: tuple(contract(d, r) for d, r in zip(group, responses))
+        for name, group in result['term_derivatives'].items()}
+    result['gradient'] = tuple(sum(terms) for terms in zip(*result['term_gradients'].values()))
+    result['margins'] = tuple(dict(m, **r['margins']) for m, r in zip(result['margins'], responses))
+    return result
+
+
+def activity_geometry(responses, x, temperature=cosmors.T0, **options):
+    """Nuclear derivatives of all ln_gamma at fixed composition and temperature.
+
+    Pass one segment_response result per species and activity_derivatives
+    options. gradient[j][i] has shape (atoms of j, 3) in inverse bohr for
+    the response of ln_gamma[i] to the coordinates of molecule j.
+    """
+    result = activity_derivatives(_surfaces(responses), x, temperature, **options)
+    return _geometry(result, responses)
+
+
+def gsolv_geometry(solute, solvent, **options):
+    """Nuclear derivatives of dgsolv at 298.15 K, in kJ/mol/bohr.
+
+    Pass the segment_response results of solute and solvent and any
+    gsolv_derivatives options. gradient is a tuple of solute and solvent
+    gradients. term_gradients[name] gives the matching pair for each term.
+    """
+    pair = (solute, solvent)
+    return _geometry(gsolv_derivatives(*_surfaces(pair), **options), pair)

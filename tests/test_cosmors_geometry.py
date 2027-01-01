@@ -157,3 +157,21 @@ def test_surface_inputs():
     ms[1].charge += np.linspace(-.01, .01, len(ms[1].charge))
     with pytest.raises(ValueError, match='stale'):
         geo.gsolv_derivatives(*ms[:2])
+
+
+def test_exact_probe_contact_derivative():
+    """A single donor can contact one of the two equal solvent patches."""
+    s = .0137
+    a = simple(s, z=(1, 14), alpha=0.)
+    b = simple(s, z=(14, 8), alpha=0.)
+    t = 298.15
+    out = geo.activity_derivatives([a, b], [0., 1.], t, step=None, combinatorial=False)
+    p = a.parameters
+    u = s-p['sigma_hb']
+    strength = p['c_hb']/(rs.R*t)
+    contact = np.exp(p['a_eff']*strength*u**2)
+    assert out['ln_gamma'][0] == pytest.approx(-np.log(.5*(1.+contact))/p['a_eff'], abs=1.e-13)
+    slope = strength*u*contact/(1.+contact)
+    for d, target in zip(out['derivatives'], ([slope, 0.], [0., -slope])):
+        np.testing.assert_allclose(d['charge'][0], target, atol=1.e-12, rtol=0.)
+        np.testing.assert_allclose(d['charge'][1], 0., atol=1.e-12)

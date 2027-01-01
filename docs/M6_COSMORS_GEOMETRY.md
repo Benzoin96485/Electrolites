@@ -19,7 +19,7 @@ print(dq[1]-dq[0])  # derivative for moving one unit of charge from segment 0 to
 
 Pass the gas-phase energy in hartree when reading a solute for
 `cg.gsolv_derivatives(a, b)`. Both functions return the original value
-(`ln_gamma` or `dgsolv` in kJ/mol), `derivatives[j]` for changes in
+(dimensionless `ln_gamma` or `dgsolv` in kJ/mol), `derivatives[j]` for changes in
 component j and a matching tuple per term in `term_derivatives`.
 For activities each array has an extra leading axis for the output
 species. Variables within a component are independent.
@@ -94,3 +94,106 @@ error. The dense adjoint uses quadratic storage and cubic work on the
 occupied support. The `max_memory` estimate is in MB. `backend='gpu'`
 runs the contact and adjoint solves in CuPy. Screening kernel derivatives
 and returned arrays use the host.
+
+## Nuclear coordinates
+
+```python
+from pyscf import dft, gto
+from electrolites import cosmors as c, cosmors_geometry as cg
+
+def response(atoms):
+    mol = gto.M(atom=atoms, basis=c.BASIS, verbose=0)
+    mf = dft.RKS(mol, xc=c.XC).density_fit(auxbasis='def2-universal-jfit')
+    mf.grids.atom_grid, mf.grids.prune = (50, 194), None
+    mf.small_rho_cutoff = 0.
+    mf.conv_tol, mf.conv_tol_grad = 1.e-13, 1.e-9
+    return cg.segment_response(mf)
+
+a = response('F 0 .11 0; H -.1 -.05 .92')
+b = response('O 0 0 .13; H .18 .78 -.46; H .1 -.75 -.43')
+g = cg.gsolv_geometry(a, b)
+print(g['dgsolv'], g['gradient'][0], g['term_gradients']['volume'][1])
+y = cg.activity_geometry([a, b], [.3, .7])
+print(y['gradient'][1][0])  # ln gamma of HF as a function of the water geometry
+print(y['margins'])
+```
+
+Pass a gas-phase SCF object with the same options as `cosmors.segments`
+to `segment_response`. The output includes `segments` and the five
+independent fields' Jacobians in `derivatives`. Each Jacobian has two
+leading axes (atom, Cartesian displacement in bohr). Reuse the same
+response unchanged for different liquids, compositions, grids and
+temperatures. Recompute it after changing the geometry or electronic
+model. The gas and conductor phases share a geometry in this model.
+
+For either liquid function, `gradient[j]` and
+`term_gradients[name][j]` give derivatives in the nuclear coordinates of
+component j. They have shape (atoms of j, 3) for solvation in
+kJ/mol/bohr and (species, atoms of j, 3) for activities in bohr⁻¹.
+These are gradients, so forces have the opposite sign. If one structure
+appears twice as separate input components, sum its two gradient blocks
+to move both copies. Fixed composition excludes any re-equilibration
+of conformer populations or reactions.
+
+### Charge constraint and electronic response
+
+In atomic units write $M=-S^{-1}$, $q=Mv$ for the unconstrained SCF
+charge and $c$ for its neutralized value. The valence density D creates
+part of the solute potential v. For a fixed D the source of the orbital
+response includes $M(d_Rv+dS\,q)$ and the derivative of the integrals
+of q. The equilibrium CPHF or CPKS kernel includes the induced charge
+from $dD$. The overlap derivative, density-fitting auxiliary response
+and DFT grid motion enter the same solve. With $dv=d_Rv+v_D[dD]$,
+
+$$
+ w=M(dv+dS\,c),\qquad
+ dc=w-M\mathbf{1}\frac{\mathbf{1}^T w}{\mathbf{1}^T M\mathbf{1}} .
+$$
+
+This follows by differentiating $Sc+v=\lambda\mathbf{1}$ and
+$\mathbf{1}^Tc=0$. The correction is a difference of two stationary
+quadratic surface energies at a common relaxed D. Its differential is
+
+$$
+ dE_\mathrm{corr}=(c-q)^T dv+
+ \tfrac12(c^T dS\,c-q^T dS\,q).
+$$
+
+The first term needs orbital relaxation even though the ordinary SCF
+energy is stationary. The corrected dielectric gradient adds
+`correction_gradient` to the conductor SCF gradient and subtracts the
+gas gradient. `e_conductor_gradient` includes the correction. Both are
+in Eh/bohr. `response_residual` is the largest physical occupied–virtual
+equation error, also in Eh/bohr. The optional level shift changes the
+preconditioner only. Pair derivatives apply dS to q and c in blocks.
+
+### Regular branches and electronic models
+
+* For iSwiG, angular directions and widths are fixed. Coordinates follow
+  the parent atom. Differentiate all switch factors in the area and
+  interaction diagonal. Check retained and rejected points against the
+  effective cutoff, including the underlying small-area mask. The optional
+  SvdW-DROP cavity reuses the [implicit projection derivatives](M3_MOIST.md)
+  and their branch checks. Projected normals, areas and widths move too.
+  DROP lies outside the 24a fit.
+* The default volume derivative includes the moving nuclear centroid.
+  The `volume_origin='zero'` reproduction option holds the origin fixed and
+  can have a nonzero translation derivative. `rings=0` fixes the ring term.
+  For automatic ring counts the graph must stay unchanged.
+* `margins` reports the nearest `anchor` and DROP `projection` area
+  cutoffs in Å², and the automatic `ring` bond threshold distance in
+  bohr. The hard masks reject points within a relative 1e−6 of their
+  cutoff on either side. The graph check rejects separations within
+  1e−8 bohr of a bond threshold. The liquid functions add the descriptor
+  margins described above. A regular local derivative provides no
+  guarantee of smoothness across a finite step.
+* Use canonical gapped RHF, UHF, RKS or UKS with integer occupations.
+  Use ordinary moving Becke grids without density pruning for KS.
+  Dispersion corrections, nonlocal correlation, external fields,
+  relativistic transforms, pressure and MM embedding are excluded.
+  The real CPU and GPU orbital solvers use the same convergence test.
+  Pass a GPU SCF to `segment_response` to run SCF, orbital response and
+  dense charge solves there. Explicit geometry, derivative integrals,
+  layer products and returned arrays are on the host. The liquid
+  `backend` is selected separately. Set the SCF object's `max_memory`
+  for the conductor working arrays.

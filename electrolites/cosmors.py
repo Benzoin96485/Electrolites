@@ -96,12 +96,17 @@ def _averages(x, area, sigma, radii):
     return out
 
 
-def ring_atoms(z, x):
-    """Count ring atoms using a distance graph and coordinates in bohr."""
+def _ring_distances(z, x):
     z, x = _eeq.geometry(z, x)
     r = np.linalg.norm(x[:, None]-x, axis=2)
-    bond = r < 1.3*(_eeq.COVALENT[z-1][:, None]+_eeq.COVALENT[z-1])
-    np.fill_diagonal(bond, False)
+    gap = r-1.3*(_eeq.COVALENT[z-1][:, None]+_eeq.COVALENT[z-1])
+    np.fill_diagonal(gap, np.inf)
+    return gap
+
+
+def ring_atoms(z, x):
+    """Count ring atoms using a distance graph and coordinates in bohr."""
+    bond = _ring_distances(z, x) < 0.
 
     def connected(i, j):
         seen, new = {i}, [i]
