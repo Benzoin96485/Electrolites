@@ -245,6 +245,30 @@ class Result:
                          fixed._positive(conv_tol_grad, 'conv_tol_grad'),
                          int(max_cycle), fixed._positive(budget, 'max_memory'))
 
+    def response(self, frequency=0., *, damping=0., negative=True, origin=None, density=False,
+                 max_memory=None):
+        """Dirac-Coulomb TDHF electric response at one or more energies in Eh.
+
+        Return the spinor_response.Result including the complex polarizability
+        in atomic units. Include negative-energy rotations by default.
+        """
+        from .spinor_response import kernel
+        return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
+                      density=density, max_memory=max_memory)
+
+    def quadratic(self, frequency=(0., 0.), *, damping=0., negative=True, origin=None,
+                  density=False, max_memory=None):
+        """First hyperpolarizability for two incoming electric fields in atomic units."""
+        from .spinor_quadratic import kernel
+        return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
+                      density=density, max_memory=max_memory)
+
+    def raman(self, frequency=0., *, damping=0., atoms=None, translation=True, max_memory=None):
+        """Analytic static dipole and dispersive polarizability gradients per bohr."""
+        from .spinor_raman import kernel
+        return kernel(self, frequency, damping=damping, atoms=atoms, translation=translation,
+                      max_memory=max_memory)
+
     def gradient(self, atoms=None, *, components=False, translation=True):
         """Stationary Dirac-Coulomb nuclear derivatives in Eh/bohr.
 
