@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_zulf', 'aniso_zulf',
+         doc='[I01, I02] Simulate coupled nuclear spectra after field transfer in the zero- to ultralow-field regime.')
 register('aniso_cidnp', 'aniso_cidnp',
          doc='[I01, I02, I10] Resolve nuclear polarization after spin-selective recombination and escape.')
 register('aniso_cross_effect', 'aniso_cross_effect',
@@ -458,6 +460,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_mcd_b', 'adc_mcd_b',
+         doc='[G08, G12, I10] Compute signed ADC(2) Faraday B terms with full singlet response.')
 register('adc_two_photon', 'adc_two_photon',
          doc='[G08, G12] Calculate two-photon absorption tensors with all ADC(2) singlet intermediates.')
 register('adc_polarizability', 'adc_polarizability',
@@ -899,6 +903,8 @@ register('population', 'population',
              'lowdin_bond_order, mayer, analyze) and per-UNO compositions '
              '(uno_populations)')
 
+register('frontier', 'frontier',
+         doc='[J01] Resolve frontier orbitals by atom and angular momentum in shared or separate spin spaces.')
 register('resp', 'resp',
          doc='[J01] Fit restrained electrostatic charges with quadratic or hyperbolic penalties.')
 register('chelpg', 'chelpg',
