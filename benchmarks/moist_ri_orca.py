@@ -220,6 +220,8 @@ def settings(case):
                 point_potential=True, **extra)
     if case.cavity == 'DROP':
         opts.update(scheme='ORCA7', wleb_prune=case.level)
+    elif case.cavity == 'ISWIG':
+        opts.update(cut_f=1.e-10)
     return opts
 
 
