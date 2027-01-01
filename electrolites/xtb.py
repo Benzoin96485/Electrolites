@@ -27,6 +27,7 @@ class Result:
     """A checked energy (Eh), optional gradient (Eh/Bohr) and xTB properties.
 
     Charges and occupations in e, dipole in e Bohr, orbital energies in Eh.
+    For applied pressure, pv is in GPa, volume in bohr^3 and pv_energy in Eh.
     CPCM-X is a post-SCF energy, with no final-state orbital properties.
     """
     energy: float
@@ -42,6 +43,9 @@ class Result:
     solvent: str | float | None
     state: str | None
     gradient_method: str | None
+    pv: float | None = None
+    volume: float | None = None
+    pv_energy: float | None = None
 
 
 def _integer(name, x, low, high=2**31-1):
@@ -261,7 +265,7 @@ def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
 
 def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solvent=None, state='gsolv',
         grad=False, step=2.e-4, accuracy=.01, max_cycle=250, temperature=300.,
-        executable=None, scratch=None, timeout=None, device='cpu'):
+        executable=None, scratch=None, timeout=None, device='cpu', pv=None, pressure_options=None):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
     backend='native' supports GFN0/1/2 on CPU or CUDA.
@@ -276,12 +280,15 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     CPCM-X requires the executable and GFN2. Electronic temperature
     is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
     and returns separate alpha and beta orbitals. grad=True requests analytic
-    derivatives, grad='central' an
-    explicit two-sided energy difference with a step in Bohr. See docs/M6_XTB.md.
+    derivatives, grad='central' an explicit two-sided energy difference
+    with a step in Bohr. Native GFN1/2 support static cavity work via
+    pv (GPa) and pressure_options. See docs/M6_XTB.md and docs/M6_GFN_PV.md.
     """
     gfn = _integer('gfn', gfn, 0, 2)
     if backend not in ('tblite', 'xtb', 'native'):
         raise ValueError("backend must be 'tblite', 'xtb' or 'native'")
+    if (pv is not None or pressure_options is not None) and (backend != 'native' or gfn == 0):
+        raise ValueError("pV work requires GFN1/2 and backend='native'")
     if device != 'cpu' and backend != 'native':
         raise ValueError("device selection requires backend='native'")
     if backend != 'xtb' and any(x is not None for x in (executable, scratch, timeout)):
@@ -322,10 +329,15 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                 mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,
                          model=model, solvent=solvent, state=state or 'gsolv',
                          temperature=temperature, max_cycle=max_cycle,
+                         pv=pv, pressure_options=pressure_options,
                          conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
+            info = dict(meta, version='native')
+            if pv is not None:
+                load = mf.with_pressure
+                info.update(pv=load.pv, volume=load.volume(), pv_energy=load.e_pv)
             return _result(mf.e_tot, mf.gradient() if analytic else None,
                            mf.charges, mf.dipole(), mf.mo_energy, mf.mo_occ,
-                           dict(meta, version='native'), len(z), q, spin, analytic)
+                           info, len(z), q, spin, analytic)
         return _external(*args, executable, scratch, timeout)
 
     result = evaluate(xyz, grad is True)
