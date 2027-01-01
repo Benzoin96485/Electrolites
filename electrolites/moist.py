@@ -116,31 +116,38 @@ def _pairs(xp, s, rows):
     return d, r, xi[rows, None]*xi/xp.hypot(xi[rows, None], xi), diagonal
 
 
-def _rows(n):
+def _rows(n, *, matrix_free=False):
     step = max(1, 2_000_000//n)
+    if matrix_free:
+        step = min(step, 128, max(1, n//2))
     return [slice(i, min(i+step, n)) for i in range(0, n, step)]
+
+
+def _operator_rows(xp, surface, rows, kappa=0.):
+    """A block of regularized single- and double-layer rows."""
+    v, r, x, diagonal = _pairs(xp, surface, rows)
+    s, k1, *_ = _kernel(xp, r, x, kappa)
+    d = -k1*xp.einsum('ijx,jx->ij', v, xp.asarray(surface['norm_vec']))/r
+    xi, f, curve = (xp.asarray(surface[k][rows]) for k in (
+        'charge_exp', 'switch_fun', 'mean_curvature'))
+    self_term = np.sqrt(2./np.pi)*xi
+    s[diagonal] = self_term/f
+    d[diagonal] = -.5*self_term*curve
+    if kappa:
+        s[diagonal] += _self_yukawa(xp, xi, kappa)[0]
+    return s, d
 
 
 def operators(xp, surface, kappa=0.):
     """Single-layer matrix S and double-layer matrix D of Gaussian charges."""
-    xi, f, normal, curve = (xp.asarray(surface[k]) for k in (
-        'charge_exp', 'switch_fun', 'norm_vec', 'mean_curvature'))
-    n = len(xi)
+    n = len(surface['charge_exp'])
     s, d = xp.empty((n, n)), xp.empty((n, n))
     for b in _rows(n):
-        v, r, x, _ = _pairs(xp, surface, b)
-        s[b], k1, *_ = _kernel(xp, r, x, kappa)
-        d[b] = -k1*xp.einsum('ijx,jx->ij', v, normal)/r
-    i = xp.arange(n)
-    diagonal = np.sqrt(2./np.pi)*xi
-    s[i, i] = diagonal/f
-    d[i, i] = -.5*diagonal*curve
-    if kappa:
-        s[i, i] += _self_yukawa(xp, xi, kappa)[0]
+        s[b], d[b] = _operator_rows(xp, surface, b, kappa)
     return s, d
 
 
-def _operator_adjoint(xp, surface, single, double, kappa=0.):
+def _operator_adjoint(xp, surface, single, double, kappa=0., *, matrix_free=False):
     """Derivatives of sum l.S.r + sum l.D.r with respect to the surface.
 
     single, double : lists of vector pairs (l, r).
@@ -157,7 +164,7 @@ def _operator_adjoint(xp, surface, single, double, kappa=0.):
 
     sl, sr = stack(single)
     dl, dr = stack(double)
-    for b in _rows(n):
+    for b in _rows(n, matrix_free=matrix_free):
         v, r, x, i = _pairs(xp, surface, b)
         _, k1, k2, kx, k1x = _kernel(xp, r, x, kappa)
         ws, wd = sl[:, b].T @ sr, dl[:, b].T @ dr
@@ -416,6 +423,12 @@ class _Interface(_Normal):
         self.t = operators(xp, surface)[1].T+xp.diag(TWO_PI/self.area)
         self.q = None
 
+    def _factor(self, jac):
+        return _lu(self.xp, jac)
+
+    def _jacobian(self, diag, mult):
+        return self.xp.diag(diag)-mult[:, None]*self.t
+
     def _linear(self, q, vn):
         """Field, h', h'', and derivatives of the residual, and the residual."""
         a, b, g, mu = self.shape
@@ -423,7 +436,7 @@ class _Interface(_Normal):
         t = self.xp.tanh(b*e-g)
         h, h1 = a*t+mu, a*b*(1.-t*t)
         c = self.f*self.area-2.*TWO_PI*q*self.f*h1
-        jac = self.xp.diag(2.*TWO_PI*(1.-self.f*h))-c[:, None]*self.t
+        jac = self._jacobian(2.*TWO_PI*(1.-self.f*h), c)
         return e, h1, -2.*b*t*h1, c, jac, 2.*TWO_PI*q*(1.-self.f*h)+self.f*e*self.area
 
     def charges(self, v, vn):
@@ -431,7 +444,7 @@ class _Interface(_Normal):
             q = self.xp.zeros_like(vn) if guess is None else guess
             for _ in range(60):
                 *_, jac, res = self._linear(q, vn)
-                step = _lu(self.xp, jac)(-res)
+                step = self._factor(jac)(-res)
                 size, scale = self._size(res), 1.
                 while scale > 1e-3 and self._size(self._linear(q+scale*step, vn)[-1]) \
                         > size*(1.-1e-4*scale)+1e-13:
@@ -448,12 +461,12 @@ class _Interface(_Normal):
     def dipoles(self, v, vn, q=None):
         q = self.charges(v, vn) if q is None else q
         _, _, _, c, jac, _ = self._linear(q, vn)
-        return .5*c*_lu(self.xp, jac)(v, 1)
+        return .5*c*self._factor(jac)(v, 1)
 
     def response(self, v, vn, v1, vn1):
         q = self.charges(v, vn)
         _, h1, h2, c, jac, _ = self._linear(q, vn)
-        solve = _lu(self.xp, jac)
+        solve = self._factor(jac)
         y, q1 = solve(v, 1), solve(c*vn1)
         e1 = -(vn1+self.t @ q1)
         c1 = -2.*TWO_PI*self.f*(q1*h1+q*h2*e1)
@@ -463,7 +476,7 @@ class _Interface(_Normal):
     def adjoint(self, v, vn):
         q = self.charges(v, vn)
         e, _, _, c, jac, _ = self._linear(q, vn)
-        y = .5*_lu(self.xp, jac)(v, 1)
+        y = .5*self._factor(jac)(v, 1)
         return {'D': [(q, y*c)], 'area': -y*(TWO_PI*c*q/self.area**2+self.f*e)}
 
 
@@ -472,13 +485,21 @@ class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
-            'width_table', 'switch_cutoff', 'nle_source'}
+            'width_table', 'switch_cutoff', 'nle_source', 'solver', 'storage',
+            'solver_tol', 'solver_maxiter', 'solver_restart', 'solver_block_size', 'solver_info'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
              kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
              radii=None, scheme=None, isovalue=None, nonelectrostatic=None,
-             width_table='jcp2005', switch_cutoff=None, nle_source=None):
+             width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
+             storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
+             solver_block_size=64):
+        from . import _moist_krylov
+        self.solver, self.storage = _moist_krylov.validate(
+            solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
+        self.solver_tol, self.solver_maxiter = solver_tol, solver_maxiter
+        self.solver_restart, self.solver_block_size = solver_restart, solver_block_size
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -549,11 +570,13 @@ class _Continuum:
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
-            'nle_source')})
+            'nle_source', 'solver', 'storage', 'solver_tol', 'solver_maxiter',
+            'solver_restart', 'solver_block_size')})
 
     def reset(self, mol=None):
         super().reset(mol)
         self._intermediates = {}
+        self.solver_info = None
         self.model = self._stored = self._matrix = self._fields = self._density = self.cds = None
         return self
 
@@ -576,26 +599,32 @@ class _Continuum:
         return self.cds
 
     def _make_model(self, xp, s):
+        def construct(cls, *args, **options):
+            if self.solver == 'dense':
+                return cls(xp, s, *args, **options)
+            from . import _moist_krylov
+            return _moist_krylov.build(self, xp, s, cls, *args, **options)
+
         eps = self.eps
         conductor = 1. if np.isinf(eps) else (eps-1.)/eps
         dielectric = 1. if np.isinf(eps) else (eps-1.)/(eps+1.)
         if self.method == 'C-PCM':
-            return _Conductor(xp, s, conductor)
+            return construct(_Conductor, conductor)
         if self.method == 'COSMO':
-            return _Conductor(xp, s, 1. if np.isinf(eps) else (eps-1.)/(eps+.5))
+            return construct(_Conductor, 1. if np.isinf(eps) else (eps-1.)/(eps+.5))
         if self.method == 'DPCM-ORIGINAL':
-            return _OriginalField(xp, s, dielectric)
+            return construct(_OriginalField, dielectric)
         if self.method == 'DPCM':
-            return _Field(xp, s, dielectric)
+            return construct(_Field, dielectric)
         if self.method == 'SLIC':
-            return _Interface(xp, s, conductor, **self.slic)
+            return construct(_Interface, conductor, **self.slic)
         if self.method == 'LPB':
-            return _Layers(xp, s, self.kappa, 0., 1./eps)
+            return construct(_Layers, self.kappa, 0., 1./eps)
         if self.method == 'NLE':
             kappa = np.sqrt(eps/self.eps_inf)/self.correlation_length
             layers = _MixedLayers if self.nle_source == 'mixed' else _Layers
-            return layers(xp, s, kappa, 1./eps, 1./self.eps_inf-1./eps)
-        return _Dielectric(xp, s, dielectric, self.method == 'SS(V)PE')
+            return construct(layers, kappa, 1./eps, 1./self.eps_inf-1./eps)
+        return construct(_Dielectric, dielectric, self.method == 'SS(V)PE')
 
     def _make_surface(self, ng, radii):
         """Construct the host cavity before assembling solvent operators."""
@@ -616,9 +645,15 @@ class _Continuum:
         s = self._host = self._make_surface(n, radii)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
+        self.solver_info = dict(solver=self.solver, storage=self.storage, solves=0, transpose_solves=0,
+                                iterations=0, max_iterations=0, restarts=0, matvecs=0,
+                                max_relative_residual=0.)
         self.model = self._make_model(xp, s)
         self._stored = self._matrix = self._fields = None
-        if not self.model.normal:
+        if not self.model.normal and self.solver == 'iterative':
+            from ._moist_krylov import Symmetric
+            self._matrix = Symmetric(self.model, len(s['area']))
+        elif not self.model.normal:
             m = self.model.matrix()
             # The energy v.M.v/2 contains the symmetric part only.
             self._matrix = .5*(m+m.T)
@@ -769,7 +804,7 @@ class _Continuum:
         nao = self.mol.nao
         v, vn = self._potential(self._xp.asarray(dms).reshape(-1, nao, nao))
         if vn is None:
-            return self._fock(v @ self._matrix).reshape(dms.shape)
+            return self._fock((self._matrix @ v.T).T).reshape(dms.shape)
         q, m = zip(*(self.model.response(*self._fields, a, b) for a, b in zip(v, vn)))
         return self._fock(self._xp.stack(q), self._xp.stack(m)).reshape(dms.shape)
 
@@ -802,10 +837,12 @@ class _Continuum:
                 area1 = area1+(w.T @ a)/area*b
             return [(a, area*b) for a, b in pairs]
         double = terms.get('D', [])+(layer(terms['W'], model.w) if 'W' in terms else [])
-        parts = [_operator_adjoint(xp, s, terms.get('S', []), double)]
+        free = self.storage == 'matrix_free'
+        parts = [_operator_adjoint(xp, s, terms.get('S', []), double, matrix_free=free)]
         if 'Y' in terms:
-            double = layer(terms['Wk'], TWO_PI*xp.eye(len(area))-model.outer)
-            parts.append(_operator_adjoint(xp, s, terms['Y'], double, model.kappa))
+            wk = model.wk if hasattr(model, 'wk') else TWO_PI*xp.eye(len(area))-model.outer
+            double = layer(terms['Wk'], wk)
+            parts.append(_operator_adjoint(xp, s, terms['Y'], double, model.kappa, matrix_free=free))
         out = {k: host(sum(p[k] for p in parts)) for k in parts[0]}
         # Solute potential and its normal derivative at fixed operators.
         if vn is None:
@@ -1047,6 +1084,14 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         (default) or jpcb2005 widths and a fixed minimum switching factor
         instead of a threshold on area.
     point_potential : couple point instead of Gaussian charges to the solute.
+    solver : 'dense' (default) for LU, or 'iterative' for restarted GMRES.
+    storage : 'dense' or 'matrix_free'. The latter recomputes boundary
+        rows during GMRES and requires solver='iterative'. Analytic
+        Hessians still need explicit derivative tables.
+    solver_tol, solver_maxiter : true relative residual (1e-11) and maximum
+        number of iterations (1000) for each linear right hand side.
+    solver_restart, solver_block_size : restart length (100) and maximum
+        surface points per local Jacobi block (64).
 
     Apply density fitting before this call, and a pressure model after it.
     """
