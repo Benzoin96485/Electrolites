@@ -32,7 +32,7 @@ def test_overrides_and_units():
 
 def test_table_conversions_and_exceptions():
     gauss, orca, bondi = RadiiSet(), RadiiSet('orca_radii'), RadiiSet('bondi')
-    assert gauss.element(1) == pytest.approx(1.32/.529177210903, abs=1.e-14)
+    assert gauss.element(1) == pytest.approx(1.32/.5291772109044924, abs=1.e-14)
     assert orca.element(1) == pytest.approx(1.32/.5291772083, abs=1.e-14)
     assert gauss.element(1) != orca.element(1)
     for z, raw, b in [(3, 1.82, 1.81), (35, 1.85, 1.83), (38, 2.50, 2.49)]:
@@ -104,7 +104,7 @@ def test_conflicting_inputs():
 def test_static_table_equivalence(method):
     mol = molecule()
     spec = RadiiSet('cpcm_radii', elements={1: 1.4})
-    table = {8: 1.72/.529177210903, 1: 1.4/.5291772083}
+    table = {8: 1.72/.5291772109044924, 1: 1.4/.5291772083}
     options = dict(method=method, points=110)
     if method == 'ISODENSITY':
         options['dm'] = scf.RHF(mol).run().make_rdm1()

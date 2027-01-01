@@ -15,7 +15,8 @@ __all__ = ['RadiiSet', 'NAMES']
 
 # Native MOIST tables and explicit ORCA input use slightly different
 # angstrom/bohr conversions. Both are visible in the .cpcm atom block.
-_MOIST_BOHR = .529177210903
+# mctc-lib v0.6.1 uses hbar / (me * c * alpha) with CODATA 2018 inputs.
+_MOIST_BOHR = .5291772109044924
 _ORCA_BOHR = .5291772083
 
 # Numeric parameters in angstrom, indexed from H at position zero.
