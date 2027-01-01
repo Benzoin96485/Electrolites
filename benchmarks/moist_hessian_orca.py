@@ -1,6 +1,7 @@
 """Independent EnGrad, full NumFreq and IR checks for fixed-radius MOIST.
 
-Pass a new directory and --orca /path/to/orca for serial ORCA 7 jobs.
+Without arguments replay the archived controls. Pass a new directory and
+--orca /path/to/orca for serial ORCA 7 jobs.
 Omit --orca for exact-input replay. --numfreq adds all 18 displacements
 at each increment. --save stores the extracted numerical references.
 """
@@ -54,6 +55,27 @@ CASES = {key: Case(key) for key in ('cpcm', 'cosmo', 'iefpcm', 'ssvpe', 'dpcm', 
 CASES.update({'ief-iswig': Case('iefpcm', 'ISWIG'), 'slic-point': Case('slic', point=True),
               'dpcm-iswig': Case('dpcm', 'ISWIG', True), 'nle-iswig': Case('nle', 'ISWIG')})
 STEPS = (.005, .0025, .00125)
+DATA = Path(__file__).with_name('data')/'moist_hessian_orca7.json'
+
+
+def save(path, cases):
+    data = dict(program='ORCA 7.0.0', direction=_direction().tolist(), step=STEP,
+                units=dict(engrad='Eh and Eh/bohr', hessian='Eh/bohr^2', dipole='e',
+                           frequency='cm^-1', ir='km/mol', mass='amu', step='bohr'),
+                cases=cases)
+    path.write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
+
+
+def read(path=DATA):
+    data = json.loads(path.read_text())
+    if (data['program'] != 'ORCA 7.0.0' or data['step'] != STEP
+            or not np.allclose(data['direction'], _direction(), atol=1.e-14, rtol=0.)):
+        raise ValueError('unexpected ORCA reference settings')
+    for name, case in data['cases'].items():
+        if (case['input'] != CASES[name].deck()
+                or [r['offset'] for r in case['engrad']] != list(OFFSETS)):
+            raise ValueError(f'unexpected ORCA input or stencil for {name}')
+    return data['cases']
 
 
 def _job(case, directory, exe, k=0, step=None):
@@ -157,7 +179,8 @@ def compare(case, data, gpu=False, source=None):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('folder', type=Path)
+    cli.add_argument('folder', type=Path, nargs='?')
+    cli.add_argument('--data', type=Path, help='replay extracted references')
     cli.add_argument('--orca', type=Path)
     cli.add_argument('--workers', type=int, default=1)
     cli.add_argument('--gpu', action='store_true')
@@ -167,12 +190,22 @@ def main():
     cli.add_argument('--select', nargs='+', choices=CASES)
     cli.add_argument('--save', type=Path)
     args = cli.parse_args()
+    if args.data and args.folder:
+        cli.error('choose either an extracted reference file or a raw calculation directory')
+    if not args.folder and (args.orca or args.save or args.numfreq or args.orca_only):
+        cli.error('supply the directory containing the ORCA calculations')
+    if args.workers < 1 or any(not np.isfinite(t) or t <= 0. for t in args.steps):
+        cli.error('workers and increments must be positive and finite')
     exe = args.orca.resolve() if args.orca else None
-    archive = {}
-    for name in args.select or CASES:
+    archive = {} if args.folder else read(args.data or DATA)
+    for name in args.select or (CASES if args.folder else archive):
         case = CASES[name]
         steps = sorted(set(args.steps), reverse=True) if args.numfreq else ()
-        archive[name] = data = reference(case, args.folder/name, exe, steps, args.workers)
+        if args.folder:
+            archive[name] = reference(case, args.folder/name, exe, steps, args.workers)
+        elif name not in archive:
+            cli.error(f'no stored reference for {name}')
+        data = archive[name]
         record = dict(case=name, gpu=args.gpu, orbital=max(z['orbital'] for z in data['engrad']),
                       orca_points=sorted({z['points'] for z in data['engrad']}))
         if not args.orca_only:
@@ -181,7 +214,7 @@ def main():
                 record['mixed'] = compare(case, data, args.gpu, 'mixed')
         print(json.dumps(record), flush=True)
     if args.save:
-        args.save.write_text(json.dumps(dict(program='ORCA 7.0.0', cases=archive), indent=2)+'\n')
+        save(args.save, archive)
 
 
 if __name__ == '__main__':
