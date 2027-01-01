@@ -5314,3 +5314,15 @@ numerical Hessian, polarizability derivatives and full Raman spectrum.
 The [reconstruction and step checks](M3_MP2_RAMAN.md#orca-700) support
 the resulting spectra. The discrepancy concerns the selection of the
 calculation and failure signaling for those inputs.
+
+## FeCl₄⁻ UHF populations and two sources of a 2×10⁻⁶ e discrepancy
+
+The [stationarity controls](M1_POPULATION_NTO_FOD.md#separating-a-convergence-effect-from-printed-precision)
+repeat the old 6.1.1 HF comparison with 7.0.0. At the same VeryTightSCF
+setting the printed Fe Mulliken charge of 1.108998 e rounds up from
+1.108997839661 e. Comparing against an independently stationary charge of
+1.108995945128 e, the 2×10⁻⁶ e test fails only on the six-decimal value.
+ExtremeSCF reduces the native orbital gradient from 2.92×10⁻⁶ to
+9.98×10⁻¹⁰ and gives 1.108995958000 e. CuCl₂ is a control for the same
+protocol. This supports a combination of SCF stopping and output rounding.
+The AO population formula remains unchanged.

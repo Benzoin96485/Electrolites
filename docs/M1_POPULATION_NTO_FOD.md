@@ -84,9 +84,48 @@ prints populations to 6 decimals and Mayer values to 4.
 | FeCl4⁻ UHF (S = 5/2) | 1.5e-9 | 2e-6 / 4e-7 | 6e-6 / 4e-6 | ≤ 5e-5 |
 | CuCl2 UHF (S = 1/2) | 2e-9 | 3e-7 / 5e-7 | 5e-7 / 2e-7 | ≤ 5e-5 |
 
-The FeCl4⁻ spin populations are the softest quantity here. Both SCFs are
-converged to an orbital gradient below 3e-7, and their energies differ by
-1.5e-9 Eh. The test therefore allows 1e-5 for spins.
+### Separating a convergence effect from printed precision
+
+For FeCl₄⁻ and CuCl₂ the [stationarity check](../benchmarks/population_stationary.py)
+repeats these calculations with ORCA 7.0.0. All 32 Mulliken and Löwdin
+charge and spin entries from `VeryTightSCF` round to the 6.1.1 values.
+The final printed SCF gradient for FeCl₄⁻ is 2.9214×10⁻⁶ at this setting.
+It is sensitive to the convergence criterion even when total energies
+agree to a few parts in 10¹³. The table below uses the
+`calc.property.txt` records, before rounding to six decimals.
+
+| Source | Fe Mulliken charge (e) | Fe Mulliken spin |
+|---|---:|---:|
+| 6.1.1 printed, VeryTightSCF | 1.108998 | 4.630294 |
+| 7.0.0 VeryTightSCF | 1.108997839661 | 4.630293835393 |
+| 7.0.0 ExtremeSCF | 1.108995958000 | 4.630288487467 |
+| Independent CPU UHF, final orbital residual below 10⁻⁹ | 1.108995945128 | 4.630288481229 |
+
+The first two rows differ only in the displayed precision. Against the
+stationary CPU charge, rounding increases the apparent error from
+1.895×10⁻⁶ to 2.055×10⁻⁶ e. Tightening the native SCF changes the Fe
+energy by 1.82×10⁻¹⁰ Eh and moves the native charge within 1.29×10⁻⁸ e
+of the CPU value. The [six-input archive](../benchmarks/data/population_stationary_orca7.json)
+includes both molecules and another tight SCF with explicit integral
+and energy controls. Both tighter sets match direct matrix products for
+all four quantities within 2.26×10⁻⁸. A second CPU start with a level
+shift removed before final SCF gives the same Fe solution.
+
+The device test keeps the 2×10⁻⁶ charge and 10⁻⁵ spin tolerances on the
+unrounded VeryTightSCF records, checks recovery of every six-place value
+and also checks ExtremeSCF within 10⁻⁶. This change only affects validation.
+The independent same-density comparisons with PySCF are unchanged.
+
+```sh
+python -m benchmarks.population_stationary
+python -m pytest -q tests/test_population_stationary.py
+python -m benchmarks.population_stationary --write "$TMPDIR/field-free"
+for run in "$TMPDIR"/field-free/*
+do
+  (cd "$run" && "$ORCA_PATH/orca" calc.inp > calc.out)
+done
+python -m benchmarks.population_stationary --read "$TMPDIR/field-free" --save "$TMPDIR/check.json"
+```
 
 The tight HF references use `direct_scf = False`. GPU4PySCF's incremental
 J/K build otherwise accumulates rounding that floors the orbital gradient
