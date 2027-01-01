@@ -181,6 +181,11 @@ def project(mol, dm, distances, *, axis=(0., 0., 1.), origin=(0., 0., 0.), block
     Distances need not be equispaced or ordered. The result for a non-neutral
     density includes the complete electron count at the positive end.
     """
+    return _project(mol, dm, distances, axis=axis, origin=origin, block_size=block_size)
+
+
+def _project(mol, dm, distances, *, axis, origin, block_size, slope=False):
+    """Optionally differentiate the plane integral along the normal."""
     if hasattr(mol, 'lattice_vectors') or not mol.nbas:
         raise ValueError('expected a molecule with a Gaussian orbital basis')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
@@ -207,6 +212,8 @@ def project(mol, dm, distances, *, axis=(0., 0., 1.), origin=(0., 0., 0.), block
     grid = xp.asarray(z, dtype=float)
     q = xp.zeros((len(dm), len(z)))
     derivative = xp.zeros_like(q)
+    if slope:
+        second = xp.zeros_like(q)
     electrons = xp.zeros(len(dm))
     moment = xp.zeros(len(dm))
     for c, p, sigma in _terms(mol, dm, axis, origin, int(block_size), xp):
@@ -220,14 +227,22 @@ def project(mol, dm, distances, *, axis=(0., 0., 1.), origin=(0., 0., 0.), block
             phi = xp.exp(-.5*u*u)/np.sqrt(2*np.pi)
             q[:, t] += c[:, 0] @ cdf(u)
             derivative[:, t] += (c[:, 0]/sigma) @ phi
+            if slope:
+                second[:, t] -= (c[:, 0]/sigma**2) @ (u*phi)
             before = None
             for k in range(1, c.shape[1]):
                 q[:, t] -= c[:, k] @ phi
                 before, phi = phi, u*phi if k == 1 else u*phi-(k-1)*before
                 derivative[:, t] += (c[:, k]/sigma) @ phi
-    return Profile(z.astype(float), axis, origin, host(q).reshape(*batch, len(z)),
-                   host(derivative).reshape(*batch, len(z)), host(electrons).reshape(batch),
-                   host(moment).reshape(batch))
+                if slope:
+                    # d(He_k phi)/du = -He_(k+1) phi
+                    second[:, t] -= (c[:, k]/sigma**2) @ (u*phi-k*before)
+    profile = Profile(z.astype(float), axis, origin, host(q).reshape(*batch, len(z)),
+                      host(derivative).reshape(*batch, len(z)), host(electrons).reshape(batch),
+                      host(moment).reshape(batch))
+    if slope:
+        return profile, host(second).reshape(*batch, len(z))
+    return profile
 
 
 def analyze(res, distances, *, axis=(0., 0., 1.), origin=(0., 0., 0.),
