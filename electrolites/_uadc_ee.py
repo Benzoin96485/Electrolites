@@ -1,5 +1,7 @@
 """Host R/U-ADC(2) EE and EA equations, last-axis ovvv and CVS-EE projections."""
+from numbers import Integral
 from types import FunctionType, SimpleNamespace
+import warnings
 
 import numpy as np
 from pyscf import lib
@@ -79,6 +81,65 @@ def single_weights(self):
         raise RuntimeError('run the CVSEE kernel first')
     return tuple((self.U[rows].reshape(-1, n, len(self.E))**2).sum(axis=1)
                  for rows, n in zip(self._indices[:2], self._nvir))
+
+
+class _Window:
+    """Guarded neutral UHF CVS solver shared by the host and device backends."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._window_masks = tuple(m.copy() for m in self.get_frozen_mask())
+
+    def kernel(self, nroots=1, guess=None, eris=None):
+        from .adc_ee import _window
+
+        if (self.ncvs is not None or any(not np.array_equal(a, b) for a, b in
+                zip(self.get_frozen_mask(), self._window_masks, strict=True))):
+            raise ValueError('construct a fresh solver to change a CVS or frozen selection')
+        if (self.method != 'adc(2)' or self.method_type != 'ee' or guess is not None
+                or not self.compute_properties or self.approx_trans_moments):
+            raise NotImplementedError('use full-moment CVS-EE-UADC(2) without a restart')
+        if (isinstance(nroots, bool) or not isinstance(nroots, Integral)
+                or not 1 <= nroots <= self.dimension):
+            raise ValueError(f'nroots must be between 1 and {self.dimension}')
+        if (getattr(self, 'device', None) != 'gpu' and eris is None and self.with_df is None
+                and getattr(self._scf, 'with_df', None)):
+            eris = self.transform_integrals()
+        result = super().kernel(nroots=int(nroots), eris=eris)
+        self.spin_channels = self._adc_es.spin_channels
+        _window(self, nroots, nroots, (nroots,), None)
+        return result
+
+    def _projected_pairs(self, es, eris, nroots, sigma, diag, xp):
+        from . import _adc_symmetric
+        from ._population import host
+
+        sizes = tuple(map(len, self._indices))
+        ns = sum(sizes[:2])
+        rows = xp.asarray(self.configuration_indices)
+
+        def action(vector):
+            full = xp.zeros_like(diag)
+            full[rows] = vector
+            return sigma(full)[rows]
+
+        count = min(nroots+2, len(rows))
+        e, u, conv, res = _adc_symmetric.solve_block(
+            es, action, diag[rows], count, None, sizes, xp=xp, nsingles=ns,
+            cis=(eris, rows[:ns], False, nroots))
+        _adc_symmetric.check_block('CVS-EE-UADC', e, u, conv, res, es.tol_residual, xp)
+        es.guard_energies, es.guard_residuals, es.guard_converged = (
+            host(x[nroots:]) for x in (e, res, conv))
+        es.cvs_core_orbitals = self.core_orbitals
+        es.cvs_group_tol = 1.e-8
+        es.next_energy = float(e[nroots]) if count > nroots else np.inf
+        es.truncated_multiplet = es.next_energy-float(e[nroots-1]) <= es.cvs_group_tol
+        if es.truncated_multiplet:
+            warnings.warn('nroots cuts a degenerate CVS group. Increase nroots.',
+                          RuntimeWarning, stacklevel=3)
+        full = xp.zeros((len(diag), nroots), dtype=u.dtype)
+        full[rows] = u[:nroots].T
+        return e[:nroots], full, conv[:nroots], res[:nroots], ('spin-conserving',)*nroots
 
 
 def masked_amplitudes(dev, eris, core_masks, compute, xp):

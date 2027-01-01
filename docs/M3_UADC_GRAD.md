@@ -65,6 +65,8 @@ fit from UHF. Set `adc.density_fit(auxbasis="cc-pvdz-ri")` explicitly
 to choose a separate auxiliary basis on CPU.
 Use [`adc_charged.solve`](M3_ADC_CVS_IP_WINDOW.md) for selected
 IP-CVS holes on either backend, including unequal spin selections.
+Use [`adc_ee.solve`](M3_UADC_CVS_EE_WINDOW.md) for the corresponding
+neutral UHF core excitations.
 
 ## Reading the result
 
@@ -106,7 +108,10 @@ IP-CVS holes on either backend, including unequal spin selections.
   amplitudes. `uadc_grad.kernel` uses no transition moment data.
 
 Indices start at zero. Request a buffer root above the desired state
-or group. For a complete group within `degeneracy_tol=1.e-7` hartree
+or group. For a verified UHF neutral CVS window, the solver's first
+guard serves as that buffer when the independent count covers at
+least the requested tolerance. For a complete group within
+`degeneracy_tol=1.e-7` hartree
 between successive roots, set `group_degenerate=True` to differentiate
 the arithmetic mean. For example, the two degenerate IP partners of a
 closed-shell limit give $(-1/2,-1/2)$ for the mean electron change.

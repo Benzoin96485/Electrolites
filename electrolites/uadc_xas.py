@@ -7,7 +7,7 @@ See docs/M1_UADC_XAS.md for the two independent CVS choices.
 import cupy as cp
 
 from .uadc_cvs import _CVS
-from ._uadc_ee import projector as _projector, single_weights as _single_weights
+from ._uadc_ee import _Window, projector as _projector, single_weights as _single_weights
 
 __all__ = ['CVSEE']
 
@@ -60,3 +60,13 @@ class CVSEE(_CVS):
         """Unit-area Lorentzians weighted by oscillator strength, per eV."""
         strengths = self.oscillator_strengths(polarization=polarization)
         return self._spectrum(grid_ev, fwhm_ev, strengths)
+
+class _WindowCVSEE(_Window, CVSEE):
+    """The rank-checked adc_ee.solve entry point retains two guard roots."""
+    def _secular(self, es, mod, eris, nroots, guess, projection):
+        imds = mod.get_imds(es, eris)
+        sigma = mod.matvec(es, imds, eris)
+        diag = mod.get_diag(es, imds, eris)
+        if not isinstance(diag, cp.ndarray) or not bool(cp.isfinite(diag).all()):
+            raise ArithmeticError('UADC requires a finite device diagonal')
+        return self._projected_pairs(es, eris, nroots, sigma, diag, cp)

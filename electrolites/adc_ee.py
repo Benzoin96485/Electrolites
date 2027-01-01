@@ -11,7 +11,7 @@ import numpy as np
 from pyscf import scf
 from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 
-from . import _adc_symmetric, _uadc_ee, radc_count, radc_triplet, uadc_count
+from . import _adc_symmetric, _uadc_ee, _uadc_space, radc_count, radc_triplet, uadc_count
 from ._adc_davidson import Davidson
 from ._adc_lanczos import Lanczos
 from ._adc_rootwise import Rootwise
@@ -48,7 +48,12 @@ class _EE(_Amplitudes):
         if isinstance(self, _Core):
             es._cvs_space = self._space
             es.cvs_core_orbitals = self.core_orbitals
-        _eigenpairs(es, nroots, eris, isinstance(self, uadc.UADC))
+        if isinstance(self, _CoreUADC):
+            sigma, diag = es.gen_matvec(eris=eris)
+            es.E, es.U, es.conv, es.residual, es.spin_channels = self._projected_pairs(
+                es, eris, nroots, sigma, diag, np)
+        else:
+            _eigenpairs(es, nroots, eris, isinstance(self, uadc.UADC))
         if isinstance(self, _Core):
             es.cvs_group_tol = 1.e-8
             es.next_energy = float(es.guard_energies[0]) if len(es.guard_energies) else np.inf
@@ -103,6 +108,26 @@ class _UADC(_EE, uadc.UADC):
     excited = uadc_ee.UADCEE
 
 
+class _CoreUADC(_uadc_ee._Window, _uadc_space._Core, _UADC):
+    """Neutral UHF CVS in the full spin-conserving PySCF EE layout."""
+    single_weights = _uadc_ee.single_weights
+
+    def __init__(self, mf, frozen, core_orbitals, correlate_core, include_double_core):
+        super().__init__(mf, frozen=frozen)
+        self.method_type = 'ee'
+        self._select_core(None, core_orbitals, correlate_core, include_double_core)
+        self._indices = _uadc_ee.projector(self._nocc, self._nvir, self._core_masks,
+                                           include_double_core)
+
+    def _projection(self):
+        return self._indices
+
+    def compute_amplitudes(self, eris):
+        if self.correlate_core:
+            return super().compute_amplitudes(eris)
+        return _uadc_ee.masked_amplitudes(self, eris, self._core_masks, _uadc_ee.amplitudes, np)
+
+
 def _eigenpairs(es, nroots, eris, uhf):
     sigma, diag = es.gen_matvec(eris=eris)
     occ, vir = es._nocc, es._nvir
@@ -150,7 +175,12 @@ def _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_co
     if triplet:
         return radc_triplet._new(mf.to_uhf(), frozen, gpu, True, core,
                                   correlate_core, include_double_core)
-    if gpu:
+    if isinstance(mf, scf.uhf.UHF):
+        if gpu:
+            from .uadc_xas import _WindowCVSEE as CVSEE
+        else:
+            CVSEE = _CoreUADC
+    elif gpu:
         from .radc_cvs import CVSEE
     else:
         CVSEE = _CoreRADC
@@ -289,9 +319,10 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     indices for RHF, or a pair of index lists for UHF. auxbasis chooses
     the ADC fit independently of any SCF fit.
 
-    For closed-shell RHF select neutral CVS states via ncvs (first
-    occupied orbitals) or core_orbitals (original spatial MO indices
-    starting at zero). By default exclude the selected holes from MP
+    Select neutral CVS states via ncvs (first occupied orbitals in
+    each spin) or core_orbitals (original zero-based spatial indices
+    for RHF, one nonempty list per spin for UHF).
+    By default exclude the selected holes from MP
     correlation and keep exactly one selected hole in each excitation.
     correlate_core and include_double_core relax these two choices
     independently. Without a selection the solve is valence.
@@ -338,13 +369,19 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
         raise ValueError('margin must exceed tol_residual and the 1.e-9 count clearance')
     uhf = isinstance(mf, scf.uhf.UHF)
     frozen, dimension = _reference(mf, uhf, frozen, triplet)
-    if uhf and (ncvs is not None or core_orbitals is not None):
-        raise NotImplementedError('CVS in adc_ee.solve requires closed-shell RHF')
     occ = mf.mol.nelec[0]
     excluded = frozen if uhf or triplet else (frozen or (),)
-    core = radc_triplet._core(occ, excluded, ncvs, core_orbitals,
-                              correlate_core, include_double_core)
-    if core:
+    if uhf and (ncvs is not None or core_orbitals is not None):
+        core = _uadc_space._active_core(mf, frozen, ncvs, core_orbitals)
+        no = [n-sum(i < n for i in f) for n, f in zip(mf.nelec, frozen, strict=True)]
+        a, b = (len(m)-n-len(f) for m, n, f in zip(mf.mo_occ, no, frozen, strict=True))
+        c, d = map(len, core)
+        aa, ab, bb = _uadc_space._hole_pairs(no, core, include_double_core)
+        dimension = c*a+d*b + aa*a*(a-1)//2 + ab*a*b + bb*b*(b-1)//2
+    else:
+        core = radc_triplet._core(occ, excluded, ncvs, core_orbitals,
+                                  correlate_core, include_double_core)
+    if core and not uhf:
         indices = excluded[0] if excluded else ()
         no = occ - sum(i < occ for i in indices)
         nv = len(mf.mo_occ)-no-len(indices)
