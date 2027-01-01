@@ -219,6 +219,10 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     f = 2./3*w*np.sum(mu**2, axis=1)
     result = SimpleNamespace(energy=w, f=f, mu=mu, transition=ao, matrix=m, mp2=mp2,
                              difference=atomic(difference))
+    # Convert determinant signs to the excitation operator convention.
+    # Keep only the small singles block for CIS character comparisons.
+    signs = np.array([_excite(ref, holes, particles)[1] for _, holes, particles, *_ in s])
+    result.signed_singles = signs[:, None]*v[:len(s)]
     if state_pairs is not None:
         i, j = np.asarray(state_pairs).T
         if np.any(i == j):
