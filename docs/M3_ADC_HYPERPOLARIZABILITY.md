@@ -7,6 +7,8 @@ singlet in the chosen active space. This allows static response,
 optical rectification (OR), the electro-optic Pockels effect (EOPE),
 second harmonic generation (SHG) and sum or difference frequencies
 without choosing a number of excited states.
+For four electric-dipole interactions see
+[second hyperpolarizability](M3_ADC_SECOND_HYPERPOLARIZABILITY.md).
 
 ```python
 import numpy as np
