@@ -9,6 +9,8 @@ length-gauge intensities. The spin-free inputs come from
 [`adc_ee.solve`](M3_ADC_EE.md) on the **same canonical RHF orbitals**.
 This is a finite state-interaction model. Check the effect of adding
 states, particularly before interpreting weak lines.
+Use the same pair of singlet and triplet inputs to model
+[magnetic circular dichroism in a finite field](M3_ADC_MCD_FIELD.md).
 
 ```python
 import numpy as np
