@@ -5096,3 +5096,14 @@ r = 0.4 passes. Both exit 0. Check the normal ending and the requested
 spectrum. Substituting E for the fifth entry can change the model.
 A separate test scaling D and field together at fixed r verifies
 the quadratic Fe₈ spectrum at a scale accepted by the utility.
+
+## SINGLE_ANISO and POLY_ANISO UBAR pair labels
+
+[The spin-3/2 input and 18 native checks](M3_MAGRELAX_PATHWAYS.md#native-ubar-labels)
+show that ORCA 7.0.0 numbers the Zeeman columns from the innermost pair
+and the matrix elements from the outermost. For a 2p-state multiplet
+map pair i to p + 1 − i. Doublets are unaffected. The opposite-moment
+table prints X, Y, Y. Its third component agrees with the vanishing
+longitudinal element. After mapping, all 240 triplets agree in magnitude
+within 8×10⁻⁸ μB. The separate population reversal calculation extends
+the qualitative UBAR model and requires rates from a specified bath.

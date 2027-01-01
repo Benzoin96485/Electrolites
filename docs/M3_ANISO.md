@@ -211,7 +211,9 @@ probabilities to coherent finite-time sweeps.
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
 all matrix elements $`(|\mu_X|+|\mu_Y|+|\mu_Z|)/3`$, `reversal()` between the
 opposite states of each multiplet, and the splitting of each multiplet. This
-is a qualitative picture, not a relaxation rate.
+is a qualitative picture. See the [SINGLE/POLY_ANISO UBAR label checks
+and kinetic reversal paths](M3_MAGRELAX_PATHWAYS.md) before associating
+an individual arrow with a Zeeman state or a rate.
 
 ## Several centers
 

@@ -7,6 +7,8 @@ It computes transition rates from one phonon and from two linear spin–phonon
 vertices, and solves either a population equation or the secular density
 equation. A magnetic observable tells which modes are visible. The slowest
 population mode can have zero magnetic weight.
+[Reversal paths](M3_MAGRELAX_PATHWAYS.md) resolve hitting probabilities,
+directed currents and first-passage times between specified spin states.
 
 ## A reproducible calculation
 
