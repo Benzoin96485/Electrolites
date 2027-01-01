@@ -6,7 +6,8 @@ susceptibility, a mean-field zJ and blocking-barrier matrix elements.
 Several centers: exchange and dipolar coupling of local multiplets.
 
 Energies and couplings are in cm^-1, fields in T, temperatures in K,
-moments in mu_B, positions in bohr. The magnetic moment is
+moments in mu_B, Center positions in bohr. CrystalCell uses angstrom,
+degrees and fractional coordinates. The magnetic moment is
 mu = -(L + g_e S). Pseudospin rows run from M = +S to -S.
 See docs/M3_ANISO.md for definitions, checks and limits.
 """
@@ -18,6 +19,8 @@ from math import comb, factorial, gcd, prod
 import numpy as np
 from pyscf.data import nist
 
+from electrolites._aniso_crystal import CrystalAxes, CrystalCell
+from electrolites.qdpt import ZeroFieldSplitting as _ZeroFieldSplitting
 from electrolites.qdpt import _fit_zfs, _sphere, _spin, _thermal_response
 
 GE = nist.G_ELECTRON
@@ -529,6 +532,29 @@ def pseudospin(model, first=0, size=2, *, operator='moment', axes=None, tol=1e-6
     return PseudoSpin((size-1)/2, int(first), operator, axes, g, full, u.conj().T * e[c] @ u,
                       local(model.moment), local(model.spin), local(model.orbital),
                       u.conj().T @ v @ u, defined)
+
+
+def crystal_axes(tensor, cell, center, *, distance_angstrom=1., atol=1e-8, rtol=1e-7) -> CrystalAxes:
+    """Main axes of a PseudoSpin moment or a ZeroFieldSplitting in a cell.
+
+    cell is a CrystalCell or (a,b,c,alpha,beta,gamma) in angstrom and degrees.
+    center is fractional. Pass a pseudospin for magnetic axes, its zfs() for
+    anisotropy axes. See CrystalCell.axes for ordering and degeneracy handling.
+    """
+    if not isinstance(cell, CrystalCell):
+        cell = CrystalCell(cell)
+    if isinstance(tensor, PseudoSpin):
+        # The defining operator or the supplied pseudospin frame can differ
+        # from the magnetic principal frame. Recover the full lab moment.
+        lab = np.einsum('ab,bij->aij', tensor.axes, tensor.moment)
+        values, axes = main_axes(lab)
+    elif isinstance(tensor, _ZeroFieldSplitting):
+        axes = tensor.axes
+        values = np.diag(axes.T @ tensor.tensor_cm @ axes)
+    else:
+        raise TypeError('expected a PseudoSpin or a ZeroFieldSplitting')
+    return cell.axes(values, axes, center, distance_angstrom=distance_angstrom,
+                     atol=atol, rtol=rtol)
 
 
 def crystal_field(model, j, *, kind='J', first=0, axes=None):
