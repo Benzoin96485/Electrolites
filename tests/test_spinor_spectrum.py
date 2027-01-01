@@ -224,3 +224,36 @@ def test_ground_state_formula():
                     .007190061244659088, atol=1.e-18, rtol=1.e-15)
     assert_allclose(float(bench.exact_1s(1, 2, dps=18)),
                     bench.H_QUAD, atol=2.e-14, rtol=0.)
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_corrected_subspace(monkeypatch, reverse):
+    m = _ion()
+    x = spec.one_electron(m, light_speed=12.)
+    original = spec.eigenpairs
+
+    def perturbed(h):
+        e, u = original(h)
+        i = h.shape[-1]//2
+        j = i-2 if reverse else i+2
+        v = u[0, :, i:i+2].copy()
+        w = u[0, :, j:j+2].copy()
+        c, s = np.cos(2.e-6), np.sin(2.e-6)
+        u[0, :, i:i+2] = c*v+1j*s*w
+        u[0, :, j:j+2] = 1j*s*v+c*w
+        return e, u
+
+    monkeypatch.setattr(spec, 'eigenpairs', perturbed)
+    y = spec.one_electron(m, light_speed=12.)
+    assert y.residual < 1.e-10
+    assert_allclose(y.moments, x.moments, atol=1.e-11)
+    assert_allclose(y.response().matrix, x.response().matrix, atol=2.e-10)
+    assert_allclose(y.sum_rule(0), x.sum_rule(0), atol=1.e-10)
+
+
+def test_bad_initial_projection():
+    h = np.diag([0., 0., 3., 3.]).astype(complex)
+    v = np.array([[.8, -.6], [.6, .8]])
+    u = np.kron(v, np.eye(2)).astype(complex)
+    with pytest.raises(ArithmeticError, match='ill-resolved'):
+        spec._polish(h, u, 0, 0.)
