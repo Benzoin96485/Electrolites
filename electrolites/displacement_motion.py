@@ -266,14 +266,20 @@ def _join(profiles):
 
 
 def _motion(mol, dm, ddm, distances, directions, frame, block_size, *, nuclei=False,
-            residual=None):
+            residual=None, plane_velocity=None):
     xp = array_module(dm)
     n, nao = len(directions), mol.nao
     o, normal, do, dn, stretch = frame
     kw = dict(axis=normal, origin=o, block_size=block_size)
     if dm.shape != (nao, nao) or ddm.shape != (n, nao, nao):
         raise ValueError('expected one AO density and one density derivative per direction')
-    if stretch is None:
+    if plane_velocity is not None:
+        ref, slope = cd._project(mol, dm, distances, slope=True, **kw)
+        dz = np.asarray(plane_velocity)
+        if (stretch is not None or dz.shape != (n, len(ref.distances))
+                or dz.dtype.kind not in 'iuf' or not np.isfinite(dz).all()):
+            raise ValueError('invalid plane motion')
+    elif stretch is None:
         ref = cd.project(mol, dm, distances, **kw)
         dz = np.zeros((n, len(ref.distances)))
     else:
@@ -318,7 +324,7 @@ def _motion(mol, dm, ddm, distances, directions, frame, block_size, *, nuclei=Fa
         extended[:, :nc, nc:] = d.swapaxes(1, 2)
         batches.append(cd.project(both, extended, distances, **kw))
     result = _join(batches)
-    if stretch is not None:
+    if stretch is not None or plane_velocity is not None:
         # Only the sampled boundaries move along the normal. The physical
         # coordinate of the first moment is still in bohr.
         result = cd.Profile(result.distances, normal, o, result.charge+dz*ref.density,
@@ -398,6 +404,16 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
     optional PCM response describes the polarization of the solute. It
     does not add surface charges to the electron profile.
     """
+    mol = mf.mol
+    v = _modes(mol, directions)
+    frame = _frame(mol, v, bond, origin, axis, origin_derivative, axis_derivative, fractional)
+    initial, ddm, residual = _matrices(mf, v, channel, grid_response, tol, max_cycle)
+    return _motion(mol, initial, ddm, distances, v, frame, block_size,
+                   nuclei=channel == 'total', residual=residual)
+
+
+def _matrices(mf, v, channel, grid_response, tol, max_cycle):
+    """SCF density and its AO coefficient response in the original basis."""
     from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
     from . import _efg_hfc_grad as nuclear
@@ -421,8 +437,6 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
         raise ValueError('grid_response must be boolean')
     if channel not in ('total', 'alpha', 'beta', 'spin'):
         raise ValueError('unknown electron channel')
-    v = _modes(mol, directions)
-    frame = _frame(mol, v, bond, origin, axis, origin_derivative, axis_derivative, fractional)
     axes, weights = nuclear._directions(v, mol.natm)
     obj = mf.copy() if pcm is None else nuclear._equilibrium_pcm(mf, bare, xp)
     obj.chkfile = None
@@ -455,8 +469,7 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
                 dc = change if xp is np else c @ change
                 left += (weight*factor)*(dc @ occupied.T)
         ddm = xp.tensordot(xp.asarray(weights), left+left.swapaxes(1, 2), axes=1)
-    return _motion(mol, initial, ddm, distances, v, frame, block_size,
-                   nuclei=channel == 'total', residual=residual)
+    return initial, ddm, residual
 
 
 def spinor(state, distances, directions=None, *, bond=None, fractional=False, axis=None, origin=None,
