@@ -199,7 +199,7 @@ register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_magnetism', 'soc_magnetism',
          doc='[G07, I01, I03] Projected spin Zeeman operators, state and powder '
-             'magnetic response, effective g and spin Hamiltonians')
+             'magnetic response, direct dipolar coupling, effective g and spin Hamiltonians')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
              'Full two-electron Breit-Pauli response for RHF in vacuum. '
@@ -220,6 +220,17 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_response', 'spinor_response',
+         doc='[B02, I11] Complex electric response of Dirac-Coulomb spinors')
+register('spinor_quadratic', 'spinor_quadratic',
+         doc='[B02, I12] Damped four-component first hyperpolarizabilities')
+register('spinor_raman', 'spinor_raman',
+         doc='[B02, I13] Four-component dipole and Raman derivatives')
+register('spinor_hessian', 'spinor_hessian',
+         doc='[B02, I13] Four-component nuclear response and analytic Hessians')
+register('spinor_noci', 'spinor_noci',
+         doc='[B02, I01] Kramers-paired nonorthogonal CI in a common '
+             'positive-energy space with spin and Zeeman observables')
 register('spinor_doublet', 'spinor_doublet',
          doc='[B02, I01, I02] Kramers-pair Zeeman and magnetic hyperfine tensors, '
              'many-electron London orbitals and restricted magnetic balance')
@@ -286,6 +297,12 @@ register('cvs_grad', 'cvs_grad',
 register('eom_degenerate', 'eom_degenerate',
          doc='[G10, M3] Analytic derivative matrices and directional slopes for '
              'isolated degenerate EOM-CCSD EE, IP, EA and CVS-EE/IP subspaces')
+register('eom_ccsd2_degenerate', 'eom_ccsd2_degenerate',
+         doc='[G09/G10, M3] RHF EOM-CCSD(2) directional splittings and relaxed '
+             'matrices for isolated semisimple EE, IP and EA clusters.')
+register('eom_ccsd2_grad', 'eom_ccsd2_grad',
+         doc='[G09/G10, M3] RHF EOM-CCSD(2) singlet EE, IP and EA analytic '
+             'gradients, relaxed densities and dipoles on CPU and GPU.')
 register('eom_ccsd2', 'eom_ccsd2',
          doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA left and right eigenvectors')
 register('eom_tracking', 'eom_tracking',
@@ -330,6 +347,15 @@ register('uadc_grad', 'uadc_grad',
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
+register('steom', 'steom',
+         doc='[G11] Restricted STEOM-CCSD and IH-FSMR-CCSD with singlets and triplets')
+register('steom_pcm', 'steom_pcm',
+         doc='[C06, G11] Solvated STEOM-CCSD in a continuum reaction field')
+register('steom_soc', 'steom_soc',
+         doc='[B03, G11] Spin-orbit mixing for STEOM-CCSD and IH-FSMR-CCSD')
+register('adc_soc', 'adc_soc',
+         doc='[G12, B03] Spin-resolved valence EE-ADC(2) singlet and triplet '
+             'densities, spin-orbit state interaction and intensity borrowing')
 register('adc_ic', 'adc_ic',
          doc='[G12, G14] Local valence EE-ADC(2) vibronic matrix derivatives, '
              'label transport, linear models and wavepacket dynamics')
@@ -373,6 +399,9 @@ register('ailft_shells', 'ailft_shells',
          doc='[H14, M4] Two-shell ligand fields and extended active spaces.')
 register('ailft_three_soc', 'ailft_three_soc',
          doc='[H14, M4] Spin-orbit spectra and fits for s, p and d shells.')
+register('ailft_intensities', 'ailft_intensities',
+         doc='[H14, M4] Length-gauge electric dipole and quadrupole absorption '
+             'in three-shell models with optional spin-orbit coupling.')
 register('ailft_orbital', 'ailft_orbital',
          doc='[H14, M4] Variational three-shell restricted state averages, '
              'orbital gradients and projected Hessians with CI response.')
@@ -449,6 +478,9 @@ register('draco', 'draco',
 register('isodensity_hessian', 'isodensity_hessian',
          doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
              'Hessians with equilibrium orbital response and IR')
+register('nle_hessian', 'nle_hessian',
+         doc='[C02] Mixed-source nonlocal dielectric Hessians and dipole '
+             'derivatives for fixed radii and moving isodensity contours.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
@@ -621,6 +653,9 @@ register('vibrational_average', 'vibrational_average',
 register('oodh', 'oodh',
          doc='[D03, M3] Stationary RKS and UKS double hybrids with spin scaling, '
              'optional damping, analytic gradients and dipoles on CPU and GPU.')
+register('csf_ropt2', 'csf_ropt2',
+         doc='[D07, M5] Dyall perturbation energy and analytic and numerical gradients for '
+             'a single spin-coupled reference on CPU and GPU.')
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')

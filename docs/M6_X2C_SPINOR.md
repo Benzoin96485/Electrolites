@@ -144,6 +144,50 @@ unrestricted and can break time reversal. It cannot certify a global
 minimum. Both operations form a dense matrix of dimension
 $2N_e(4n-N_e)$ and separately check the memory budget.
 
+### Reversing the direction of an unstable mode
+
+A sign from the eigensolver or roundoff in a zero gradient can select
+the higher-energy basin. When the lowest electronic curvature is
+negative beyond the requested tolerance, the solver reflects the
+component in its lowest eigenspace. If the reflected step also predicts
+a decrease, it relaxes the negative-energy spinors for both trials and
+chooses the lower-energy trial among those that pass the acceptance
+test. The history entry at that radius reports the sorted energy changes
+in `trial_changes` (hartree) and the number of failed inner solves in
+`failed_trials`. An unconverged trial supplies no energy. If neither
+side is admissible, the radius shrinks. This tests a pair of directions within
+the current chart. A degenerate eigenspace may contain further downhill
+directions, and later local steps may change the ordering of minima.
+
+For a reproducible example use the bent LiH₂ geometry in
+`benchmarks.spinor_london.system('li')` with STO-3G and an artificial
+$c=16$. At −8.089499582797 Eh the lowest electronic curvatures are
+−0.03085, 5.93e−9 and 1.92e−6 Eh. A single sign gave final energies of
+−8.100839944827 and −8.094819756363 Eh on two independent runs even
+though the initial commutator norms were below 5e−14. At radius 0.35
+the two changes are −0.003196202476 and −0.002520536827 Eh. Selecting
+the lower admissible trial gives −8.100839944827 Eh even if the first
+direction is explicitly reversed. The corresponding electronic
+minimum curvature is 5.57e−9 Eh. These are tests of local relaxation
+in a finite basis.
+
+```python
+from benchmarks.spinor_london import system
+from electrolites import x2c_spinor
+
+for c in (12., 16., 20.):
+    seed = x2c_spinor.solve(system('li'), light_speed=c, conv_tol=1.e-13,
+                            conv_tol_grad=5.e-13, gpu=False)
+    out = seed.stabilize(conv_tol_grad=5.e-12)
+    print(c, out['history'][0]['trial_changes'], out['state'].e_tot)
+```
+
+| $c$ | CPU energy (Eh) | A100 energy (Eh) |
+| ---: | ---: | ---: |
+| 12 | −8.136437814127945 | −8.136437814127952 |
+| 16 | −8.100839944827374 | −8.100839944827378 |
+| 20 | −8.084172800229773 | −8.084172800229776 |
+
 ### Two different saddles
 
 The benchmark's noncollinear HeH₂⁺ cluster uses $c=12$ and

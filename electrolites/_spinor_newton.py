@@ -105,12 +105,9 @@ def _krylov(action, rhs):
         basis[size] = w/norm
 
 
-def _setup(state, max_memory):
-    """Check the dense workspace and recover the orthonormal-frame density."""
-    system, xp = state._system, state._system.xp
-    system._check()
-    k, m = system.nelec, system.m
-    dim = 2*(2*m-k)*k
+def _capacity(state, max_memory):
+    """Cap the total workspace in bytes by the available device memory."""
+    xp = state._system.xp
     budget = max_memory*1.e6
     resident = state.workspace_mb*1.e6
     if xp is not np:
@@ -119,10 +116,21 @@ def _setup(state, max_memory):
         if pool.get_limit():
             free = min(free, pool.get_limit()-pool.used_bytes())
         budget = min(budget, resident+free)
+    return budget
+
+
+def _setup(state, max_memory, *, reserve=0, dimension=None, task='stability'):
+    """Check the dense workspace and recover the orthonormal-frame density."""
+    system, xp = state._system, state._system.xp
+    system._check()
+    k, m = system.nelec, system.m
+    dim = 2*(2*m-k)*k if dimension is None else dimension
+    budget = _capacity(state, max_memory)
+    resident = state.workspace_mb*1.e6
     per_column = 8*512*m*m
-    required = resident+8*(8*dim**2+128*m*m)+per_column
+    required = resident+reserve+8*(8*dim**2+128*m*m)+per_column
     if required > budget:
-        raise MemoryError(f'dense spinor stability needs {required/1.e6:.2f} MB')
+        raise MemoryError(f'dense spinor {task} needs {required/1.e6:.2f} MB')
     inv = xp.linalg.inv(system.ao)
     d = inv @ state.rkb_density @ inv.T
     return d, 1+int(min(budget-required, 144.e6)/per_column)
@@ -203,6 +211,10 @@ def _trust(e, g, radius):
     return -g/(e+right)
 
 
+class _InnerConvergenceError(RuntimeError):
+    """A trial point failed the negative-energy stationarity test."""
+
+
 def _trial(rot, model, y, e):
     """Retract a positive step, optimizing its negative complement locally."""
     xp, system = rot.xp, rot.system
@@ -243,7 +255,7 @@ def _trial(rot, model, y, e):
         if float(xp.linalg.norm(r[:n])) < 5.e-11:
             return .5*(d+adjoint(d)), .5*(f+adjoint(f))
         t[:n] -= r[:n]/rot.delta[:n]
-    raise RuntimeError('negative spinor relaxation did not converge')
+    raise _InnerConvergenceError('negative spinor relaxation did not converge')
 
 
 def stabilize(state, tolerance, conv_tol_grad, max_cycle, max_memory):
@@ -273,15 +285,38 @@ def stabilize(state, tolerance, conv_tol_grad, max_cycle, max_memory):
         g = model[1]
         while radius > 1.e-9:
             y = _trust(e, g, radius)
-            d1, f1 = _trial(rot, model, y, e)
-            predicted = float((2*g+e*y)@y)
-            actual = .5*_trace(f+f1, d1-d)
-            # The last Newton correction may be smaller than the precision
-            # of the energy difference. Then require a reduced residual.
-            small = abs(predicted) < 1.e-12 and abs(actual) < 1.e-12
-            if (predicted < 0. and actual < .05*predicted or
-                    small and float(xp.linalg.norm(f1@d1-d1@f1)) < residual):
-                d, f = d1, f1
+            steps = [y]
+            # At a saddle the sign chosen by a tiny residual or by the
+            # eigensolver is arbitrary. Reflect the lowest eigenspace
+            # and evaluate both downhill predictions on the manifold.
+            if data['unstable']:
+                mirror = y.copy()
+                mirror[e-e[0] < 1.e-13] *= -1.
+                if not np.array_equal(y, mirror) and (2*g+e*mirror)@mirror < 0.:
+                    steps.append(mirror)
+            best = None
+            changes = []
+            for step in steps:
+                try:
+                    d1, f1 = _trial(rot, model, step, e)
+                except _InnerConvergenceError:
+                    # A failed inner solve cannot supply a trial energy.
+                    # Try the other side or reduce the trust radius.
+                    continue
+                predicted = float((2*g+e*step)@step)
+                actual = .5*_trace(f+f1, d1-d)
+                changes.append(actual)
+                # The last Newton correction may be smaller than the precision
+                # of the energy difference. Then require a reduced residual.
+                small = abs(predicted) < 1.e-12 and abs(actual) < 1.e-12
+                if (predicted < 0. and actual < .05*predicted or
+                        small and float(xp.linalg.norm(f1@d1-d1@f1)) < residual):
+                    if best is None or actual < best[0]:
+                        best = actual, predicted, d1, f1
+            if best is not None:
+                actual, predicted, d, f = best
+                history[-1].update(trial_changes=sorted(changes),
+                                   failed_trials=len(steps)-len(changes))
                 if actual < .75*predicted:
                     radius = min(.7, 1.6*radius)
                 break

@@ -405,6 +405,15 @@ def multiplet_space(mf, changes=None, *, collinear='col', samples=20, root_tol=1
     in the spin-flip kernel. 'mcol' adds the multicollinear XC kernel.
     Use .sectors[change].energy and .s2 to choose roots, then call .mix().
     """
+    if changes is not None:
+        changes = tuple(changes)
+        if not changes:
+            raise ValueError('choose distinct changes 0, +1 or -1 with nonnegative final M')
+    return _snapshot(mf, changes, collinear, samples, root_tol, canonical_tol)
+
+
+def _snapshot(mf, changes, collinear, samples, root_tol, canonical_tol):
+    """Validate the reference, solving only the requested TDA sectors."""
     _positive(root_tol, 'root_tol')
     _positive(canonical_tol, 'canonical_tol')
     if (not isinstance(samples, Integral) or isinstance(samples, bool) or samples < 1
@@ -415,8 +424,8 @@ def multiplet_space(mf, changes=None, *, collinear='col', samples=20, root_tol=1
         raise ValueError('use the restricted SOC functions for a singlet reference')
     allowed = (0, -1, 1) if mol.spin >= 2 else (0, 1)
     changes = allowed if changes is None else tuple(changes)
-    if (not changes or any(not isinstance(k, Integral) or isinstance(k, bool) or k not in allowed
-                           for k in changes) or len(set(changes)) != len(changes)):
+    if (any(not isinstance(k, Integral) or isinstance(k, bool) or k not in allowed for k in changes)
+            or len(set(changes)) != len(changes)):
         raise ValueError('choose distinct changes 0, +1 or -1 with nonnegative final M')
     td = mf.TDA()
     nelec, nmo, _ = _utd.reference(td)

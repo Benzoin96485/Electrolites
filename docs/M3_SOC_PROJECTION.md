@@ -318,8 +318,9 @@ polarization=None, device="auto")` broadens the net sticks with
 unit-area Gaussians on a real eV grid. The return is a host array
 of oscillator-strength density per eV. This model describes electronic
 length-gauge E1 transitions. It contains no vibrational structure,
-magnetic-dipole or quadrupole intensity, spin–spin interaction, or
-microscopic relaxation dynamics.
+magnetic-dipole or quadrupole intensity, or microscopic relaxation
+dynamics. The [optional dipolar spin–spin interaction](M3_SOC_PROJECTED_SSC.md)
+modifies the levels and mixed-state dipoles used for these spectra.
 
 ## Validation
 

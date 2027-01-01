@@ -255,12 +255,16 @@ class _Layers:
         self.y, dk = operators(xp, surface, kappa)
         self.outer = eye-dk*area
         self.solve_s = _lu(xp, self.s)
-        inner = eye+self.w.T
+        inner, rhs = self._traces(eye)
         left = self.s
         if c:
             self.solve_w = _lu(xp, self.w-eye)
-            left = left-c*self.solve_w(self.s @ inner)
+            left = left-c*self.solve_w(rhs)
         self.solve = _lu(xp, self.outer @ left+g*(self.y @ inner))
+
+    def _traces(self, eye):
+        inner = eye+self.w.T
+        return inner, self.s @ inner if self.c else None
 
     def _z(self, v):
         return self.solve_s(self.w @ v-TWO_PI*v)
@@ -292,7 +296,63 @@ class _Layers:
         return out
 
 
-class _Field:
+class _MixedLayers(_Layers):
+    """NLE with the solute field only on the Yukawa minus Laplace layer.
+
+    Eliminate the inner normal trace and auxiliary potential from
+    the three-field system, retaining the discrete Laplace equations.
+    In the source, Y z becomes (W - 2 pi) v + (Y - S) A vn. This uses
+    the exterior Green identity only on S. Both channels enter the Fock.
+    """
+    normal = True
+
+    def __init__(self, xp, surface, kappa, c, g):
+        super().__init__(xp, surface, kappa, c, g)
+        self.area = xp.asarray(surface['area'])
+
+    def _traces(self, eye):
+        # The continuum identity S (2 pi + W^T) = (2 pi + W) S need
+        # not hold on a finite grid of regularized surface charges.
+        rhs = (eye+self.w) @ self.s
+        return self.solve_s(rhs), rhs
+
+    def charges(self, v, vn):
+        b = self.w @ v-TWO_PI*v+(self.y-self.s) @ (self.area*vn)
+        return -self.solve((1.-self.c)*(self.outer @ v)+self.g*b)
+
+    def weights(self, v, vn, q):
+        """Derivatives of v.q/2 with respect to v and its normal derivative."""
+        y = self.solve(.5*v, 1)
+        a = (1.-self.c)*(self.outer.T @ y)+self.g*(self.w.T @ y-TWO_PI*y)
+        return .5*q-a, -self.g*self.area*((self.y-self.s) @ y)
+
+    def response(self, v, vn, v1, vn1):
+        return self.weights(v1, vn1, self.charges(v1, vn1))
+
+    def adjoint(self, v, vn):
+        q, y = self.charges(v, vn), self.solve(.5*v, 1)
+        u, h = self.s @ q, self.area*vn
+        b = self.w @ u+TWO_PI*u
+        t, psi = self.solve_s(b), self.solve_w(b)
+        chi = (1.-self.c)*v+u-self.c*psi
+        yk, gy = self.outer.T @ y, self.g*y
+        yp = self.c*self.solve_w(yk, 1)
+        yt = self.solve_s(self.y @ gy, 1)
+        yu = yk-self.w.T @ (yp-yt)-TWO_PI*(yp-yt)
+        return {'S': [(-yu, q), (yt, t), (gy, h)],
+                'W': [(yp-yt, u), (-yp, psi), (-gy, v)],
+                'Wk': [(y, chi)], 'Y': [(-gy, t+h)],
+                'area': -vn*((self.y-self.s) @ gy)}
+
+
+class _Normal:
+    """Models where q depends on the normal field alone."""
+
+    def weights(self, v, vn, q):
+        return .5*q, self.dipoles(v, vn, q)
+
+
+class _Field(_Normal):
     """DPCM, (2 pi - f W^T) q = f A v_n."""
     normal = True
 
@@ -318,7 +378,7 @@ class _Field:
         return {'W': [(self.f*q, y)], 'area': self.f*y*vn}
 
 
-class _Interface:
+class _Interface(_Normal):
     """SLIC: 4 pi q (1 - F h(E)) + F A E = 0, E = -(v_n + D^T q + 2 pi q/A)."""
     normal = True
 
@@ -385,13 +445,13 @@ class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
-            'width_table', 'switch_cutoff'}
+            'width_table', 'switch_cutoff', 'nle_source'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
              kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
              radii=None, scheme=None, isovalue=None, nonelectrostatic=None,
-             width_table='jcp2005', switch_cutoff=None):
+             width_table='jcp2005', switch_cutoff=None, nle_source=None):
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -409,6 +469,9 @@ class _Continuum:
                              'required there')
         if method == 'NLE' and not (1. <= eps_inf <= eps and 0. < correlation_length < np.inf):
             raise ValueError('NLE needs 1 <= eps_inf <= eps and a positive correlation length')
+        if nle_source is not None and (method != 'NLE' or nle_source not in ('potential', 'mixed')):
+            raise ValueError("nle_source='potential' or 'mixed' belongs to NLE")
+        self.nle_source = 'potential' if nle_source is None and method == 'NLE' else nle_source
         if (slic is None) == (method == 'SLIC'):
             raise ValueError("slic = {'alpha', 'beta', 'gamma'[, 'mu']} belongs to SLIC and "
                              'is required there')
@@ -458,7 +521,8 @@ class _Continuum:
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
-            'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff')})
+            'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
+            'nle_source')})
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -500,7 +564,8 @@ class _Continuum:
             return _Layers(xp, s, self.kappa, 0., 1./eps)
         if self.method == 'NLE':
             kappa = np.sqrt(eps/self.eps_inf)/self.correlation_length
-            return _Layers(xp, s, kappa, 1./eps, 1./self.eps_inf-1./eps)
+            layers = _MixedLayers if self.nle_source == 'mixed' else _Layers
+            return layers(xp, s, kappa, 1./eps, 1./self.eps_inf-1./eps)
         return _Dielectric(xp, s, dielectric, self.method == 'SS(V)PE')
 
     def _make_surface(self, ng, radii):
@@ -644,7 +709,8 @@ class _Continuum:
             e = .5*float(v @ q)
         else:
             full = self.model.charges(v, vn)
-            q, m = .5*full, self.model.dipoles(v, vn, full)[None]
+            q, mu = self.model.weights(v, vn, full)
+            m = mu[None]
             e = .5*float(v @ full)+self.phi_static*self.mol.charge
         self._intermediates.update(q_sym=q, v_grids=v)
         return e, self._fock(q[None], m)[0]
@@ -713,7 +779,7 @@ class _Continuum:
             q, m = host(self._matrix @ v), np.zeros(len(area))
         else:
             q = model.charges(v, vn)
-            q, m = host(.5*q), host(model.dipoles(v, vn, q))
+            q, m = map(host, model.weights(v, vn, q))
         dipole = m[:, None]*s['norm_vec']
         nuclear = self._nuclear(q, dipole)
         electronic = self._electronic(dm, q, dipole)
@@ -883,9 +949,11 @@ def _mixin(base):
         x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
 
         def Hessian(self):
-            """Total analytic Hessian for isodensity models or EEQ DRACO conductors."""
+            """Analytic Hessian for isodensity surfaces, mixed NLE or EEQ DRACO conductors."""
             if self.with_solvent.follows_density:
                 from .isodensity_hessian import Hessian
+            elif self.with_solvent.nle_source == 'mixed':
+                from .nle_hessian import Hessian
             else:
                 from .draco_hessian import Hessian
             return Hessian(self)
@@ -903,6 +971,10 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     eps : static dielectric constant.
     kappa : LPB, inverse Debye length (1/bohr), see ``debye_kappa``.
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
+    nle_source : NLE, 'potential' (default) reconstructs the normal trace
+        from the potential. 'mixed' uses the supplied normal derivative
+        on the difference of Yukawa and Laplace single layers and solves
+        the discrete three-field equations for the reaction traces.
     slic, phi_static : SLIC, dictionary of alpha, beta, gamma[, mu] with the field
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
     cavity : 'DROP' (default), 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.

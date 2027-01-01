@@ -65,14 +65,18 @@ def _require(mf):
     if all(x is None for x in _models(mf)):
         raise NotImplementedError('attach an isodensity continuum or pressure model')
     compatible(*_models(mf))
+    _electronic_require(mf)
+
+
+def _electronic_require(mf):
     if any(cls.__name__ in ('ROHF', 'ROKS') for cls in type(mf).__mro__):
-        raise NotImplementedError('isodensity Hessians require RHF, RKS, UHF or UKS')
+        raise NotImplementedError('continuum Hessians require RHF, RKS, UHF or UKS')
     if (mf.do_disp() or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None
             or 'get_hcore' in vars(mf) or hasattr(mf, 'field_components')):
         raise NotImplementedError('use an unperturbed core without dispersion, X2C or MM')
     if hasattr(mf, 'xc') and (mf.do_nlc() or mf.small_rho_cutoff > 1.e-20):
-        raise NotImplementedError('isodensity Hessians exclude NLC and require small_rho_cutoff=0')
+        raise NotImplementedError('continuum Hessians exclude NLC and require small_rho_cutoff=0')
 
 
 def _surface(mf):
@@ -80,13 +84,13 @@ def _surface(mf):
     return solvent._host if solvent is not None else load.surface
 
 
-def _reference(source):
+def _reference(source, require):
     """Private models at this exact density. Check that energy and Fock agree."""
-    _require(source)
+    require(source)
     s, p = _models(source)
     if (not source.converged or any(x.mol is not source.mol for x in (s, p) if x is not None)
             or (s is not None and s.model is None) or (p is not None and p.surface is None)):
-        raise ValueError('converge the isodensity SCF before computing its Hessian')
+        raise ValueError('converge the continuum SCF before computing its Hessian')
     c, eps = scf.orbitals(source)
     mf = source.copy()
     mf.scf_summary = dict(source.scf_summary)
@@ -98,13 +102,18 @@ def _reference(source):
     if (not np.isfinite([energy, float(source.e_tot)]).all()
             or abs(energy-float(source.e_tot)) > max(1.e-10, min(1.e-7, 10.*mf.conv_tol))
             or not np.array_equal(_surface(source)['atom_coords'], mf.mol.atom_coords())):
-        raise ValueError('stale isodensity geometry or settings, reconverge the SCF')
+        raise ValueError('stale continuum geometry or settings, reconverge the SCF')
     scf.canonical(mf, c, eps)
     return mf
 
 
 def _change(left, right):
     """Check all projections, including competitors outside the area cutoff."""
+    if not hasattr(left, '_state'):
+        if (not np.array_equal(left['gslice_by_atom'], right['gslice_by_atom'])
+                or not np.allclose(left['norm_vec'], right['norm_vec'], rtol=0., atol=1.e-12)):
+            return 'active sphere points'
+        return None
     a, b = left._state, right._state
     x, y = a['branches'], b['branches']
     if not np.array_equal(a['closed_anchors'], b['closed_anchors']):
@@ -146,21 +155,21 @@ def _stencil(mf, step, order, strict_surface, result):
 
     data = scf._differentiate(mf.mol, value, step, order)
     if changes:
-        warnings.warn('isodensity surface changed on the stencil, derivatives may be nonlocal',
+        warnings.warn('continuum surface changed on the stencil, derivatives may be nonlocal',
                       RuntimeWarning, stacklevel=3)
     result.update(surface_changes=tuple(changes), stencil_evaluations=order*3*n)
     return data[:, :3*n], data[:, 3*n:].reshape(n, 3, 3)
 
 
-def _analytic(mf, response_tol, max_cycle, level_shift, result):
+def _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, label):
     from ._draco_response import coupled
     solvent, load = _models(mf)
     dm = mf.make_rdm1()
-    fixed = fixed_derivatives(dm, solvent=solvent, load=load, max_memory=mf.max_memory)
+    fixed = derivatives(dm, solvent=solvent, load=load, max_memory=mf.max_memory)
     check = sum(host(x.grad(dm)) for x in (solvent, load) if x is not None)
     delta = abs(check-fixed['gradient']).max()
     if not np.isfinite(delta) or delta > 1.e-7:
-        raise RuntimeError(f'inconsistent isodensity gradient ({delta:g} Eh/bohr)')
+        raise RuntimeError(f'inconsistent {label} gradient ({delta:g} Eh/bohr)')
     # Use the unwrapped electronic Hessian with the converged orbitals
     # and orbital energies including the medium. Add its explicit Fock
     # derivative once in H1 and its density derivative once per Krylov step.
@@ -184,7 +193,7 @@ def _analytic(mf, response_tol, max_cycle, level_shift, result):
 
     with lib.temporary_env(bare, gen_response=gen_response):
         h, apt, residual = coupled(bare, fixed, response_tol, max_cycle, level_shift,
-                                   reaction=reaction, label='isodensity')
+                                   reaction=reaction, label=label)
     n = 3*mf.mol.natm
     h += fixed['hessian']
     result.update(fixed=fixed, gradient_check=float(delta), response_residual=residual,
@@ -204,19 +213,26 @@ def analyze(mf, *, method='response', step=.001, order=2, strict_surface=True,
     (atom, displacement, dipole component). Geometry, orbital response
     diagnostics and both derivatives are returned on the host.
     """
+    return _analyze(mf, _require, fixed_derivatives, 'isodensity', method, step, order,
+                    strict_surface, response_tol, max_cycle, level_shift)
+
+
+def _analyze(mf, require, derivatives, label, method, step, order, strict_surface,
+             response_tol, max_cycle, level_shift):
     scf.validate(method, step, order, strict_surface, response_tol, max_cycle, level_shift)
-    mf = _reference(mf)
+    mf = _reference(mf, require)
     result = dict(method=method, gradient=scf._gradient(mf), dipole=scf._dipole(mf))
     surface = _surface(mf)
-    ids = surface._state['branches']['anchor']
+    ids = (surface._state['branches']['anchor'] if hasattr(surface, '_state')
+           else np.arange(len(surface['area'])))
     count = len(np.unique(ids))
     result.update(points=len(surface['area']), anchors=count, branches=len(ids),
                   multiple=len(ids)-count)
     if method == 'gradient':
         h, apt = _stencil(mf, step, order, strict_surface, result)
     else:
-        h, apt = _analytic(mf, response_tol, max_cycle, level_shift, result)
-    return scf.finish(mf, result, h, apt, 'isodensity')
+        h, apt = _analytic(mf, response_tol, max_cycle, level_shift, result, derivatives, label)
+    return scf.finish(mf, result, h, apt, label)
 
 
 def kernel(mf, **kwargs):
