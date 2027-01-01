@@ -115,7 +115,7 @@ def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebede
               'mix': 'CPCM + PV + GOSTSHYP'}
     label = component or labels.get(case.key, case.key.upper())
     cavity = {'DROP': 'SVDW-DROP', 'ISODENSITY': 'ISODENSITY-DROP',
-              'ISWIG': 'ISWIG'}[case.cavity]
+              'ISWIG': 'ISWIG', 'CFC-DROP': 'CFC-DROP'}[case.cavity]
     esp = 'point,' if ri else 'point' if case.point else 'Gaussian'
     lebedev = 'num_leb' if case.cavity == 'ISWIG' else 'Number of Leb. points'
 
