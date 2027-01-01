@@ -456,6 +456,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_polarizability', 'adc_polarizability',
+         doc='[G12, I11] Evaluate ground-state ADC(2) polarizabilities on the real and imaginary axes and at complex frequencies.')
 register('adc_cvs_quadratic', 'adc_cvs_quadratic',
          doc='[G12, G14] Resolve quadratic couplings and curvatures in isolated core-excited subspaces.')
 register('adc_cvs_vibration', 'adc_cvs_vibration',
@@ -892,6 +894,9 @@ register('population', 'population',
              'and Mayer bond orders/valences (population.lowdin_pop, '
              'lowdin_bond_order, mayer, analyze) and per-UNO compositions '
              '(uno_populations)')
+
+register('chelpg', 'chelpg',
+         doc='[J01] Fit CHELPG charges from streamed electrostatic potentials with exact constraints.')
 
 register('stockholder', 'stockholder',
          doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
