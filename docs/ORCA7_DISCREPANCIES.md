@@ -5018,3 +5018,16 @@ The [mixed-site NNEQ and LIN9 inputs](M3_POLY_ANISO_LOCAL.md#input-controls-and-
 give independent parser controls. Appending zero D and E/D to the
 three g values repairs the mixed-site input. Two LIN9 examples exit 2
 with a Fortran format error. The corresponding diagonal LIN3 succeeds.
+
+## POLY_ANISO basis of the first-order coupling table
+
+The first-order table labels the spin components by the main magnetic
+axes. [Changing one SOC state phase](M3_POLY_ANISO_EXCHANGE.md#orca-700-basis-controls)
+leaves the two printed principal g frames and the zero-field energies
+unchanged, but moves the printed isotropic term from 2.601440 to
+2.926693 cm⁻¹. A rotation within the same degenerate doublet gives
+−1.295121 cm⁻¹. The seven doublet comparisons follow the raw-basis
+Pauli rotation within 6.29×10⁻¹² cm⁻¹, using the native tables alone.
+All 18 controls terminated successfully. The spectra are invariant
+under these basis changes to print precision. The issue concerns the
+coordinate interpretation of the decomposition in these runs.

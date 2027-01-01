@@ -789,6 +789,20 @@ def _embed(matrix, sites, dims):
     return full.transpose(*back, *(back + n)).reshape(prod(dims), prod(dims))
 
 
+def _dipolar_tensor(left, right):
+    """Lab tensor of +A_i.T D A_j in cm^-1, A = L + g_e S."""
+    if left.position is None or right.position is None:
+        raise ValueError('dipolar coupling needs the center positions in bohr')
+    a, b = np.asarray(left.position), np.asarray(right.position)
+    if any(v.shape != (3,) or v.dtype.kind not in 'fiu' or not np.isfinite(v).all() for v in (a, b)):
+        raise ValueError('positions must be distinct finite 3-vectors')
+    r = a.astype(float) - b.astype(float)
+    d = np.linalg.norm(r)
+    if not np.isfinite(d) or d < 1e-6:
+        raise ValueError('positions must be distinct finite 3-vectors')
+    return DIPOLAR / d**3 * (np.eye(3) - 3*np.outer(r, r)/d**2)
+
+
 def _product_hamiltonian(centers, exchange, dipolar, max_states):
     """Return the unshifted Hamiltonian and local operators in product order."""
     centers = list(centers)
@@ -816,15 +830,9 @@ def _product_hamiltonian(centers, exchange, dipolar, max_states):
         seen.add(frozenset((i, j)))
         h -= pair(i, j, ops[i], _tensor(value), ops[j])
     if dipolar:
-        if any(c.position is None for c in centers):
-            raise ValueError('dipolar coupling needs the center positions in bohr')
         for j in range(len(centers)):
             for i in range(j):
-                r = np.subtract(centers[i].position, centers[j].position).astype(float)
-                d = np.linalg.norm(r)
-                if r.shape != (3,) or not np.isfinite(d) or d < 1e-6:
-                    raise ValueError('positions must be distinct finite 3-vectors')
-                t = DIPOLAR / d**3 * (np.eye(3) - 3*np.outer(r, r)/d**2)
+                t = _dipolar_tensor(centers[i], centers[j])
                 h += pair(i, j, local[i].moment, t, local[j].moment)
     return centers, local, ops, h
 
