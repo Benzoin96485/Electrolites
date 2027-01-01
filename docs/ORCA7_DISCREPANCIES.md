@@ -5471,3 +5471,26 @@ reports one JSON record. `--device cuda` selects the GPU. Independent
 workers may partition the series with `--shard INDEX COUNT`, starting at
 zero. [Generation instructions and a separate ALPB response
 comparison](M6_GFN_ELECTRIC.md) give the original input settings.
+
+## Native GFN quadrupole response at elevated temperature
+
+The [quadratic-field study](M6_GFN_QFIELD.md#independent-checks)
+compares direct `PolarQuadQuad` output with derivatives of the same
+native GFN2 calculation's moments and free energy. At 300 K, gas-phase
+water gives agreement within 3.50×10⁻⁷ au for the tightened direct
+tensor. At 12000 K for water and 5000 K for FeCl₂ the native tensors
+have negative diagonal entries while the independently differenced
+negative energy curvatures are positive. Maximum absolute deviations
+from the library response are 175 and 1.15×10⁵ au. Tightening the
+native response thresholds leaves this discrepancy, with printed
+residuals of 3.27×10⁻¹² and 1.04×10⁻¹¹. The energy and moment
+stencils agree with the library to 1.74×10⁻⁶ au for hot water
+and 1.14×10⁻³ au for hot FeCl₂. A small linear-solve residual
+alone cannot establish that the differentiated thermodynamic
+quantity is the same. The internal cause remains open.
+
+With `QField` present the program explicitly switches to numerical
+gradients. All eight mixed-field controls agree with analytic gradients
+to 1.0×10⁻⁷ Eh/bohr. These runs exercise a different path from the
+uniform-field `EnGrad` experiment above. Run
+`python -m benchmarks.gfn_qfield_orca` to replay the 844 records.
