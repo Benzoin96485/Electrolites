@@ -190,6 +190,8 @@ determinants. This was a manual check. Small molecules are much slower on the GP
 Acrolein (def2-SVP, density fitting): PBE0 below 10 eV gives eight pairs, of which seven are
 accepted and one is a duplicate. HF below 17 eV gives six pairs. Five are
 accepted and 14 → 17 does not converge, in both the purified and the CSF scheme.
+With `solvers=('imom', 'newton', 'freeze-gmf')` the purified scheme
+[finds a solution](M3_DSCF_SADDLE_POINTS.md#cases) for it.
 
 ## Comparison with ORCA 7.0.0
 
@@ -239,8 +241,9 @@ States that differ:
   reached from one of the pairs is missed.
 - Restricted open-shell ground states are refused. ORCA's ROHF scheme also starts from a closed shell.
   The `csf` scheme is for HF only, as in ORCA.
-- Freeze-and-release, L-SR1 and generalized mode following are not
-  implemented. The saddle point order is not calculated.
+- Freeze-and-release, generalized mode following and the saddle point order are
+  available with `solvers` and `orders` ([details](M3_DSCF_SADDLE_POINTS.md)), not for `csf`.
+  L-SR1 is not implemented.
 - No solvent, periodic systems, spin–orbit coupling, gradients or line shapes.
 - HF, PBE and PBE0 were tested, with molecules of up to eight atoms. Range-separated and
   meta-GGA functionals, ECPs, and comparison with experiment were not tested.
