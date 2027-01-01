@@ -13,7 +13,7 @@ METHODS = {
     'moist-cpcm': 'C-PCM', 'moist-cosmo': 'COSMO',
     'moist-iefpcm': 'IEF-PCM', 'moist-ssvpe': 'SS(V)PE',
     'moist-dpcm': 'DPCM', 'moist-dpcm-original': 'DPCM-ORIGINAL',
-    'moist-lpb': 'LPB', 'moist-nle': 'NLE',
+    'moist-lpb': 'LPB', 'moist-nle': 'NLE', 'moist-slic': 'SLIC',
 }
 
 # Static eps values printed by native ORCA 7 MOIST, replayed in gfn_moist_orca.
@@ -59,7 +59,7 @@ class ValenceContinuum(Continuum):
         if self.blend is not None:
             settings['blend'] = tuple(self.blend)
         return (settings, self.core.tobytes(), self.mol.atom_coords().tobytes(),
-                self.eps_inf, self.kappa)
+                self.eps_inf, self.kappa, deepcopy(self.slic))
 
     def to_gpu(self):
         raise NotImplementedError("select device='cuda' on the GFN calculation")
@@ -75,8 +75,15 @@ class Polarization(PackedSurface):
         self.medium = medium
         self.v = model.value(medium.v_grids_n)
         self.normal = medium.model.normal
+        self.interface = None
         if self.normal:
             self.vn = model.value(medium._vn_nuclear)
+            if medium.method == 'SLIC':
+                from ._gfn_slic import Interface
+                self.interface = Interface(medium, model)
+                if not model.x.requires_grad:
+                    medium.solver_info['gfn_newton'] = self.interface.newton_info
+                return
             # DPCM and the mixed NLE source depend linearly on both fields.
             # The identity supplies the unit sources column by column. Each
             # quadrature factor is diagonal in the normal source.
@@ -102,6 +109,10 @@ class Polarization(PackedSurface):
             if self.normal:
                 normal.append(self.vn[block]-packed@f)
         v = torch.cat(values)
+        if self.interface is not None:
+            from ._gfn_slic import Charges
+            q = Charges.apply(torch.cat(normal), self.interface)
+            return .5*v@q+self.medium.phi_static*self.medium.mol.charge
         q = self.flux@torch.cat(normal) if self.normal else 0.
         if self.potential is not None:
             q = q+self.potential@v
