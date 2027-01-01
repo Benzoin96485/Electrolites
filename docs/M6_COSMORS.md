@@ -36,8 +36,10 @@ $\ln\gamma=(0.371687,\ 0.123849)$ at the specified composition.
   included conformer searches and separate gas and conductor optimizations.
   `segments` prepares one fixed structure. For liquid mixtures,
   [`conformer_response`](M6_COSMORS_CONFORMERS.md) equilibrates groups of
-  neutral structures. Structure searches and nuclear derivatives of the
-  complete free energy are outside these interfaces.
+  neutral structures. For neutral single conformers,
+  [`cosmors_geometry`](M6_COSMORS_GEOMETRY.md) follows the conductor
+  orbitals and surface to obtain local nuclear derivatives. Structure
+  searches and relaxed multi-conformer nuclear responses are separate.
 - For GPU4PySCF pass `mf.to_gpu()` before calling `segments`. The SCF, electronic
   potential and dense conductor solve use the input device. The cavity geometry,
   screening averages, histograms and segment clustering use the host. The

@@ -96,12 +96,17 @@ def _averages(x, area, sigma, radii):
     return out
 
 
-def ring_atoms(z, x):
-    """Count ring atoms using a distance graph and coordinates in bohr."""
+def _ring_distances(z, x):
     z, x = _eeq.geometry(z, x)
     r = np.linalg.norm(x[:, None]-x, axis=2)
-    bond = r < 1.3*(_eeq.COVALENT[z-1][:, None]+_eeq.COVALENT[z-1])
-    np.fill_diagonal(bond, False)
+    gap = r-1.3*(_eeq.COVALENT[z-1][:, None]+_eeq.COVALENT[z-1])
+    np.fill_diagonal(gap, np.inf)
+    return gap
+
+
+def ring_atoms(z, x):
+    """Count ring atoms using a distance graph and coordinates in bohr."""
+    bond = _ring_distances(z, x) < 0.
 
     def connected(i, j):
         seen, new = {i}, [i]
@@ -202,6 +207,18 @@ class Segments:
         return float(.6977*self.area.sum()-.3161e4*m[2]+.03244e8*m[4]+.9431*len(self.z)
                      +8.113*(self.z == 14).sum()-.07067)
 
+    def _cells(self, step):
+        """Common cell selection for segment populations and their derivatives."""
+        orth = self.parameters['grid'] == 'orthogonal'
+        features = self.sigma, self.sigma_orthogonal if orth else self.surroundings
+        # Do not split a type lying on a grid line into two populations
+        # simply because the orthogonalization lost a few final bits.
+        pos = np.array(features)/step
+        near = np.rint(pos)
+        pos = np.where(abs(pos-near) <= 4.*np.spacing(abs(pos)), near, pos)
+        low = np.floor(pos).astype(int)
+        return orth, low, pos-low, abs(pos-near)*step
+
     def types(self, step=.001):
         """Segment types (sigma, sigma orthogonal, donor, acceptor) and their areas.
 
@@ -214,16 +231,8 @@ class Segments:
             s, o, area = self.sigma, self.sigma_orthogonal, self.area
         else:
             step = _positive(step, 'step')
-            orth = self.parameters['grid'] == 'orthogonal'
-            features = self.sigma, self.sigma_orthogonal if orth else self.surroundings
+            orth, low, part, _ = self._cells(step)
             keys, areas = [], []
-            # Do not split a type lying on a grid line into two populations
-            # simply because the orthogonalization lost a few final bits.
-            pos = np.array(features)/step
-            near = np.rint(pos)
-            pos = np.where(abs(pos-near) <= 4.*np.spacing(abs(pos)), near, pos)
-            low = np.floor(pos).astype(int)
-            part = pos-low
             for i in (0, 1):
                 for j in (0, 1):
                     keys.append(np.column_stack((low[0]+i, low[1]+j, kind)))
@@ -519,6 +528,12 @@ def gsolv(solute, solvent, *, molar_volume=None, step=.001, backend='cpu'):
     `molar_volume` is a solvent volume in cm³/mol, by default the 24a model.
     Energy terms and `dgsolv` are in kJ/mol and `dgsolv_kcal` in kcal/mol.
     """
+    tau, volume = _gsolv_inputs(solute, solvent, molar_volume)
+    res, comb = _activities([solute, solvent], [0., 1.], T0, 'conductor', step, backend)
+    return _gsolv_terms(solute, tau, volume, res, comb)
+
+
+def _gsolv_inputs(solute, solvent, molar_volume):
     p = solute.parameters
     if solute.e_diel is None:
         raise ValueError('the solute needs its energy in the conductor')
@@ -528,8 +543,11 @@ def gsolv(solute, solvent, *, molar_volume=None, step=.001, backend='cpu'):
         raise ValueError(f'no solute surface parameter tau for {missing} in this parameter set')
     tau = [p['tau'][k] for k in symbols]
     volume = solvent.molar_volume() if molar_volume is None else molar_volume
-    volume = _positive(volume, 'molar volume')
-    res, comb = _activities([solute, solvent], [0., 1.], T0, 'conductor', step, backend)
+    return tau, _positive(volume, 'molar volume')
+
+
+def _gsolv_terms(solute, tau, volume, res, comb):
+    p = solute.parameters
     gas = R*T0/101.325*1e6
     out = {'dielectric': solute.e_diel*KJ, 'residual': R*T0*res[0],
            'combinatorial': R*T0*comb[0], 'surface': -float(solute.atom_areas() @ tau),
