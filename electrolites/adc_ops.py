@@ -358,8 +358,12 @@ def core_states(valence, core_orbitals, nroots=3, *, include_double_core=False):
     selected cores in both cases. Include two-core-hole doubles only with
     include_double_core=True. With radc_triplet.solve, pass spatial MO
     indices to get a full triplet CVS solver on either backend. Otherwise
-    the CPU result provides E and U for mixed lines and adc_rixs, while
-    the GPU result is a native CVSEE solver.
+    the GPU result is a native CVSEE solver. The CPU result provides
+    exactly nroots E and U for mixed lines and adc_rixs. An independent
+    count checks these roots and the next group when present. Inspect
+    guard_rank_check, guard_energies and residual for this audit. If
+    truncated_multiplet is true, increase nroots to use the final level.
+    See docs/M3_ADC_CORE_WINDOW.md for the two window conventions.
     """
     from . import _adc_core_valence
     return _adc_core_valence.solve(valence, core_orbitals, nroots, include_double_core)

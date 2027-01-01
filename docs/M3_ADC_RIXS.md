@@ -74,6 +74,12 @@ Selected holes are frozen in the ground correlation problem.
 `include_double_core=True` in `core_states` retains doubles with two
 selected holes in the CVS eigenproblem.
 
+For a [checked valence window](M3_ADC_EE.md) use
+`adc_ee.solve(mf, 4, frozen=[0])` in the CPU example. The separate
+[CPU core window](M3_ADC_CORE_WINDOW.md) checks the next group as
+well as the requested roots. Its guard states are excluded from the
+scattering sum. Increase `nroots` to include them.
+
 Choose every member of each selected degenerate group. Within
 `degeneracy_tol` (default $10^{-8}$ hartree), `analyze` uses the
 common mean energy and keeps all vectors. Selected groups follow

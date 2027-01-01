@@ -4,7 +4,8 @@
 column eigenvectors, length oscillator strengths and MO transition
 blocks are `E`, `U`, `P` and `X`. Pass the parent to [optical
 analysis](M3_ADC_OPS.md), [spin configuration tables](M3_ADC_CONFIGURATIONS.md),
-[core-state construction](M3_ADC_CORE_VALENCE.md),
+[core-state construction](M3_ADC_CORE_VALENCE.md) with
+[checked CPU guard states](M3_ADC_CORE_WINDOW.md),
 or [RHF](M3_RADC_GRAD.md) and [UHF derivatives](M3_UADC_GRAD.md).
 The [CVS vibrational scanner](M3_ADC_CVS_VIBRATION.md) recomputes and
 tracks a checked core window at each nuclear displacement.

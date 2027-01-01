@@ -64,7 +64,14 @@ contamination.
 `core_states` uses the same backend and reference as the supplied
 valence parent. On the CPU, `b.E` and `b.U` are the energy vector in
 hartree and full active columns of a projected solve for mixed lines
-and resonant scattering. On the GPU, `b` is a regular [restricted](M1_RADC_CVS.md) or
+and resonant scattering. For singlet and UHF roots an
+[independent count](M3_ADC_CORE_WINDOW.md) checks the requested number
+and the next group. If `b.truncated_multiplet` is true, increase
+`nroots` before choosing the last root. This check covers the core
+solve only. To check valence ranks as well, use
+`a = adc_ee.solve(mf, 4, frozen=[0])` from
+[`electrolites.adc_ee`](M3_ADC_EE.md) in the example.
+On the GPU, `b` is a regular [restricted](M1_RADC_CVS.md) or
 [unrestricted](M1_UADC_XAS.md) `CVSEE` solver. A compatible native GPU
 solver constructed independently works as well. For RHF singlets
 or triplets on either backend, [`adc_ee.solve`](M3_ADC_CVS_SOC.md)
@@ -161,11 +168,12 @@ singles. It has no need for the four-virtual ladder of the
 ground-to-excited transition amplitudes. The CPU core transform skips
 this block. Restricted columns obey simultaneous pair symmetry and
 the doubles metric $1-P_{ab}/2$. Unrestricted like-spin pairs retain
-strictly lower triangular indices. The host solver diagonalizes in
-orthonormal projected coordinates directly for dimensions up to 64
-and uses Davidson for larger spaces. It checks a buffer root where
-available, orthogonality and the residual in the projected equation
-to $10^{-8}$. The full unprojected residual need not vanish.
+strictly lower triangular indices. The host solver uses orthonormal
+projected coordinates, dense diagonalization through dimension 512
+and restarted Davidson above that size. It checks the Gram matrix
+to $10^{-8}$ and independently reapplies the projected action to
+verify residuals below $10^{-9}$ hartree. The full unprojected
+residual need not vanish.
 
 In PySCF 2.13.0 a packed `ovvv` block can have equal first and last
 dimensions when $n_o=n_v(n_v+1)/2$. In that case the standard
@@ -174,7 +182,9 @@ matvec](../electrolites/_uadc_ee.py) binds an explicit last-axis
 unpacker locally. A conventional external valence amplitude calculation
 can independently encounter this ambiguity before `core_states` is
 called, for example with six active beta holes and three alpha virtuals
-in H₂O₂⁺/STO-3G. The fitted and CUDA paths use other integral layouts.
+in H₂O₂⁺/STO-3G. Use `adc_ee.solve(mf, 3, frozen=2)` for this valence
+calculation. It binds the last-axis unpacker locally in the amplitude
+equation. The fitted and CUDA paths use other integral layouts.
 
 On CUDA, existing native CVS drivers build the full ground transition
 moments as well. Core and valence vectors are matched in their storage
@@ -345,6 +355,9 @@ core calculation.
 
 
 ## CPU and A100 timings
+
+The measurements below predate the CPU core rank check. The current
+CPU call includes at least one additional Schur sweep.
 
 ```sh
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1

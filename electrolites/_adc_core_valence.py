@@ -13,7 +13,7 @@ import numpy as np
 from pyscf import lib
 from pyscf.adc import radc, radc_ao2mo, radc_ee, uadc, uadc_ao2mo, uadc_ee
 
-from . import _adc_esa, _uadc_ee, uadc_population
+from . import _adc_esa, _adc_symmetric, _uadc_ee, uadc_population
 from ._population import host
 from ._radc_space import _Space
 
@@ -117,8 +117,8 @@ def _pad(amplitudes, channels, phases, xp):
 
 def _unrestricted(channels, both):
     core = tuple(c.holes for c in channels)
-    rows = np.concatenate(_uadc_ee.projector(tuple(map(len, core)),
-                                             tuple(c.nv for c in channels), core, both))
+    parts = _uadc_ee.projector(tuple(map(len, core)), tuple(c.nv for c in channels), core, both)
+    rows = np.concatenate(parts)
     start = sum(len(count)*len(particles) for count, _, particles in _blocks(channels))
 
     def expand(vector):
@@ -126,22 +126,88 @@ def _unrestricted(channels, both):
         x[rows] = vector
         return x
 
-    return rows, expand, lambda x: x[rows]
+    return rows, expand, lambda x: x[rows], tuple(map(len, parts))
 
 
-def _project(es, eris, channels, both, nroots):
-    """Solve P M P in orthonormal coordinates. Check the projected residual."""
+def _projection(channels, both):
+    """Indices, isometries and spin/rank block sizes in the orthonormal space."""
     if len(channels) == 1:
         c = channels[0]
         space = _Space('ee', c.holes, c.nv, both)
         rows = np.r_[space.singles, space.first]
-        expand, reduce = space.expand, space.reduce
-    else:
-        rows, expand, reduce = _unrestricted(channels, both)
+        return rows, space.expand, space.reduce, (len(space.singles), len(space.first))
+    return _unrestricted(channels, both)
+
+
+def _audited_window(parent, sigma, diagonal, blocks, nsingles, nroots):
+    """Certify the requested roots and their nearest neighbour by Schur inertia."""
+    from . import radc_count, uadc_count
+
+    es = parent._adc_es
+    counter = radc_count if isinstance(parent, radc.RADC) else uadc_count
+    dimension = len(diagonal)
+    needed = min(dimension, nroots+1)
+    size = min(dimension, nroots+2)
+    limit = min(dimension, max(2*needed, needed+8))
+    attempts = []
+    while True:
+        attempts.append(size)
+        e, v, conv, estimate = _adc_symmetric.solve_block(
+            es, sigma, diagonal, size, None, blocks, xp=np, nsingles=nsingles)
+        if (e.shape != (size,) or v.shape != (size, dimension) or np.any(np.diff(e) < 0.)
+                or conv.shape != e.shape or estimate.shape != e.shape or not conv.all()
+                or not np.isfinite(e).all() or not np.isfinite(v).all()
+                or not np.all((0. <= estimate) & (estimate < es.tol_residual))):
+            raise RuntimeError('invalid or unconverged CPU CVS-EE window')
+        # Work in physical coordinates. Reapply the original projected
+        # action independently of any reconstructed matrix or Ritz images.
+        gram = float(np.max(abs(v @ v.T-np.eye(size))))
+        residual = np.array([np.linalg.norm(sigma(x.copy())-w*x)
+                             for w, x in zip(e, v, strict=True)])
+        if not gram < 1.e-8 or not np.max(residual) < es.tol_residual:
+            raise RuntimeError('invalid CPU CVS-EE eigenvectors or projected residuals')
+        es.E = e
+        # A gap of 1e-8 Eh is the mixed-state grouping threshold. Move
+        # both cuts outwards if one falls on a pole. Never lower the
+        # clearance requirement or ignore a failed count.
+        for margin in (5.e-9, 7.5e-9, 1.e-8):
+            try:
+                report = radc_count._audit(parent, counter.below, margin, dict(tolerance=1.e-10),
+                                           nroots=needed, outer_dimension=dimension)
+            except ValueError as exc:
+                if margin == 1.e-8 or not str(exc).startswith('move the threshold'):
+                    raise
+            else:
+                report['margin'] = margin
+                break
+        if report['complete']:
+            return e, v, residual, gram, report, tuple(attempts)
+        # If the *only* discrepancy is a group cut off by the trial
+        # window, allow the count to determine its size. A 1s guard can
+        # already be 24-fold degenerate in Ne/6-31G. A missed lower
+        # level must not promote the retry limit in the same way.
+        left, right = map(int, report['observed'][-1])
+        if (len(report['order']) == size and report['matches'][:-1].all()
+                and left == report['expected'][-1, 0] and right > size):
+            limit = min(dimension, max(limit, right))
+        if size == limit:
+            raise RuntimeError(f'CPU CVS-EE ranks disagree after {size} roots. '
+                               f"Expected {report['expected'].tolist()}, "
+                               f"observed {report['observed'].tolist()}")
+        size = min(limit, max(size+max(1, size//2), right,
+                              report.get('edge_count', 0)))
+
+
+def _project(es, eris, channels, both, nroots, adc):
+    """Solve P M P without constructing four-virtual integrals."""
+    restricted = len(channels) == 1
+    rows, expand, reduce, blocks = _projection(channels, both)
     n = len(rows)
     if nroots > n:
         raise ValueError(f'nroots exceeds the physical CVS dimension {n}')
-    k = min(n, nroots+1)
+    nsingles = blocks[0] if restricted else sum(blocks[:2])
+    es.conv_tol, es.tol_residual = 1.e-12, 1.e-9
+    es.max_space, es.max_cycle = 80, 180
     imds = es.get_imds(eris)
     action = _uadc_ee.matvec(es, imds, eris)
     diagonal = es.get_diag(imds, eris)
@@ -149,32 +215,21 @@ def _project(es, eris, channels, both, nroots):
     def sigma(x):
         return reduce(action(expand(x)))
 
-    if n <= 64:
-        matrix = np.column_stack([sigma(x) for x in np.eye(n)])
-        if not np.allclose(matrix, matrix.T, atol=1.e-10, rtol=0.):
-            raise RuntimeError('non-Hermitian projected ADC matrix')
-        e, u = np.linalg.eigh(matrix)
-        e, u = e[:k], u[:, :k].T
-    else:
-        diag = diagonal[rows]
-        start = np.argsort(diag)[:min(n, max(2*k, 8))]
-        guess = np.zeros((len(start), n))
-        guess[np.arange(len(start)), start] = 1.
-        converged, e, u = lib.linalg_helper.davidson1(
-            lambda xs: [sigma(x) for x in xs], list(guess), diag, nroots=k, tol=1.e-13,
-            tol_residual=1.e-9, lindep=1.e-26, max_cycle=180, max_space=64, verbose=0)
-        if len(e) != k or not np.all(converged):
-            raise RuntimeError('CPU CVS-EE roots did not converge')
-        order = np.argsort(e)
-        e, u = np.asarray(e)[order], np.asarray(u)[order]
-    residual = np.array([np.linalg.norm(sigma(x)-w*x) for w, x in zip(e, u, strict=True)])
-    if (not np.isfinite(residual).all() or np.max(residual) > 1.e-8
-            or not np.allclose(u @ u.T, np.eye(k), rtol=0., atol=1.e-8)):
-        raise RuntimeError('invalid CPU CVS-EE eigenvectors or residuals')
+    core = _unpack([c.indices for c in channels], restricted)
+    parent = _count_parent(adc, es, core, both)
+    # The transient count parent can reuse the same transformed integrals.
+    # The published result retains no integral handles or array closures.
+    parent.transform_integrals = lambda: eris
+    e, u, residual, gram, report, attempts = _audited_window(
+        parent, sigma, diagonal[rows], blocks, nsingles, int(nroots))
+    stop = len(report['order'])
     es.E = e[:nroots].copy()
     es.U = np.column_stack([expand(x) for x in u[:nroots]])
-    es.E.flags.writeable = es.U.flags.writeable = False
-    return residual[:nroots], e[nroots] if k > nroots else np.inf
+    result = _Projected(es, core, both, residual[:nroots].copy(), adc, n, gram, attempts,
+                        e[nroots:stop].copy(), residual[nroots:stop].copy(), report)
+    for x in (es.E, es.U, result.residual, result.guard_energies, result.guard_residuals):
+        x.flags.writeable = False
+    return result
 
 
 def _integrals(adc, ao2mo, restricted):
@@ -198,6 +253,24 @@ def _integrals(adc, ao2mo, restricted):
     return ao2mo.transform_integrals_incore(adc)
 
 
+def _count_parent(parent, es, holes, both):
+    """Rebuild this projection with the same padded ground amplitudes."""
+    restricted = isinstance(parent, radc.RADC)
+    a = copy(parent)
+    a._adc_es = es
+    a.include_double_core = both
+    a.correlate_core = False
+    a.core_orbitals = holes
+    core = _tuple(holes, restricted)
+    active = _tuple(a.get_frozen_mask(), restricted)
+    occ = _tuple(a._nocc, restricted)
+    a._core_masks = tuple(np.isin(np.flatnonzero(m)[:n], group)
+                          for m, n, group in zip(active, occ, core, strict=True))
+    ao2mo = radc_ao2mo if restricted else uadc_ao2mo
+    a.transform_integrals = partial(_integrals, copy(parent), ao2mo, restricted)
+    return a
+
+
 @dataclass(frozen=True)
 class _Projected:
     """CPU neutral core eigenpairs for mixed transitions and scattering."""
@@ -205,26 +278,25 @@ class _Projected:
     core_orbitals: tuple
     include_double_core: bool
     residual: np.ndarray
-    _next: float
     _parent: object = field(repr=False, compare=False)
+    dimension: int
+    gram_error: float
+    window_sizes: tuple
+    guard_energies: np.ndarray
+    guard_residuals: np.ndarray
+    guard_rank_check: dict = field(repr=False)
     correlate_core = False
 
     def _count_parent(self):
-        """Rebuild this projection with the same padded ground amplitudes."""
-        restricted = isinstance(self._parent, radc.RADC)
-        a = copy(self._parent)
-        a._adc_es = self._adc_es
-        a.include_double_core = self.include_double_core
-        a.correlate_core = self.correlate_core
-        a.core_orbitals = self.core_orbitals
-        core = _tuple(self.core_orbitals, restricted)
-        active = _tuple(a.get_frozen_mask(), restricted)
-        occ = _tuple(a._nocc, restricted)
-        a._core_masks = tuple(np.isin(np.flatnonzero(m)[:n], group)
-                              for m, n, group in zip(active, occ, core, strict=True))
-        ao2mo = radc_ao2mo if restricted else uadc_ao2mo
-        a.transform_integrals = partial(_integrals, copy(self._parent), ao2mo, restricted)
-        return a
+        return _count_parent(self._parent, self._adc_es, self.core_orbitals, self.include_double_core)
+
+    @property
+    def next_energy(self):
+        return float(self.guard_energies[0]) if len(self.guard_energies) else np.inf
+
+    @property
+    def truncated_multiplet(self):
+        return self.next_energy-self.E[-1] <= 1.e-8
 
     @property
     def E(self):
@@ -285,8 +357,7 @@ def solve(valence, core_orbitals, nroots, include_double_core):
     adc.t1, adc.t2 = (s, None), (t, None)
     es = ee(adc)
     eris = _integrals(adc, ao2mo, restricted)
-    residual, edge = _project(es, eris, channels, include_double_core, nroots)
-    return _Projected(es, core, include_double_core, residual, edge, adc)
+    return _project(es, eris, channels, include_double_core, nroots, adc)
 
 
 def _same_molecule(a, b):
@@ -368,7 +439,7 @@ def _cpu_states(core, indices, group, tol):
     if (not np.isfinite(e).all() or not np.isfinite(core.residual).all()
             or np.any(e[selected] <= 0.) or np.any(core.residual[selected] > 1.e-8)):
         raise ValueError('invalid CPU CVS eigenvalues or residuals')
-    if len(e)-1 in selected and core._next-e[-1] <= max(tol, 1.e-8):
+    if len(e)-1 in selected and core.next_energy-e[-1] <= max(tol, 1.e-8):
         raise ValueError('incomplete degenerate CVS group, increase nroots')
     return data
 
