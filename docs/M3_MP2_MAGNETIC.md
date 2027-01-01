@@ -8,6 +8,8 @@ three-index densities and ground-state Z-vector are shared with the
 [static electric polarizability](M3_MP2_POLARIZABILITY.md). See
 [double-hybrid response](M3_MP2_MAGNETIC_DH.md) for KS orbitals, the explicit
 XC derivative and ORCA 7.0.0 translation and request-order tests.
+[Conventional MP2 VCD](M3_MP2_VCD.md) uses magnetic wavefunction derivatives
+and includes a separate analytic nuclear Hessian and IR spectrum.
 
 ```python
 from pyscf import gto, scf

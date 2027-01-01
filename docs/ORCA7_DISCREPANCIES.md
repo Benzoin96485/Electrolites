@@ -5272,3 +5272,13 @@ states that it omits the quadratic interaction called Raman I there.
 Electrolites identifies the terms by the vertices and supports their
 coherent sum as a separate extension. The native inputs only validate
 the two-linear-vertex contribution.
+
+## MP2 numerical frequencies and the scope of AnFreq
+
+For H₂O₂ with cc-pVDZ, the largest difference from the analytic MP2
+frequency drops from 2.115 to 0.00393 cm⁻¹ on tightening the SCF and
+relaxed-density convergence and decreasing the central step eightfold.
+The [one-variable controls and convergence history](M3_MP2_VCD.md#orca-700-scope-and-sensitivity)
+support numerical error. The MP2 AnFreq requests with and without VCD
+both exit 25 in 7.0.0. The RHF VCD control succeeds. Only the nuclear
+and electric parts were compared against conventional MP2 in ORCA.

@@ -7,6 +7,8 @@ HF, LDA, GGA, kinetic-energy meta-GGA, global and range-separated hybrids
 in vacuum or equilibrium C-PCM. See the [response extension](M3_VCD_RESPONSE.md)
 for kinetic-energy prescriptions and the solvent convention. Density fitting,
 ECPs, X2C, external fields and nonlocal correlation remain outside this driver.
+See [MP2 spectra](M3_MP2_VCD.md) for conventional correlated axial tensors,
+analytic MP2 force constants and length and velocity dipoles.
 
 ## Example
 

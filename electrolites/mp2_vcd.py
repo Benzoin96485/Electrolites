@@ -1,0 +1,69 @@
+"""Closed-shell MP2 harmonic force constants, dipole derivatives and VCD (D04, I13)."""
+import numpy as np
+
+from ._mp2_vcd import _Response
+from ._nuclear_response import _origin
+from ._population import host, real_array
+
+__all__ = ['tensors', 'kernel']
+
+
+def _analyze(mf, frozen, origin, hessian):
+    point = real_array(np, host(origin), 'origin')
+    if point.shape != (3,):
+        raise ValueError('use three Cartesian coordinates for the magnetic origin')
+    with _origin(mf.mol):
+        ref = _Response(mf, frozen, hessian)
+        if not hessian:
+            return ref.tensors(point)
+        from ._mp2_vcd_hessian import Curvature
+        curvature = Curvature(ref)
+        result = ref.tensors(point, curvature)
+        force_constants, asymmetry = curvature.kernel()
+        return dict(**result, hessian=force_constants, hessian_asymmetry=asymmetry)
+
+
+def tensors(mf, *, frozen=0, origin=(0., 0., 0.)):
+    """MP2 polar and axial tensors in atomic units, including nuclei.
+
+    Supply a canonical RHF reference, a count of frozen occupied orbitals,
+    and a fixed magnetic origin in bohr. Arrays use (atom, displacement,
+    field) order. The magnetic and momentum overlaps use a normalized sum
+    of the reference and its first-order doubles. The length-gauge APT is
+    an energy derivative. No Hessian is constructed.
+    """
+    return _analyze(mf, frozen, origin, False)
+
+
+def _invariant(length, velocity):
+    """Rank-one LG(OI) projection. A dark velocity mode defines no direction."""
+    a, b = (np.linalg.norm(d['polar'], axis=1) for d in (length, velocity))
+    defined = b > 1.e-12
+    ratio = np.divide(a, b, out=np.zeros_like(b), where=defined)
+    value = velocity['rotatory_strength']*ratio
+    value[~defined & (a > 1.e-12)] = np.nan
+    return value, defined
+
+
+def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), mass=None, cutoff=0.):
+    """Compute IR and VCD spectra with an analytic MP2 or supplied Hessian.
+
+    Supply masses in amu and a nonnegative cutoff in cm^-1. Each of
+    `length` and `velocity` follows vibrations.vcd_modes. In a finite
+    basis only the velocity and `rotatory_strength_lgoi` results are
+    invariant to a shift of the magnetic origin. `lgoi_defined` flags
+    modes with a resolved velocity direction. The strength is NaN when
+    that direction vanishes but the length transition is bright.
+
+    Results are on the host. The calculation uses host AO integrals and
+    dense contractions on the RHF backend. See docs/M3_MP2_VCD.md.
+    """
+    from .vibrations import vcd_modes
+    result = _analyze(mf, frozen, origin, hessian is None)
+    if hessian is None:
+        hessian = result['hessian']
+    length, velocity = (vcd_modes(mf.mol, hessian, result[key], result['aat'],
+                                  mass=mass, cutoff=cutoff) for key in ('apt', 'apt_velocity'))
+    value, defined = _invariant(length, velocity)
+    return dict(**result, length=length, velocity=velocity, rotatory_strength_lgoi=value,
+                lgoi_defined=defined)
