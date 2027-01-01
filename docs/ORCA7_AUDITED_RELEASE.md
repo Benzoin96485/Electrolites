@@ -29,7 +29,8 @@ and a reproduction of an experiment are separate claims.
 | Molecular mean-field X2C | [Scalar Dirac–Coulomb RHF/UHF](M6_X2C_MEAN_FIELD.md), polar decoupling of the converged molecular Fock operator and 768 displaced SCFs | Uses the supplied basis for both components and retains all scalar repulsion terms. Spinor DHF controls are exact in concentric s bases. |
 | Spinor X2C | [Complex Dirac–Coulomb stationary solutions and stability](M6_X2C_SPINOR.md), 912 displaced SCFs, matched four-component energies and gradients, CPU and CUDA | Uses a common spatial basis. An unrestricted solution can converge at a saddle. Stability eliminates the negative branch before testing the electronic curvature. |
 | Spinor doublets | [Zeeman and hyperfine matrices](M6_SPINOR_DOUBLET.md) checked with explicit determinants, point ions through Z = 54, real-space fields and CUDA | A single time-reversed pair. [London/RMB](M6_SPINOR_LONDON.md) includes many-electron basis derivatives with an explicit choice of orbital continuation. |
-| Spinor CI | [Time-reversed generators](M6_SPINOR_NOCI.md), explicit positive-space determinants up to dimension 3432 and three-axis cc-pVTZ calculations on CPU and A100 | The no-pair projector, sampling and metric threshold affect g. Test them separately. |
+| Spinor response | [Complex RPA](M6_SPINOR_RESPONSE.md), [quadratic response](M6_SPINOR_QUADRATIC.md), [Raman reciprocity](M6_SPINOR_RAMAN.md) and [analytic Hessians](M6_SPINOR_HESSIAN.md) with independent DHF force stencils and an ORCA water limit | Dense Dirac–Coulomb. A driven static zero mode raises. Compare different Hamiltonians only after matching their limits. |
+| Spinor CI | [Time-reversed generators](M6_SPINOR_NOCI.md), explicit positive-space determinants up to dimension 3432 and three-axis cc-pVTZ calculations on CPU and A100 | The no-pair projector, sampling and metric threshold affect g. Test them separately. [London and magnetic balance](M6_NOCI_LONDON.md) are optional. |
 | Spin-orbit hyperfine response | [Direct spin and orbital derivative](M6_X2C_MAGNETIC_RESPONSE.md) with spin-linear one- and two-electron sources | Collinear UHF with rotations into both branches. Verified with 84 signed complex SCFs. Two-spin interactions, Gaunt and Breit are omitted. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
@@ -356,6 +357,10 @@ python -m pytest -q -rs tests/test_spinor_doublet*.py
 python -m benchmarks.spinor_doublet --atom 54 --gpu
 python -m pytest -q -rs tests/test_spinor_london*.py
 python -m benchmarks.spinor_london --label b --gpu
+python -m pytest -q -rs tests/test_noci_london*.py tests/test_spinor_{response,quadratic,raman,hessian}*.py
+python -m benchmarks.noci_london --exact
+python -m benchmarks.spinor_hessian --physical --dhf
+python -m benchmarks.spinor_hessian_water
 python -m pytest -q -rs tests/test_spinor_noci*.py tests/test_adc_soc*.py tests/test_soc_projected_ssc.py
 python -m pytest -q -rs tests/test_adc_ion*.py tests/test_stda_grad*.py
 python -m pytest -q -rs tests/test_draco*.py

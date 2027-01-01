@@ -220,6 +220,14 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_response', 'spinor_response',
+         doc='[B02, I11] Complex electric response of Dirac-Coulomb spinors')
+register('spinor_quadratic', 'spinor_quadratic',
+         doc='[B02, I12] Damped four-component first hyperpolarizabilities')
+register('spinor_raman', 'spinor_raman',
+         doc='[B02, I13] Four-component dipole and Raman derivatives')
+register('spinor_hessian', 'spinor_hessian',
+         doc='[B02, I13] Four-component nuclear response and analytic Hessians')
 register('spinor_noci', 'spinor_noci',
          doc='[B02, I01] Kramers-paired nonorthogonal CI in a common '
              'positive-energy space with spin and Zeeman observables')

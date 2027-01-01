@@ -113,7 +113,9 @@ coordinates. The second can be much larger after truncation.
 A cutoff that splits a Kramers pair or gives an inaccurate retained
 space raises an error. `doublet(pair=...)` requires an isolated pair
 within that space. `magnetic_response` uses all retained levels in the
-linear Zeeman Hamiltonian. The unperturbed basis uses common-origin RKB.
+linear Zeeman Hamiltonian. The default field derivative uses common-origin
+RKB. See [moving basis derivatives](M6_NOCI_LONDON.md) for London phases,
+magnetic balance and the overlap correction between different roots.
 Higher electronic states, orbital relaxation and field-quadratic
 operators are absent from this thermal response.
 
