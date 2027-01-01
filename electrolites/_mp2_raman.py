@@ -16,8 +16,8 @@ def _comm(a, b):
 class Static(_Response):
     """Orthonormal frame C exp(K). Only rotations between subspaces are solved."""
 
-    def __init__(self, mf, frozen, hessian, nuclear):
-        super().__init__(mf, frozen, hessian, work_arrays=22)
+    def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22):
+        super().__init__(mf, frozen, hessian, work_arrays=work_arrays)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
         self.full = self.d0+self.relaxed
         self.nuclear = nuclear
@@ -53,47 +53,48 @@ class Static(_Response):
         if hessian:
             self.hessian, self.hess_error = cur.kernel()
 
-    def _density(self, result, cross=()):
+    def _density(self, result, cross=(), multiplicity=1):
         """Differentiate both adjoint equations in moving (noncanonical) MOs."""
         a, i, k, o, xp = self.a, self.i, self.k, self.o, self.xp
         p = xp.zeros_like(self.p)
         w = xp.zeros_like(self.p)
         # The occupied and virtual Fock blocks are matrices after a
         # perturbation. Their commutators enter the differentiated equations.
-        terms = [(result, self), *cross]
-        for left, right in [*terms, (self, result)]:
+        terms = [(result, self, 1), *((x, y, multiplicity) for x, y in cross)]
+        for left, right, factor in [*terms, (self, result, 1)]:
             tau, t, g = left.tau, right.t, right.g
+            if factor > 1:
+                tau = tau*factor
             p[i, i] -= 2*xp.einsum('ikab,jkab->ij', tau, t)
             p[a, a] += 2*xp.einsum('ijac,ijbc->ab', tau, t)
             w[:, a] += 4*xp.einsum('ijab,pibj->pa', tau, g[:, i, a, i])
             w[:, i] += 4*xp.einsum('ijab,apbj->pi', tau, g[a, :, a, i])
         rhs = .5*(w-w.T)
-        for left, right in terms:
-            rhs += _comm(left.f, right.relaxed)
+        for left, right, factor in terms:
+            rhs += factor*_comm(left.f, right.relaxed)
         if self.frozen:
             p[i, k] = -rhs[i, k]/(self.e[i, None]-self.e[k])
             p[k, i] = p[i, k].T
         rhs += 2*_jk(self.g, p, xp)
-        for left, right in terms:
-            rhs += 2*_jk(left.g, right.relaxed, xp)
+        for left, right, factor in terms:
+            rhs += 2*factor*_jk(left.g, right.relaxed, xp)
         p[a, o] = self._solve(rhs[a, o], False)
         p[o, a] = p[a, o].T
         result.relaxed = p
 
-    def first(self, axis):
-        v = self.dip[axis]
+    def first(self, v, *, pair=True):
         z, _, f = self.orbitals(v)
         g = _rotate(self.g, z)
         t = self.amplitudes(self._pair(g), f)
         x = SimpleNamespace(v=v, z=z, f=f, g=g, t=t, tau=_bar(t))
         self._density(x)
         x.d = x.relaxed+_comm(z, self.full)
-        if self.nuclear:
+        if self.nuclear and pair:
             # Half the frame derivative is shared between the two field orders.
             x.gamma = pair_density(self, x.relaxed, x.tau)-.5*_rotate(self.gamma, z)
         return x
 
-    def second(self, x, y):
+    def second(self, x, y, *, pair=True):
         """Include both mixed products, even for two equal field directions."""
         xp, i, a = self.xp, self.i, self.a
         cross = [(x, y), (y, x)]
@@ -114,20 +115,22 @@ class Static(_Response):
         d = xy.relaxed+_comm(z, self.full)
         for lft, rgt in cross:
             d += _comm(lft.z, .5*(rgt.d+rgt.relaxed))
-        if not self.nuclear:
-            return d, None
+        xy.d = d
+        if not self.nuclear or not pair:
+            return xy
         gamma = pair_density(self, xy.relaxed, xy.tau)
         gamma -= _rotate(self.gamma, z)
         for lft, rgt in cross:
             gamma -= _rotate(lft.gamma, rgt.z)
-        return d, gamma
+        xy.gamma = gamma
+        return xy
 
-    def _forces(self, x, y, fields, d, gamma):
+    def _forces(self, d, gamma, terms):
         """Contract static field densities with the three nuclear AO derivatives."""
         xp, c = self.xp, self.c
         derivative = xp.einsum('rij,ij->r', self.dh, d)
-        derivative += xp.einsum('rij,ij->r', self.dv[:, x], fields[y].d)
-        derivative += xp.einsum('rij,ij->r', self.dv[:, y], fields[x].d)
+        for field, density in terms:
+            derivative += xp.einsum('rij,ij->r', field, density)
         # Four equivalent bra/ket terms and the connection of the nuclear frame.
         metric = 4*self.g.reshape(len(c), -1) @ gamma.reshape(len(c), -1).T
         derivative -= xp.einsum('rij,ij->r', self.b, metric)
@@ -139,17 +142,18 @@ class Static(_Response):
 
     def kernel(self):
         xp = self.xp
-        fields = [self.first(k) for k in range(3)]
+        fields = [self.first(v) for v in self.dip]
         alpha = -xp.einsum('xij,yij->xy', self.dip, xp.stack([r.d for r in fields]))
         beta = xp.zeros((3, 3, 3))
         if self.nuclear:
             da = xp.zeros((self.mol.natm, 3, 3, 3))
         for x, y in combinations_with_replacement(range(3), 2):
-            d, gamma = self.second(fields[x], fields[y])
-            beta[:, x, y] = beta[:, y, x] = -xp.einsum('xij,ij->x', self.dip, d)
+            xy = self.second(fields[x], fields[y])
+            beta[:, x, y] = beta[:, y, x] = -xp.einsum('xij,ij->x', self.dip, xy.d)
             if self.nuclear:
-                da[:, :, x, y] = da[:, :, y, x] = self._forces(x, y, fields, d, gamma)
-            del gamma
+                terms = [(self.dv[:, x], fields[y].d), (self.dv[:, y], fields[x].d)]
+                da[:, :, x, y] = da[:, :, y, x] = self._forces(xy.d, xy.gamma, terms)
+            del xy
         alpha, beta = host(alpha), host(beta)
         asym = (float(abs(alpha-alpha.T).max()), float(abs(beta-beta.swapaxes(0, 1)).max()))
         if not np.all(np.isfinite(asym)) or max(asym) > 1.e-6:
