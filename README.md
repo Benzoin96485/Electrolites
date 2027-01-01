@@ -263,6 +263,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [London magnetic curvature](docs/M6_SPINOR_MAGNETIC_BALANCE.md) | `spinor_magnetism.one_electron` [E] | Select `gauge='london'` and `balance='rmb'` independently for a Kramers pair. |
 | [Self-consistent spinor magnetism](docs/M6_SPINOR_MAGNETIC_RESPONSE.md) | `spinor_magnetic_response.kernel` [E] | Coupled magnetic and nuclear perturbations, both shielding orders and density derivatives. |
 | [Dirac nuclear couplings](docs/M6_SPINOR_SSC.md) | `spinor_ssc.kernel` [E] | Pair tensors, reduced couplings and signed J from the static magnetic response. |
+| [Sternheim approximation](docs/M6_SPINOR_STERNHEIM.md) | `spinor_ssc.sternheim` [E] | Electronic rotations and separate large and small orbital diamagnetic terms. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
@@ -418,6 +419,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [ADC(2) block Lanczos](docs/M3_ADC_LANCZOS.md) | `adc_ee.solve` [E] | Pass `solver='lanczos'` for thick restarts, full reorthogonalization and independent rank checks. |
 | [Rootwise ADC(2)](docs/M3_ADC_ROOTWISE.md) | `adc_ee.solve` [E] | `solver='rootwise'` locks earlier states in the physical metric and checks the final subspace. |
 | [CIS-guided ADC(2)](docs/M3_ADC_CIS_HOMING.md) | `adc_cis_homing.select` [E] | Match singles projectors with explicit checks for unresolved character outside the window. |
+| [Charged ADC(2) windows](docs/M3_ADC_CHARGED.md) | `adc_charged.solve` [E] | Resolve IP and EA poles, degenerate groups and Dyson moments for restricted and unrestricted references. |
 | [Spin-resolved ADC(2) counts](docs/M1_UADC_COUNT.md) | `radc_count.audit`, `uadc_count.audit` [E] | Independent rank checks for valence and CVS windows on CPU and GPU, with [core-space controls](docs/M1_RADC_LOWEST.md#core-projections). |
 | [Triplet EE-ADC(2)](docs/M3_RADC_TRIPLET.md) | `radc_triplet.solve` [E] | Spin-projected RHF valence and [core triplets](docs/M3_RADC_TRIPLET_CVS.md) with transition orbitals, state densities, gradients and triplet-to-triplet spectra on CPU and GPU. |
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
@@ -547,6 +549,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DRACO Hessians and IR](docs/M6_DRACO_HESSIAN.md) | `draco_hessian.analyze`, `.vibrational` [E] | Analytic equilibrium EEQ with iSwiG C-PCM and COSMO, plus explicit mixed and numerical options. [GPU meta-GGA response](docs/M3_RKS_HESSIAN_RESPONSE.md) also covers pressure Hessians. |
 | [Solvent electric response](docs/M3_MOIST_ELECTRIC.md) | `moist_electric.analyze`, `moist_electric.raman` [E] | Static electric derivatives and Raman response for equilibrium MOIST and [EEQ DRACO](docs/M6_DRACO_ELECTRIC.md). |
 | [MOIST boundary solvers](docs/M3_MOIST_KRYLOV.md) | `moist.attach` [E] | Original DPCM, dense or restarted GMRES, stored or streamed, with adjoint gradients. |
+| [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
@@ -570,6 +573,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic symmetry](docs/M3_POLY_ANISO_SYMMETRY.md) | `aniso.symmetry_centers` [E] | Site expansion under spatial symmetry and all, selected or exchange-bond dipoles. |
 | [Magnetocaloric response](docs/M3_ANISO_MAGNETOCALORIC.md) | `aniso_magnetocaloric.thermodynamics` [E] | Isothermal entropy and adiabatic temperature changes for single crystals and powders. |
 | [Giant-spin spectra](docs/M3_ANISO_GIANT_SPIN.md) | `aniso_giant_spin.from_pseudospin` [E] | Set separate rank cutoffs for zero-field splittings and magnetic moments. Check the selected multiplet in applied fields. |
+| [Virtual magnetic excitations](docs/M3_POLY_ANISO_VIRTUAL.md) | `aniso_virtual.downfold` [E] | Include virtual states in exchange and magnetic probes. Check isolation of the retained product space. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |

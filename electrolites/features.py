@@ -246,6 +246,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_virtual', 'aniso_virtual',
+         doc='[I10] Second-order exchange and transformed magnetic moments from virtual local states.')
 register('aniso_exchange', 'aniso_exchange',
          doc='[I10] Local magnetic axes and raw-state representations of pair exchange and dipolar couplings.')
 register('aniso_giant_spin', 'aniso_giant_spin',
@@ -386,6 +388,8 @@ register('radc_count', 'radc_count',
 register('uadc_count', 'uadc_count',
          doc='[G12] Count UHF and spin-projected RHF triplet ADC(2) '
              'levels by sector in valence and core windows')
+register('adc_charged', 'adc_charged',
+         doc='[G12] Lowest removal and attachment poles with complete multiplets and Dyson moments.')
 register('adc_cis_homing', 'adc_cis_homing',
          doc='[G12] Select ADC states by CIS character and bound the strength outside the computed window.')
 register('adc_ee', 'adc_ee',
