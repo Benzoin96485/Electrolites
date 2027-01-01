@@ -1,7 +1,8 @@
 """Ordered and paramagnetic branches of a quantum molecular-field model.
 
 Each entry of the magnetic cell is a complete finite manifold. Intercell
-exchange acts on the spin operators. See docs/M3_ANISO_WEISS.md for signs,
+exchange acts on the spin operators by default. See
+docs/M3_ANISO_WEISS.md for signs,
 stability, derivative conventions and the limitations of the phase search.
 """
 from dataclasses import dataclass
@@ -129,9 +130,13 @@ class Weiss:
     as a real (nsites, nsites, 3, 3) array in cm^-1. For one manifold a
     scalar, three diagonal values or a symmetric tensor is sufficient.
     Diagonal blocks represent neighbors of the same sublattice.
+
+    Set operator='moment' for coupling of the physical moments
+    -(L + g_e S) in Bohr magnetons. In this convention the order
+    parameter (spin, spin_modes, seeds) refers to these moments.
     """
 
-    def __init__(self, models, zj_cm):
+    def __init__(self, models, zj_cm, *, operator='spin'):
         if isinstance(models, aniso.SpinOrbitModel):
             models = [models]
         self.models = tuple(models)
@@ -150,11 +155,15 @@ class Weiss:
             raise ValueError('reciprocal exchange requires J_ji = J_ij.T')
         self._j = .5*(j+j.T)
         self._shape = (n, 3)
-        self._ops = tuple(np.concatenate((m.moment, m.spin)) for m in self.models)
-        self._smax = np.array([np.max(abs(np.linalg.eigvalsh(m.spin))) for m in self.models])
+        if operator not in ('spin', 'moment'):
+            raise ValueError('choose spin or moment for the molecular field')
+        self.operator = operator
+        order = [m.spin if operator == 'spin' else -m.moment for m in self.models]
+        self._ops = tuple(np.concatenate((m.moment, v)) for m, v in zip(self.models, order, strict=True))
+        self._smax = np.array([np.max(abs(np.linalg.eigvalsh(v))) for v in order])
 
     @classmethod
-    def from_pairs(cls, models, interactions):
+    def from_pairs(cls, models, interactions, *, operator='spin'):
         """Add each neighbor sum (i, j, scalar/diagonal/tensor) once.
 
         The reverse block is generated automatically. A repeated pair
@@ -171,7 +180,7 @@ class Weiss:
             j[a, b] += v
             if a != b:
                 j[b, a] += v.T
-        return cls(models, j)
+        return cls(models, j, operator=operator)
 
     def _eval(self, t, b, s):
         kt = aniso.KB_CM*t

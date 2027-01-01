@@ -1,5 +1,7 @@
 # Equivalent sites and magnetic dipole pairs
 
+For infinite three-dimensional crystals see the [periodic dipole sum](M3_ANISO_DIPOLAR_LATTICE.md).
+
 ## API and conventions
 
 Use `aniso.symmetry_centers` for a finite cluster. Supply one origin in
