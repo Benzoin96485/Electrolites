@@ -46,14 +46,25 @@ def _precise(fvind, energies, occupations, rhs, **kwargs):
     z = cphf.solve(fvind, energies, occupations, rhs*scale,
                    max_cycle=100, tol=1.e-10)[0]/scale
     gap = energies[occupations == 0, None]-energies[occupations > 0]
+    # A small Krylov space may terminate before it spans the last
+    # weak direction. Re-solve for the actual defect before taking
+    # further differences of the gradient.
+    for _ in range(2):
+        defect = z*gap+rhs+fvind(z)
+        remaining = np.max(abs(defect))
+        if not np.isfinite(remaining) or remaining < 1.e-14:
+            break
+        scale = 1.e4/remaining
+        z += cphf.solve(fvind, energies, occupations, defect*scale,
+                        max_cycle=100, tol=1.e-10)[0]/scale
     residual = np.max(abs(z*gap+rhs+fvind(z)))
     if not np.isfinite(residual) or residual > 1.e-10:
         raise RuntimeError(f'insufficiently converged MP2 adjoint ({residual:.3g})')
     return z, None
 
 
-def finite(mf, frozen, direction, h, radius=4, precise=True):
-    """Directional derivatives of total energy to third and gradient to second order."""
+def finite(mf, frozen, direction, h, radius=4, precise=True, *, order=3):
+    """Directional derivatives of total energy through order, gradient through order-1."""
     nodes = np.arange(-radius, radius+1, dtype=float)
     m, e, g = mf.mol, [], []
     for k in nodes:
@@ -76,7 +87,8 @@ def finite(mf, frozen, direction, h, radius=4, precise=True):
         w = np.linalg.solve(a, np.eye(len(nodes))[order])
         return (w+(-1)**order*w[::-1])*(.5*factorial(order)/h**order)
 
-    return [-weights(j) @ e for j in (1, 2, 3)], -np.einsum('k,kai->ai', weights(2), g)
+    return ([-weights(j) @ e for j in range(1, order+1)],
+            -np.einsum('k,kai->ai', weights(order-1), g))
 
 
 def check(mf, frozen, h, gpu=False, *, precise=True):
