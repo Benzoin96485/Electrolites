@@ -318,6 +318,8 @@ register('spinor_efg', 'spinor_efg',
          doc='[B02, I02, I08] Four-component field-gradient, contact and quadrupole derivatives.')
 register('displacement_motion', 'displacement_motion',
          doc='[J01, I13, B02] Differentiate molecular electron populations across fixed and moving planes.')
+register('spinor_spatial_raman', 'spinor_spatial_raman',
+         doc='[B02, I13, J01] Resolve dynamic Raman amplitudes from mixed nuclear and electric RKB densities.')
 register('spinor_displacement', 'spinor_displacement',
          doc='[B02, I11, J01] Integrate Dirac densities and complex electric response over parallel half-spaces.')
 register('spinor_multipole', 'spinor_multipole',

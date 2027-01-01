@@ -264,6 +264,7 @@ drivers = {
     'aniso_local': 'Cluster',
     'spinor_efg': 'gradients',
     'displacement_motion': 'kernel',
+    'spinor_spatial_raman': 'kernel',
     'spinor_displacement': 'kernel',
     'spinor_multipole': 'kernel',
     'aniso_data': 'fit',

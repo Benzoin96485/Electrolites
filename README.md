@@ -269,6 +269,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Sternheim approximation](docs/M6_SPINOR_STERNHEIM.md) | `spinor_ssc.sternheim` [E] | Electronic rotations and separate large and small orbital diamagnetic terms. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
 | [Four-component plane integrals](docs/M6_SPINOR_DISPLACEMENT.md) | `spinor_displacement.kernel` [E] | Resolve large and small components and project the induced charge along an arbitrary direction. |
+| [Dispersive spinor Raman profiles](docs/M6_SPINOR_SPATIAL_RAMAN.md) | `spinor_spatial_raman.kernel` [E] | Follow complex large and small components on moving planes at a given frequency and polarization. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
 | [Dirac Kramers doublets](docs/M6_SPINOR_DOUBLET.md) | `spinor_doublet.project(state)`, `.one_electron(mol)` [E] | Pseudospin g and magnetic hyperfine tensors on CPU and CUDA. [London and magnetic balance](docs/M6_SPINOR_LONDON.md) for one or many electrons. |
