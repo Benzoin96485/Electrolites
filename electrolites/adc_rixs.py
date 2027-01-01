@@ -230,6 +230,29 @@ def _average(pol, angle):
     return np.sqrt(weight)[:, None]*transform
 
 
+def _analyzer(opts, orientational_average, angle_deg):
+    if not isinstance(orientational_average, (bool, np.bool_)):
+        raise ValueError('orientational_average must be a boolean')
+    pol = opts['pol']
+    if angle_deg is not None:
+        angle = host(angle_deg)
+        if (pol is not None or angle.shape or angle.dtype.kind not in 'iuf'
+                or not 0. <= angle <= 180.):
+            raise ValueError('angle_deg requires 0 to 180 degrees and no polarization pair')
+        angle_deg = float(angle)
+    return pol, angle_deg
+
+
+def _phase_space(xp, x, y, emission, integrated):
+    # _broaden integrates to 2*pi in the supplied axis units (here eV).
+    # Use atomic units for photon phase space and eliminate closed channels.
+    scattered = y if emission else xp.maximum(x[:, None]-y, 0.)
+    factor = (ALPHA/HARTREE2EV)**4*x[:, None]*scattered**3/(2*np.pi)
+    if integrated:
+        factor *= 8*np.pi/9
+    return factor
+
+
 def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
              elastic=False, polarization=None, orientational_average=False,
              angle_deg=None, block_size=32, device='auto'):
@@ -255,15 +278,7 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, f
     """
     opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, elastic,
                               'level', polarization, block_size)
-    if not isinstance(orientational_average, (bool, np.bool_)):
-        raise ValueError('orientational_average must be a boolean')
-    pol = opts['pol']
-    if angle_deg is not None:
-        angle = host(angle_deg)
-        if (pol is not None or angle.shape or angle.dtype.kind not in 'iuf'
-                or not 0. <= angle <= 180.):
-            raise ValueError('angle_deg requires 0 to 180 degrees and no polarization pair')
-        angle_deg = float(angle)
+    pol, angle_deg = _analyzer(opts, orientational_average, angle_deg)
     _, starts, sizes = _levels(result, 'valence')
     if elastic:
         starts, sizes = np.r_[0, 1+starts], np.r_[1, sizes]
@@ -285,13 +300,8 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, f
         rocis_rixs._broaden(out, lines, x, y, xp.asarray(meta['final_ev'][sl]),
                            xp.asarray(widths[sl]), opts['emission'], block_size)
 
-    # _broaden integrates to 2*pi in the supplied axis units (here eV).
-    # Photon phase space uses atomic units; eliminate closed channels.
-    scattered = y if opts['emission'] else xp.maximum(x[:, None]-y, 0.)
-    factor = (ALPHA/HARTREE2EV)**4*x[:, None]*scattered**3/(2*np.pi)
     integrated = pol is None and angle_deg is None
-    if integrated:
-        factor *= 8*np.pi/9
+    factor = _phase_space(xp, x, y, opts['emission'], integrated)
     total, direct = (host(value*factor) for value in out)
     if not np.isfinite(total).all() or not np.isfinite(direct).all():
         raise FloatingPointError('nonfinite resonant cross section')
