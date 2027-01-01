@@ -241,3 +241,28 @@ methanol in water. The independent centered slopes at x = (0.3, 0.7),
 At infinite dilution the solvation slope was −49.28765046 kJ/mol/e.
 The test uses the committed ORCA segments with the independent reader's
 0.52917721092 Å/bohr conversion.
+
+### Direct ORCA 7 executable control
+
+Use the same native job directories and the directory containing
+ORCA 7.0.0's `openCOSMORS` executable. This control replays the
+original JSON before perturbing the inputs, keeps the ORCA parameters
+and verifies the cell labels at both steps. It needs no opencosmorspy.
+
+```bash
+python benchmarks/cosmors_geometry.py --orca "$ORCA_PATH" --orca-files \
+  "$scratch"/{acetone-in-water,methanol-in-water}
+```
+
+On the methanol segments above, the accepted transfer was
+$h=6.25\times10^{-6}$ e. With these ORCA settings the analytic slope
+was −48.99801329 kJ/mol/e. The executable's central slopes were
+−48.99932861 at $h$ and −49.15893555 at $h/2$. Small differences of
+printed energies lose precision on division by the step. For this
+reason the benchmark also integrates the analytic slope at five nodes
+on $[-h,h]$ by Simpson quadrature and compares it with the energy
+change directly. In this case the integral was −0.0006124751661 kJ/mol.
+The executable gave −0.0006124916077 kJ/mol, a difference of
+1.65e−8 kJ/mol. The absolute energy differences at the four displaced
+inputs were as large as 8.45e−6 kJ/mol. The tighter agreement of
+changes is specific to this test.

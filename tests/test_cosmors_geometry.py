@@ -186,3 +186,26 @@ def test_external_methanol_in_water():
     g = geo.gsolv_derivatives(solute, water, molar_volume=18.06863632)['derivatives'][0]['charge']
     np.testing.assert_allclose(np.r_[a[:, 172]-a[:, 173], g[172]-g[173]],
                                [-4.71825829, -.10539957, -49.28765046], atol=1.e-7, rtol=0.)
+
+
+def test_orca_native_methanol_charge_transfer():
+    """Integrate along the ORCA cell and compare native openCOSMORS energy changes."""
+    case = DATA['cases']['methanol in water']
+    solute = stored('methanol', case['e_gas'], parameters='orca7')
+    water = stored('solvent water', parameters='orca7')
+    transfer = np.zeros(len(solute.area))
+    transfer[172], transfer[173] = 1., -1.
+    h = 6.25e-6
+    # Independent ORCA 7.0.0 openCOSMORS endpoints from benchmarks/cosmors_geometry.py
+    # at +h, -h, +h/2, -h/2 respectively, converted from kcal/mol to kJ/mol.
+    reference = [-19.557790733337402, -19.557178241729737, -19.55763711166382, -19.55732986831665]
+    slopes = []
+    for t in (h, -h, h/2., -h/2., 0.):
+        m = moved(solute, 'charge', t*transfer)
+        np.testing.assert_array_equal(m._cells(.001)[1], solute._cells(.001)[1])
+        result = geo.gsolv_derivatives(m, water)
+        slopes.append(result['derivatives'][0]['charge'] @ transfer)
+    integral = h*np.dot(slopes, [1., 1., 4., 4., 2.])/6.
+    half = h*np.dot(slopes[2:], [1., 1., 4.])/6.
+    assert integral == pytest.approx(reference[0]-reference[1], abs=1.e-7)
+    assert half == pytest.approx(reference[2]-reference[3], abs=1.5e-6)
