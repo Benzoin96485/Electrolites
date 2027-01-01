@@ -217,6 +217,22 @@ def test_device_drivers():
                 assert abs(getattr(a, key)-getattr(c, key)) < 1e-7
 
 
+@pytest.mark.parametrize('kind', ['ROHF', 'UHF'])
+def test_direct_open_shell_drivers_refuse_a_solvent(kind):
+    """They would combine solvated orbitals with gas-phase Fock matrices."""
+    mol = gto.M(atom='N 0 0 0; H 0 .8 .6; H 0 -.8 .6', basis='sto-3g', spin=1, verbose=0)
+    mf = getattr(scf, kind)(mol).PCM().run()
+    ref = 'rohf' if kind == 'ROHF' else 'qro'
+    with pytest.raises(NotImplementedError, match='dlpno_pcm'):
+        CPUUDLPNO(mf, reference=ref).kernel()
+    cupy = pytest.importorskip('cupy')
+    if not cupy.cuda.is_available():
+        pytest.skip('needs a device')
+    from electrolites.dlpno.uhf import UDLPNO
+    with pytest.raises(NotImplementedError, match='dlpno_pcm'):
+        UDLPNO(mf, reference=ref).kernel()
+
+
 def test_input_checks(water):
     with pytest.raises(ValueError, match='scheme'):
         dlpno_pcm.kernel(water, 'pted')

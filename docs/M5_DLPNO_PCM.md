@@ -79,6 +79,9 @@ subject (see Sources) and do not claim that it makes the same choice.
 | GPU, closed shell | $SC\epsilon C^TS$ with the solvated orbitals and orbital energies |
 | CPU and GPU, open shell | $h+V[D_0]$ of the same object and new $J$, $K$ |
 
+`mf.DLPNO_CCSD_T` of a solvated RHF is the `pte` scheme. For a solvated ROHF or UHF it raises an
+error, because the open-shell drivers rebuild the Fock matrices without the field.
+
 The host object is built anew, because converting a GPU4PySCF solvent object can lose the field.
 
 ## Validation

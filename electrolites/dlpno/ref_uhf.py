@@ -69,6 +69,13 @@ def _frozen_core(mol, nd, enabled):
     return nfc
 
 
+def _refuse_solvent(mf):
+    """The open-shell Fock matrices are rebuilt without the reaction field."""
+    if getattr(mf, 'with_solvent', None) is not None:
+        raise NotImplementedError('open-shell DLPNO with a solvated mean field: use '
+                                  'electrolites.dlpno_pcm.kernel')
+
+
 def _reference_fock(mfu, dm, h, xp):
     """Use the supplied spin Hamiltonian for both Fock blocks and E_ref.
 
@@ -249,6 +256,7 @@ class RefUDLPNO:
 
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
+        _refuse_solvent(mf)
         S = su.asnumpy(mf.get_ovlp())
         if self.reference == 'qro':
             C, nd, ns = qro(mf, qro_fock=self.qro_fock)
