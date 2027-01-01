@@ -274,6 +274,8 @@ and a reproduction of an experiment are separate claims.
 | Local dispersion | [DID, atomic LED/HFLD, VV10 and cube output](M3_ADLD_DID.md), [open-shell QRO choices](HFLD_QRO.md), [single-SOMO HFLD](HFLD_NEV.md) | The default uses spin-average QROs. Compare the optional spin blocks at fixed thresholds. TightPNO and individual VV10 atomic values still differ. |
 | Fragment analysis | [Double-hybrid EDA](M3_EDA_DH.md), [RI-MP2 in a PCM field](M3_SOLVENT_CORR.md), [D3/D4 atomic dispersion](M3_ADLD.md) | The reaction field is the SCF reference field. CCSD solvent response is outside this comparison. The local dispersion tests are listed separately. |
 | Fragment relaxation | [EDA fragment optimization](M3_EDA_PREPARATION.md), 141 native records, 21 adduct calculations under both counterpoise choices and CPU and A100 gradients | Use a fresh native gradient at the final coordinates. Supply relaxed double hybrids and maximum-overlap states explicitly. |
+| NOCV channels | [EDA fragment populations](M3_EDA_CHANNELS.md), 102 native records, four parser controls, ECPs, signed spins and degenerate rotations | Explicit third-fragment inputs were rejected. The independent multi-ligand checks preserve the native open-shell endpoint discrepancy. |
+| Charge displacement | [Directional charge displacement](M3_EDA_DISPLACEMENT.md), 60 native NOCV grids, oblique-plane quadrature, analytic moments and eight A100 calculations | The line search returns each resolved crossing. Scalar ECPs can give extra roots near the core. |
 
 ## Reproducing the checks
 

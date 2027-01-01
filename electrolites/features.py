@@ -1127,6 +1127,10 @@ register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
              'electric dipole and quadrupole transitions')
 
+register('eda_channels', 'eda_channels',
+         doc='[J03] Resolve NOCV subspaces into signed fragment population changes and residuals.')
+register('eda_displacement', 'eda_displacement',
+         doc='[J01, J03] Integrate Gaussian densities over oriented planes and half-spaces.')
 register('adld', 'adld',
          doc='[J04/F04, M3] LED dispersion interaction densities, atom and '
              'fragment dispersion energies from LED, HFLD, VV10 and D3/D4')
