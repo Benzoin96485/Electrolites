@@ -21,6 +21,8 @@ from .pressure import _first, _missing, gaussian_shells
 
 METHODS = {'C-PCM': 'C-PCM', 'CPCM': 'C-PCM', 'COSMO': 'COSMO', 'IEF-PCM': 'IEF-PCM',
            'IEFPCM': 'IEF-PCM', 'SS(V)PE': 'SS(V)PE', 'SSVPE': 'SS(V)PE', 'DPCM': 'DPCM',
+           'DPCM-ORIGINAL': 'DPCM-ORIGINAL', 'DPCMORIGINAL': 'DPCM-ORIGINAL',
+           'DPCM_ORIGINAL': 'DPCM-ORIGINAL',
            'LPB': 'LPB', 'NLE': 'NLE', 'NONLOCAL': 'NLE', 'SLIC': 'SLIC'}
 #: SLIC parameters for water (ORCA 7.0 manual, Table 2.101, field in atomic units)
 SLIC_WATER = {'alpha': .5, 'beta': -17.1, 'gamma': -.5}
@@ -378,6 +380,31 @@ class _Field(_Normal):
         return {'W': [(self.f*q, y)], 'area': self.f*y*vn}
 
 
+class _OriginalField(_Field):
+    """DPCM-ORIGINAL solves (2 pi/(f A) - D^T) q = v_n directly."""
+
+    def __init__(self, xp, surface, f):
+        self.xp, self.f = xp, f
+        self.area = xp.asarray(surface['area'])
+        d = operators(xp, surface)[1]
+        self.w = d*self.area
+        if f:
+            self.unscaled = _lu(xp, xp.diag(TWO_PI/(f*self.area))-d.T)
+
+    def solve(self, b, trans=0):
+        """Apply the inverse in area-scaled coordinates for shared derivative code."""
+        if not self.f:
+            return b/TWO_PI
+        scale = self.f*(self.area if b.ndim == 1 else self.area[:, None])
+        return self.unscaled(b, 1)/scale if trans else self.unscaled(b/scale)
+
+    def charges(self, v, vn):
+        return self.unscaled(vn) if self.f else self.xp.zeros_like(vn)
+
+    def dipoles(self, v, vn, q=None):
+        return self.unscaled(.5*v, 1) if self.f else self.xp.zeros_like(v)
+
+
 class _Interface(_Normal):
     """SLIC: 4 pi q (1 - F h(E)) + F A E = 0, E = -(v_n + D^T q + 2 pi q/A)."""
     normal = True
@@ -556,6 +583,8 @@ class _Continuum:
             return _Conductor(xp, s, conductor)
         if self.method == 'COSMO':
             return _Conductor(xp, s, 1. if np.isinf(eps) else (eps-1.)/(eps+.5))
+        if self.method == 'DPCM-ORIGINAL':
+            return _OriginalField(xp, s, dielectric)
         if self.method == 'DPCM':
             return _Field(xp, s, dielectric)
         if self.method == 'SLIC':
@@ -987,7 +1016,8 @@ def _mixin(base):
 def attach(mf, method='C-PCM', eps=78.3553, **settings):
     """Add a continuum model to a molecular RHF, UHF, ROHF, RKS, UKS or ROKS object.
 
-    method : 'C-PCM', 'COSMO', 'IEF-PCM', 'SS(V)PE', 'DPCM', 'LPB', 'NLE', 'SLIC'.
+    method : 'C-PCM', 'COSMO', 'IEF-PCM', 'SS(V)PE', 'DPCM', 'DPCM-ORIGINAL',
+             'LPB', 'NLE', 'SLIC'.
     eps : static dielectric constant.
     kappa : LPB, inverse Debye length (1/bohr), see ``debye_kappa``.
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
