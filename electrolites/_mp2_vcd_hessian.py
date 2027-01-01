@@ -5,22 +5,24 @@ from ._mp2_vcd import _bar, _transform
 from ._population import host
 
 
+def pair_density(r, p, tau):
+    """Eightfold symmetric density paired with a real ERI derivative."""
+    xp, a, i = r.xp, r.a, r.i
+    g = xp.einsum('pq,rs->pqrs', p, r.d0)
+    g -= .5*xp.einsum('ps,qr->pqrs', p, r.d0)
+    g[a, i, a, i] += 2*tau.transpose(2, 0, 3, 1)
+    g = .5*(g+g.swapaxes(0, 1))
+    g = .5*(g+g.swapaxes(2, 3))
+    return .5*(g+g.transpose(2, 3, 0, 1))
+
+
 class Curvature:
     """Keep quadratic orbital data and first-order amplitudes, never G'(R) for all R."""
 
     def __init__(self, response):
         r = self.r = response
         self.d = r.d0+r.relaxed
-        a, i, xp = r.a, r.i, r.xp
-        # L = D:h + Gamma:G, with the amplitude and orbital multipliers
-        # fixed. Only the eightfold symmetric part acts on real ERIs.
-        p = .5*r.d0+r.relaxed
-        g = xp.einsum('pq,rs->pqrs', p, r.d0)
-        g -= .5*xp.einsum('ps,qr->pqrs', p, r.d0)
-        g[a, i, a, i] += 2*r.tau.transpose(2, 0, 3, 1)
-        g = .5*(g+g.swapaxes(0, 1))
-        g = .5*(g+g.swapaxes(2, 3))
-        self.gamma = .5*(g+g.transpose(2, 3, 0, 1))
+        self.gamma = pair_density(r, .5*r.d0+r.relaxed, r.tau)
         w = self.w(r.h, r.g)
         self.w0 = .5*(w+w.T)
         self.frames = []

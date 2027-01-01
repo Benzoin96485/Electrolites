@@ -5295,3 +5295,22 @@ The [one-variable controls and convergence history](M3_MP2_VCD.md#orca-700-scope
 support numerical error. The MP2 AnFreq requests with and without VCD
 both exit 25 in 7.0.0. The RHF VCD control succeeds. Only the nuclear
 and electric parts were compared against conventional MP2 in ORCA.
+
+## MP2 polarizability and the Raman keyword
+
+In 7.0.0 three conventional frozen-core MP2 polarizability requests on
+H₂O return status zero after an explicit error in MP2 response. One
+also writes `calc.engrad`. All lack the normal termination marker and
+relaxed polarizability. The frozen-core limitation is [documented](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/electric.html).
+A process status or an existing gradient file alone cannot validate the job.
+
+A separate all-electron test requests `NumFreq Raman` with explicit
+`%elprop Polar true`. On water and peroxide, at each of two displacements,
+ORCA first warns that it is disabling analytical frequencies. It then
+rejects an analytical MP2 third derivative, recommends `NumFreq` and
+exits 25. Reversing the two keywords on water also fails. An RHF control
+succeeds. Removing just `Raman` from the four input files retains the
+numerical Hessian, polarizability derivatives and full Raman spectrum.
+The [reconstruction and step checks](M3_MP2_RAMAN.md#orca-700) support
+the resulting spectra. The discrepancy concerns the selection of the
+calculation and failure signaling for those inputs.

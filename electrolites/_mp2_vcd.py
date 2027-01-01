@@ -65,7 +65,7 @@ def _one_body(x, t, i, a, xp):
 class _Response:
     """A conventional in-core MP2 reference in the canonical MO basis."""
 
-    def __init__(self, mf, frozen, hessian=False):
+    def __init__(self, mf, frozen, hessian=False, *, work_arrays=13):
         from .magnetizability import _reference
 
         xp, _ = _reference(mf, 1.e-11, 1)
@@ -96,7 +96,7 @@ class _Response:
         # even the estimated simultaneous four-index work would exceed the budget.
         # The Hessian retains one active-pair tensor per Cartesian motion.
         # All first derivatives of four-index integrals are consumed in turn.
-        required = 8*(13*n**4 + (10*mol.natm*(no-frozen)**2*(n-no)**2 if hessian else 0))
+        required = 8*(work_arrays*n**4 + (10*mol.natm*(no-frozen)**2*(n-no)**2 if hessian else 0))
         if required > mf.max_memory*1.e6:
             raise MemoryError(f'in-core MP2 response needs about {required/1.e6:.0f} MB')
         if xp is not np:
