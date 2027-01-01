@@ -49,7 +49,8 @@ DEFAULTS = dict(
     # amplitudes) or 'semicanonical' (ORCA: CC PNOs and pair classes from the
     # semicanonical amplitudes)
     LMP2_MODE='iterative',
-    # fitting-domain cut of the crude prescreening (None: 100 x T_CUT_MKN, Psi4)
+    # fitting-domain cut of the crude prescreening (None: 100 x T_CUT_MKN as in
+    # Psi4, at most 0.1, because a population near one leaves no functions)
     T_CUT_MKN_PRE=None,
     # ORCA-compatible truncation (ORCA 6.1 NormalPNO etc.): no PNO trace /
     # energy completeness criteria, semicanonical PNOs, crude-prescreening
@@ -92,7 +93,7 @@ def make_options(pno='normal', **overrides):
                    LMP2_MODE='semicanonical', T_CUT_MKN_PRE=10 * opt['T_CUT_MKN'])
     opt.update(overrides)
     if opt['T_CUT_MKN_PRE'] is None:
-        opt['T_CUT_MKN_PRE'] = 100 * opt['T_CUT_MKN']
+        opt['T_CUT_MKN_PRE'] = min(.1, 100 * opt['T_CUT_MKN'])
     if not user_pre:
         opt['T_CUT_PRE'] = min(DEFAULTS['T_CUT_PRE'], 0.01 * opt['T_CUT_PAIRS'])
     if opt['T_CUT_PAIRS_MP2'] is None:

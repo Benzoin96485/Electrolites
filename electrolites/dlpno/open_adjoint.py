@@ -136,7 +136,7 @@ class OpenAdjoint(RefUDLPNO2):
         # Rebuild the differentiable orbital and integral state. A local
         # replay can test a transported numerical root of the parent.
         for key in ('mf', 'mol', 'reference', 'n', 'nda', 'ncore', 'ns',
-                    'so', 'so_index', 'is_somo', 'somo_idx', 'bf_atom',
+                    'so', 'so_index', 'is_somo', 'is_core', 'somo_idx', 'bf_atom',
                     'atom_bfs', 'atom_ribfs', 'doi_iu', 'doi_ij', 'doi_uv',
                     'dip_b', 'mkn'):
             setattr(self, key, getattr(base, key))
