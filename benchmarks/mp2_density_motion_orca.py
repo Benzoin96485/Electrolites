@@ -45,13 +45,15 @@ def system(key):
     return mol, frozen, v/np.linalg.norm(v)
 
 
-def geometry(key, kind, k):
+def geometry(key, kind, k, *, field=None):
     m, frozen, v = system(key)
     scf = STRICT
     if kind == 'motion':
         m = m.set_geom_(m.atom_coords()+k*H[kind]*v, unit='Bohr', inplace=False)
     if kind == 'field':
-        f = ','.join(f'{x:.10f}' for x in FIELD*k*H[kind])
+        field = k
+    if field:
+        f = ','.join(f'{x:.10f}' for x in FIELD*field*H['field'])
         scf = scf.replace('%scf ', f'%scf EField {f} EFieldOrigin 0,0,0 ')
     core = 'FrozenCore' if frozen else 'NoFrozenCore'
     xyz = '\n'.join(m.atom_symbol(i)+' '+' '.join(f'{x:.14f}' for x in r)
@@ -63,12 +65,12 @@ def geometry(key, kind, k):
     return m, deck
 
 
-def generate(folder, exe, workers):
+def generate(folder, exe, workers, *, stencil=steps, make_input=geometry):
     def run(args):
         key, kind, k = args
         p = folder/f'{key}-{kind}-{k}'
         p.mkdir(parents=True)
-        (p/'calc.inp').write_text(geometry(key, kind, k)[1])
+        (p/'calc.inp').write_text(make_input(key, kind, k)[1])
         (p/'calc.json.conf').write_text(json.dumps(CONFIG))
         for cmd, arg, log in ((exe, 'calc.inp', 'calc.out'),
                               (exe.with_name('orca_2json'), 'calc.gbw', 'export.log')):
@@ -77,16 +79,16 @@ def generate(folder, exe, workers):
                                stdout=out, stderr=subprocess.STDOUT)
 
     with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(run, ((name, *step) for name in CASES for step in steps())))
+        list(pool.map(run, ((name, *step) for name in CASES for step in stencil())))
 
 
-def extract(folder, key):
+def extract(folder, key, *, stencil=steps, make_input=geometry):
     from electrolites import eda_displacement as cd
 
     rows = {}
-    for kind, k in steps():
+    for kind, k in stencil():
         p = folder/f'{key}-{kind}-{k}'
-        m, deck = geometry(key, kind, k)
+        m, deck = make_input(key, kind, k)
         text = (p/'calc.out').read_text()
         fc = [int(b) for b in re.findall(r'Freezing NCore=(\d+) chemical core', text)]
         if ((p/'calc.inp').read_text() != deck or 'Program Version 7.0.0' not in text
@@ -121,13 +123,13 @@ def extract(folder, key):
     return rows
 
 
-def validate(data, key):
+def validate(data, key, *, stencil=steps, make_input=geometry):
     expected = set()
-    for kind, k in steps():
+    for kind, k in stencil():
         name = f'{kind}{k}'
         expected.add(name)
         row = data[name]
-        if (row['input'] != geometry(key, kind, k)[1] or not 0. <= row['check'] < 1.e-8
+        if (row['input'] != make_input(key, kind, k)[1] or not 0. <= row['check'] < 1.e-8
                 or not 0. <= row['trace'] < 4.e-8):
             raise ValueError('changed inputs or damaged MP2 reference')
         for label in ('scfp', 'pmp2ur', 'pmp2re'):

@@ -47,12 +47,15 @@ def _transport(op, base, first, second, z, zz):
 class Cubic(Static):
     """One analytic field direction at a time, through the third adjoint."""
 
-    def _third(self, x, y):
+    def _third(self, x, y, *, mixed=None):
         xp = self.xp
-        # The external scalar potential is linear. For the bare ERI,
-        # T_z g = x.g and T_zz g + T_z T_z g = y.g.
-        h = _transport(_comm, self.h, x.v, 0., x.z, y.z)
-        g = 1.5*_rotate(x.g, y.z)+_rotate(y.g+.5*_rotate(self.g, y.z), x.z)
+        # The spatial Raman path also moves the basis. Its one-body
+        # perturbation is quadratic and the bare ERI varies linearly.
+        h = _transport(_comm, self.h, x.v, 0. if mixed is None else mixed, x.z, y.z)
+        if x.eri is None:
+            g = 1.5*_rotate(x.g, y.z)+_rotate(y.g+.5*_rotate(self.g, y.z), x.z)
+        else:
+            g = _transport(_rotate, self.g, x.eri, 0., x.z, y.z)
         z, _, f = self.orbitals(h+_fock(g, self.o, xp))
         g += _rotate(self.g, z)
         rhs = self._pair(g).copy()
@@ -69,9 +72,12 @@ class Cubic(Static):
         x = self.first(xp.einsum('x,xij->ij', u, self.dip), pair=False)
         y = self.second(x, x, pair=False)
         r = self._third(x, y)
+        return x, y, r, self._back_transform(x, y, r)
+
+    def _back_transform(self, x, y, r):
         d = r.relaxed+_comm(r.z, self.full)
         d += _transport(_comm, self.full, x.relaxed, y.relaxed, -x.z, -y.z)
-        return x, y, r, d
+        return d
 
     def _direction(self, u):
         xp = self.xp
