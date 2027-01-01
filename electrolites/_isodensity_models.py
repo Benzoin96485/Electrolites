@@ -1,4 +1,4 @@
-"""Fixed AO derivatives of the molecular isodensity models.
+"""Fixed AO derivatives of molecular continuum and pressure models.
 
 Differentiate each charge equation once and contract the curvature of
 its Lagrangian at the central multipliers. Thus the adjoint weights used
@@ -184,7 +184,7 @@ def solvent_curvature(solvent, response, dm, max_memory):
             else:
                 mixed = _layers(model, op, yukawa, v, dv, q, y)
         else:
-            raise NotImplementedError('unknown isodensity surface operator')
+            raise NotImplementedError('unknown continuum surface operator')
     return curvature+mixed+mixed.T
 
 
@@ -207,8 +207,8 @@ def compatible(solvent, load):
 
 def fixed(dm, solvent, load, max_memory, *, static=False):
     if static:
-        from ._static_medium_surface import StaticResponse, compatible_nle
-        compatible_nle(solvent, load)
+        from ._static_medium_surface import StaticResponse, compatible_static
+        compatible_static(solvent, load)
     else:
         compatible(solvent, load)
     mol = (solvent if solvent is not None else load).mol

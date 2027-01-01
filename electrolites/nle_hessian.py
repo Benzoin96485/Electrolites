@@ -2,13 +2,13 @@
 from . import isodensity_hessian as iso
 from ._equilibrium_hessian import EquilibriumHessian
 from ._isodensity_models import fixed
-from ._static_medium_surface import compatible_nle
+from ._static_medium_surface import compatible_static
 
 __all__ = ['Hessian', 'analyze', 'fixed_derivatives', 'kernel', 'vibrational']
 
 
 def _check_source(solvent):
-    if getattr(solvent, 'nle_source', None) != 'mixed':
+    if getattr(solvent, 'nle_source', None) != 'mixed' or solvent.method != 'NLE':
         raise NotImplementedError("this driver requires NLE with nle_source='mixed'")
 
 
@@ -24,7 +24,7 @@ def _require(mf):
     if solvent.follows_density:
         iso._require(mf)
     else:
-        compatible_nle(solvent, load)
+        compatible_static(solvent, load)
         iso._electronic_require(mf)
 
 

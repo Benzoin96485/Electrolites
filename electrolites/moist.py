@@ -949,13 +949,15 @@ def _mixin(base):
         x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
 
         def Hessian(self):
-            """Analytic Hessian for isodensity surfaces, mixed NLE or EEQ DRACO conductors."""
+            """Equilibrium Hessian for fixed radii, isodensity or EEQ DRACO conductors."""
             if self.with_solvent.follows_density:
                 from .isodensity_hessian import Hessian
             elif self.with_solvent.nle_source == 'mixed':
                 from .nle_hessian import Hessian
-            else:
+            elif self.with_solvent.radii is not None:
                 from .draco_hessian import Hessian
+            else:
+                from .moist_hessian import Hessian
             return Hessian(self)
 
         TDA = TDHF = TDDFT = CasidaTDDFT = _missing('linear-response TDDFT', where)

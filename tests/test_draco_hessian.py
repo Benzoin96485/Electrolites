@@ -224,7 +224,7 @@ def test_scf_driver_reuses_orbitals_not_old_results():
 def test_unsupported_moist_scf_drivers():
     mol = _mol()
     active = draco.Draco(EXAMPLE, acidity=.1)
-    for kw in ({}, dict(radii=active, cavity='DROP'),
+    for kw in (dict(radii=active, cavity='DROP'),
                dict(radii=active, cavity='ISWIG', method='IEF-PCM'),
                dict(radii=active, cavity='ISWIG', nonelectrostatic=draco._CDS('water')),
                dict(radii=draco.Draco(EXAMPLE, acidity=.1, charges=lambda *a: _eeq.charges(*a)),
