@@ -501,6 +501,11 @@ class GFN:
         from .gfn_electric import response
         return response(self, **options)
 
+    def hyperpolarizability(self, **options):
+        """Static first hyperpolarizability d alpha[i,j] / d F[k] in au."""
+        from .gfn_hyper import analyze
+        return analyze(self, **options).beta
+
     def dipole(self, origin=None):
         """Dipole in e bohr about field_origin or a specified point in bohr."""
         self._check()
