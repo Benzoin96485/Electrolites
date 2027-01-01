@@ -83,7 +83,7 @@ def rejection(folder, exe, key, rejected):
 
 def columns(suffix):
     header = COLUMNS.get(suffix, COLUMNS['pcm'])
-    if suffix in ('iefpcm', 'ssvpe', 'lpb'):
+    if suffix in ('iefpcm', 'ssvpe', 'lpb', 'slic'):
         header += ' surface_charge'
     return header.split()
 
@@ -239,9 +239,14 @@ def point_errors(mf, row, owner=None):
         check('width', surf['charge_exp']-raw[:, 7])
         v, vn = sol._solute(mf.make_rdm1())
         check('potential', host(v)-raw[:, 4])
-        check('weight', host(sol._matrix @ v)-raw[:, 5])
-        if raw.shape[1] == 10:
-            check('apparent', host(sol.model.charges(v, vn))-raw[:, 9])
+        if suffix == 'slic':
+            charge = host(sol.model.charges(v, vn))
+            check('weight', .5*charge-raw[:, 5])
+            check('apparent', charge-raw[:, 9])
+        else:
+            check('weight', host(sol._matrix @ v)-raw[:, 5])
+            if raw.shape[1] == 10:
+                check('apparent', host(sol.model.charges(v, vn))-raw[:, 9])
     return out
 
 
