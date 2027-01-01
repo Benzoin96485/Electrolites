@@ -24,6 +24,7 @@ class Result:
     origin: np.ndarray
     speed: float
     response: sr.Result
+    charges: tuple
 
     @property
     def magnetizability(self):
@@ -122,4 +123,5 @@ def kernel(state, frequency=0., *, atoms=None, damping=0., negative=True, origin
     rot, stat, h, symmetry = sr._jacobian(state, negative, max_memory, out)
     op = _vertices(sys, atoms, zeta, origin)
     r = sr._evaluate(rot, h, stat, symmetry, op, freq, damping, negative, density, fixed_axis)
-    return Result(atoms, zeta, origin, sys.c, r)
+    charges = tuple(int(sys.mol.atom_charge(k)) for k in atoms)
+    return Result(atoms, zeta, origin, sys.c, r, charges)

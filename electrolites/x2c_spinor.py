@@ -277,6 +277,14 @@ class Result:
                       origin=origin, magnetization=magnetization, density=density,
                       fixed_axis=fixed_axis, max_memory=max_memory)
 
+    def spin_spin(self, pairs=None, *, masses=None, magnetization='charge', negative=True,
+                  fixed_axis=False, density=False, max_memory=None):
+        """Indirect nuclear spin-spin couplings in a fixed RKB basis."""
+        from .spinor_ssc import kernel
+        return kernel(self, pairs, masses=masses, magnetization=magnetization,
+                      negative=negative, fixed_axis=fixed_axis, density=density,
+                      max_memory=max_memory)
+
     def velocity(self, frequency=0., *, damping=0., negative=True, origin=None, current='dirac',
                  regularize=True, density=False, fixed_axis=False, max_memory=None):
         """Electric response to c alpha or a projected commutator current."""
