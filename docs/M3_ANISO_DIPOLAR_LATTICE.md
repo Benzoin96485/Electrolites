@@ -5,6 +5,8 @@ point-dipole interactions in a three-dimensional crystal. It gives the
 energy and local fields for cell-periodic moments, complex tensors at
 general wavevectors, linear instabilities and a nonlinear molecular field
 at zero wavevector.
+See [spin waves](M3_ANISO_SPIN_WAVE.md) for periodic exchange, local
+quantum fluctuations and magnetic neutron intensities.
 
 [ORCA 7 POLY_ANISO](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/poly_aniso.html)
 uses `COOR` with declared interacting pairs. The [finite cluster
