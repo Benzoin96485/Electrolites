@@ -232,10 +232,16 @@ register('aniso', 'aniso',
          doc='[I10] SINGLE_ANISO magnetism and principal axes in crystal cells')
 register('soc_phonon', 'soc_phonon',
          doc='[I10] Spin-phonon derivatives of spin-projected unrestricted TDA')
+register('spinor_spectrum', 'spinor_spectrum',
+         doc='[B02, I11] Dirac doublet spectra, signed dipole and quadrupole sum rules and currents.')
 register('spinor_velocity', 'spinor_velocity',
          doc='[B02, I11] Dirac current, commutator, regular and mixed gauges, optional spin constraint.')
+register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
+         doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_magnetocaloric', 'aniso_magnetocaloric',
+         doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_local', 'aniso_local',
          doc='[I10] Local moments, exchange derivatives and intersite thermal response.')
 register('spinor_efg', 'spinor_efg',

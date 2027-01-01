@@ -258,6 +258,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Complex spinor X2C](docs/M6_X2C_SPINOR.md) | `x2c_spinor.solve(mol)`, `x.stability()`, `x.stabilize()` [E] | Dirac–Coulomb HF, unrestricted or paired. CPU/CUDA gradients, dipoles, contact density, EFG and dense local electronic stability. |
 | [Four-component electric response](docs/M6_SPINOR_RESPONSE.md) | `x.response(omega)`, `x.quadratic((u,v))` [E] | Damped dipole response and [first hyperpolarizabilities](docs/M6_SPINOR_QUADRATIC.md) with both Dirac sectors |
 | [Spinor current](docs/M6_SPINOR_VELOCITY.md) | `x.velocity(omega)` [E] | Coupled Dirac and commutator responses, mixed gauges, signed poles and optional spin direction constraint. |
+| [One-electron spectrum](docs/M6_SPINOR_SPECTRUM.md) | `spinor_spectrum.one_electron` [E] | All signed RKB lines, multipoles, scalar moments and regular velocity response. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
@@ -416,6 +417,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [State-following EE-ADC(2) vibrations](docs/M3_ADC_VIBRATION.md) | `adc_vibration.Scanner` [E] | Optimizations and semianalytic Hessians for isolated valence states, IR, isotope shifts and phase-aligned Herzberg–Teller derivatives. |
 | [Local EE-ADC(2) vibronic couplings](docs/M3_ADC_IC.md) | `adc_ic.blocks`, `.lvc`, `.dynamics` [E] | Valence singlets, a selected triplet component and spin-conserving UHF roots. Orbital-label transport with explicit checks on root isolation. |
 | [Full final-state RIXS](docs/M3_ADC_RIXS_FINAL_RESOLVENT.md) | `adc_rixs_final_resolvent.run` [E] | Singlet intermediate and valence propagation, energy-loss and emission axes, spin-adapted ISR. |
+| [UADC(2) final-state RIXS](docs/M3_UADC_RIXS_FINAL_RESOLVENT.md) | `uadc_rixs_final_resolvent.run` [E] | Coherent spin channels in both absorption and emission, with moment checks. |
 | Complete intermediate spaces | `adc_cvs_resolvent.run`, `uadc_cvs_resolvent.run` [E] | All projected [singlet](docs/M3_ADC_CVS_RESOLVENT.md) or [unrestricted](docs/M3_UADC_CVS_RESOLVENT.md) CVS-EE-ADC(2) intermediates for XAS and resonant RIXS. |
 | [Neutral CVS-ADC(2) spin–orbit coupling](docs/M3_ADC_CVS_SOC.md) | `adc_soc.run(mf, ncvs=1)`, `adc_soc_rixs.run` [E] | Core singlets and triplets, [core–valence densities](docs/M3_ADC_CORE_VALENCE.md) and [resonant RIXS](docs/M3_ADC_SOC_RIXS.md) |
 | [EE-ADC(2) spin–orbit coupling](docs/M3_ADC_SOC.md) | `adc_soc.run(mf)`, `.mix`, `.densities` [E] | RHF valence singlet and triplet spin densities, effective SOC, interference, polarized and borrowed intensities |
@@ -553,6 +555,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS and RAS hyperfine gauge corrections](docs/M5_KRAMERS_GAUGE.md) | `kramers.kramers_tensors(si, atoms=[0], gauge_2e=True)` [E] | Opt-in electron-pair contribution from the full transition two-particle density |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Coupled magnetic centers](docs/M3_POLY_ANISO_LOCAL.md) | `aniso_local.Cluster`, `cluster.states()`, `cluster.response()` [E] | Site moments, correlations and exchange derivatives. |
+| [Magnetocaloric response](docs/M3_ANISO_MAGNETOCALORIC.md) | `aniso_magnetocaloric.thermodynamics` [E] | Isothermal entropy and adiabatic temperature changes for single crystals and powders. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
