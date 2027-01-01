@@ -1,4 +1,4 @@
-"""Forward differentiation of a static SvdW-DROP surface.
+"""Forward differentiation of a static SvdW-DROP or CFC-DROP surface.
 
 The reference point and multiplier are the converged solutions from
 drop.project. We implicitly differentiate the bordered projection system
@@ -84,8 +84,71 @@ def _relative(x, centers, atom):
             for k, r in enumerate(x)]
 
 
+def _cfc_level(level, r, shape):
+    """CFC spatial derivatives as nuclear jets, including the pair curvature."""
+    a1, a2 = level.a1, level.a2
+    xyz = np.stack([q.v for q in r], axis=1)
+    shift = level._scale(np.linalg.norm(xyz[:, None]-level.centers, axis=2)/level.radii)
+
+    def atom(k):
+        d = _relative(r, level.centers, k)
+        r2 = _dot(d, d)
+        if np.min(r2.v) < 1.e-16:
+            raise ValueError('CFC projection on a nucleus')
+        inv = r2**-.5
+        unit = [v*inv for v in d]
+        scale = 1./level.radii[k]
+        g = [v*scale for v in unit]
+        h = [[inv*scale*((i == j)-unit[i]*unit[j]) for j in range(i+1)]
+             for i in range(3)] if shape else None
+        return d, scale*r2**.5, g, h
+
+    pd, grad = 0., [0.]*3
+    hess = [[0.]*3 for _ in range(3)]
+    for b, radius in enumerate(level.radii):
+        db, sb, gb, hb = atom(b)
+        u = (a1*(sb-1.)-shift).exp()
+        pd += u
+        for i in range(3):
+            grad[i] += a1*u*gb[i]
+            if shape:
+                for j in range(i+1):
+                    hess[i][j] += a1*u*(hb[i][j]+a1*gb[i]*gb[j])
+        for a in range(b):
+            # Keep only two atoms' nuclear jets live at a time.
+            da, sa, ga, ha = atom(a)
+            inv = 1./(radius*level.radii[a])
+            t = 1.-_dot(da, db)*inv
+            dt = [-(x+y)*inv for x, y in zip(da, db)]
+            dz = [a2*(x+y) for x, y in zip(ga, gb)]
+            e = (a2*(sa+sb-2.)+np.log(level.c)-shift).exp()
+            poly, p1 = t**4, 4.*t**3
+            if shape:
+                p2 = 12.*t**2
+            pd += e*poly
+            for i in range(3):
+                grad[i] += e*(p1*dt[i]+poly*dz[i])
+                if shape:
+                    for j in range(i+1):
+                        d2t = -2.*inv*(i == j)
+                        d2z = a2*(ha[i][j]+hb[i][j])
+                        hess[i][j] += e*(p2*dt[i]*dt[j]+poly*(d2z+dz[i]*dz[j])
+                                         +p1*(d2t+dt[i]*dz[j]+dt[j]*dz[i]))
+
+    scale = -(pd**-1)
+    g = [v*scale for v in grad]
+    if not shape:
+        return -pd.log()-shift, g
+    for i in range(3):
+        for j in range(i+1):
+            hess[i][j] = hess[j][i] = scale*hess[i][j]+g[i]*g[j]
+    return g, hess
+
+
 def _level(level, r, shape=False):
     """S, grad S and optionally grad² S as jets (through fourth spatial order)."""
+    if type(level) is drop.CFC:
+        return _cfc_level(level, r, shape)
     # The common exponential scale is arbitrary. Hold it constant in all
     # derivatives, including the spatial gradient and curvature.
     low = level._radial(np.stack([v.v for v in r], axis=1))[3]
@@ -333,8 +396,8 @@ def _block(surface, idx, global_ids, weights, widths):
 def blocks(surface, max_memory):
     """Keep full anchor families together, including all stationary competitors."""
     level, st = surface._level, surface._state
-    if type(level) is not drop.SvdW:
-        raise NotImplementedError('only static SvdW-DROP projections have second derivatives')
+    if type(level) not in (drop.SvdW, drop.CFC):
+        raise NotImplementedError('only static SvdW-DROP and CFC-DROP projections have second derivatives')
     surface._check_pruning()
     weights, widths, active = _anchors(level, surface['ng'], st['pruning'])
     br = st['branches']

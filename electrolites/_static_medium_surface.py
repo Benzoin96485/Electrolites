@@ -15,7 +15,7 @@ def compatible_static(solvent, load):
     if getattr(solvent, 'esp', None) == 'ri':
         raise NotImplementedError('MOIST ESP ri supports first nuclear derivatives, not Hessians')
     if (not isinstance(solvent, moist._Continuum) or solvent.follows_density
-            or solvent.surface_discretization_method not in ('DROP', 'ISWIG', 'SWIG')
+            or solvent.surface_discretization_method not in ('DROP', 'CFC-DROP', 'ISWIG', 'SWIG')
             or solvent.radii is not None or solvent.frozen
             or not solvent.equilibrium_solvation or callable(solvent.nonelectrostatic)):
         raise NotImplementedError('equilibrium MOIST with fixed radii and native terms required')
@@ -28,7 +28,7 @@ def compatible_static(solvent, load):
 
 
 class StaticResponse(contour.SurfaceResponse):
-    """SvdW projections or switched spherical quadrature at fixed radii."""
+    """SvdW and CFC projections or switched spherical quadrature at fixed radii."""
 
     def __init__(self, mol, surface, fields, max_memory, *, compact=False):
         if compact:
@@ -46,7 +46,7 @@ class StaticResponse(contour.SurfaceResponse):
         self.jacobian = {key: np.zeros(y.shape+(size,)) for key, y in fields.items()}
         if type(surface) is drop.Spheres:
             self._spheres(fields, room)
-        elif type(surface) is drop.Surface and type(surface._level) is drop.SvdW:
+        elif type(surface) is drop.Surface and type(surface._level) in (drop.SvdW, drop.CFC):
             self._projections(fields, room)
         else:
             raise TypeError('expected fixed-radius DROP or switched spheres')

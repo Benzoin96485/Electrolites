@@ -1,4 +1,4 @@
-"""SvdW-DROP: a smooth molecular cavity from projected Lebedev points.
+"""SvdW-DROP and CFC-DROP: smooth molecular cavities from projected Lebedev points.
 
 The Lebedev points of the atomic spheres (anchors) are projected onto the
 nearest points of a smooth van der Waals level set S(r) = 0. Areas follow from
@@ -18,6 +18,8 @@ from pyscf.solvent.grad.pcm import get_dF_dA
 from pyscf.solvent.pcm import XI, gen_surface, modified_Bondi
 from scipy.spatial import cKDTree
 from scipy.special import erf, erfc
+
+from ._cfc import CFC, options as _cfc_options
 
 #: numbers per array in one block of points times atoms
 BLOCK = 2_000_000
@@ -82,8 +84,8 @@ def _pruning(wleb_prune, drop_tolerance, scheme, cavity='DROP'):
     if (isinstance(wleb_prune, (bool, np.bool_))
             or not isinstance(wleb_prune, (int, np.integer)) or wleb_prune not in range(6)):
         raise ValueError('wleb_prune must be an integer from 0 to 5')
-    if cavity.upper() not in ('DROP', 'ISODENSITY') or scheme != 'ORCA7':
-        raise ValueError('wleb_prune requires the ORCA7 scheme on DROP or ISODENSITY')
+    if cavity.upper() not in ('DROP', 'CFC-DROP', 'ISODENSITY') or scheme != 'ORCA7':
+        raise ValueError('wleb_prune requires the ORCA7 scheme on DROP, CFC-DROP or ISODENSITY')
     if wleb_prune:
         if drop_tolerance is not None:
             raise ValueError('drop_tolerance only sets the cutoff for wleb_prune=0')
@@ -290,6 +292,13 @@ def _lattice(level, spacing):
     lo = (level.centers-level.radii[:, None]).min(axis=0)-level.bulge-2.*spacing
     hi = (level.centers+level.radii[:, None]).max(axis=0)+level.bulge+2.*spacing
     mid = level.centers.mean(axis=0)
+    if type(level) is CFC:
+        # Arbitrarily shallow CFC exponents may place the outer sheet far
+        # from the spheres. Check the mesh allocation before constructing it.
+        from pyscf import lib
+        counts = np.ceil((hi-mid)/spacing)-np.floor((lo-mid)/spacing)+1.
+        if 6*8*np.prod(counts) > lib.param.MAX_MEMORY*1.e6:
+            raise MemoryError('CFC seed lattice exceeds the PySCF memory budget')
     # The lattice is tied to the centroid, so that it moves with the molecule.
     axes = [m+spacing*(np.arange(np.floor((a-m)/spacing), np.ceil((b-m)/spacing)+1)+.137)
             for a, b, m in zip(lo, hi, mid)]
@@ -928,12 +937,14 @@ def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
                  radii=None, scheme=None, dm=None, rho0=None, xp=np,
                  width_table='jcp2005', switch_cutoff=None, wleb_prune=None, drop_tolerance=None,
-                 cut_f=None, cut_a=None):
-    """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
+                 cut_f=None, cut_a=None, cfc=None):
+    """Build DROP, CFC-DROP, ISODENSITY, ISWIG or SWIG.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
     modified Bondi radii of PySCF plus ``probe`` (Angstrom).
-    radii : one radius per atom (bohr) instead, for DROP and ISWIG.
+    radii : one radius per atom (bohr) instead, for DROP, CFC-DROP and ISWIG.
+    cfc : optional mapping of a1, a2, c or a triple for CFC-DROP. This
+        surface defaults to scheme='ORCA7' and wleb_prune=2.
     cut_f, cut_a : explicit MOIST iSwiG screening, as in ``spheres``.
     scheme : as in ``build``, 'DROP' by default.
     dm, rho0, xp : for ISODENSITY, the total AO density, the density of the surface in
@@ -945,14 +956,17 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         raise NotImplementedError('ghost atoms have no cavity radius')
     if table is None:
         table = scale*modified_Bondi+probe/tables.BOHR
-    method = method.upper()
+    method, cfc, scheme, wleb_prune = _cfc_options(method, cfc, blend, scheme, wleb_prune)
     _pruning(wleb_prune, drop_tolerance, scheme, method)
     cut_f, cut_a = _iswig_cutoffs(cut_f, cut_a, method=method, radii=radii)
     if (width_table != 'jcp2005' or switch_cutoff is not None) and (
             method != 'ISWIG' or radii is None):
         raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
-    if method == 'DROP':
+    if method in ('DROP', 'CFC-DROP'):
         rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
+        if method == 'CFC-DROP':
+            return project(CFC(mol.atom_coords(), rad, *cfc), points, scheme=scheme,
+                           wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
         return build(mol.atom_coords(), rad, points, scheme=scheme or 'DROP',
                      wleb_prune=wleb_prune, drop_tolerance=drop_tolerance,
                      **({'blend': blend} if blend else {}))
@@ -966,7 +980,7 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
                                 scheme=scheme or 'DROP', xp=xp,
                                 wleb_prune=wleb_prune, drop_tolerance=drop_tolerance)
     if method not in ('ISWIG', 'SWIG'):
-        raise ValueError("the surface must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
+        raise ValueError("the surface must be 'DROP', 'CFC-DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
     if blend is not None:
         raise ValueError('only the DROP surface has a blend')
     if scheme is not None:
