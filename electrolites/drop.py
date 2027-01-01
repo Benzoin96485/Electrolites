@@ -8,6 +8,7 @@ turns derivatives with respect to these into nuclear derivatives.
 Equations: ``docs/M3_MOIST.md``.
 """
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 from pyscf.data import radii as tables
@@ -16,7 +17,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent.grad.pcm import get_dF_dA
 from pyscf.solvent.pcm import XI, gen_surface, modified_Bondi
 from scipy.spatial import cKDTree
-from scipy.special import erf
+from scipy.special import erf, erfc
 
 #: numbers per array in one block of points times atoms
 BLOCK = 2_000_000
@@ -398,13 +399,29 @@ def _softmax(phi, g, tau):
     return (g*soft, (g*soft)[:, :, None]*(soft[:, None]-eye)/tau, soft[:, :, None]*eye)
 
 
-def _switch(xi, radii, rho, own):
+def _iswig_cutoffs(cut_f, cut_a, *, method='ISWIG', radii=None):
+    """Select the explicit MOIST policy independently of PySCF and DRACO."""
+    if cut_f is None and cut_a is None:
+        return None, None
+    if method.upper() != 'ISWIG' or radii is not None:
+        raise ValueError('cut_f and cut_a require fixed-radius ISWIG')
+    values = (1.e-10 if cut_f is None else cut_f, 0. if cut_a is None else cut_a)
+    for x in values:
+        if isinstance(x, (bool, np.bool_)) or not isinstance(x, Real) or not np.isfinite(x):
+            raise ValueError('cut_f and cut_a must be finite real numbers')
+    f, a = map(float, values)
+    if not 0. < f < 1. or a < 0.:
+        raise ValueError('ISWIG requires 0 < cut_f < 1 and cut_a >= 0')
+    return f, a
+
+
+def _switch(xi, radii, rho, own, *, stable=False):
     """Logarithmic derivatives of the iSwiG factors of points and spheres.
 
     Returns those with respect to the radius, the distance and the exponent.
     """
     m, p = xi*(radii-rho), xi*(radii+rho)
-    fac = 1.-.5*(erf(m)+erf(p))
+    fac = .5*(erfc(m)+erfc(p)) if stable else 1.-.5*(erf(m)+erf(p))
     fac = np.where(own | (fac <= 0.), np.inf, fac)*np.sqrt(np.pi)
     a, b = np.exp(-m*m), np.exp(-p*p)
     return -xi*(a+b)/fac, xi*(a-b)/fac, -((radii-rho)*a+(radii+rho)*b)/fac
@@ -442,10 +459,30 @@ class Spheres(dict):
                 curvature=None, radii=True):
         """Derivatives for the atoms (atoms, 3) and, if asked for, for the radii (atoms,)."""
         out = np.zeros_like(self['atom_coords'])
+        if self.get('cutoff_margin', np.inf) <= 1.e-6:
+            raise ValueError('ISWIG surface point selection is at a hard cutoff')
         if coords is not None:
             for a, (i, j) in enumerate(self['gslice_by_atom']):
                 out[a] += coords[i:j].sum(axis=0)
-        if area is not None or switch is not None:
+        if 'cut_f' in self and (area is not None or switch is not None):
+            # A retained pair can be much smaller than machine epsilon.
+            # Contract log derivatives formed with erfc, without dividing
+            # by a difference of erf values rounded to one.
+            weight = np.zeros_like(self['area'])
+            if area is not None:
+                weight += area*self['area']
+            if switch is not None:
+                weight += switch*self['switch_fun']
+            for a, (i, j) in enumerate(self['gslice_by_atom']):
+                d = self['grid_coords'][i:j, None]-self['atom_coords']
+                rho = np.linalg.norm(d, axis=2)
+                _, slope, _ = _switch(self['charge_exp'][i:j, None], self['R_J'], rho,
+                                      np.arange(len(out)) == a, stable=True)
+                slope = np.divide(slope, rho, out=np.zeros_like(rho), where=rho > 0.)
+                w = np.einsum('g,ga,gax->ax', weight[i:j], slope, d)
+                out -= w
+                out[a] += w.sum(axis=0)
+        elif area is not None or switch is not None:
             f1, a1 = get_dF_dA(self, self['method'])
             if area is not None:
                 out += np.einsum('g,gax->ax', area, a1)
@@ -468,11 +505,13 @@ class Spheres(dict):
             u, x = self['norm_vec'][i:j], xi[i:j, None]
             d = self['grid_coords'][i:j, None]-centers
             rho = np.linalg.norm(d, axis=2)
-            log, slope, width = _switch(x, rad, rho, np.arange(len(rad)) == a)
+            log, slope, width = _switch(x, rad, rho, np.arange(len(rad)) == a,
+                                        stable='cut_f' in self)
             w = weight[i:j, None]
             out += (w*log).sum(axis=0)
             # The own radius moves the point and changes the Gaussian width.
-            along = np.einsum('gx,gax->ga', u, d)/rho
+            along = np.divide(np.einsum('gx,gax->ga', u, d), rho,
+                              out=np.zeros_like(rho), where=rho > 0.)
             out[a] += (w*(slope*along-width*x/rad[a])).sum()
             out[a] += (2.*area[i:j]*self['area'][i:j]-exponent[i:j]*xi[i:j]
                        -curvature[i:j]/rad[a]).sum()/rad[a]
@@ -627,7 +666,7 @@ class Surface(Spheres):
 
 
 def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=False,
-             pruning=None, info=None):
+             pruning=None, info=None, cut_f=None, cut_a=None):
     """Lebedev points of all spheres with their switching factors."""
     natm, ng = len(level.radii), len(sphere)
     owner = np.repeat(np.arange(natm), ng)
@@ -645,13 +684,20 @@ def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=
     for b in level._blocks(len(a), 4):
         rho = np.linalg.norm(a[b, None]-level.centers, axis=2)
         x = xi[b, None]
-        fac = 1.-.5*(erf(x*(level.radii-rho))+erf(x*(level.radii+rho)))
+        u1, u2 = x*(level.radii-rho), x*(level.radii+rho)
+        fac = .5*(erfc(u1)+erfc(u2)) if cut_f is not None else 1.-.5*(erf(u1)+erf(u2))
         fac[owner[b, None] == np.arange(natm)] = 1.
         f[b] = np.maximum(fac, 0.).prod(axis=1)
     cutoff = CUTOFF if pruning is None else pruning.threshold(rad)
-    keep = f*w0 > cutoff if switch_cutoff is None else f >= switch_cutoff
+    if cut_f is not None:
+        value, threshold = (f*w0, cut_a) if cut_a > 0. else (f, cut_f)
+        keep = value > threshold
+        info.update(cut_f=cut_f, cut_a=cut_a,
+                    cutoff_margin=float(np.min(np.abs(value-threshold))/threshold))
+    else:
+        keep = f*w0 > cutoff if switch_cutoff is None else f >= switch_cutoff
     index = np.flatnonzero(keep)
-    if audit or info is not None:
+    if cut_f is None and (audit or info is not None):
         # Include rejected anchors when assessing proximity to a hard cutoff.
         value, threshold = (f*w0, cutoff) if switch_cutoff is None else (f, switch_cutoff)
         margin = float((np.abs(value-threshold)/threshold).min())
@@ -849,12 +895,25 @@ def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP',
     return surface
 
 
-def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=None):
-    """iSwiG spheres of any centers and radii (bohr), in the format of PySCF."""
+def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=None,
+            cut_f=None, cut_a=None):
+    """iSwiG spheres with optional MOIST screening of the complete product.
+
+    A positive cut_a (bohr²) takes priority over the dimensionless cut_f.
+    Pass cut_a=0 for the MOIST default cut_f of 1.e-10. Omitting both
+    retains the original area screening for spheres with explicit radii.
+    """
     centers, radii = checked(centers, radii)
-    _, owner, u, a, w0, xi, f = _anchors(
+    cut_f, cut_a = _iswig_cutoffs(cut_f, cut_a)
+    info = {}
+    if cut_f is not None and (width_table != 'jcp2005' or switch_cutoff is not None):
+        raise ValueError('MOIST cutoffs are incompatible with DRACO width and switch controls')
+    index, owner, u, a, w0, xi, f = _anchors(
         SvdW(centers, radii), gen_grid.MakeAngularGrid(points),
-        width_table=width_table, switch_cutoff=switch_cutoff)
+        width_table=width_table, switch_cutoff=switch_cutoff, cut_f=cut_f, cut_a=cut_a,
+        info=info if cut_f is not None else None)
+    if cut_f is not None:
+        info['raw_index'] = index
     if not len(owner):
         raise ValueError('switch cutoff removed the entire surface')
     ends = np.searchsorted(owner, np.arange(len(centers)+1))
@@ -863,17 +922,19 @@ def spheres(centers, radii, points=302, *, width_table='jcp2005', switch_cutoff=
         ng=points, gslice_by_atom=[[i, j] for i, j in zip(ends[:-1], ends[1:])], grid_coords=a,
         norm_vec=u, area=w0*f, geometric_area=w0, switch_fun=f, charge_exp=xi, R_vdw=rad,
         weights=w0/rad**2, mean_curvature=1./rad, atom_coords=centers, R_J=radii,
-        method='ISWIG')
+        method='ISWIG', **info)
 
 
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
                  radii=None, scheme=None, dm=None, rho0=None, xp=np,
-                 width_table='jcp2005', switch_cutoff=None, wleb_prune=None, drop_tolerance=None):
+                 width_table='jcp2005', switch_cutoff=None, wleb_prune=None, drop_tolerance=None,
+                 cut_f=None, cut_a=None):
     """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
     modified Bondi radii of PySCF plus ``probe`` (Angstrom).
     radii : one radius per atom (bohr) instead, for DROP and ISWIG.
+    cut_f, cut_a : explicit MOIST iSwiG screening, as in ``spheres``.
     scheme : as in ``build``, 'DROP' by default.
     dm, rho0, xp : for ISODENSITY, the total AO density, the density of the surface in
         atomic units (default 0.001) and the array module for the orbitals.
@@ -886,6 +947,7 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         table = scale*modified_Bondi+probe/tables.BOHR
     method = method.upper()
     _pruning(wleb_prune, drop_tolerance, scheme, method)
+    cut_f, cut_a = _iswig_cutoffs(cut_f, cut_a, method=method, radii=radii)
     if (width_table != 'jcp2005' or switch_cutoff is not None) and (
             method != 'ISWIG' or radii is None):
         raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
@@ -914,6 +976,9 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
             raise NotImplementedError('radii per atom need the DROP or ISWIG surface')
         return spheres(mol.atom_coords(), radii, points, width_table=width_table,
                        switch_cutoff=switch_cutoff)
+    if cut_f is not None:
+        rad = [table[nuclear_charge(e)] for e in mol.elements]
+        return spheres(mol.atom_coords(), rad, points, cut_f=cut_f, cut_a=cut_a)
     out = Spheres(gen_surface(mol, ng=points, rad=table, surface_discretization_method=method))
     out.update(method=method, mean_curvature=1./out['R_vdw'],
                geometric_area=out['weights']*out['R_vdw']**2)
