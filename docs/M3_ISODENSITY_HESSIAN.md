@@ -286,7 +286,10 @@ integrals and the explicit nuclear term.
   these checks cannot certify that a search found every minimum.
 * Generic `gen_response`, stability, Newton SCF and TDDFT on this
   cavity remain outside this interface. The coupled solve uses one
-  kernel evaluated at a verified equilibrium density.
+  kernel evaluated at a verified equilibrium density. The
+  [static electric driver](M3_ISODENSITY_ELECTRIC.md) reuses this kernel
+  for multipoles and moving-surface response. Its Raman and first
+  hyperpolarizability calculations difference the cubic medium terms.
 
 ### Independent numerical derivative
 
