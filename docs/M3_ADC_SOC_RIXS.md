@@ -288,3 +288,48 @@ emitted-energy cubed factors, by the mean triplet weights within
 each final group and divide by the total unbroadened intensity.
 This diagnostic covers all selected final states and depends on the
 choice of spin-free projector. The observable is the coherent map.
+
+The CPU results below give the lowest intermediate energy in eV
+and the two integrated areas in $a_0^2$. The triplet column reports
+the diagnostic above. Each root count applies separately to the
+singlet and triplet parents.
+
+| Core roots | SOC scale | Lowest pole | Total area | Interference area | Triplet fraction |
+|---:|---:|---:|---:|---:|---:|
+| 3 | 0 | 169.033619 | 1.76010e−8 | −1.09013e−10 | 0 |
+| 6 | 0 | 169.033619 | 4.18301e−8 | −3.71901e−9 | 0 |
+| 9 | 0 | 169.033619 | 4.18293e−8 | −3.72058e−9 | 0 |
+| 3 | 1 | 168.732950 | 7.50552e−8 | −1.03929e−8 | 0.519582 |
+| 6 | 1 | 168.724605 | 1.30797e−7 | +1.56992e−9 | 0.369546 |
+| 9 | 1 | 168.724602 | 1.30694e−7 | +1.64534e−9 | 0.369043 |
+
+With SOC, enlarging the core window from three to six shifts the
+first pole by only 0.00834 eV, yet the area grows by 74% and the
+interference changes sign. The map maximum moves from (170.00, 8.30)
+to (169.40, 10.45) eV in incident and loss coordinates. Going from
+six to nine roots changes the area by 0.079% and leaves the peak
+on the same grid point. The interference area still changes by 4.8%.
+These comparisons probe the intermediate window at a fixed valence
+cutoff, basis and lifetime. A converged first pole alone provides
+little information about the accuracy of a scattering map.
+
+## Numerical checks
+
+Across the six pairs of CPU and A100 maps, the maximum absolute
+difference over total, direct and interference divided by the peak
+of the corresponding CPU total was below 1.56e−9. The SOC ground
+shift was −0.00011459 eV in all three coupled calculations.
+
+The independent controls gave the following maximum absolute
+errors. Tensor and map errors are relative to the corresponding
+reference peak. Each row covers both CPU and A100 calculations.
+
+| Reference | Cases per backend | Spin-free energy (hartree) | Signed dipole (a.u.) | Complex tensor | Photon map |
+|---|---:|---:|---:|---:|---:|
+| Occupation determinants | 6 | 1.48e−13 | 4.62e−14 | 1.06e−12 | 7.01e−12 |
+| adcc 0.17.0 | 4 | 5.05e−13 | 6.23e−11 | 3.46e−10 | 1.24e−9 |
+
+The inelastic-only tensor obeyed the same bounds after separate
+normalization. In Ar the odd-parity amplitude stayed below 1e−15
+in atomic units. The sum of the triplet residues vanished to within
+1e−17. Both tests retain an elastic amplitude above 0.1.
