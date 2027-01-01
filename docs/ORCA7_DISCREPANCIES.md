@@ -5034,3 +5034,28 @@ run. All measurements here use the six-root jobs detailed there.
 The native `DoSOC` input checks on a triplet reference are a separate
 limitation. No ORCA spin-mixed spectrum was inferred from a rejected
 input. The SOC and dipole controls use explicit determinants.
+
+## SINGLE_ANISO crystal axes and finite-field susceptibility
+
+In [two ABCC pairs](M3_ANISO_ABCC_ORCA.md), H₂O⁺ and an isolated CoCl₄²⁻
+ion at its experimental triclinic geometry, ORCA 7.0.0 exited 0 with the
+normal termination banner on both sides. The utility completed only
+without ABCC. With ABCC the Linux AVX2 build raised SIGSEGV after the
+Cartesian magnetic axes and a standalone replay returned 139.
+The electronic data were byte-identical within each pair. The
+[crystal-axis checks](M3_ANISO_CRYSTAL_AXES.md) compare the available
+Cartesian g and D tables and independently verify the cell conversion.
+No native comparison of the fractional sites was possible.
+
+[XFIE controls](M3_ANISO_XFIE.md#what-orca-700-prints) identify the
+reported diagonal entries as longitudinal measurements along three
+separate Cartesian bias directions. For CoH₂ at 5 K and 3 T, rotating
+the geometry by 45° changes the native differential χT from 0.395021
+to 0.730199 cm³ K/mol. Independent powder integration gives 0.713859
+for both to six decimals. The manual specifies the differential and
+ratio observables and leaves the orientation rule open. With zJ = 0,
+three-axis averages reproduce both columns within 2e−7 relative across
+21 rows. The [finite zJ diagnostic](M3_ANISO_XFIE.md#intermolecular-feedback-diagnostic)
+finds different spin-feedback behavior in the zero- and finite-field
+columns. For TINT requests of 3, 5 and 7 temperatures, headings say
+4, 6 and 8 respectively and the tables have the requested row counts.

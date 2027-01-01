@@ -34,7 +34,12 @@ print(aniso.blocking_barrier(m, [2, 2, 2, 2]).reversal())
 ```
 
 Energies, couplings and $`zJ`$ are in cm⁻¹, fields in T, temperatures in K,
-moments in $`\mu_B`$, positions in bohr, susceptibilities in cgs cm³/mol.
+moments in $`\mu_B`$, cluster positions in bohr, susceptibilities in cgs cm³/mol.
+
+[Crystallographic axes](M3_ANISO_CRYSTAL_AXES.md) use cell lengths in Å
+and a fractional center. Pass a pseudospin or its ZFS result to
+`aniso.crystal_axes` for magnetic or anisotropy lines in the crystal.
+The result identifies degenerate subspaces and their metric projectors.
 
 ### Pseudospin
 
@@ -160,6 +165,12 @@ A positive $`zJ`$ that orders the spins at the given state raises an error.
 Below the ordering temperature a field selects one branch. `powder` averages
 $`\mathbf n\cdot\mathbf M(B\mathbf n)`$ and its field derivative on a Lebedev
 grid. Increase `order` to check convergence.
+
+For [finite-field susceptibility](M3_ANISO_XFIE.md),
+`field_susceptibility` gives both the longitudinal differential
+and the magnetization-to-field ratio. It separates a single bias
+direction, a powder and the three-axis mean found in the ORCA 7
+XFIE output. The fixed-bias trace from `chi_t` is distinct at finite field.
 
 ### Blocking barrier
 
@@ -321,8 +332,7 @@ and run `python -m benchmarks.aniso --ito DIR` from the repository root.
   exchange beyond bilinear products of local vector operators.
 - The local states of a cluster do not respond to the neighbors. For orbital
   momenta give each center its own origin.
-- Not included: rotation of axes to crystallographic abc coordinates, plots,
-  and fits to magnetization data.
+- Plotting and fits to magnetization data are outside this module.
 - Not tested: complete lanthanide complexes with ligands, more than three
   centers, large product spaces (24 states in the tests), and comparison with experiment.
 
