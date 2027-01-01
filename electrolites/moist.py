@@ -963,7 +963,7 @@ def _mixin(base):
         x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
 
         def Hessian(self):
-            """Equilibrium Hessian for fixed radii, isodensity or EEQ DRACO conductors."""
+            """Equilibrium Hessian for fixed radii, isodensity or native DRACO conductors."""
             if self.with_solvent.follows_density:
                 from .isodensity_hessian import Hessian
             elif self.with_solvent.nle_source == 'mixed':

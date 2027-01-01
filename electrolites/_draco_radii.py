@@ -1,9 +1,9 @@
-"""Second nuclear response of EEQ DRACO radii in bohr."""
+"""Second nuclear response of native EEQ and CEH DRACO radii in bohr."""
 import numpy as np
 from pyscf.data.elements import charge as nuclear_charge
 from scipy.linalg import lu_factor, lu_solve
 
-from . import _eeq, draco
+from . import _eeq, ceh, draco
 
 
 def _pair_gradient(unit, slope):
@@ -70,13 +70,16 @@ def _charges(z, r, unit, charge):
 
 def derivatives(mol, provider):
     """Return charges and radii and their first and second Cartesian derivatives."""
-    if type(provider) is not draco.Draco or provider.charges is not _eeq.charges:
-        raise NotImplementedError('analytic radius response requires native EEQ DRACO')
+    if type(provider) is not draco.Draco or not provider._analytic_response:
+        raise NotImplementedError('analytic radius response requires native EEQ or CEH DRACO')
     radii = provider(mol)[0]  # includes the oxygen term and validates the parameter set
     z = np.array([nuclear_charge(e) for e in mol.elements])
     d, r = _eeq._pairs(mol.atom_coords())
     unit = d/r[..., None]
-    q, q1, q2 = _charges(z, r, unit, mol.charge)
+    if provider.charges is ceh.charges:
+        q, q1, q2 = ceh.derivatives(z, mol.atom_coords(), mol.charge, spin=mol.spin)
+    else:
+        q, q1, q2 = _charges(z, r, unit, mol.charge)
     f, f1, f2 = _eeq._count(z, r, 'exp', second=True)
     cn, cn1 = f.sum(axis=1), _pair_gradient(unit, f1).sum(axis=1)
     cn2 = _sum_hessian(unit, r, f1, f2)

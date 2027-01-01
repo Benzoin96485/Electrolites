@@ -3,7 +3,7 @@ import warnings
 
 import numpy as np
 
-from . import _draco_integrals, _draco_response, _draco_surface, _eeq, draco, moist
+from . import _draco_integrals, _draco_response, _draco_surface, draco, moist
 from ._equilibrium_hessian import (EquilibriumHessian, _differentiate, _dipole, _gradient,
                                    _overlap, canonical, displace, finish, orbitals, validate)
 
@@ -22,8 +22,8 @@ def _reference(source, method):
     if method == 'response':
         if s.surface_discretization_method != 'ISWIG':
             raise NotImplementedError("analytic DRACO requires iSwiG spheres, use method='gradient'")
-        if type(s.radii) is not draco.Draco or s.radii.charges is not _eeq.charges:
-            raise NotImplementedError("analytic radii require native EEQ, use method='gradient'")
+        if type(s.radii) is not draco.Draco or not s.radii._analytic_response:
+            raise NotImplementedError("analytic radii require native EEQ or CEH, use method='gradient'")
     if any(cls.__name__ in ('ROHF', 'ROKS') for cls in type(source).__mro__):
         raise NotImplementedError('use RHF, UHF, RKS or UKS for a DRACO Hessian')
     if (source.do_disp() or getattr(source, 'with_x2c', None) is not None
@@ -103,7 +103,7 @@ def analyze(mf, *, method='response', step=.001, order=2, strict_surface=True,
             response_tol=1.e-9, max_cycle=80, level_shift=0.):
     """Equilibrium Hessian (Eh/bohr²) and solute dipole derivative (e).
 
-    method='response' differentiates native EEQ iSwiG electrostatics and
+    method='response' differentiates native EEQ or CEH iSwiG electrostatics and
     solves CPHF/CPKS. If SMD CDS is present only its geometry gradient
     is differenced. method='gradient' instead reoptimizes all displaced
     densities, including for DROP and external charge/radius providers.
@@ -144,14 +144,14 @@ def vibrational(mf, *, mass=None, cutoff=0., **kwargs):
 def _require_analytic(mf):
     s = getattr(mf, 'with_solvent', None)
     if (not isinstance(s, moist._Continuum) or s.frozen
-            or type(s.radii) is not draco.Draco or s.radii.charges is not _eeq.charges
+            or type(s.radii) is not draco.Draco or not s.radii._analytic_response
             or s.method not in ('C-PCM', 'COSMO') or s.surface_discretization_method != 'ISWIG'
             or s.nonelectrostatic is not None):
-        raise NotImplementedError('the analytic MOIST Hessian requires EEQ DRACO iSwiG '
+        raise NotImplementedError('the analytic MOIST Hessian requires native EEQ DRACO or CEH DRACO iSwiG '
                                   'C-PCM or COSMO without nonelectrostatic corrections')
 
 
 class Hessian(EquilibriumHessian):
-    """Analytic EEQ DRACO interface. Both backends return NumPy arrays."""
+    """Analytic EEQ and CEH DRACO interface. Both backends return NumPy arrays."""
     require = staticmethod(_require_analytic)
     analyze = staticmethod(analyze)
