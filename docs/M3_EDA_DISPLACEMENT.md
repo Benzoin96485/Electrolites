@@ -94,8 +94,8 @@ constructs angular weights and locates crossings. With a CuPy density,
 AO contractions and the normal integrals run on the GPU. The returned
 profiles are NumPy arrays. The operator uses real Gaussian molecular AOs
 in Cartesian or spherical form. ECP calculations include explicit
-electrons only. A relativistic picture-change transformation is outside
-this operator.
+electrons only. Use [four-component plane integrals](M6_SPINOR_DISPLACEMENT.md) for
+electronic densities in a spinor basis.
 
 ## Native density check
 
