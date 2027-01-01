@@ -328,3 +328,29 @@ do
 done
 python -m benchmarks.aniso_hyperfine_epr --collect DIR
 ```
+
+## Hyperfine data from a Dirac doublet
+
+Supply the same [magnetic isotope records](M3_NUCLEAR_ISOTOPES.md)
+to both steps. The hyperfine tensor already contains its signed nuclear
+factor. Reusing the records checks its label and scale and supplies the
+spin and nuclear Zeeman term.
+
+```python
+from pyscf import gto
+from electrolites import nuclear_isotopes as ni, spinor_doublet
+from electrolites import aniso_hyperfine_epr as hf
+
+mol = gto.M(atom='H 0 0 0', spin=1, basis='def2-svp', verbose=0)
+sites = ni.select(mol, {0: 2})
+doublet = spinor_doublet.one_electron(mol, g_factors=sites)
+model = hf.from_doublet(doublet, sites)
+print(model.model.energies_cm)
+```
+
+For a coupled multiplet, pass `efg=records` to include the quadrupole
+interaction from an EFG calculation in the same laboratory frame.
+Each nucleus of spin one or higher then requires a Cartesian `V`.
+The signed Q comes from `sites`. Omitting `efg` leaves out this
+interaction. The order of nuclear probes follows `sites` with
+spin-zero sites omitted. Supply at least one magnetic nucleus.

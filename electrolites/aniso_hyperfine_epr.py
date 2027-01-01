@@ -169,3 +169,46 @@ def from_states(model, nuclei, *, max_states=512):
     dims = _dimensions(len(model.energies_cm), nuclei, max_states)
     operators = (aniso._vector(x.a_mhz, dims[0], 'A') for x in nuclei)
     return _joint(np.diag(model.energies_cm), model.spin, model.moment, nuclei, dims, operators)
+
+
+def from_doublet(doublet, sites, *, efg=None, max_states=512):
+    """Build a coupled EPR model from an isotope-resolved Dirac doublet.
+
+    Pass the same atom-to-Isotope mapping to the doublet's g_factors.
+    Nuclear probes follow the insertion order of sites, omitting spin-zero
+    nuclei. To include quadrupole interactions, pass a list of EFG records
+    with a Cartesian V for each selected site of spin one or higher.
+    """
+    from collections.abc import Mapping
+    from .nuclear_isotopes import Isotope
+    from .spinor_doublet import Doublet
+
+    if not isinstance(doublet, Doublet):
+        raise TypeError('expected a spinor_doublet.Doublet')
+    if not isinstance(sites, Mapping):
+        raise TypeError('sites must map atom indices to Isotope records')
+    fields = {}
+    if efg is not None:
+        for row in efg:
+            if row['atom'] in fields:
+                raise ValueError('duplicate atom in EFG records')
+            fields[row['atom']] = row['V']
+    by_atom = {h.atom: h for h in doublet.hyperfine}
+    nuclei = []
+    for k, site in sites.items():
+        if not isinstance(site, Isotope):
+            raise TypeError('expected Isotope records')
+        if not isinstance(k, (int, np.integer)) or isinstance(k, bool) or k not in by_atom:
+            raise ValueError(f'no hyperfine record for site {k}')
+        h = by_atom[k]
+        if h.isotope != site.A or h.g_n != site.g_N:
+            raise ValueError(f'inconsistent isotope at site {k}. Pass sites to g_factors.')
+        if site.I == 0:
+            continue
+        q = None
+        if efg is not None and site.I >= 1.:
+            if site.Q is None or k not in fields:
+                raise ValueError(f'need a signed Q and field gradient for site {k}')
+            q = quadrupole_from_efg(site.I, fields[k], site.Q)
+        nuclei.append(Nucleus(site.I, site.g_N, h.A, q))
+    return from_tensors(.5, nuclei, g=doublet.g, max_states=max_states)
