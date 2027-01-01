@@ -232,14 +232,13 @@ def _project(es, eris, channels, both, nroots, adc):
     return result
 
 
-def _integrals(adc, ao2mo, restricted):
-    """Transform only blocks needed by the strict ADC(2) secular problem.
+def _integrals(adc, ao2mo, restricted, *, full_moments=False):
+    """Transform the secular blocks and optionally the EE moment ladder.
 
-    In PySCF the EE ground-to-excited moments trigger a four-virtual
-    transform. This private core solve uses no ground-to-excited moments.
-    Its MP amplitudes were already supplied by the full valence solve.
+    Mixed-state CVS projection already has the valence MP amplitudes.
+    Ground-state polarizability needs the second-order doubles as well.
     """
-    adc.approx_trans_moments = True
+    adc.approx_trans_moments = not full_moments
     if adc.with_df is not None:
         return ao2mo.transform_integrals_df(adc)
     n = max(_tuple(adc._nmo, restricted))
