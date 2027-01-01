@@ -9,6 +9,8 @@ analysis](M3_ADC_OPS.md), [spin configuration tables](M3_ADC_CONFIGURATIONS.md),
 or [RHF](M3_RADC_GRAD.md) and [UHF derivatives](M3_UADC_GRAD.md).
 The [CVS vibrational scanner](M3_ADC_CVS_VIBRATION.md) recomputes and
 tracks a checked core window at each nuclear displacement.
+For [ground-state polarizabilities and dispersion](M3_ADC_POLARIZABILITY.md)
+the shifted equations work directly from an RHF reference.
 Its [quadratic model](M3_ADC_CVS_QUADRATIC.md) resolves directional
 curvatures of individual branches within that window.
 Choose [CIS-guided Davidson](M3_ADC_CIS_UPDATE.md) with `solver="davidson"`
