@@ -107,11 +107,11 @@ def settings(case):
     return kw
 
 
-def _record(folder, key, exe):
-    c, path = CASES[key], folder/key
+def _record(folder, key, exe, cases=CASES):
+    c, path = cases[key], folder/key
     text = _run(path, c, exe)
     label = {'iefpcm': 'IEF-PCM', 'ssvpe': 'SS(V)PE', 'dpcm-original': 'DPCM (ORIGINAL)'}.get(
-        c.model, METHODS[c.model])
+        c.model, METHODS.get(c.model, c.model.upper()))
     expected = f'{CAVITIES[c.cavity]} CAVITY, {label}'+(' + PV + GOSTSHYP' if c.joint else '')
     esp = 'point' if c.point else 'Gaussian'
     if ('v1.2.1-alpha (ba52c8c)' not in text or 'Setting regular ORCA SCF and ShellPairData' not in text
@@ -146,7 +146,7 @@ def _record(folder, key, exe):
     energy = value(component)
     g, v = (value('GOSTSHYP'), value('PV')) if c.joint else (0., 0.)
     pcm_type = {'cpcm': 40, 'cosmo': 41, 'iefpcm': 42, 'ssvpe': 43, 'dpcm': 44,
-                'dpcm-original': 45, 'lpb': 46, 'nle': 48}
+                'dpcm-original': 45, 'lpb': 46, 'slic': 47, 'nle': 48}
     if (int(lines[0].split()[0]) != len(atoms) or 'MOIST radii (GAUSS)' not in lines[3]
             or int(lines[6].split()[0]) != pcm_type[c.model] or x != (.5 if c.model == 'cosmo' else 0.)
             or abs(energy-pol) > 5.01e-10 or abs(total-work) > 5.01e-10
@@ -170,15 +170,16 @@ def generate(folder, exe=None, workers=1):
     return _validate(dict(meta=META, rows=data))
 
 
-def _validate(data):
-    if data['meta'] != META or set(data['rows']) != set(CASES):
+def _validate(data, cases=CASES, meta=META):
+    if data['meta'] != meta or set(data['rows']) != set(cases):
         raise ValueError('inconsistent native GFN MOIST archive')
     for key, row in data['rows'].items():
-        c = CASES[key]
+        c = cases[key]
         if row['input'] != c.deck() or c.temperature != row['temperature']:
             raise ValueError(f'inconsistent native input at {key}')
         if c.failed:
-            if (row['scf'] != 'SCF NOT CONVERGED AFTER 299 CYCLES'
+            maximum = int(re.search(r'MaxIter (\d+)', row['input'])[1])
+            if (row['scf'] != f'SCF NOT CONVERGED AFTER {maximum-1} CYCLES'
                     or set(row) != {'input', 'scf', 'temperature'}):
                 raise ValueError(f'inconsistent failed calculation at {key}')
             continue
@@ -216,7 +217,7 @@ def _validate(data):
                     raise ValueError(f'inconsistent pV work at {key}')
             elif s != 'nonlocal':
                 apparent = raw[:, 9] if raw.shape[1] == 10 else raw[:, 5]
-                if abs(.5*raw[:, 4]@apparent-ref) > 1.e-8:
+                if abs(.5*raw[:, 4]@apparent+getattr(c, 'static_shift', 0.)-ref) > 1.e-8:
                     raise ValueError(f'inconsistent polarization work at {key}')
     return data
 
@@ -225,13 +226,13 @@ def read(path=DATA):
     return _validate(json.loads(path.read_text()))
 
 
-def compare(key, data, device='cpu'):
+def compare(key, data, device='cpu', *, cases=CASES, settings_fn=settings):
     """Compare full energies, surface fields and fixed-density and relaxed gradients."""
-    c, row = CASES[key], data['rows'][key]
+    c, row = cases[key], data['rows'][key]
     if c.failed:
         raise ValueError(f'no converged native reference for {key}')
     from electrolites.gfn import GFN
-    mf = GFN(pv.molecule(c.base.geometry()), c.gfn, device=device, **settings(c)).run()
+    mf = GFN(pv.molecule(c.base.geometry()), c.gfn, device=device, **settings_fn(c)).run()
     medium = mf.with_solvent
     dm = mf.make_rdm1()
     pop = np.asarray(row['populations'])
@@ -264,14 +265,14 @@ def compare(key, data, device='cpu'):
     return out
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def _cli(cases, generate, read, compare, description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--folder', type=Path)
     parser.add_argument('--orca', type=Path)
     parser.add_argument('--write', type=Path)
     parser.add_argument('--workers', type=int, default=1)
     parser.add_argument('--device', default='cpu')
-    parser.add_argument('--case', action='append', choices=CASES)
+    parser.add_argument('--case', action='append', choices=cases)
     args = parser.parse_args()
     if not args.folder and (args.orca or args.write):
         parser.error('--orca and --write require --folder')
@@ -280,11 +281,15 @@ def main():
         payload = json.dumps(data, separators=(',', ':'), allow_nan=False)
         args.write.write_text(payload.replace('],[', '],\n[')+'\n')
         return
-    for key in args.case or CASES:
-        if CASES[key].failed:
+    for key in args.case or cases:
+        if cases[key].failed:
             print(json.dumps(dict(name=key, scf=data['rows'][key]['scf'])))
         else:
             print(json.dumps(compare(key, data, args.device), allow_nan=False))
+
+
+def main():
+    _cli(CASES, generate, read, compare, __doc__)
 
 
 if __name__ == '__main__':

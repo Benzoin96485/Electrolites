@@ -4,6 +4,8 @@ The [native GFN](M6_GFN.md) solver accepts self-consistent
 [MOIST](M3_MOIST.md) polarization in its valence AO basis, including
 the spin-polarized variants. The solvent can share a surface with
 [GOSTSHYP](M6_GFN_GOSTSHYP.md) and [pV](M6_GFN_PV.md).
+See [GFN SLIC](M6_GFN_SLIC.md) for nonlinear interface charges and
+their implicit response.
 
 ```python
 from pyscf import gto
