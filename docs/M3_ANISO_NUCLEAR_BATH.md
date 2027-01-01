@@ -9,6 +9,8 @@ larger bath with the ensemble cluster-correlation expansion (CCE).
 This is an independent extension of [electronic hyperfine
 parameters](M3_ANISO_HYPERFINE_EPR.md). For finite microwave pulses
 and resolved electron–nuclear transitions see [ESEEM](M3_ANISO_ESEEM.md).
+For an implanted muon whose polarization can transfer to other spins,
+see [muon spin rotation and relaxation](M3_ANISO_MUSR.md).
 
 ## Starting from orbitals
 
