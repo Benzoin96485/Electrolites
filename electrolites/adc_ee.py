@@ -42,7 +42,7 @@ class _EE(_Amplitudes):
     """PySCF amplitudes, sigma and full moments in a physical EE space."""
     def ee_adc(self, nroots, guess, eris):
         es = self.excited(self)
-        es._ee_solver = getattr(self, '_ee_solver', None)
+        es._adc_solver = getattr(self, '_adc_solver', None)
         es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
         if isinstance(self, _Core):
             es._cvs_space = self._space
@@ -140,7 +140,7 @@ def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol, controls=None):
         from . import adc_gpu, uadc_gpu
         adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen)
     adc.method_type = 'ee'
-    adc._ee_solver = controls
+    adc._adc_solver = controls
     return _run(adc, nroots, backend, auxbasis, root_tol)
 
 
@@ -258,6 +258,18 @@ def _positive(value, name):
     return float(value)
 
 
+def _controls(solver):
+    if isinstance(solver, (Lanczos, Rootwise)):
+        controls = solver
+    elif isinstance(solver, str) and solver == 'auto':
+        controls = None
+    elif isinstance(solver, str) and solver in ('lanczos', 'rootwise'):
+        controls = Lanczos() if solver == 'lanczos' else Rootwise()
+    else:
+        raise ValueError("solver must be 'auto', 'lanczos', 'rootwise', Lanczos or Rootwise")
+    return controls
+
+
 def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
           verify_count=True, max_roots=None, tol_residual=1.e-9, margin=1.e-6,
           ncvs=None, core_orbitals=None, correlate_core=False, include_double_core=False,
@@ -302,14 +314,7 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     if not all(isinstance(x, (bool, np.bool_)) for x in
                (gpu, triplet, verify_count, correlate_core, include_double_core)):
         raise TypeError('gpu, triplet, verify_count and CVS flags must be booleans')
-    if isinstance(solver, (Lanczos, Rootwise)):
-        controls = solver
-    elif isinstance(solver, str) and solver == 'auto':
-        controls = None
-    elif isinstance(solver, str) and solver in ('lanczos', 'rootwise'):
-        controls = Lanczos() if solver == 'lanczos' else Rootwise()
-    else:
-        raise ValueError("solver must be 'auto', 'lanczos', 'rootwise', Lanczos or Rootwise")
+    controls = _controls(solver)
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
@@ -356,7 +361,7 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
         attempts.append(k)
         if triplet or core:
             adc = _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_core)
-            adc._ee_solver = controls
+            adc._adc_solver = controls
             with warnings.catch_warnings():
                 if verify_count:
                     warnings.filterwarnings('ignore', 'requested triplet window cuts a degenerate',

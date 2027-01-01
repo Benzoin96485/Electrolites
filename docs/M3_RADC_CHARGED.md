@@ -10,6 +10,8 @@ The same population entry point continues to accept
 [UADC tracking](M3_UADC_TRACKING.md).
 For energy derivatives including orbital relaxation, see
 [restricted ADC gradients](M3_RADC_GRAD.md).
+To obtain an automatically completed window of removal or addition
+poles and their AO spectral moments, use [charged ADC](M3_ADC_CHARGED.md).
 
 ## Choosing a spin component
 
