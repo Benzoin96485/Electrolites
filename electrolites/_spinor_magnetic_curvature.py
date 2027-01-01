@@ -57,7 +57,7 @@ def _field(scalar, centers, origin):
     return constant, linear
 
 
-def _expand(xp, maps, n1, f, magnetic=None):
+def _expand(xp, maps, n1, f, magnetic=None, *, second=True):
     """Value, first derivatives and second derivatives on raised AOs."""
     aux, ids, centers, omega = maps
     n = len(f)
@@ -71,7 +71,7 @@ def _expand(xp, maps, n1, f, magnetic=None):
         # x*p_y and y*p_x raise to the same Cartesian xy function.
         d[:, idx] += norm*linear[:, a]
     dd = None
-    if omega.any():
+    if second and omega.any():
         dd = np.zeros((3, 3, aux.nao, 2, f.shape[-1]), dtype=complex)
         # The magnetic potential is linear in B. The second derivative
         # is the phase square plus two phase-potential cross terms.

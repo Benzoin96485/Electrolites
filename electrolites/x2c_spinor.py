@@ -282,6 +282,13 @@ class Result:
                       origin=origin, magnetization=magnetization, density=density,
                       fixed_axis=fixed_axis, max_memory=max_memory)
 
+    def london_response(self, atoms=None, *, gauge='london', balance='rmb', origin=None,
+                        magnetization='charge', density=False, max_memory=None):
+        """Static magnetizability and shielding with magnetic-basis derivatives."""
+        from .spinor_london_response import kernel
+        return kernel(self, atoms, gauge=gauge, balance=balance, origin=origin,
+                      magnetization=magnetization, density=density, max_memory=max_memory)
+
     def spin_spin(self, pairs=None, *, masses=None, magnetization='charge', negative=True,
                   fixed_axis=False, density=False, max_memory=None):
         """Indirect nuclear spin-spin couplings in a fixed RKB basis."""
