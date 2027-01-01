@@ -85,10 +85,14 @@ class Model:
         # Include the same static offset in SCF, trial occupations and
         # variational stability searches. It has no electronic derivative.
         self.pressure = pressure
+        self.gost = None
         if pressure is not None:
             from .pressure import GPA
             pressure.e_pv = pressure.pv*GPA*pressure.volume()
             self.classical['pv'] = self.value(pressure.e_pv)
+            if pressure.gostshyp:
+                from ._gfn_gostshyp import SurfacePressure
+                self.gost = SurfacePressure(pressure, self)
         self.solvent = None
         if solvent is not None:
             if model == 'xtb-cosmo':
@@ -231,6 +235,8 @@ class Model:
         if self.gfn == 2:
             for m in (self.dip, self.quad):
                 out.append(-_sum_by((m*dm).sum(-1).movedim(-1, 0), self.ao, self.n))
+        if self.gost is not None:
+            out.append(dm)
         if self.polarized:
             out.append(spin)
         return tuple(out)
@@ -243,6 +249,8 @@ class Model:
                  'third_order': self.gam3@cubic.pow(3)/3}
         if self.solvent is not None:
             terms.update(self.solvent.energy(atom))
+        if self.gost is not None:
+            terms['gostshyp'] = self.gost.energy(state[-2 if self.polarized else -1])
         if self.polarized:
             spin = state[-1]
             terms['spin'] = .5*spin@(self.exchange@spin)
@@ -272,6 +280,8 @@ class Model:
             v = v+torch.einsum('ix,xij->ij', potential[1][self.ao], self.dip)
             v = v+torch.einsum('ixy,xyij->ij', potential[2][self.ao], self.quad)
         f = self.h-.5*(v+v.T)
+        if self.gost is not None:
+            f = f+potential[-2 if self.polarized else -1]
         if not self.polarized:
             return f
         w = potential[-1][self.sh, None]*self.s
@@ -286,7 +296,9 @@ class Model:
         grad = dx.cpu().numpy()+self.basis.pullback([a.cpu().numpy() for a in dmom])
         if self.gfn == 1:
             grad += self.d3_gradient
-        if self.pressure is not None:
+        if self.gost is not None:
+            grad += self.pressure.grad(dm.detach().cpu().numpy())
+        elif self.pressure is not None:
             from .pressure import GPA
             grad += self.pressure.pv*GPA*self.pressure.surface.volume_gradient()
         if not np.isfinite(grad).all():
