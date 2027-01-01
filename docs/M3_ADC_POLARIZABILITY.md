@@ -15,6 +15,8 @@ The [first hyperpolarizability](M3_ADC_HYPERPOLARIZABILITY.md) uses
 two propagators for static or frequency-dependent electric response.
 For [Faraday B terms](M3_ADC_MCD_B.md) the magnetic vertex drives
 a static response and the electric equation excludes the final group.
+For [Stokes and anti-Stokes Raman scattering](M3_ADC_RAMAN.md) the
+electric response is differentiated along ground-state normal modes.
 
 ## Water example
 
