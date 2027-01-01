@@ -68,6 +68,8 @@ expression for any set of states with $H = \mu_B\mathbf B\cdot\mathbf M +
 $\mathbf M = \mathbf L + g_e\mathbf S$. It needs no spin Hamiltonian and includes excited
 multiplets. It also contains the orbital term between the CAS roots. Adding a
 complete orbital shielding from another calculation would count this term twice.
+`cas_hyperfine(interaction, atom, nuclear_g)` returns the individual electronic
+operators in MHz for [nuclear relaxation](M3_PNMR_RELAXATION.md).
 
 ## Calculated tensors
 
