@@ -317,6 +317,14 @@ contains this correction also when no pair is weak. In the same runs the (T) ene
 differs from canonical RI-(T) by 2 to 9 µEh, for O₂ by 82 µEh, for an unknown reason.
 See [M5_OPEN_DLPNO_AUDIT.md](M5_OPEN_DLPNO_AUDIT.md).
 
+## AutoDeltaSCF pairs and repeated roots
+
+For CO (HF, def2-SVP) ORCA 7.0.0 purifies two of the four π→π* states with a triplet of another configuration.
+The squared overlap of that triplet with the spin-flipped mixed determinant is 0.24, against 0.99 for the
+triplet found here, and the printed energy is 9.253 instead of 8.475 eV. With the ROHF scheme for
+H₂CO it returns the state of 7→8 (2.974 eV) again for 6→8 and 5→8. No external value was
+available for these two states. See [M3_AUTO_DELTA_SCF.md](M3_AUTO_DELTA_SCF.md).
+
 ## The MP2 guess printed during DLPNO-CCSD
 
 In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the
