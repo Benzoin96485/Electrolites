@@ -35,6 +35,8 @@ metric are unsupported. See [native GFN0](M6_GFN0.md) for the direct solver.
 For [self-consistent ALPB](M6_GFN_ALPB.md), pass `solvent='water'`
 to `GFN` or `model='alpb', solvent='water'` to `xtb.run`. This
 supports all four GFN variants and their analytic gradients.
+For the [xTB 6.8.0 COSMO model](M6_GFN_COSMO.md), set
+`model='xtb-cosmo'` with a solvent name, permittivity or `'infinity'`.
 For a gas-phase transition-metal convergence check, see the
 [CuH₂ mixer, derivative and orbital tests](M6_GFN_CUH2.md).
 

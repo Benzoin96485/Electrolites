@@ -3,10 +3,9 @@
 ORCA 7.0.0 sends a GFN0 job with `DDCOSMO(water)` to its external
 `otool_xtb` 6.8.0 with `--cosmo WATER`. At GFN level 0 the executable
 uses a generalized Born P16 calculation with a distinct set of solvent
-parameters. The native keyword `model='xtb-cosmo'` refers specifically
-to that xTB option. It does not implement the domain-decomposition
-COSMO boundary integral equation. The existing tblite/ddX and external
-GFN1/2 backends are separate.
+parameters. The native keyword `model='xtb-cosmo'` selects this P16
+calculation for GFN0. For [GFN1/2](M6_GFN_COSMO.md) the same keyword
+selects the domain-decomposition COSMO boundary integral equation.
 
 ```python
 from pyscf import gto
