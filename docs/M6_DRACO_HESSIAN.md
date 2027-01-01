@@ -2,11 +2,12 @@
 
 [draco_hessian](../electrolites/draco_hessian.py) differentiates the
 [DRACO mean field](M6_DRACO.md) in a static solvent. The solute density,
-surface charges, EEQ charges and radii all relax. The default electrostatic
-path is analytic for native EEQ, iSwiG spheres and C-PCM or COSMO. The
+surface charges, atomic charges and radii all relax. The default electrostatic
+path is analytic for native EEQ or [CEH](M6_DRACO_NATIVE_CEH.md)
+with iSwiG spheres and C-PCM or COSMO. The
 independent gradient path reconverges the full SCF at every displacement.
 Both return NumPy arrays on CPU and GPU. Reuse a computed Hessian
-with the [EEQ Raman driver](M6_DRACO_ELECTRIC.md).
+with the [DRACO Raman driver](M6_DRACO_ELECTRIC.md).
 
 ## Public example
 
@@ -59,7 +60,7 @@ python -m benchmarks.draco_hessian --stretch
 
 | Request | Nuclear treatment |
 |---|---|
-| `method='response'`, native EEQ, iSwiG C-PCM or COSMO | Analytic through second order, with point or Gaussian solute potential |
+| `method='response'`, native EEQ or CEH, iSwiG C-PCM or COSMO | Analytic through second order, with point or Gaussian solute potential |
 | Same with `draco.attach(..., model='smd')` | Analytic electrostatics plus centered differences of the PySCF SMD CDS gradient at displaced geometries, without extra SCFs |
 | `method='gradient'` | Centered differences of complete relaxed SCF gradients and solute dipoles, also for DROP, xTB or tblite CEH and `ExternalDraco` |
 | `mf.Hessian()` | Only the first row, to keep all numerical differentiation explicit |
@@ -88,7 +89,7 @@ the initial guess each time. Its energy and orbital-gradient targets
 are at least as tight as $10^{-12}$ and $10^{-9}$ respectively. A
 nonconverged calculation or minimum occupied-space overlap singular
 value below 0.9 raises. `minimum_overlap` records the smallest value
-over both spins and all displacements. For CEH the `step` on
+over both spins and all displacements. For external CEH the `step` on
 `draco.attach` controls the inner charge Jacobian separately. For
 `ExternalDraco` that inner displacement acts on the radii.
 
@@ -138,7 +139,8 @@ implementation option. The ORCA controls use point coupling.
 
 ### Charge and radius curvature
 
-Write the [EEQ system](../electrolites/_eeq.py) as $A z=b$,
+For CEH the [spectral response](M6_DRACO_NATIVE_CEH.md#analytic-response)
+supplies both derivatives of the charges. For EEQ, write the [EEQ system](../electrolites/_eeq.py) as $A z=b$,
 $z=(q,\lambda)$. The border of ones fixes the total charge and its
 derivatives are zero. For Cartesian labels $u,v$ the same factorization
 gives the [two responses](../electrolites/_draco_radii.py)
@@ -167,7 +169,7 @@ $$
 
 The oxygen acidity term is constant for a given solvent. It changes the
 reference radius and thus the surface geometry. An ECP center uses its
-elemental atomic number for EEQ, radii and CDS and its effective charge
+elemental atomic number for EEQ, CEH, radii and CDS and its effective charge
 for the electrostatic potential.
 
 ### Stationary surface energy and electronic response
@@ -222,7 +224,7 @@ retains overlap derivatives and the solvent-dressed reference energies,
 checks the unshifted orbital equations and supplies both the relaxed
 Hessian and the dipole tensor. The level shift affects just the
 preconditioner. The GPU path keeps SCF, solvent solves, induced
-potentials and electronic Hessian/CP response on the device. The EEQ
+potentials and electronic Hessian/CP response on the device. The atomic charge
 and geometric response, streamed explicit AO integral derivatives
 (libcint), CDS and final contractions use host arrays. The existing
 dense MOIST surface operator is still quadratic in the number of points.

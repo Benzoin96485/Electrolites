@@ -1,8 +1,9 @@
-# Static electric response with EEQ DRACO radii
+# Static electric response with native DRACO radii
 
 Use the [MOIST electric API](M3_MOIST_ELECTRIC.md) on an equilibrium
-[DRACO](M6_DRACO.md) reference with native EEQ and iSwiG spheres.
-The field couples to the solute. At fixed geometry EEQ charges,
+[DRACO](M6_DRACO.md) reference with iSwiG spheres and native EEQ
+or [CEH-v2](M6_DRACO_NATIVE_CEH.md).
+The field couples to the solute. At fixed geometry the atomic charges,
 coordination numbers and DRACO radii are independent of the applied
 field. Along a nuclear displacement all three can vary. The difference
 matters for Raman tensors and activities.
@@ -34,7 +35,7 @@ The [fixed-radius field response](M3_MOIST_ELECTRIC.md#field-derivatives)
 and [DRACO Hessian](M6_DRACO_HESSIAN.md) restrictions apply. C-PCM and
 COSMO conductors support point and Gaussian ESP. The SMD parameterization
 uses a C-PCM conductor and a geometry-only CDS term. A standalone radius
-program, CEH, DROP, density contours, frozen polarization and external
+program, external CEH, DROP, density contours, frozen polarization and external
 fields are excluded. RHF, UHF, RKS and UKS are supported with real
 integer occupations. Use at least two electrons, an all-electron basis
 and a gapped solution. Both backends return NumPy arrays.
@@ -80,7 +81,7 @@ $$
 At $f=0$ the conductor terms vanish. The surface pullback includes the
 motion of each point, its Gaussian exponent, the iSwiG exposure of every
 neighbor and the diagonal interaction. We first form both independent
-derivatives, then contract the radius term with the EEQ and coordination
+derivatives, then contract the radius term with the atomic charge and coordination
 Jacobian. This separates the error made by freezing the radii at a given
 geometry from any change in frequencies or mode rotation. The Raman
 sign is $\partial_X\alpha=-E_X''$ for a directional quadratic form.
