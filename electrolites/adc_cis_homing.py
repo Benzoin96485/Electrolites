@@ -10,7 +10,7 @@ from numbers import Integral
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from . import adc_ee, radc_count, uadc_count
+from . import _adc_cis, adc_ee, radc_count, uadc_count
 from ._population import array_module, host
 
 __all__ = ['select', 'Selection', 'Window']
@@ -76,33 +76,12 @@ def _cis_matrix(adc, triplet):
     xp = array_module(es.mo_energy_a if unrestricted else es.mo_energy)
     eris = _integrals(adc, es, unrestricted, xp)
 
-    def diagonal(eps, nocc, oovv, ovvo, weight):
-        delta = (eps[nocc:]-eps[:nocc, None]).ravel()
-        block = -xp.asarray(oovv[:]).transpose(0, 2, 1, 3)
-        if weight:
-            block += weight*xp.asarray(ovvo[:]).transpose(0, 1, 3, 2)
-        matrix = block.reshape(len(delta), len(delta))
-        idx = xp.arange(len(delta))
-        matrix[idx, idx] += delta
-        return matrix
-
-    if unrestricted:
-        i, j = es._nocc
-        a = diagonal(es.mo_energy_a, i, eris.oovv, eris.ovvo, 0 if triplet else 1)
-        if triplet:
-            rows = getattr(adc, '_core_masks', None)
-            if rows is not None:
-                idx = xp.flatnonzero(xp.repeat(xp.asarray(rows[0]), es._nvir[0]))
-                a = a[idx[:, None], idx]
-            return a
-        b = diagonal(es.mo_energy_b, j, eris.OOVV, eris.OVVO, 1)
-        ab = xp.asarray(eris.ovVO[:]).transpose(0, 1, 3, 2).reshape(len(a), len(b))
-        return xp.vstack((xp.hstack((a, ab)), xp.hstack((ab.T, b))))
-    a = diagonal(es.mo_energy, es._nocc, eris.oovv, eris.ovvo, 2)
-    if hasattr(adc, '_holes'):
-        idx = xp.asarray(adc._space.singles)
-        a = a[idx[:, None], idx]
-    return a
+    rows = None
+    if triplet and hasattr(adc, '_core_masks'):
+        rows = xp.flatnonzero(xp.repeat(xp.asarray(adc._core_masks[0]), es._nvir[0]))
+    elif not unrestricted and hasattr(adc, '_holes'):
+        rows = xp.asarray(adc._space.singles)
+    return _adc_cis.matrix(es, eris, triplet=triplet, rows=rows)[-1]
 
 
 def _cis(adc, triplet, targets, margin):

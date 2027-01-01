@@ -134,9 +134,9 @@ def _dense_block(sigma, diag, nroots, nsingles, tolerance):
     return _adc_symmetric.dense_block(sigma, diag, nroots, nsingles, tolerance, cp)
 
 
-def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None):
+def _solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, nsingles=None, cis=None):
     return _adc_symmetric.solve_block(adc, sigma, diag, nroots, guess, blocks,
-                                      nsingles=nsingles, xp=cp, dense_limit=_DENSE_LIMIT)
+                                      nsingles=nsingles, xp=cp, dense_limit=_DENSE_LIMIT, cis=cis)
 
 
 def _check_block(label, e, vectors, conv, residual, tolerance):
@@ -159,7 +159,12 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
             return sigma(whole)[idx]
 
         trial = None if guess is None else guess[:, idx]
-        e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes)
+        if adc.method_type == 'ee':
+            singles = idx[:sum(sizes[:2])]
+            e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes,
+                                              cis=(eris, singles, False, count))
+        else:
+            e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes)
         _check_block(label, e, vec, conv, res, adc.tol_residual)
         full = cp.zeros((count, len(diag)))
         full[:, idx] = vec
@@ -167,7 +172,8 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
 
     if adc.method_type == 'ee':
         if projection is None:
-            e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks)
+            e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks,
+                                                 cis=(eris, None, False, nroots))
             _check_block('ee', e, x, conv, residual, adc.tol_residual)
         else:
             idx = cp.asarray(np.concatenate(projection))

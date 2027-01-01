@@ -134,7 +134,8 @@ class _CVS(_Core, _Spectrum, RADC):
         # Check one root beyond the window. An arbitrary last vector from
         # a degenerate subspace cannot define the intensity of the group.
         count = min(nroots + 1, space.size)
-        w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0])
+        w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0],
+                                       cis=(eris, space.singles, False, nroots))
         if not bool(cp.isfinite(w).all() & cp.isfinite(y).all() & cp.isfinite(res).all()):
             raise ArithmeticError('nonfinite CVS eigenpair')
         if not bool(conv.all() & (res < self.tol_residual).all()):

@@ -12,13 +12,14 @@ from pyscf import scf
 from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 
 from . import _adc_symmetric, _uadc_ee, radc_count, radc_triplet, uadc_count
+from ._adc_davidson import Davidson
 from ._adc_lanczos import Lanczos
 from ._adc_rootwise import Rootwise
 from ._adc_solve import _Amplitudes, _run
 from ._population import host
 from ._radc_space import _Core, _Space
 
-__all__ = ['solve', 'Lanczos', 'Rootwise']
+__all__ = ['solve', 'Davidson', 'Lanczos', 'Rootwise']
 
 
 def _frozen(spec, nocc, nmo):
@@ -124,7 +125,8 @@ def _eigenpairs(es, nroots, eris, uhf):
         raise ValueError(f'nroots exceeds the physical EE dimension {len(diag)}')
     count = min(nroots+2, len(diag))
     e, v, conv, res = _adc_symmetric.solve_block(
-        es, action, diag, count, None, blocks, xp=np, nsingles=ns)
+        es, action, diag, count, None, blocks, xp=np, nsingles=ns,
+        cis=(eris, None if uhf else space.singles, False, nroots))
     _adc_symmetric.check_block('EE', e, v, conv, res, es.tol_residual, np)
     es.guard_energies, es.guard_residuals, es.guard_converged = (
         x[nroots:] for x in (e, res, conv))
@@ -258,7 +260,12 @@ def _positive(value, name):
     return float(value)
 
 
-def _controls(solver):
+def _controls(solver, *, neutral=False):
+    if neutral:
+        if isinstance(solver, Davidson):
+            return solver
+        if isinstance(solver, str) and solver == 'davidson':
+            return Davidson()
     if isinstance(solver, (Lanczos, Rootwise)):
         controls = solver
     elif isinstance(solver, str) and solver == 'auto':
@@ -266,7 +273,8 @@ def _controls(solver):
     elif isinstance(solver, str) and solver in ('lanczos', 'rootwise'):
         controls = Lanczos() if solver == 'lanczos' else Rootwise()
     else:
-        raise ValueError("solver must be 'auto', 'lanczos', 'rootwise', Lanczos or Rootwise")
+        options = ", 'davidson' or Davidson" if neutral else ""
+        raise ValueError("solver must be 'auto', 'lanczos', 'rootwise', Lanczos, Rootwise"+options)
     return controls
 
 
@@ -297,7 +305,11 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     of the eigensolver. With verify_count=False return exactly nroots
     without counting, grouping or retrying.
 
-    solver='auto' uses the standard dense or Davidson path. Select
+    solver='auto' uses the standard dense or Davidson path.
+    solver='davidson' uses simultaneous CIS-guided Davidson. Pass a
+    Davidson instance to control the initial singles, update diagonal,
+    convergence test, subspace limits and restarts. davidson_history
+    records all attempts, including the guard roots. Select
     solver='lanczos' for thick-restart block Lanczos, or supply a Lanczos
     instance for custom space, block, iteration and memory limits. The
     result records one lanczos_history entry per attempted window.
@@ -314,7 +326,7 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     if not all(isinstance(x, (bool, np.bool_)) for x in
                (gpu, triplet, verify_count, correlate_core, include_double_core)):
         raise TypeError('gpu, triplet, verify_count and CVS flags must be booleans')
-    controls = _controls(solver)
+    controls = _controls(solver, neutral=True)
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
@@ -371,7 +383,10 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
         else:
             adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual, controls)
         es = adc._adc_es
-        if isinstance(controls, Rootwise):
+        if isinstance(controls, Davidson):
+            history.append(dict(es.davidson_info))
+            adc.davidson_history = tuple(history)
+        elif isinstance(controls, Rootwise):
             history.append(dict(es.rootwise_info))
             adc.rootwise_history = tuple(history)
         elif isinstance(controls, Lanczos):

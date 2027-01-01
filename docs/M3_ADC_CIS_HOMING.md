@@ -23,6 +23,9 @@ for w in selection.windows:
 ```
 
 The zero-based indices in `targets` refer to the independent CIS spectrum.
+The [CIS-guided Davidson solver](M3_ADC_CIS_UPDATE.md) also supports
+this matching step. Its smaller starting problem leaves the full
+target spectrum and the scoring rule unchanged.
 One member selects a whole multiplet. Repeated members of the same
 multiplet specify one target, in first-request order. Do not repeat
 the same index. `cis_energy` and the columns of `cis_vectors` describe

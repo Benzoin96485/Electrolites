@@ -82,11 +82,11 @@ def _orthogonalize(block, basis, xp):
     return (q @ u[:, :rank]).T.copy()
 
 
-def _next(images, basis, width, rng, xp):
+def _next(images, basis, width, rng, xp, *, replenish=True):
     """Extend the last Lanczos block and replenish deflated directions."""
     q = _orthogonalize(images, basis, xp)[:width]
     missing = width-len(q)
-    if missing:
+    if missing and (replenish or not len(q)):
         # A true invariant subspace can exclude an entire disconnected
         # spin or spatial sector. Continue from its orthogonal complement.
         probe = rng.standard_normal((missing, basis.shape[1]))

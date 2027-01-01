@@ -218,7 +218,7 @@ def _es_class(kind):
     return GPU
 
 
-def _solve_physical(es, action, diagonal, nroots, guess):
+def _solve_physical(es, action, diagonal, nroots, guess, eris=None):
     """Find the low spectrum in an orthonormal spin-adapted basis.
 
     The full EE tensor includes an unphysical antisymmetric (ia,jb)
@@ -261,7 +261,8 @@ def _solve_physical(es, action, diagonal, nroots, guess):
     # directions. A single symmetry-pure Ritz vector may have a vanishing
     # residual even with a lower root absent from the trial space.
     count = min(nroots+2, space.size)
-    w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0])
+    w, y, conv, res = _solve_block(es, sigma, diag, count, guess, sizes, nsingles=sizes[0],
+                                   cis=(eris, space.singles, False, nroots))
     if not bool(cp.isfinite(w).all() & cp.isfinite(y).all() & cp.isfinite(res).all()):
         raise ArithmeticError('nonfinite ADC eigenpair')
     es.guard_energies = cp.asnumpy(w[nroots:])
@@ -288,7 +289,7 @@ def _es_kernel_impl(es, nroots, guess, eris):
     imds = es.get_imds(eris)
     diag = cp.asarray(es.get_diag(imds, eris))
     sigma = es.matvec(imds, eris)
-    e, es.U, conv = _solve_physical(es, sigma, diag, nroots, guess)
+    e, es.U, conv = _solve_physical(es, sigma, diag, nroots, guess, eris)
     es.E, es.conv = e, conv
     es.P = es.X = None
     if es.compute_properties:
