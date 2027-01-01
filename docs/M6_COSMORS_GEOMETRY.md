@@ -197,3 +197,47 @@ preconditioner only. Pair derivatives apply dS to q and c in blocks.
   layer products and returned arrays are on the host. The liquid
   `backend` is selected separately. Set the SCF object's `max_memory`
   for the conductor working arrays.
+
+## Reproduction
+
+The tests differentiate fresh calls to `cosmors.ln_gamma`, `gsolv` and
+`segments` at displaced inputs. They check field-by-field and term-by-term
+differences, translations, branch exclusions, the charge constraint,
+two absent probes and a two-patch donor/acceptor model with a known
+closed-form slope. Run from a checkout with the package installed.
+
+```bash
+python -m pytest -q tests/test_cosmors*.py
+python benchmarks/cosmors_geometry.py --gpu
+python benchmarks/cosmors_geometry.py --gpu --orca-files \
+  "$scratch"/{acetone-in-water,methanol-in-water}
+```
+
+Omit `--gpu` for CPU execution. The first benchmark uses the example
+above with BP86/def2-TZVPD and a (50, 194) unpruned grid. It moves
+the first H of each molecule separately along y, solving gas and
+conductor SCFs from scratch on both sides. It halves the initial
+1e−4 bohr displacement if a descriptor changes cell and reports two
+regular steps. This tests derivatives of the same discrete electronic
+model. It gives no estimate of the accuracy of solvation predictions.
+
+The second benchmark requires [opencosmorspy 1.0.0](https://pypi.org/project/opencosmorspy/1.0.0/)
+and two native ORCA 7 job directories as in the
+[original comparison](M6_COSMORS.md). It uses the printed 24a
+parameters in both implementations with the file's geometric volume,
+zero ring count and fixed 18.06863632 cm³/mol for water. This isolates
+liquid derivatives from the choice of solvent volume fit. Temporary
+copies vary one independent field at a time. Transfer charge or area
+between the two largest segments (breaking ties in file order), move
+the x coordinate of the largest segment, or vary the cavity volume.
+The displaced files serve only to probe the liquid model. They are
+generally inconsistent with a newly optimized surface. Each comparison
+includes both components at mole fractions 0, 0.3 and 1, temperatures
+298.15 and 350 K, and both references, plus solvation at 298.15 K.
+
+For example, transfer ±1e−6 e from zero-based segment 173 to 172 of
+methanol in water. The independent centered slopes at x = (0.3, 0.7),
+298.15 K with the pure reference were (−4.71825829, −0.10539957) per e.
+At infinite dilution the solvation slope was −49.28765046 kJ/mol/e.
+The test uses the committed ORCA segments with the independent reader's
+0.52917721092 Å/bohr conversion.

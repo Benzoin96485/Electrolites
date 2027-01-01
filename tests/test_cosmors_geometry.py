@@ -132,7 +132,7 @@ def test_orca_profiles():
     for j, m in enumerate((a, b)):
         # An infinitesimal area transfer on unmodified ORCA data.
         direction = np.zeros(len(m.area))
-        direction[m.area.argsort()[-2:]] = [1., -1.]
+        direction[np.argsort(-m.area, kind='stable')[:2]] = [1., -1.]
 
         def value(h):
             pair = [a, b]
@@ -175,3 +175,14 @@ def test_exact_probe_contact_derivative():
     for d, target in zip(out['derivatives'], ([slope, 0.], [0., -slope])):
         np.testing.assert_allclose(d['charge'][0], target, atol=1.e-12, rtol=0.)
         np.testing.assert_allclose(d['charge'][1], 0., atol=1.e-12)
+
+
+def test_external_methanol_in_water():
+    """opencosmorspy 1.0.0, centered transfer of ±1e−6 e on ORCA segments 172/173."""
+    case = DATA['cases']['methanol in water']
+    solute = stored('methanol', case['e_gas'], bohr=.52917721092)
+    water = stored('solvent water', bohr=.52917721092)
+    a = geo.activity_derivatives([solute, water], [.3, .7])['derivatives'][0]['charge']
+    g = geo.gsolv_derivatives(solute, water, molar_volume=18.06863632)['derivatives'][0]['charge']
+    np.testing.assert_allclose(np.r_[a[:, 172]-a[:, 173], g[172]-g[173]],
+                               [-4.71825829, -.10539957, -49.28765046], atol=1.e-7, rtol=0.)
