@@ -220,6 +220,8 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_vcd', 'spinor_vcd',
+         doc='[B02, I13] Project moving Dirac spinors onto nuclear and magnetic tangents for harmonic VCD.')
 register('spinor_rotation', 'spinor_rotation',
          doc='[B02, I06] Rigid spin-rotation and rotational g from a paired Dirac-Coulomb determinant.')
 register('spinor_ssc', 'spinor_ssc',

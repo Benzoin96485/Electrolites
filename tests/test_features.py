@@ -186,6 +186,7 @@ drivers = {
     'x2c_mean_field': 'solve', 'x2c_magnetic_response': 'analyze',
     'x2c_spinor': 'solve',
     'spinor_doublet': 'project',
+    'spinor_vcd': 'kernel',
     'spinor_rotation': 'kernel',
     'spinor_ssc': 'kernel',
     'spinor_london_response': 'kernel',

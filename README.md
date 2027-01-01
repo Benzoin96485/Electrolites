@@ -264,6 +264,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Self-consistent spinor magnetism](docs/M6_SPINOR_MAGNETIC_RESPONSE.md) | `spinor_magnetic_response.kernel` [E] | Coupled magnetic and nuclear perturbations, both shielding orders and density derivatives. |
 | [Self-consistent London magnetism](docs/M6_SPINOR_LONDON_RESPONSE.md) | `spinor_london_response.kernel` [E] | Magnetizability and shielding in moving bases, with a three-field shielding path. |
 | [Relativistic rotor constants](docs/M6_SPINOR_ROTATION.md) | `spinor_rotation.kernel` [E] | Resolve orbital and spin currents, isotope factors and mass effects. |
+| [Four-component VCD](docs/M6_SPINOR_VCD.md) | `spinor_vcd.kernel` [E] | Predict signed harmonic IR and VCD spectra from a paired Dirac–Coulomb state. |
 | [Dirac nuclear couplings](docs/M6_SPINOR_SSC.md) | `spinor_ssc.kernel` [E] | Pair tensors, reduced couplings and signed J from the static magnetic response. |
 | [Sternheim approximation](docs/M6_SPINOR_STERNHEIM.md) | `spinor_ssc.sternheim` [E] | Electronic rotations and separate large and small orbital diamagnetic terms. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
@@ -609,7 +610,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
-| [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
+| [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
+| [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
 | [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops, [spin mixtures](docs/M3_ROTOR_SPIN.md) and [diatomic exchange](docs/M3_ROTOR_PAIR.md) |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
