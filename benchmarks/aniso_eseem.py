@@ -10,7 +10,7 @@ QB_FIELD = .3454
 QB_AXIAL = ([2.45, 2.45, 1.4], [.45, .45, 1.05])
 QB_RHOMBIC = ([1.7, 2.1, 2.5], [.4, .525, 1.025])
 QB_OBSERVED = ([2.53, .49], [1.83, 1.16])
-ISOTOPES = {i: hf.Isotope(.5, GN[1 if i else 15]) for i in range(3)}
+ISOTOPES = {i: hf.KramersSite(.5, GN[1 if i else 15]) for i in range(3)}
 
 
 def amidogen():

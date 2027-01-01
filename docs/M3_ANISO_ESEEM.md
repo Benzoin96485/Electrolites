@@ -33,8 +33,12 @@ print(result.normalized[43, 75], abs(spec.amplitude).max())
 ```
 
 `from_kramers(interaction, isotopes, first=0)` takes a mapping from
-zero-based atom indices to `Isotope(spin, g_n, q_mhz=None)` in nuclear
-operator order. Provide signed nuclear g factors. Each is used both
+zero-based atom indices to `KramersSite(spin, g_n, q_mhz=None)` in nuclear
+operator order. You can also pass records from `nuclear_isotopes.select`.
+Those records supply spin and signed nuclear g factors, skipping spin-zero
+sites after checking the element. Specify `KramersSite` to include an
+explicit quadrupole tensor. A moment in barn alone cannot determine it.
+Provide signed nuclear g factors. Each is used both
 in the wavefunction hyperfine operator and in the nuclear Zeeman
 term. Optional quadrupole tensors use the $I^T Q I$ convention in MHz.
 An isolated Kramers pair is required. Options such as `origin`, `gauge`

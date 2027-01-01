@@ -132,6 +132,15 @@ def test_cas_amidogen_doublet_and_gauge():
     r = bench.amidogen()
     s, trace = bench.radical(hf.from_kramers(r, bench.ISOTOPES))
     assert s.band_overlap > .999 and len(s.energies_mhz) == 16
+    from electrolites.nuclear_isotopes import Isotope
+    records = {i: Isotope(1 if i else 7, 1 if i else 15, site.spin, site.g_n)
+               for i, site in bench.ISOTOPES.items()}
+    _, canonical = bench.radical(hf.from_kramers(r, records))
+    assert_allclose(canonical.echo, trace.echo, atol=1.e-12, rtol=0.)
+    with pytest.raises(ValueError, match='does not match'):
+        hf.from_kramers(r, {0: records[1]})
+    with pytest.raises(ValueError, match='out of range'):
+        hf.from_kramers(r, {3: records[1]})
     assert r.levels_cm[2] > 1.e4
     assert np.ptp(trace.normalized.real) > .1
     rng = np.random.default_rng(121)
@@ -191,6 +200,6 @@ def test_aliasing_and_invalid_inputs():
         _ = es.Trace(([0.],), np.ones(1), 0., 1.).normalized
     with pytest.raises(TypeError, match='Isotope'):
         hf.from_kramers(None, {1: (1., 2.)})
-    for isotopes in ({}, {-1: hf.Isotope(.5, 1.)}, {1: hf.Isotope(.5, np.inf)}):
+    for isotopes in ({}, {-1: hf.KramersSite(.5, 1.)}, {1: hf.KramersSite(.5, np.inf)}):
         with pytest.raises(ValueError):
             hf.from_kramers(None, isotopes)
