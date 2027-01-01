@@ -121,3 +121,7 @@ by $4.37\times10^{-8}$ Hartree/bohr². The decrease by a factor of four
 on doubling $c$ identifies the leading difference as a relativistic
 Hamiltonian effect. This comparison supplies no evidence of an ORCA
 error. Use the physical speed for Dirac–Coulomb predictions.
+
+The [four-component VCD driver](M6_SPINOR_VCD.md) shares one orbital
+Hessian between the nuclear and magnetic sources and projects the
+complete moving spinors to obtain the signed axial tensor.

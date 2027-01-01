@@ -36,7 +36,7 @@ def _reference(mol, speed, gauge, balance, origin, exponent, anchor):
     n = mol.nao
     atoms = mol.atom_coords()
     centers = atoms-np.average(atoms, axis=0, weights=mol.atom_charges())
-    basis = {mol.atom_symbol(i): [[l, [mol.bas_exp(i)[0], 1.]] for l in range(4)]
+    basis = {mol.atom_symbol(i): [[ell, [mol.bas_exp(i)[0], 1.]] for ell in range(4)]
              for i in range(n)}
     aux = gto.M(atom=mol.atom, unit=mol.unit, basis=basis, charge=mol.charge,
                 cart=True, verbose=0)
@@ -52,13 +52,13 @@ def _reference(mol, speed, gauge, balance, origin, exponent, anchor):
     keys = {}
     for k in range(n):
         coeff0 = mol._libcint_ctr_coeff(k)[0, 0]/np.sqrt(4*np.pi)
-        for l in range(4):
-            shell = 4*k+l
+        for ell in range(4):
+            shell = 4*k+ell
             coeff = aux._libcint_ctr_coeff(shell)[0, 0]
-            if l < 2:
-                coeff *= np.sqrt((2*l+1)/(4*np.pi))
+            if ell < 2:
+                coeff *= np.sqrt((2*ell+1)/(4*np.pi))
             first = aux.ao_loc_nr()[shell]
-            for i, powers in enumerate(itertools.combinations_with_replacement(range(3), l)):
+            for i, powers in enumerate(itertools.combinations_with_replacement(range(3), ell)):
                 keys[k, powers] = (first+i, coeff0/coeff)
 
     def functions(field):
@@ -121,7 +121,13 @@ def _reference(mol, speed, gauge, balance, origin, exponent, anchor):
         for cycle in range(200):
             v = np.einsum('ijkl,lk->ij', g, d)
             _, all_c = la.eigh(h+v, s)
-            o = all_c[:, 2*n:2*n+mol.nelectron]
+            # Re-diagonalize only the electronic branch. At physical c
+            # diagonalization on the full rest-energy scale can leave
+            # O(eps*c²/gap) noise in the occupied projector.
+            positive = all_c[:, 2*n:]
+            bra = positive.conj().T
+            _, u = la.eigh(bra @ (h+v) @ positive, bra @ s @ positive)
+            o = positive @ u[:, :mol.nelectron]
             updated = o @ o.conj().T
             if np.max(abs(updated-d)) < 5.e-13:
                 break

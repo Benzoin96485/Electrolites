@@ -332,6 +332,13 @@ class Result:
         return kernel(self, frequency, damping=damping, atoms=atoms, translation=translation,
                       max_memory=max_memory)
 
+    def vcd(self, hessian=None, *, mass=None, cutoff=0., gauge='london', balance='rmb',
+            origin=None, max_memory=None):
+        """Harmonic IR and VCD strengths for a paired Dirac-Coulomb state."""
+        from .spinor_vcd import kernel
+        return kernel(self, hessian, mass=mass, cutoff=cutoff, gauge=gauge,
+                      balance=balance, origin=origin, max_memory=max_memory)
+
     def nuclear_response(self, atoms=None, *, directions=None, max_memory=None):
         """First derivatives of the RKB density, Fock matrix and dipole per bohr."""
         from .spinor_hessian import response

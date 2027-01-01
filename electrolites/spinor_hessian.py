@@ -65,6 +65,11 @@ def response(state, atoms=None, *, directions=None, max_memory=None):
     """
     if not isinstance(state, sp.Result):
         raise TypeError('expected an x2c_spinor.Result')
+    return _response(state, atoms, directions, max_memory)
+
+
+def _response(state, atoms, directions, max_memory, prepared=None):
+    """Optionally share the dense orbital Hessian with a field derivative."""
     sys = state._system
     xp, m = sys.xp, 2*sys.m
     if directions is not None and atoms is not None:
@@ -84,7 +89,9 @@ def response(state, atoms=None, *, directions=None, max_memory=None):
         n = len(axes)
         count = (n+len(directions)+2)//3
     memory, reserve = _workspace(state, count, max_memory)
-    rot, stat, h, _, position = sr._prepare(state, True, None, memory, reserve)
+    if prepared is None:
+        prepared = sr._prepare(state, True, None, memory, reserve)
+    rot, stat, h, _, position = prepared
     ao = sys.ao
     d = rot.o@adjoint(rot.o)
     f = sys.h+sys.potential(d)
@@ -153,13 +160,20 @@ def response(state, atoms=None, *, directions=None, max_memory=None):
 
 def kernel(state, atoms=None, *, components=False, max_memory=None):
     """Cartesian Dirac-Coulomb energy Hessian with full orbital response."""
-    from . import _spinor_second as second
-
     if not isinstance(state, sp.Result):
         raise TypeError('expected an x2c_spinor.Result')
     atoms = grad.centers(state.mol, atoms, components)
     budget, reserve = _workspace(state, len(atoms), max_memory)
     r = response(state, atoms, max_memory=budget)
+    result = _hessian(state, r, budget, reserve)
+    return result if components else result.total
+
+
+def _hessian(state, r, budget, reserve):
+    """Use a full nuclear response after releasing the orbital Hessian."""
+    from . import _spinor_second as second
+
+    atoms = r.atoms
     sys = state._system
     xp = sys.xp
     one, metric = second.one_body(state, r)
@@ -175,5 +189,4 @@ def kernel(state, atoms=None, *, components=False, max_memory=None):
     error = float(np.max(abs(h-h.transpose(1, 0, 3, 2))))
     if not error < 1.e-7*max(1., float(np.max(abs(h)))):
         raise ArithmeticError(f'asymmetric Dirac-Coulomb Hessian ({error:.3g})')
-    result = Result(atoms, one, interaction, metric, relax, nuclear, r, error)
-    return result if components else result.total
+    return Result(atoms, one, interaction, metric, relax, nuclear, r, error)
