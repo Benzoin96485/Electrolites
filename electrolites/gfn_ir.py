@@ -38,8 +38,8 @@ def _weighted(mf, op, operators, mo, density):
     return torch.stack(result)
 
 
-def _lagrangian(mf, density, weighted):
-    """Nuclear pullback of the first field variation of the GFN Lagrangian."""
+def _geometry(mf):
+    """Valence graph shared by first and second field variations of forces."""
     field, origin, qfield = mf._field_options()
     # The continuum and pressure geometry terms use the host surface
     # pullback below. ALPB and xTB-COSMO are part of the valence graph.
@@ -51,6 +51,17 @@ def _lagrangian(mf, density, weighted):
     d = mf._dm.detach().requires_grad_()
     energy = sum(m.corrections(m.populations(d)).values())
     correction, = torch.autograd.grad(energy, d, create_graph=True)
+    return m, d, correction
+
+
+def _pullback(mf, model, lagrangian):
+    dx, *moments = torch.autograd.grad(lagrangian, [model.x, *model.raw], retain_graph=True)
+    return mf._numpy(dx)+mf.basis.pullback([mf._numpy(a) for a in moments])
+
+
+def _lagrangian(mf, density, weighted):
+    """Nuclear pullback of the first field variation of the GFN Lagrangian."""
+    m, d, correction = _geometry(mf)
     first = density if mf.spin_polarized else density.sum(1)
     # Use a fixed point equal to the unperturbed basis center. In the
     # derivative of a charged dipole the reporting origin remains fixed.
@@ -60,16 +71,24 @@ def _lagrangian(mf, density, weighted):
     out = []
     for e, dp, dw in zip(explicit, first, weighted):
         lag = e+((m.h+correction)*dp).sum()-(dw*m.s).sum()
-        dx, *moments = torch.autograd.grad(lag, [m.x, *m.raw], retain_graph=True)
-        out.append(mf._numpy(dx)+mf.basis.pullback([mf._numpy(a) for a in moments]))
+        out.append(_pullback(mf, m, lag))
     return np.stack(out)
+
+
+def _slic_reference(solvent, dm):
+    """Build an isolated SLIC linearization preserving reference diagnostics."""
+    from .moist_electric import _interface
+    obj = copy(solvent)
+    obj.model = copy(solvent.model)
+    obj.model.newton_info = solvent.model.newton_info.copy()
+    obj._fields = obj._solute(dm)
+    return obj, _interface(obj)
 
 
 def _medium(mf, first):
     """Directional derivative of the fixed-density medium gradient."""
     from ._moist_raman import _regular_surface
     from . import _moist_field as field
-    from .moist_electric import _interface
     from .pressure import _reciprocal
     solvent, load = mf.with_solvent, mf.with_pressure
     dm = mf.make_rdm1(spin_resolved=False)
@@ -80,12 +99,9 @@ def _medium(mf, first):
             # Reuse the stationary SLIC pullback for a path with P'=0
             # and P''=first, so D²g along it equals Dg[first] exactly.
             # Keep the equilibrium warm start and diagnostics intact.
-            obj = copy(solvent)
-            obj.model = copy(solvent.model)
-            obj.model.newton_info = solvent.model.newton_info.copy()
-            obj._fields = obj._solute(dm)
+            obj, interface = _slic_reference(solvent, dm)
             zero = np.zeros_like(first)
-            path = field._interface_path(obj, _interface(obj), zero, first)
+            path = field._interface_path(obj, interface, zero, first)
             for i, d in enumerate(first):
                 out[i] = field._slic_gradient(obj, dm, zero[i], d, path, i)
         else:
