@@ -48,7 +48,7 @@ def _attraction(sys, labels, wl, ws):
         z = mol.atom_charge(atom)
         if not z:
             continue
-        with mol.with_rinv_at_nucleus(atom):
+        with mol.with_rinv_zeta(0.), mol.with_rinv_at_nucleus(atom):
             same = energy('ipiprinv', 'ipipsprinvsp')
             mixed = energy('iprinvip', 'ipsprinvspip')
         # Differentiate each AO coordinate relative to this nucleus.

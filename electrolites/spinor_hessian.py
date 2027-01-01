@@ -14,7 +14,7 @@ __all__ = ['response', 'kernel', 'Response', 'Result']
 
 @dataclass(frozen=True)
 class Response:
-    """Derivatives of raw AO quantities in [atom, coordinate, row, column] order."""
+    """Raw AO derivatives with leading [atom, coordinate] or [direction] axes."""
     atoms: tuple
     rkb_density: object
     weighted_density: object
@@ -26,6 +26,7 @@ class Response:
     nullity: int
     stationarity: float
     idempotency_error: float
+    directions: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -53,37 +54,62 @@ def _workspace(state, count, max_memory):
     return newton._capacity(state, budget)*1.e-6, reserve
 
 
-def response(state, atoms=None, *, max_memory=None):
+def response(state, atoms=None, *, directions=None, max_memory=None):
     """Differentiate all occupied spinors, their metric and their Fock matrix.
 
     The reference and both response branches use the original spinor basis.
     The electric field and origin are fixed during differentiation.
+    For a direction or stack of directions over all nuclei, project the
+    equations onto their span before solving. Output follows input order,
+    without renormalization. Use either atoms or directions.
     """
     if not isinstance(state, sp.Result):
         raise TypeError('expected an x2c_spinor.Result')
     sys = state._system
     xp, m = sys.xp, 2*sys.m
+    if directions is not None and atoms is not None:
+        raise ValueError('choose displaced atoms or directions')
     atoms = grad.centers(sys.mol, atoms, False)
+    axes = expansion = None
     count = len(atoms)
+    if directions is None:
+        n = 3*count
+    else:
+        from ._efg_hfc_grad import _directions
+        axes, expansion = _directions(directions, count)
+        directions = host(directions).reshape(-1, count, 3).astype(float)
+        if not len(axes):
+            axes = np.zeros((1, count, 3))
+            expansion = np.zeros((len(directions), 1))
+        n = len(axes)
+        count = (n+len(directions)+2)//3
     memory, reserve = _workspace(state, count, max_memory)
     rot, stat, h, _, position = sr._prepare(state, True, None, memory, reserve)
     ao = sys.ao
     d = rot.o@adjoint(rot.o)
     f = sys.h+sys.potential(d)
-    s = xp.empty((count, 3, m, m), dtype=xp.complex128)
-    core = xp.empty_like(s)
+    s = xp.zeros((n, m, m), dtype=xp.complex128)
+    core = xp.zeros_like(s)
     op = grad._derivatives(sys)
     electric = deriv.electric(sys)
-    apt = xp.zeros((count, 3, 3))
+    apt = xp.zeros((n, 3))
     for i, atom in enumerate(atoms):
-        for j, (one, metric) in enumerate(op(atom)):
-            s[i, j] = metric
-            core[i, j] = one
-        core[i] += deriv.potential(sys, state.rkb_density[None], atom,
-                                   memory, state.workspace_mb*1.e6+reserve)[0]
-        apt[i] = (sys.mol.atom_charge(atom)*xp.eye(3)
-                  - xp.einsum('xaij,ji->xa', electric(atom), state.rkb_density).real)
-    n = 3*count
+        if axes is not None and not axes[:, i].any():
+            continue
+        one, metric = zip(*op(atom))
+        v = xp.stack(one)
+        v += deriv.potential(sys, state.rkb_density[None], atom,
+                             memory, state.workspace_mb*1.e6+reserve)[0]
+        mu = (sys.mol.atom_charge(atom)*xp.eye(3)
+              - xp.einsum('xaij,ji->xa', electric(atom), state.rkb_density).real)
+        if axes is None:
+            idx = slice(3*i, 3*i+3)
+            s[idx], core[idx], apt[idx] = xp.stack(metric), v, mu
+        else:
+            coeff = xp.asarray(axes[:, i])
+            s += (coeff @ xp.stack(metric).reshape(3, -1)).reshape(s.shape)
+            core += (coeff @ v.reshape(3, -1)).reshape(core.shape)
+            apt += coeff @ mu
 
     def orth(a):
         return ao.T @ a.reshape(n, m, m) @ ao
@@ -108,13 +134,21 @@ def response(state, atoms=None, *, max_memory=None):
     if not defect < 1.e-8:
         raise ArithmeticError('inconsistent RKB metric response')
     dp = raw(dd)
-    apt -= xp.einsum('bij,nji->nb', position, dd).real.reshape(count, 3, 3)
+    apt -= xp.einsum('bij,nji->nb', position, dd).real
     df = core.copy()
-    for i in range(count):
-        j, k = sys.g.jk(dp[i])
-        df[i] += j-k
+    for i in range(0, n, 3):
+        j, k = sys.g.jk(dp[i:i+3])
+        df[i:i+3] += j-k
     dw = raw(dd@f@d+d@orth(df)@d+d@f@dd)
-    return Response(atoms, dp, dw, df, s, core, host(apt), err, null, stat, defect)
+
+    def unpack(value):
+        if expansion is None:
+            return value.reshape(len(atoms), 3, *value.shape[1:])
+        x = xp.asarray(expansion) @ value.reshape(n, -1)
+        return x.reshape(len(expansion), *value.shape[1:])
+
+    return Response(atoms, *(unpack(v) for v in (dp, dw, df, s, core)),
+                    host(unpack(apt)), err, null, stat, defect, directions)
 
 
 def kernel(state, atoms=None, *, components=False, max_memory=None):

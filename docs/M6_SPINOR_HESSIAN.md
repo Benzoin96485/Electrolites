@@ -19,7 +19,10 @@ permutation mismatch before symmetrization. Substantial violations raise.
 A geometry with residual forces gives a local curvature analysis. Optimize
 the geometry before interpreting these numbers as equilibrium spectra.
 
-For density or dipole derivatives alone use `s.nuclear_response()`. The
+For density or dipole derivatives alone use `s.nuclear_response()`.
+A displacement or stack in `directions=` solves only in its span and
+replaces the leading two indices with one direction index. See also
+[EFG, quadrupole and contact slopes](M6_SPINOR_EFG.md). The
 first two indices of each derivative are (displaced atom, axis). Matrices
 remain on the reference backend in the raw restricted kinetic balance
 (RKB) basis. The dipole slopes include the nuclear charge and are on the

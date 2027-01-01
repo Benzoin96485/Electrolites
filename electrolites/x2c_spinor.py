@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from numbers import Integral
 
 import numpy as np
-from pyscf import lib, scf
+from pyscf import scf
 
 from . import _sf_dhf as dhf
 from . import _spinor_eri as eri
-from . import efg_hfc, x2c_coulomb as fixed
+from . import x2c_coulomb as fixed
 from ._population import array_module, host
 from ._sf_dhf import adjoint
 
@@ -269,10 +269,10 @@ class Result:
         return kernel(self, frequency, damping=damping, atoms=atoms, translation=translation,
                       max_memory=max_memory)
 
-    def nuclear_response(self, atoms=None, *, max_memory=None):
+    def nuclear_response(self, atoms=None, *, directions=None, max_memory=None):
         """First derivatives of the RKB density, Fock matrix and dipole per bohr."""
         from .spinor_hessian import response
-        return response(self, atoms, max_memory=max_memory)
+        return response(self, atoms, directions=directions, max_memory=max_memory)
 
     def hessian(self, atoms=None, *, components=False, max_memory=None):
         """Relaxed Dirac-Coulomb energy Hessian in Eh/bohr²."""
@@ -314,25 +314,14 @@ class Result:
 
     def efg(self, atoms=None, *, quad_moments=None):
         """EFG and contact density including the three small-component cross products."""
-        system = self._system
-        system._check()
-        m, n = self.mol, system.n
-        atoms = system._atoms(atoms)
-        values = []
-        for k in atoms:
-            with m.with_rinv_at_nucleus(k):
-                aa = m.intor('int1e_ipiprinv', comp=9).reshape(3, 3, n, n)
-                ab = m.intor('int1e_iprinvip', comp=9).reshape(3, 3, n, n)
-                ll = aa+aa.swapaxes(-1, -2)+ab+ab.swapaxes(0, 1)
-                aa = m.intor('int1e_ipipsprinvsp').reshape(3, 3, 4, n, n)
-                ab = m.intor('int1e_ipsprinvspip').reshape(3, 3, 4, n, n)
-            # Transposition conjugates the three i*sigma coefficients.
-            ss = aa+ab+ab.swapaxes(0, 1)
-            ss[:, :, 3] += aa[:, :, 3].swapaxes(-1, -2)
-            ss[:, :, :3] -= aa[:, :, :3].swapaxes(-1, -2)
-            a = self._electric(ll.reshape(9, n, n), ss.reshape(9, 4, n, n))
-            values.append(a.reshape(3, 3))
-        return efg_hfc._efg_records(m, atoms, values, quad_moments, lib.logger.new_logger(m))
+        from .spinor_efg import kernel
+        return kernel(self, atoms, quad_moments=quad_moments)
+
+    def efg_grad(self, atoms=None, *, quad_moments=None, directions=None, max_memory=None):
+        """Analytic EFG, quadrupole and contact derivatives for selected probes."""
+        from .spinor_efg import gradients
+        return gradients(self, atoms, quad_moments=quad_moments, directions=directions,
+                         max_memory=max_memory)
 
     def project(self, operator):
         """Transform a raw four-component one-body operator to the molecular AO space."""
