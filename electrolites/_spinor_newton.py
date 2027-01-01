@@ -203,6 +203,10 @@ def _trust(e, g, radius):
     return -g/(e+right)
 
 
+class _InnerConvergenceError(RuntimeError):
+    """A trial point failed the negative-energy stationarity test."""
+
+
 def _trial(rot, model, y, e):
     """Retract a positive step, optimizing its negative complement locally."""
     xp, system = rot.xp, rot.system
@@ -243,7 +247,7 @@ def _trial(rot, model, y, e):
         if float(xp.linalg.norm(r[:n])) < 5.e-11:
             return .5*(d+adjoint(d)), .5*(f+adjoint(f))
         t[:n] -= r[:n]/rot.delta[:n]
-    raise RuntimeError('negative spinor relaxation did not converge')
+    raise _InnerConvergenceError('negative spinor relaxation did not converge')
 
 
 def stabilize(state, tolerance, conv_tol_grad, max_cycle, max_memory):
@@ -273,15 +277,38 @@ def stabilize(state, tolerance, conv_tol_grad, max_cycle, max_memory):
         g = model[1]
         while radius > 1.e-9:
             y = _trust(e, g, radius)
-            d1, f1 = _trial(rot, model, y, e)
-            predicted = float((2*g+e*y)@y)
-            actual = .5*_trace(f+f1, d1-d)
-            # The last Newton correction may be smaller than the precision
-            # of the energy difference. Then require a reduced residual.
-            small = abs(predicted) < 1.e-12 and abs(actual) < 1.e-12
-            if (predicted < 0. and actual < .05*predicted or
-                    small and float(xp.linalg.norm(f1@d1-d1@f1)) < residual):
-                d, f = d1, f1
+            steps = [y]
+            # At a saddle the sign chosen by a tiny residual or by the
+            # eigensolver is arbitrary. Reflect the lowest eigenspace
+            # and evaluate both downhill predictions on the manifold.
+            if data['unstable']:
+                mirror = y.copy()
+                mirror[e-e[0] < 1.e-13] *= -1.
+                if not np.array_equal(y, mirror) and (2*g+e*mirror)@mirror < 0.:
+                    steps.append(mirror)
+            best = None
+            changes = []
+            for step in steps:
+                try:
+                    d1, f1 = _trial(rot, model, step, e)
+                except _InnerConvergenceError:
+                    # A failed inner solve cannot supply a trial energy.
+                    # Try the other side or reduce the trust radius.
+                    continue
+                predicted = float((2*g+e*step)@step)
+                actual = .5*_trace(f+f1, d1-d)
+                changes.append(actual)
+                # The last Newton correction may be smaller than the precision
+                # of the energy difference. Then require a reduced residual.
+                small = abs(predicted) < 1.e-12 and abs(actual) < 1.e-12
+                if (predicted < 0. and actual < .05*predicted or
+                        small and float(xp.linalg.norm(f1@d1-d1@f1)) < residual):
+                    if best is None or actual < best[0]:
+                        best = actual, predicted, d1, f1
+            if best is not None:
+                actual, predicted, d, f = best
+                history[-1].update(trial_changes=sorted(changes),
+                                   failed_trials=len(steps)-len(changes))
                 if actual < .75*predicted:
                     radius = min(.7, 1.6*radius)
                 break

@@ -226,3 +226,49 @@ def test_exactly_degenerate_canonical_pair():
     d = s.guess(np.array([[.5, -.5j], [.5j, .5]]), False)
     _, p, _ = s.canonical(s.h, d)
     assert_allclose(p[:, :1]@p[:, :1].conj().T, d, rtol=0., atol=2.e-12)
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_asymmetric_saddle(monkeypatch, reverse):
+    from benchmarks.spinor_london import system
+    from electrolites import _spinor_newton as newton
+
+    seed = sp.solve(system('li'), light_speed=16., conv_tol=1.e-13, conv_tol_grad=5.e-13)
+    if reverse:
+        def reflect(e, g, radius):
+            y = _trust(e, g, radius)
+            if e[0] < 0. and np.linalg.norm(g) < 1.e-10:
+                y[0] *= -1.
+            return y
+        monkeypatch.setattr(newton, '_trust', reflect)
+    out = seed.stabilize(conv_tol_grad=5.e-12)
+    first, second = out['history'][:2]
+    assert first['unstable'] == 1
+    assert_allclose(first['trial_changes'], [-.0031962024764, -.0025205368274], rtol=0., atol=2.e-11)
+    assert_allclose(second['energy']-seed.e_tot, first['trial_changes'][0], rtol=0., atol=1.e-13)
+    assert_allclose(out['state'].e_tot, -8.10083994482737, rtol=0., atol=2.e-12)
+    assert out['curvature']['unstable'] == 0
+    assert out['curvature']['electronic'][0] > 5.e-9
+    assert out['state'].residual < 5.e-12
+
+
+def test_one_unconverged_saddle_trial(monkeypatch):
+    from benchmarks.spinor_london import system
+    from electrolites import _spinor_newton as newton
+
+    seed = sp.solve(system('li'), light_speed=16., conv_tol=1.e-13, conv_tol_grad=5.e-13)
+    trial = newton._trial
+    calls = 0
+
+    def skip_first(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise newton._InnerConvergenceError()
+        return trial(*args)
+
+    monkeypatch.setattr(newton, '_trial', skip_first)
+    out = seed.stabilize(conv_tol_grad=5.e-12)
+    first = out['history'][0]
+    assert first['failed_trials'] == 1 and len(first['trial_changes']) == 1
+    assert out['state'].e_tot < seed.e_tot and out['curvature']['unstable'] == 0
