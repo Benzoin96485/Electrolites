@@ -5,6 +5,7 @@ python -m benchmarks.adc_cvs_resolvent [--gpu] [--adcc | --window]
 import argparse
 import json
 from time import perf_counter
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf.data.nist import HARTREE2EV
@@ -82,7 +83,7 @@ def controls(gpu):
                 yield occupation(mf, frozen, core, both, fit, gpu, nvalence)
 
 
-def _external(mf, fit, gpu):
+def _adcc_reference(mf, fit):
     """Solve adcc's small full spin-orbital matrix at complex frequencies."""
     import adcc
     from adcc.adc_pp.modified_transition_moments import modified_transition_moments
@@ -120,8 +121,6 @@ def _external(mf, fit, gpu):
     _error(h, h.T, 1.e-11)
     _error(h @ g, np.column_stack([flat(matrix @ m) for m in moment]), 1.e-10)
     x = core.excitation_energy[0]*HARTREE2EV+np.array([-.08, .11, 2.5, 22.])
-    response = adc_cvs_resolvent.run(mf, x, gamma_ev=.4, ncvs=1, nvalence=2, gpu=gpu,
-                                      auxbasis='cc-pvdz-ri' if fit else None)
     full = adcc.AdcMatrix('adc2', import_scf(mf))
     r = mf.mol.intor_symmetric('int1e_r', comp=3)
 
@@ -130,16 +129,27 @@ def _external(mf, fit, gpu):
         # adcc uses the electronic dipole (-r) on the incoming leg.
         return -np.einsum('xpq,qp->x', r, sum(a.to_ndarray() for a in dm.to_ao_basis()))
 
-    ref = []
-    for z in (x+.2j)/HARTREE2EV:
-        y = np.linalg.solve(h-z*np.eye(len(h)), g)
-        vectors = [expand(a) for a in np.column_stack((y.real, y.imag)).T]
-        ordered = transfer_cvs_to_full(core, full, vector=vectors)
-        b = np.array([[emit(u, w) for w in ordered] for u in valence])
-        ref.append(np.concatenate([(g.T @ y)[None], (b[:, :3]+1j*b[:, 3:]).transpose(0, 2, 1)]))
-    errors = _tensor_error(response.tensor, np.asarray(ref))
-    errors['loss_ev'] = _error(response.final_ev[1:], val.excitation_energy*HARTREE2EV, 1.e-8)
-    return dict(source='adcc', version=adcc.__version__, gpu=gpu, fit=fit, dense_size=len(h),
+    def tensor(incident=x, final=valence):
+        ref = []
+        for z in (incident+.2j)/HARTREE2EV:
+            y = np.linalg.solve(h-z*np.eye(len(h)), g)
+            vectors = [expand(a) for a in np.column_stack((y.real, y.imag)).T]
+            ordered = transfer_cvs_to_full(core, full, vector=vectors)
+            b = np.array([[emit(u, w) for w in ordered] for u in final])
+            ref.append(np.concatenate([(g.T @ y)[None], (b[:, :3]+1j*b[:, 3:]).transpose(0, 2, 1)]))
+        return np.asarray(ref)
+
+    return SimpleNamespace(x=x, val=val, core=core, loss=val.excitation_energy*HARTREE2EV,
+                           tensor=tensor, size=len(h), version=adcc.__version__)
+
+
+def _external(mf, fit, gpu):
+    ref = _adcc_reference(mf, fit)
+    response = adc_cvs_resolvent.run(mf, ref.x, gamma_ev=.4, ncvs=1, nvalence=2, gpu=gpu,
+                                      auxbasis='cc-pvdz-ri' if fit else None)
+    errors = _tensor_error(response.tensor, ref.tensor())
+    errors['loss_ev'] = _error(response.final_ev[1:], ref.loss, 1.e-8)
+    return dict(source='adcc', version=ref.version, gpu=gpu, fit=fit, dense_size=ref.size,
                 dimension=response.metadata['dimension'], errors=errors)
 
 
