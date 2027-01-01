@@ -250,6 +250,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_dipolar_lattice', 'aniso_dipolar_lattice',
+         doc='[I10] Evaluate Ewald dipole interactions and collective magnetic modes of periodic systems.')
 register('aniso_weiss', 'aniso_weiss',
          doc='[I10] Solve self-consistent molecular fields and check stability of ordered states.')
 register('aniso_ins', 'aniso_ins',
@@ -264,6 +266,10 @@ register('aniso_giant_spin', 'aniso_giant_spin',
          doc='[I01, I03, I10] Spectra and isolation tests for high-rank effective spin Hamiltonians.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
+register('aniso_endor', 'aniso_endor',
+         doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_eseem', 'aniso_eseem',
+         doc='[I01, I02, I10] Propagate Hahn, stimulated and four-pulse electron spin echoes.')
 register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
          doc='[I01, I02, I10] Finite electron and nuclear spin Hamiltonians for polarized EPR.')
 register('aniso_cw_epr', 'aniso_cw_epr',

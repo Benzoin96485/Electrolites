@@ -423,6 +423,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CIS-guided ADC(2)](docs/M3_ADC_CIS_HOMING.md) | `adc_cis_homing.select` [E] | Match singles projectors with explicit checks for unresolved character outside the window. |
 | [CIS updates in ADC](docs/M3_ADC_CIS_UPDATE.md) | `adc_ee.Davidson` [E] | Control block size, preconditioning, restarts and convergence in neutral spectra. |
 | [ADC configuration weights](docs/M3_ADC_CONFIGURATIONS.md) | `adc_configurations.analyze` [E] | Report signed amplitudes and rotation-invariant group weights in physical coordinates. |
+| [Open-shell core windows](docs/M3_UADC_CVS_EE_WINDOW.md) | `adc_ee.solve` [E] | Track neutral core states with independent alpha and beta windows, including nonprefix lists. |
 | [Charged ADC(2) windows](docs/M3_ADC_CHARGED.md) | `adc_charged.solve` [E] | Resolve IP and EA poles, degenerate groups and Dyson moments for restricted and unrestricted references. |
 | [Core ionization windows](docs/M3_ADC_CVS_IP_WINDOW.md) | `adc_charged.solve` [E] | Choose separate core orbitals for each spin and include weak satellites. |
 | [GPU Hermite integrals](docs/M1_ERI_HERMITE.md) | `fastmp2.get_int4c2e_ovpq` [E] | Transform high angular momentum Coulomb blocks in bounded tiles. |
@@ -586,10 +587,13 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic tunneling](docs/M3_ANISO_TUNNELING.md) | `aniso_tunneling.crossing` [E] | Resolve tunnel splittings and field sweeps in a finite spin space. |
 | [Magnetic neutron scattering](docs/M3_ANISO_INS.md) | `aniso_ins.Scattering` [E] | Calculate single-crystal and powder spectra from local magnetic moments. |
 | [Ordered molecular fields](docs/M3_ANISO_WEISS.md) | `aniso_weiss.Weiss` [E] | Trace sublattice order and magnetic susceptibility across instabilities. |
+| [Crystal dipole fields](docs/M3_ANISO_DIPOLAR_LATTICE.md) | `aniso_dipolar_lattice.DipolarLattice` [E] | Choose a macroscopic boundary and resolve site responses at a reciprocal wave vector. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |
 | [Electron–nuclear EPR](docs/M3_ANISO_HYPERFINE_EPR.md) | `aniso_hyperfine_epr.from_tensors` [E] | Couple effective spins, explicit multilevel moments or a Dirac doublet to selected nuclei. |
+| [Pulsed ENDOR](docs/M3_ANISO_ENDOR.md) | `aniso_endor.Spectrometer` [E] | Resolve Davies and Mims responses, including blind spots and finite RF bandwidth. |
+| [Spin echo modulation](docs/M3_ANISO_ESEEM.md) | `aniso_eseem.hyscore` [E] | Compute Hahn, stimulated and HYSCORE spectra from spin tensors or a CAS/RAS doublet. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |

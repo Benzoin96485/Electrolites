@@ -170,8 +170,11 @@ and a reproduction of an experiment are separate claims.
 | Tunnel splitting | [Magnetic tunneling](M3_ANISO_TUNNELING.md), Fe₈, direct propagation and native spin levels | Separate a two-level passage from multilevel propagation. |
 | Cluster scattering | [Magnetic neutron scattering](M3_ANISO_INS.md), five native cluster controls and two experimental systems | The scattering cross section is an independent extension. |
 | Sublattice response | [Ordered molecular fields](M3_ANISO_WEISS.md), 180 driver versus standalone values, negative feedback and spin-flop controls | The MnF₂ fit overestimates the transition temperature. |
+| Periodic dipoles | [Crystal dipole fields](M3_ANISO_DIPOLAR_LATTICE.md), Mn₁₂ crystal fields, MnF₂ modes and folded cells | The dipole-only ordering temperature omits exchange. |
 | Field-swept EPR | [Continuous-wave EPR](M3_ANISO_CW_EPR.md), ZEEM frequencies, thermal weights, independent Liouville response and polarization data | Linear equilibrium absorption with user-supplied widths. |
 | Hyperfine spectra | [Electron–nuclear EPR](M3_ANISO_HYPERFINE_EPR.md), 31 native inputs, Breit–Rabi levels, hydrogen and nitrogen-vacancy data | Static spin Hamiltonian. Select isotope parameters explicitly. |
+| Nuclear resonance | [Pulsed ENDOR](M3_ANISO_ENDOR.md), Si:P at 344.2 mT, two NH₂ isotopologues and independent propagation | Microwave band projection, no relaxation during the pulses. |
+| Electron spin echoes | [Spin echo modulation](M3_ANISO_ESEEM.md), projected SOC operators, phase cycles and two ¹⁵N cross peaks | Independent radical sites provide peak coordinates only. |
 | Molecular magnetism | [Projected U-TDA](M3_PROJECTED_SPIN_PHONON.md), [AC susceptibility](M3_AC_MAGNETISM.md), [crystal axes](M3_ANISO_CRYSTAL_AXES.md) and [finite fields](M3_ANISO_XFIE.md) | Distinguish powder, three-axis and single-crystal averages. [ABCC subprocess failure](M3_ANISO_ABCC_ORCA.md) can coexist with normal outer termination. |
 | ADC spin–orbit spectra | [Pauli and spin ladder tests](M3_ADC_SOC.md), independent adcc spin-flip controls and 24 ORCA weak lines in the CIS limit | Closed-shell valence roots and effective one-body SOC. Inspect root truncation and interference. |
 | Charged ADC(2) vibrations | [Dyson weights, modes and vibrational bands](M3_ADC_ION_VIBRATION.md) for IP, EA and CVS-IP | Isolated roots. Restricted doublet sum or one unrestricted spin channel. No continuum electron or absolute cross section. |
@@ -187,6 +190,7 @@ and a reproduction of an experiment are separate claims.
 | CIS state selection | [CIS-guided ADC(2)](M3_ADC_CIS_HOMING.md), 42 native ADC jobs, independent CIS spectra and complete ADC projections | Character can be shared between states. Inspect the assignment diagnostics. |
 | ADC iterations | [CIS updates in ADC](M3_ADC_CIS_UPDATE.md), 44 native jobs, 48 restart cases and 12 adcc comparisons | Check the final root count and residuals even after a normal termination. |
 | ADC configurations | [ADC configuration weights](M3_ADC_CONFIGURATIONS.md), 368 determinant roots and 53 native roots | Thresholds and mixing near degeneracies affect line counts. |
+| Core-excited radicals | [Open-shell core windows](M3_UADC_CVS_EE_WINDOW.md), 836 determinant roots, external adcc spectra and derivative checks | The six native UHF controls produced no ADC roots. |
 | Charged ADC | [Charged ADC(2) windows](M3_ADC_CHARGED.md), 443 explicit poles, particle-hole duality and independent fitted windows | 24 native runs terminated abnormally. Their printed roots were excluded. |
 | CVS-IP windows | [Core ionization windows](M3_ADC_CVS_IP_WINDOW.md), 356 determinant roots, 336 PySCF roots, 16 derivatives and four K edges | The large X2C examples were verified on CPU and A100. |
 | EE-ADC(2) state pairs | [Transient absorption and ECD](M3_ADC_ESA.md) | Neutral states in the same active space and core projector. Include whole clusters. Valence on CPU or GPU, CVS on GPU. |
