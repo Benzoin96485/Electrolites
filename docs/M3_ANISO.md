@@ -166,6 +166,12 @@ Below the ordering temperature a field selects one branch. `powder` averages
 $`\mathbf n\cdot\mathbf M(B\mathbf n)`$ and its field derivative on a Lebedev
 grid. Increase `order` to check convergence.
 
+For [finite-field susceptibility](M3_ANISO_XFIE.md),
+`field_susceptibility` gives both the longitudinal differential
+and the magnetization-to-field ratio. It separates a single bias
+direction, a powder and the three-axis mean found in the ORCA 7
+XFIE output. The fixed-bias trace from `chi_t` is distinct at finite field.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns

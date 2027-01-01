@@ -171,6 +171,51 @@ class Response:
         return np.cross(self.moment_mu_b, self.field)
 
 
+@dataclass(frozen=True)
+class FieldSusceptibility:
+    """Longitudinal responses for a fixed direction, three axes or a powder.
+
+    All numerical arrays have the broadcast temperature and field shape.
+    ratio_cm3_mol at B=0 is the differential limit for zero remanence and
+    NaN when the projected moment is nonzero at zero field.
+    """
+    temperature: np.ndarray
+    field: np.ndarray
+    orientation: str | tuple
+    moment_mu_b: np.ndarray
+    zero_cm3_mol: np.ndarray
+    differential_cm3_mol: np.ndarray
+    ratio_cm3_mol: np.ndarray
+
+    @property
+    def chi_t(self):
+        """cm^3 K/mol with last axis ordered as zero field, dM/dB, M/B."""
+        x = np.stack((self.zero_cm3_mol, self.differential_cm3_mol, self.ratio_cm3_mol), axis=-1)
+        return self.temperature[..., None]*x
+
+
+def _real_grid(x):
+    a = np.asarray(x)
+    if not a.size or a.dtype.kind not in 'fiu' or not np.all(np.isfinite(a)):
+        raise ValueError('temperatures and fields must be finite real numbers')
+    return a.astype(float)
+
+
+def _orientations(orientation, order):
+    if isinstance(orientation, str):
+        if orientation == 'powder':
+            return *_sphere(order), orientation
+        if orientation == 'xyz':
+            return np.eye(3), np.full(3, 1/3), orientation
+        raise ValueError("give 'powder', 'xyz' or a direction vector")
+    n = _real_grid(orientation)
+    if n.shape != (3,) or not np.any(n):
+        raise ValueError('give a nonzero direction with three components')
+    n /= np.max(abs(n))
+    n /= np.linalg.norm(n)
+    return n[None, :], np.ones(1), tuple(n)
+
+
 @dataclass
 class SpinOrbitModel:
     """Eigenstates with spin and orbital angular momentum (3, n, n) matrices.
@@ -275,7 +320,10 @@ class SpinOrbitModel:
         return _mean_field(self.parts, _temperature(temperature), _field(field), zj)
 
     def chi_t(self, temperatures, *, zj=0., field=(0., 0., 0.)):
-        """Trace of dM/dB times T/3 (cm^3 K/mol) at each temperature."""
+        """Trace of dM/dB at a single bias times T/3 (cm^3 K/mol).
+
+        Use field_susceptibility for finite-field powder or directional scans.
+        """
         return np.array([t * self.response(t, field, zj=zj).isotropic_cm3_mol
                          for t in np.atleast_1d(temperatures)])
 
@@ -283,8 +331,59 @@ class SpinOrbitModel:
         """Lebedev average of n.M(B n) in mu_B and n.(dM/dB).n in cm^3/mol."""
         if not np.isscalar(field) or np.iscomplexobj(field) or not np.isfinite(field):
             raise ValueError('give a scalar field in T')
+        return self._longitudinal(temperature, field, zj, *_sphere(order))
+
+    def field_susceptibility(self, temperature, field, *, orientation='powder',
+                             order=29, zj=0.):
+        """Zero-field, differential and M/B longitudinal susceptibilities.
+
+        Temperatures (K) and signed scalar fields (T) broadcast together.
+        orientation is a fixed direction, 'powder' for a Lebedev average,
+        or 'xyz' for the average of three separate Cartesian-axis experiments.
+        order selects the powder grid. See docs/M3_ANISO_XFIE.md.
+        """
+        directions, weights, label = _orientations(orientation, order)
+        t, b = np.broadcast_arrays(_real_grid(temperature), _real_grid(field))
+        if np.any(t <= 0):
+            raise ValueError('temperatures must be positive in K')
+        m, zero, diff, ratio = (np.empty_like(t) for _ in range(4))
+        # A bound on the moment in mu_B sets the scale for numerical zero.
+        scale = sum(abs(c) * np.linalg.norm(a) for c, _, a, _ in self.parts)
+        at_zero = {}
+        for i in np.ndindex(t.shape):
+            temp, strength = t[i], b[i]
+            if temp not in at_zero:
+                r = self.response(temp, zj=zj)
+                if label == 'powder':
+                    m0, d0 = 0., r.isotropic_cm3_mol
+                else:
+                    m0 = weights @ (directions @ r.moment_mu_b)
+                    d0 = weights @ np.einsum('ia,ab,ib->i', directions,
+                                             r.susceptibility_cm3_mol, directions)
+                if abs(m0) <= 64*np.finfo(float).eps*scale:
+                    m0 = 0.
+                at_zero[temp] = m0, d0
+
+            m0, zero[i] = at_zero[temp]
+            if strength == 0.:
+                m[i], diff[i] = m0, zero[i]
+                ratio[i] = diff[i] if m0 == 0. else np.nan
+                continue
+            m[i], diff[i] = self._longitudinal(temp, strength, zj, directions, weights)
+            if (m0 == 0. and abs(strength)*MUB_CM*scale < 1e-5*KB_CM*temp
+                    and abs(m[i]) < 1e-5*scale):
+                # Avoid dividing a cancellation-prone moment by a tiny field.
+                # Integrate the analytic differential along this short segment.
+                _, mid = self._longitudinal(temp, .5*strength, zj, directions, weights)
+                ratio[i] = (zero[i] + 4*mid + diff[i])/6
+                m[i] = strength * ratio[i] / MOLAR
+            else:
+                ratio[i] = MOLAR*m[i]/strength
+        return FieldSusceptibility(t, b, label, m, zero, diff, ratio)
+
+    def _longitudinal(self, temperature, field, zj, directions, weights):
         moment = chi = 0.
-        for n, w in zip(*_sphere(order)):
+        for n, w in zip(directions, weights):
             r = self.response(temperature, field * n, zj=zj)
             moment += w * (n @ r.moment_mu_b)
             chi += w * (n @ r.susceptibility_cm3_mol @ n)
