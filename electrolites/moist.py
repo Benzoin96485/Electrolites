@@ -483,7 +483,7 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
+    _new = {'blend', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'width_table', 'switch_cutoff', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter', 'solver_restart', 'solver_block_size', 'solver_info'}
@@ -494,7 +494,8 @@ class _Continuum:
              radii=None, scheme=None, isovalue=None, nonelectrostatic=None,
              width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
-             solver_block_size=64, wleb_prune=None, drop_tolerance=None):
+             solver_block_size=64, wleb_prune=None, drop_tolerance=None,
+             esp=None, ri_auxbasis=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -538,6 +539,19 @@ class _Continuum:
             raise ValueError('no Gaussian exponent for this Lebedev order')
         if cavity.upper() not in ('DROP', 'ISODENSITY', 'ISWIG', 'SWIG'):
             raise ValueError("the cavity must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
+        if esp not in (None, 'ri'):
+            raise ValueError("esp accepts 'ri' or None. Use point_potential for exact integrals")
+        if esp == 'ri':
+            if (method not in ('C-PCM', 'COSMO', 'IEF-PCM', 'SS(V)PE', 'LPB')
+                    or cavity.upper() == 'ISODENSITY' or radii is not None):
+                raise NotImplementedError('ESP ri needs a fixed-radius C-PCM, COSMO, IEF-PCM, '
+                                          'SS(V)PE or LPB surface')
+            if ri_auxbasis is None:
+                raise ValueError('ESP ri requires the RI-J auxiliary basis')
+            point_potential = True
+        elif ri_auxbasis is not None:
+            raise ValueError("ri_auxbasis belongs to esp='ri'")
+        self.esp, self.ri_auxbasis = esp, ri_auxbasis
         self.follows_density = cavity.upper() == 'ISODENSITY'
         if not self.follows_density and isovalue is not None:
             raise ValueError('isovalue belongs to the ISODENSITY cavity')
@@ -570,7 +584,7 @@ class _Continuum:
         """Keyword arguments that reproduce this solvent."""
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
-            'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
+            'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
             'wleb_prune', 'drop_tolerance', 'nle_source', 'solver', 'storage', 'solver_tol', 'solver_maxiter',
             'solver_restart', 'solver_block_size')})
@@ -578,7 +592,7 @@ class _Continuum:
     def reset(self, mol=None):
         super().reset(mol)
         self._intermediates = {}
-        self.solver_info = None
+        self.solver_info = self._ri_fit = None
         self.model = self._stored = self._matrix = self._fields = self._density = self.cds = None
         return self
 
@@ -662,6 +676,10 @@ class _Continuum:
             self._matrix = .5*(m+m.T)
         self._exponent = np.full(len(s['area']), 1e16) if self.point_potential \
             else s['charge_exp']**2
+        self._ri_fit = None
+        if self.esp == 'ri':
+            from ._moist_ri import Fit
+            self._ri_fit = Fit(self)
         v, g = self._nuclear()
         self.v_grids_n = xp.asarray(v)
         self._vn_nuclear = xp.asarray(np.einsum('gx,gx->g', g, s['norm_vec']))
@@ -725,6 +743,8 @@ class _Continuum:
     def _potential(self, dms):
         """Electronic potential and normal derivative of densities (n, nao, nao)."""
         xp = self._xp
+        if self._ri_fit is not None:
+            return self._ri_fit.potential(dms), None
         if xp is not np and not self.model.normal:
             return self._gpu_potential(dms), None
         dms = host(dms)
@@ -741,6 +761,8 @@ class _Continuum:
     def _fock(self, q, m=None):
         """AO matrices of charges and normal dipoles (n, points)."""
         xp = self._xp
+        if self._ri_fit is not None:
+            return self._ri_fit.fock(q)
         if xp is not np and m is None:
             return self._gpu_fock(q)
         q = host(q)
@@ -770,6 +792,8 @@ class _Continuum:
         return v[0]+self.v_grids_n, None if vn is None else vn[0]+self._vn_nuclear
 
     def _get_vind(self, dms):
+        if hasattr(self, '_ri_state'):
+            return self._ri_state.evaluate(self, dms)
         v, vn = self._fields = self._solute(dms)
         if vn is None:
             q, m = self._matrix @ v, None
@@ -865,6 +889,8 @@ class _Continuum:
     def _electronic(self, dm, q, dipole):
         """Energy derivatives of charges and dipoles in the electronic potential for
         atoms, points and exponents, and the gradient of the potential at the points."""
+        if self._ri_fit is not None:
+            return self._ri_fit.gradient(dm, q, self.max_memory)
         dm = host(dm)
         dm = .5*(dm+dm.T)
         nao, normal, n = self.mol.nao, self.model.normal, len(q)
@@ -948,6 +974,8 @@ def _gpu_class():
 
         def build(self, ng=None):
             super().build(ng)
+            if self.esp == 'ri':
+                return self
             self.intopt = int3c1e.VHFOpt(self.mol)
             self.intopt.build(1e-14)
             return self
@@ -997,6 +1025,9 @@ def _mixin(base):
             scanner = super().as_scanner()
             if scanner is not self and scanner.with_solvent is self.with_solvent:
                 scanner.with_solvent = copy(self.with_solvent)
+            if (scanner is not self and getattr(self, 'only_dfj', False)
+                    and scanner.with_df is self.with_df):
+                scanner.with_df = copy(self.with_df)
             return scanner
 
         def undo_solvent(self):
@@ -1024,6 +1055,12 @@ def _mixin(base):
 
         # Backend-specific solvent mixins supply one conversion direction.
         if hasattr(base, 'to_cpu'):
+            def Gradients(self):
+                if getattr(self, 'only_dfj', False):
+                    from ._moist_ri import gpu_gradient
+                    return gpu_gradient(self)
+                return super().Gradients()
+
             def to_cpu(self):
                 return attach(self.undo_solvent().to_cpu(), **self.with_solvent.settings())
         else:
@@ -1076,6 +1113,10 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         with energy (Eh) and, on request, gradient (Eh/bohr, atoms by 3).
         These terms enter the solvent energy and are cleared on reset.
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
+    esp : 'ri' for a variational Coulomb fit of the full density at point
+        sites. First apply density_fit(auxbasis=..., only_dfj=True). Its
+        auxiliary basis supplies ri_auxbasis. See moist_ri for the separate
+        incremental protocol and its reported gradient.
     wleb_prune : explicit ORCA7 angular pruning level 0 to 5 on DROP or ISODENSITY.
         None keeps the original area screening. See drop.build.
     drop_tolerance : ORCA7 level-0 numerical cutoff parameter (default 1.e-10).
@@ -1117,6 +1158,12 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         raise ValueError('an iterative SCF object is required')
     if hasattr(mf, 'cell') or any(k in c for c in names for k in ('GHF', 'GKS', 'DHF')):
         raise NotImplementedError('molecular restricted and unrestricted references only')
+    if settings.get('esp') == 'ri':
+        from ._moist_ri import _basis
+        _basis(mf, settings)
+    if gpu and getattr(mf, 'only_dfj', False):
+        from . import patch
+        patch('fastdfj')
     model = (_gpu_class() if gpu else Continuum)(mf.mol, method, eps, **settings)
     mixin = _mixin(solvation.SCFWithSolvent)
     return lib.set_class(mixin(mf, model), (mixin, mf.__class__),
@@ -1146,8 +1193,15 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
             raise RuntimeError('geometry not converged')
         return run(m.reset(mol))
 
-    solution = attach(mf.copy(), method, eps, **settings)
-    gas = run(mf.copy())
+    def clone(m):
+        obj = m.copy()
+        if getattr(m, 'only_dfj', False):
+            # Geometry relaxation resets the auxiliary basis with the molecule.
+            obj.with_df = copy(m.with_df)
+        return obj
+
+    solution = attach(clone(mf), method, eps, **settings)
+    gas = run(clone(mf))
     if optimize:
         gas = relax(gas)
         solution.reset(gas.mol)
@@ -1156,7 +1210,7 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
     if optimize:
         solution = relax(solution)
         # The gas-phase energy at the geometry in solution.
-        moved = run(gas.copy().reset(solution.mol), solution.make_rdm1())
+        moved = run(clone(gas).reset(solution.mol), solution.make_rdm1())
         relaxation = float(moved.e_tot-gas.e_tot)
     model = float(solution.scf_summary['e_solvent'])
     total = float(solution.e_tot-gas.e_tot)

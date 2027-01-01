@@ -103,7 +103,8 @@ def _job(case, directory, exe, k=0, step=None):
     return _measurement(case, path, inp, exe, k, step)
 
 
-def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebedev_points=None):
+def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebedev_points=None,
+                 ri=False):
     """Read an EnGrad or NumFreq calculation with a known model and geometry."""
     out = _prepare(path, inp, exe)
     echo = re.findall(r'^\| *\d+> (.*)$', out, flags=re.M)
@@ -115,7 +116,7 @@ def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebede
     label = component or labels.get(case.key, case.key.upper())
     cavity = {'DROP': 'SVDW-DROP', 'ISODENSITY': 'ISODENSITY-DROP',
               'ISWIG': 'ISWIG'}[case.cavity]
-    esp = 'point' if case.point else 'Gaussian'
+    esp = 'point,' if ri else 'point' if case.point else 'Gaussian'
     lebedev = 'num_leb' if case.cavity == 'ISWIG' else 'Number of Leb. points'
 
     def field(name):
@@ -128,6 +129,7 @@ def _measurement(case, path, inp, exe, k=0, step=None, *, component=None, lebede
     points = str(lebedev_points or (170 if case.cavity == 'ISODENSITY' else 110))
     if (not re.search(rf'^\s*Components used: {re.escape(cavity)} CAVITY, {re.escape(label)}\s*$',
                       out, flags=re.M) or field(lebedev) != points
+            or ri and not re.search(r'^\s*ESP integrals\s+\.\.\.\s+point, RI-J\s*$', out, re.M)
             or has_solvent and (field('ESP integrals') != esp or float(field('Epsilon')) != 78.355)):
         raise ValueError(f'unexpected ORCA model at {path}')
     mol = _geometry(case.key)
