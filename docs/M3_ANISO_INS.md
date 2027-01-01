@@ -8,6 +8,8 @@ interfaces described in ORCA 7
 [`SINGLE_ANISO`](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/single_aniso.html)
 and [`POLY_ANISO`](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/poly_aniso.html).
 The native comparison below tests energies and product-state vectors.
+For ordered periodic crystals see [spin waves and polarized
+neutron scattering](M3_ANISO_SPIN_WAVE.md).
 
 ## Use
 
