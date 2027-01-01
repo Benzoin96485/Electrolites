@@ -83,6 +83,12 @@ def _term(c, sign, rows, i, a, b, pos, select, vj, oj):
 
 
 def _neutral(es, eris, occupied, virtual, core, both, triplet, size, xp):
+    """Expose the same spin-orbital rows to the inertia count and resolvent."""
+    for c, d, _ in _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp):
+        yield c, c, d, None
+
+
+def _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp):
     """Stream orthonormal EE rows. Retain selected core holes for CVS.
 
     For spin odd, retain the alpha-alpha row of each like-spin orbit
@@ -141,7 +147,7 @@ def _neutral(es, eris, occupied, virtual, core, both, triplet, size, xp):
                         _term(left, -1, rows, i, b, a, slot[s][i], ids[s], vj, oj)
                         _term(right, -1, rows, j, a, b, slot[u][j], ids[u], vi, oi)
                     d = virtual[s][a]+virtual[u][b]-occupied[s][i]-occupied[u][j]
-                    yield c, c, d, None
+                    yield c, d, (s, u, i, j, a, b)
 
 
 def _singles(imds, vir, core, triplet, xp):

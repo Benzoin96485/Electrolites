@@ -123,22 +123,28 @@ def _propagate(es, eris, dipoles, holes, both, shifts, tile, imds):
     xp = array_module(dipoles.singles)
     ids = xp.asarray(np.flatnonzero(np.repeat(holes, es._nvir)))
     a = imds[ids[:, None], ids]
-    f = dipoles.singles
+    tiles = _tiles(es, eris, dipoles, holes, both, tile)
+    return _schur(a, dipoles.singles, tiles, shifts, 3)
+
+
+def _schur(a, f, tiles, shifts, width):
+    """Eliminate doubles with three Cartesian columns per incoming spin sector."""
+    xp = array_module(f)
     n, m = f.shape
     z = xp.asarray(shifts)
-    # The last three columns are incoming ground-state dipoles. The
+    # The last width columns are incoming ground-state dipoles. The
     # bottom rows are all outgoing bras, including the elastic channel.
-    p = xp.zeros((len(z), n+m, n+3), dtype=complex)
+    p = xp.zeros((len(z), n+m, n+width), dtype=complex)
     p[:, :n, :n] = a
     diagonal = xp.arange(n)
     p[:, diagonal, diagonal] -= z[:, None]
-    p[:, :n, n:] = f[:, :3]
+    p[:, :n, n:] = f[:, :width]
     p[:, n:, :n] = f.T
-    for c, gc, gaps, d, gd in _tiles(es, eris, dipoles, holes, both, tile):
+    for c, gc, gaps, d, gd in tiles:
         left, right = gc, c
         if d is not None:
             left = xp.concatenate((gc, gd), axis=1)
-            right = xp.concatenate((c, d[:, :3]), axis=1)
+            right = xp.concatenate((c, d[:, :width]), axis=1)
         target = p[:, :left.shape[1], :right.shape[1]]
         for k in range(len(z)):
             target[k] -= left.T @ (right/(gaps-z[k])[:, None])
@@ -146,7 +152,11 @@ def _propagate(es, eris, dipoles, holes, both, shifts, tile, imds):
     solution = xp.linalg.solve(matrix, rhs)
     residual = xp.max(abs(matrix @ solution-rhs), axis=(1, 2))
     result = p[:, n:, :n] @ solution-p[:, n:, n:]
-    return host(result.reshape(len(z), m//3, 3, 3)), host(residual)
+    result = host(result.reshape(len(z), m//width, width, width))
+    residual = host(residual)
+    if not np.isfinite(result).all() or not np.max(residual) < 1.e-8:
+        raise ArithmeticError('nonfinite or inaccurate complex ADC response')
+    return result, residual
 
 
 @dataclass
@@ -168,10 +178,14 @@ class Response:
 
     def xas(self, polarization=None):
         """Lorentzian oscillator strength density per eV, with pole-energy weights."""
+        return self._xas(self.tensor[:, 0], polarization)
+
+    def _xas(self, elastic, polarization):
+        """Contract the final two Cartesian axes, preserving any spin labels."""
         z = (self.incident_ev+.5j*self.gamma_ev)/HARTREE2EV
-        strength = (z[:, None, None]*self.tensor[:, 0]).imag
+        strength = (z.reshape((-1,)+(1,)*(elastic.ndim-1))*elastic).imag
         if polarization is None:
-            signal = np.trace(strength, axis1=1, axis2=2)/3.
+            signal = np.trace(strength, axis1=-2, axis2=-1)/3.
         else:
             p = host(polarization)
             if (p.shape != (3,) or p.dtype.kind not in 'fiuc' or not np.isfinite(p).all()
@@ -228,17 +242,18 @@ def _rhf(mf):
         raise RuntimeError('converge the HF reference first')
 
 
-def _physical(mf, frozen, core):
+def _molecule(mf):
     mol = mf.mol
     if (mol.cart or mol.has_ecp() or getattr(mol, 'pseudo', None)
             or np.any(mol.atom_charges() == 0) or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None):
         raise NotImplementedError('requires nonrelativistic spherical all-electron ADC in vacuum')
-    adc_ee._reference(mf, False, frozen, False)
-    labels = np.zeros(len(mf.mo_occ), dtype=int)
+
+
+def _partition(eps, frozen, core):
+    labels = np.zeros(len(eps), dtype=int)
     labels[list(frozen)] = 1
     labels[list(core)] = 2
-    eps = mf.mo_energy
     if np.any((labels[:, None] != labels) & (abs(eps[:, None]-eps) < 1.e-7)):
         raise ValueError('a core or spectator boundary cuts a degenerate orbital group')
 
@@ -310,7 +325,7 @@ class _Plan:
         return mb
 
 
-def _plan(mf, frozen, core, incident_ev, gamma_ev, both, origin, block_size, max_memory):
+def _settings(mf, incident_ev, gamma_ev, both, origin, block_size, max_memory):
     incident = rocis_rixs._grid(incident_ev, 'incident', True)
     if max_memory is None:
         max_memory = mf.max_memory
@@ -321,14 +336,20 @@ def _plan(mf, frozen, core, incident_ev, gamma_ev, both, origin, block_size, max
         raise ValueError('block_size must be a positive integer')
     if not isinstance(both, (bool, np.bool_)):
         raise TypeError('include_double_core must be boolean')
-    _physical(mf, frozen, core)
+    _molecule(mf)
     point = ops._origin(mf.mol, origin, False, False, 110)
+    return incident, float(gamma_ev), bool(both), point, int(block_size), float(max_memory)
+
+
+def _plan(mf, frozen, core, incident_ev, gamma_ev, both, origin, block_size, max_memory):
+    opts = _settings(mf, incident_ev, gamma_ev, both, origin, block_size, max_memory)
+    adc_ee._reference(mf, False, frozen, False)
+    _partition(mf.mo_energy, frozen, core)
     no = mf.mol.nelec[0]-sum(i < mf.mol.nelec[0] for i in frozen)
     nv = len(mf.mo_occ)-len(frozen)-no
     ns = len(core)*nv
     dim = ns*(1+(no-len(core))*nv) + (ns*(ns+1)//2 if both else 0)
-    return _Plan(incident, float(gamma_ev), bool(both), point, int(block_size),
-                 float(max_memory), no, nv, ns, dim)
+    return _Plan(*opts, no, nv, ns, dim)
 
 
 def _solve(mf, frozen, core, plan, gpu, auxbasis=None, valence=None, state=None):
@@ -352,8 +373,6 @@ def _solve(mf, frozen, core, plan, gpu, auxbasis=None, valence=None, state=None)
         raise ValueError('all CVS energies must exceed the selected final energies by >1e-8 Eh')
     shifts = (plan.incident+.5j*plan.gamma_ev)/HARTREE2EV
     tensor, residual = _propagate(es, eris, dipoles, holes, plan.both, shifts, plan.block_size, imds)
-    if not np.isfinite(tensor).all() or not np.max(residual) < 1.e-8:
-        raise ArithmeticError('nonfinite or inaccurate complex ADC response')
     info = dict(method='CVS-EE-ADC(2)', core_orbitals=core, frozen=frozen, origin=plan.point,
                 dimension=plan.dimension, singles=plan.singles, include_double_core=plan.both,
                 workspace_mb=mb, fitted=es.with_df is not None)
