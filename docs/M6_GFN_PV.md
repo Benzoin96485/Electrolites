@@ -43,7 +43,8 @@ a numerical check on the analytic Cartesian gradient in hartree/bohr.
   [CFC-DROP](M3_CFC_DROP.md), and `cut_f` or `cut_a` on
   [iSwiG](M3_MOIST_ISWIG.md). For a finite displacement, check that
   the active set and projection branch are unchanged.
-* This interface uses a vacuum reference. It excludes ALPB, xTB COSMO,
+* Use a vacuum reference or [MOIST](M6_GFN_MOIST.md). The pressure
+  interface excludes ALPB, xTB COSMO,
   the GFN0 driver, external executables and tblite. The static pressure
   contribution has no density derivative. A moving isodensity contour
   or [GOSTSHYP](M6_GFN_GOSTSHYP.md) requires an additional Fock term.

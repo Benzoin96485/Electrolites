@@ -32,9 +32,9 @@ differentiation graph as well as the integral cache.
 The supported fixed-radius cavities are `'DROP'` (default SvdW-DROP),
 `'CFC-DROP'` and `'ISWIG'`. The [pV options](M6_GFN_PV.md#scope-and-settings)
 apply here as well. The default uses GAUSS radii, 170 Lebedev points per
-atom and level-2 DROP pruning. This interface uses a vacuum reference,
-without ALPB, xTB COSMO, GFN0, external executables or density-following
-cavities. It provides analytic first nuclear derivatives on a regular
+atom and level-2 DROP pruning. Use a vacuum reference or combine with [MOIST](M6_GFN_MOIST.md).
+This interface excludes ALPB, xTB COSMO, GFN0, external executables and
+density-following cavities. It provides analytic first nuclear derivatives on a regular
 projection and pruning branch. No total GFN Hessian is exposed.
 
 ## Electronic and nuclear derivatives
