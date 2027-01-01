@@ -516,6 +516,16 @@ class GFN:
         from .gfn_ir import vibrational
         return vibrational(self, hessian, **options)
 
+    def raman_response(self, **options):
+        """Analytic Cartesian derivatives of the static solute polarizability."""
+        from .gfn_raman import analyze
+        return analyze(self, **options)
+
+    def raman_spectrum(self, hessian=None, **options):
+        """Project static Raman tensors on supplied or numerical harmonic modes."""
+        from .gfn_raman import vibrational
+        return vibrational(self, hessian, **options)
+
     def dipole(self, origin=None):
         """Dipole in e bohr about field_origin or a specified point in bohr."""
         self._check()
