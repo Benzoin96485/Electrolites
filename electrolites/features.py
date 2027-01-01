@@ -821,6 +821,8 @@ register('csf_ropt2', 'csf_ropt2',
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
+register('mp2_spatial_raman', 'mp2_spatial_raman',
+         doc='[D04, I13, J01] Differentiate static MP2 field-induced populations on fixed and moving planes.')
 register('mp2_density_motion', 'mp2_density_motion',
          doc='[D04, I11, I13, J01] Project relaxed MP2 nuclear and static electric density derivatives through third field order.')
 register('mp2_hyper_raman', 'mp2_hyper_raman',
