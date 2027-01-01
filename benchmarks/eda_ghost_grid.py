@@ -20,7 +20,7 @@ CASES = ('aqua', 'linear', 'bent', 'three')
 PERM = ([0], [1, 2, 0], [4, 2, 0, 1, 3], [6, 4, 2, 0, 1, 3, 5])
 
 
-def density(mol, path, *, units='Angs'):
+def density(mol, path, *, units='Angs', key='scfp'):
     """Transform the exported real spherical density. Check against both S and N."""
     a = json.loads(path.read_text())['Molecule']
     if (units not in ('Angs', 'Bohrs') or a['CoordinateUnits'] != units or a['HFTyp'] != 'RHF' or
@@ -43,9 +43,12 @@ def density(mol, path, *, units='Angs'):
     s = mol.intor_symmetric('int1e_ovlp')
     exported = np.array(a['S-Matrix'])[order]*phase
     np.testing.assert_allclose(exported, s, atol=6.e-9, rtol=0.)
-    d = np.array(a['Densities']['scfp'])[order]*phase
+    if key not in ('scfp', 'pmp2re', 'pmp2ur'):
+        raise ValueError('unknown exported density')
+    d = np.array(a['Densities'][key])[order]*phase
     np.testing.assert_allclose(d, d.T, rtol=0., atol=1.e-11)
-    np.testing.assert_allclose(.5*d@s@d, d, rtol=0., atol=5.e-9)
+    if key == 'scfp':
+        np.testing.assert_allclose(.5*d@s@d, d, rtol=0., atol=5.e-9)
     np.testing.assert_allclose((d*s).sum(), mol.nelectron, rtol=0., atol=4.e-8)
     return d
 
