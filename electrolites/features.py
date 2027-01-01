@@ -228,6 +228,10 @@ register('spinor_raman', 'spinor_raman',
          doc='[B02, I13] Four-component dipole and Raman derivatives')
 register('spinor_hessian', 'spinor_hessian',
          doc='[B02, I13] Four-component nuclear response and analytic Hessians')
+register('aniso', 'aniso',
+         doc='[I10] SINGLE_ANISO magnetism and principal axes in crystal cells')
+register('soc_phonon', 'soc_phonon',
+         doc='[I10] Spin-phonon derivatives of spin-projected unrestricted TDA')
 register('spinor_noci', 'spinor_noci',
          doc='[B02, I01] Kramers-paired nonorthogonal CI in a common '
              'positive-energy space with spin and Zeeman observables')
@@ -353,8 +357,10 @@ register('steom_pcm', 'steom_pcm',
          doc='[C06, G11] Solvated STEOM-CCSD in a continuum reaction field')
 register('steom_soc', 'steom_soc',
          doc='[B03, G11] Spin-orbit mixing for STEOM-CCSD and IH-FSMR-CCSD')
+register('adc_soc_rixs', 'adc_soc_rixs',
+         doc='[B03, G06, G12] Resonant neutral ADC(2) RIXS in coupled spin manifolds')
 register('adc_soc', 'adc_soc',
-         doc='[G12, B03] Spin-resolved valence EE-ADC(2) singlet and triplet '
+         doc='[G12, B03] Valence and core EE-ADC(2) singlet and triplet '
              'densities, spin-orbit state interaction and intensity borrowing')
 register('adc_ic', 'adc_ic',
          doc='[G12, G14] Local valence EE-ADC(2) vibronic matrix derivatives, '
@@ -483,6 +489,10 @@ register('nle_hessian', 'nle_hessian',
              'derivatives for fixed radii and moving isodensity contours.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
+register('cosmors_geometry', 'cosmors_geometry',
+         doc='[C01] OpenCOSMO-RS segment and coupled geometry derivatives')
+register('moist_hessian', 'moist_hessian',
+         doc='[C02] Equilibrium Hessian and IR with fixed-radius MOIST')
 register('cosmors', 'cosmors',
          doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
@@ -929,7 +939,7 @@ register('mcd', 'mcd',
 
 register('magrelax', 'magrelax',
          doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
-             'secular density dynamics with one- and two-phonon rates')
+             'secular dynamics, two-phonon rates and complex AC susceptibility')
 
 register('td_hessian', 'td_hessian',
          doc='[G01, G02, M3] Analytic Hessians for isolated restricted full TDHF and '

@@ -133,6 +133,9 @@ and a reproduction of an experiment are separate claims.
 | Triplet EE-ADC(2) | [Spin-odd projection, transitions, densities and gradients](M3_RADC_TRIPLET.md) and [core triplets](M3_RADC_TRIPLET_CVS.md) on CPU and GPU | Real closed-shell RHF. The extra root flags split groups. No spin-orbit interaction. |
 | EE-ADC(2) vibrations | [Geometry scans, IR and Herzberg–Teller derivatives](M3_ADC_VIBRATION.md) | Isolated RHF singlets or spin-conserving UHF valence roots. Analytic gradients at displaced geometries. SCF on the host, ADC and response on CPU or GPU. |
 | Local ADC vibronic model | [Parallel transport of excitation labels](M3_ADC_IC.md), determinant controls and three-state formaldehyde dynamics on CPU and A100 | Fixed transport convention, no correlated intermediate-state basis derivative or ground-state nonadiabatic coupling. |
+| Neutral core ADC | [CVS SOC](M3_ADC_CVS_SOC.md), [resonant SOC RIXS](M3_ADC_SOC_RIXS.md), determinant and adcc references, Ar and H₂S | Check absolute core-energy bias, state truncation and interference separately. |
+| Solvent geometry response | [OpenCOSMO-RS](M6_COSMORS_GEOMETRY.md), opencosmorspy slopes and [MOIST Hessians](M3_MOIST_HESSIAN.md) with displaced ORCA 7 gradients | Fixed topology. Check surface switches before using a finite displacement. |
+| Molecular magnetism | [Projected U-TDA](M3_PROJECTED_SPIN_PHONON.md), [AC susceptibility](M3_AC_MAGNETISM.md), [crystal axes](M3_ANISO_CRYSTAL_AXES.md) and [finite fields](M3_ANISO_XFIE.md) | Distinguish powder, three-axis and single-crystal averages. [ABCC subprocess failure](M3_ANISO_ABCC_ORCA.md) can coexist with normal outer termination. |
 | ADC spin–orbit spectra | [Pauli and spin ladder tests](M3_ADC_SOC.md), independent adcc spin-flip controls and 24 ORCA weak lines in the CIS limit | Closed-shell valence roots and effective one-body SOC. Inspect root truncation and interference. |
 | Charged ADC(2) vibrations | [Dyson weights, modes and vibrational bands](M3_ADC_ION_VIBRATION.md) for IP, EA and CVS-IP | Isolated roots. Restricted doublet sum or one unrestricted spin channel. No continuum electron or absolute cross section. |
 | ADC(2) RIXS | [Coherent resonant amplitudes and spectra](M3_ADC_RIXS.md) on CPU and GPU | Selected neutral core and valence states. Electric dipoles, explicit widths. Interference can depend strongly on the number of retained poles. |
@@ -357,6 +360,8 @@ python -m pytest -q -rs tests/test_spinor_doublet*.py
 python -m benchmarks.spinor_doublet --atom 54 --gpu
 python -m pytest -q -rs tests/test_spinor_london*.py
 python -m benchmarks.spinor_london --label b --gpu
+python -m pytest -q -rs tests/test_{cosmors_geometry,moist_hessian,adc_cvs_soc,adc_soc_rixs}*.py
+python -m pytest -q -rs tests/test_{magrelax_ac,aniso_crystal,aniso_xfie,soc_phonon}.py
 python -m pytest -q -rs tests/test_noci_london*.py tests/test_spinor_{response,quadratic,raman,hessian}*.py
 python -m benchmarks.noci_london --exact
 python -m benchmarks.spinor_hessian --physical --dhf
