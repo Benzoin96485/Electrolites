@@ -11,7 +11,23 @@ from pyscf.data.elements import ELEMENTS
 from . import nuclear_isotopes as ni, spinor_magnetic_response as mr, x2c_spinor as sp
 from ._population import array_module, host
 
-__all__ = ['kernel', 'from_response', 'Result']
+__all__ = ['kernel', 'from_response', 'sternheim', 'diamagnetic', 'Diamagnetic', 'Result']
+
+
+@dataclass(frozen=True)
+class Diamagnetic:
+    """Sternheim orbital term before conversion to reduced or Hz units.
+
+    Each block contains an energy derivative with respect to nuclear
+    magnetic moments, in the same units and pair order as Result.
+    """
+    pairs: tuple
+    large: object
+    small: object
+
+    @property
+    def energy_derivative(self):
+        return self.large+self.small
 
 
 @dataclass(frozen=True)
@@ -29,6 +45,14 @@ class Result:
     J: object
     reciprocity_error: float
     magnetic: mr.Result
+    diamagnetic: Diamagnetic | None = None
+
+    @property
+    def J_diamagnetic(self):
+        """Sternheim term in Hz, absent for explicit response calculations."""
+        if self.diamagnetic is not None:
+            return _hz(self.diamagnetic.energy_derivative, self.pairs, self.isotopes)
+        return None
 
     @property
     def K_iso(self):
@@ -127,8 +151,12 @@ def from_response(response, pairs=None, *, masses=None):
     if not err <= 1.e-8*max(float(xp.max(xp.abs(left))), 1.e-9)+1.e-13:
         raise ArithmeticError('inconsistent nuclear response orders')
     dd = -.5*(left+right)
+    return _result(pairs, sites, dd, err, response)
+
+
+def _result(pairs, sites, dd, err, response, dia=None):
     reduced = dd*(_UNIT/nist.NUC_MAGNETON**2*1.e-19)
-    return Result(pairs, sites, dd, reduced, _hz(dd, pairs, sites), err, response)
+    return Result(pairs, sites, dd, reduced, _hz(dd, pairs, sites), err, response, dia)
 
 
 def kernel(state, pairs=None, *, masses=None, magnetization='charge', negative=True,
@@ -147,3 +175,74 @@ def kernel(state, pairs=None, *, masses=None, magnetization='charge', negative=T
     r = mr.kernel(state, atoms=atoms, magnetization=magnetization, negative=negative,
                   density=density, fixed_axis=fixed_axis, max_memory=max_memory)
     return from_response(r, pairs, masses=sites)
+
+
+def _spatial_densities(state):
+    """Real spin traces on the spatial and derivative basis, respectively."""
+    from ._spinor_second import _basis
+    sys = state._system
+    m, xp, d = sys.m, sys.xp, state.rkb_density
+    aux, t = _basis(sys.mol)
+
+    def trace(dm):
+        n = len(dm)//2
+        return (dm[:n, :n]+dm[n:, n:]).real
+
+    # Raw small coefficients already contain the kinetic-balance scale.
+    # sigma.p = -i sum_a sigma_a d_a. sys.q[1:] is i sigma.
+    p = -xp.einsum('ast,aip->spti', sys.q[1:], xp.asarray(t)).reshape(2*aux.nao, m)
+    return (sys.mol, trace(d[:m, :m])), (aux, trace(p @ d[m:, m:] @ p.conj().T))
+
+
+def _diamagnetic(state, pairs, exponents, nquad):
+    from .nmr import dso_integral
+    sys = state._system
+    xp = sys.xp
+    xyz = sys.mol.atom_coords()
+
+    def block(mol, dm):
+        values = {}
+        for i, j in pairs:
+            if (j, i) in values:
+                values[i, j] = values[j, i].T
+                continue
+            z = exponents[i], exponents[j]
+            op = dso_integral(mol, xyz[i], xyz[j], nquad, zetas=z)
+            w = xp.einsum('abij,ji->ab', xp.asarray(op), dm)
+            # (mu_i x F_i).(mu_j x F_j), row = mu_i, column = mu_j.
+            values[i, j] = xp.eye(3)*xp.trace(w)-w.T
+        return xp.stack([values[p] for p in pairs])/sys.c**4
+
+    return Diamagnetic(pairs, *(block(m, d) for m, d in _spatial_densities(state)))
+
+
+def diamagnetic(state, pairs=None, *, magnetization='charge', nquad=48):
+    """Evaluate the diagonal four-component Sternheim term without a response solve.
+
+    Use the same nuclear magnetizations as in spinor_magnetic_response.
+    nquad is the Gauss-Legendre order of the auxiliary radial integral.
+    """
+    if not isinstance(state, sp.Result):
+        raise TypeError('expected an x2c_spinor.Result')
+    sys = state._system
+    sys._check()
+    pairs = _pairs(sys._atoms(None), pairs)
+    atoms = tuple(dict.fromkeys(k for pair in pairs for k in pair))
+    atoms, zeta = mr._nuclei(sys, atoms, magnetization)
+    return _diamagnetic(state, pairs, dict(zip(atoms, zeta, strict=True)), nquad)
+
+
+def sternheim(state, pairs=None, *, masses=None, magnetization='charge', nquad=48,
+              fixed_axis=False, density=False, max_memory=None):
+    """Static positive-energy response plus the Sternheim approximation.
+
+    The returned magnetic response and its optional first-order densities
+    contain electronic rotations only. The total coupling also includes
+    both diagonal blocks of the local orbital diamagnetic operator.
+    Use kernel() instead for explicit negative-energy rotations.
+    """
+    dia = diamagnetic(state, pairs, magnetization=magnetization, nquad=nquad)
+    pos = kernel(state, dia.pairs, masses=masses, magnetization=magnetization, negative=False,
+                 fixed_axis=fixed_axis, density=density, max_memory=max_memory)
+    return _result(pos.pairs, pos.isotopes, pos.energy_derivative+dia.energy_derivative,
+                   pos.reciprocity_error, pos.magnetic, dia)

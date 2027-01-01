@@ -34,32 +34,51 @@ def atom_gyro_list(mol):
     return np.array(gyro)
 
 
-def dso_integral(mol, orig1, orig2, nquad=30):
-    """AO integrals of the two Coulomb fields, shape (3, 3, nao, nao).
+def dso_integral(mol, orig1, orig2, nquad=30, *, zetas=(0., 0.)):
+    """AO integrals of two Coulomb fields, shape (3, 3, nao, nao).
 
-    Split each field into a point minus Gaussian short-range part and
-    the field of a Gaussian. Only the product of the two short-range
-    parts is omitted. See docs/M3_NMR.md for its uniform relative bound.
+    Use zero for a point and a positive Gaussian exponent in bohr**-2
+    for a finite magnetization. See docs/M3_NMR.md for the short-range
+    product bound. Positive finite exponents can only decrease that tail.
     """
     distance = np.linalg.norm(np.subtract(orig1, orig2))
     if not np.isfinite(distance) or distance <= 0:
         raise ValueError('the DSO integral requires two distinct finite centers')
+    if not isinstance(nquad, Integral) or isinstance(nquad, bool) or nquad < 1:
+        raise ValueError('nquad must be a positive integer')
+    za, zb = zetas
+    if not np.isfinite([za, zb]).all() or min(za, zb) < 0.:
+        raise ValueError('expected two nonnegative finite field exponents')
     cut = 12./distance
     t, w = np.polynomial.legendre.leggauss(nquad)
-    a, w = .5*cut*(1+t), .5*cut*w
-    # F_A G_B + F_B G_A - G_A G_B. A point charge is always on
-    # the analytic side. The radial integral only needs [0, cut].
-    ab = _dso_mixed(mol, orig1, orig2, a, w, 0.)
-    ba = _dso_mixed(mol, orig2, orig1, a, w, 0.)
-    ab += ba.swapaxes(0, 1)
-    ab -= _dso_mixed(mol, orig1, orig2, a, w, cut**2)
+
+    def mixed(a, b, analytic, upper):
+        return _dso_mixed(mol, a, b, .5*upper*(1+t), .5*upper*w, analytic)
+
+    # If a complete Gaussian fits in the integration interval there is
+    # no short-range remainder on that side. Avoid a second quadrature.
+    if 0. < zb <= cut**2:
+        return mixed(orig1, orig2, za, np.sqrt(zb))
+    if 0. < za <= cut**2:
+        return mixed(orig2, orig1, zb, np.sqrt(za)).swapaxes(0, 1)
+    # F_A G_B + F_B G_A - G_A G_B, with G the Gaussian at cut**2.
+    ab = mixed(orig1, orig2, za, cut)
+    ab += mixed(orig2, orig1, zb, cut).swapaxes(0, 1)
+    ab -= mixed(orig1, orig2, cut**2, cut)
     return ab
 
 
 def _dso_mixed(mol, orig1, orig2, a, w, zeta):
     """Analytic Coulomb gradient at A times the radial expansion at B."""
     nquad = len(a)
+    if nquad > 64:
+        # libcint's NPRIM_MAX applies also to our synthetic p shell.
+        out = _dso_mixed(mol, orig1, orig2, a[:64], w[:64], zeta)
+        for i in range(64, nquad, 64):
+            out += _dso_mixed(mol, orig1, orig2, a[i:i+64], w[i:i+64], zeta)
+        return out
     fakemol = gto.Mole()
+    fakemol.cart = mol.cart
     fakemol._atm = np.asarray([[0, 0, 0, 0, 0, 0]], dtype=np.int32)
     fakemol._bas = np.asarray([[0, 1, nquad, 1, 0, 3,
                                 3 + nquad, 0]], dtype=np.int32)

@@ -57,6 +57,9 @@ of a determinant with fixed occupations. An unrestricted open-shell
 state can have driven zero modes. No thermal paramagnetic average is
 included.
 
+For electronic rotations plus the local four-component orbital
+diamagnetic expectation, see the [Sternheim approximation](M6_SPINOR_STERNHEIM.md).
+
 ## Finite-basis limit
 
 The nonrelativistic limit of a *fixed finite* RKB calculation can
