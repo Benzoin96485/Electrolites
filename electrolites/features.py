@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_sequential_readout', 'aniso_sequential_readout',
+         doc='[I02, I10] Simulate synchronized electronic spin readout, phase aliases and photon counts.')
 register('aniso_dd_sensing', 'aniso_dd_sensing',
          doc='[I02, I10] Evaluate gated AC field detection with finite microwave pulses.')
 register('aniso_optical_fid', 'aniso_optical_fid',
@@ -470,6 +472,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_raman', 'adc_raman',
+         doc='[G12, I01, I13] Resolve Stokes and anti-Stokes scattering with a frequency-dependent ADC polarizability.')
 register('adc_second_hyperpolarizability', 'adc_second_hyperpolarizability',
          doc='[G12, I12] Evaluate the third-order ADC electric response with all intermediate states.')
 register('adc_light_scattering', 'adc_light_scattering',
