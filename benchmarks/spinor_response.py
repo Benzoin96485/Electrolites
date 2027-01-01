@@ -39,10 +39,12 @@ def _operators(state):
     return u, d, s, h+np.einsum('a,aij->ij', state._system.field, r), r
 
 
-def explicit(state, z, negative=True):
+def explicit(state, z, negative=True, operators=None):
     """Use unscaled complex AO ERIs and the two independent RPA blocks."""
     m = state.mol
     u, d, s, h, r = _operators(state)
+    if operators is not None:
+        r = operators
     g, _ = _eri(m, False, False)
     f = h+np.einsum('ijkl,lk->ij', g, d)-np.einsum('ijkl,jk->il', g, d)
     chol = la.cholesky(s, lower=True)
@@ -67,9 +69,9 @@ def explicit(state, z, negative=True):
     a = a.reshape(n, n)+np.diag(delta)
     b = b.reshape(n, n)
     mat = np.block([[a-z*np.eye(n), b], [b.conj(), a.conj()+z*np.eye(n)]])
-    q = (v.conj().T @ r @ o).reshape(3, n).T
+    q = (v.conj().T @ r @ o).reshape(len(r), n).T
     xy = la.solve(mat, -np.vstack([q, q.conj()]))
-    x, y = xy.T.reshape(3, 2, -1, k).swapaxes(0, 1)
+    x, y = xy.T.reshape(len(r), 2, -1, k).swapaxes(0, 1)
     dd = v @ x @ o.conj().T + o @ y.swapaxes(1, 2) @ v.conj().T
     return -np.einsum('aij,bji->ab', r, dd), u @ dd @ u.conj().T
 

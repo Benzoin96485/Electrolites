@@ -12,6 +12,7 @@ import numpy as np
 from . import _spinor_eri as eri, _spinor_newton as newton
 from . import x2c_coulomb as fixed, x2c_spinor as sp
 from ._population import array_module, host
+from ._spinor_axis import transverse
 from ._sf_dhf import adjoint, blocks
 
 __all__ = ['kernel', 'Result']
@@ -37,6 +38,7 @@ class Result:
     dimension: int
     stationarity: float
     symmetry_error: float
+    spin_axis: object = None
 
 
 def _frequencies(frequency, damping):
@@ -94,11 +96,20 @@ def _shift(h, z):
     return a
 
 
-def _solve(h, z, rhs):
+def _solve(h, z, rhs, constraint=None, diagnostics=None):
     xp = array_module(h)
     if not len(h):
         return xp.zeros_like(rhs), 0., 0
     a = _shift(h, z)
+    if constraint is not None:
+        # The Lagrange multipliers are algebraic and have no -izJ block.
+        n, k = constraint.shape
+        bordered = xp.zeros((n+k, n+k), dtype=a.dtype)
+        bordered[:n, :n] = a
+        bordered[:n, n:] = constraint
+        bordered[n:, :n] = constraint.T
+        a = bordered
+        rhs = xp.concatenate((rhs, xp.zeros((k, rhs.shape[1]), dtype=rhs.dtype)))
     nullity = 0
     if z.imag:
         x = xp.linalg.solve(a, rhs.astype(xp.complex128))
@@ -106,6 +117,8 @@ def _solve(h, z, rhs):
         # Both static and real-frequency equations are Hermitian. Discard
         # genuine gauge freedoms (e.g. Kramers rotations) only for dark RHS.
         e, v = xp.linalg.eigh(a)
+        if diagnostics is not None:
+            diagnostics['min_abs_eigenvalue'] = float(xp.min(xp.abs(e)))
         null = xp.abs(e) < 1.e-10
         nullity = int(xp.count_nonzero(null))
         b = adjoint(v) @ rhs
@@ -116,9 +129,11 @@ def _solve(h, z, rhs):
             e[null] = 1.
         x = v @ (b/e[:, None])
     defect = rhs-a@x
-    error = float(xp.max(xp.abs(defect)))
-    scale = max(1., float(xp.max(xp.abs(rhs))))
-    if not z.imag and error > 1.e-12*scale:
+    # A large current or near-resonant regularization source must not
+    # relax the residual check on the other simultaneous perturbations.
+    errors = xp.max(xp.abs(defect), axis=0)
+    scale = xp.maximum(1., xp.max(xp.abs(rhs), axis=0))
+    if not z.imag and float(xp.max(errors/scale)) > 1.e-12:
         # An O(c^2) negative branch can limit the absolute accuracy of
         # small eigenvalues near a valence excitation. Refine against the
         # original system, retaining the same undriven nullspace.
@@ -126,12 +141,13 @@ def _solve(h, z, rhs):
         if nullity:
             delta[null] = 0.
         refined = x + v @ (delta/e[:, None])
-        after = float(xp.max(xp.abs(rhs-a@refined)))
-        if after < error:
-            x, error = refined, after
-    if not error < 1.e-8*scale:
-        raise ArithmeticError(f'spinor response residual {error:.3g} at {z}')
-    return x, error, nullity
+        after = xp.max(xp.abs(rhs-a@refined), axis=0)
+        better = after < errors
+        x = xp.where(better, refined, x)
+        errors = xp.where(better, after, errors)
+    if not float(xp.max(errors/scale)) < 1.e-8:
+        raise ArithmeticError(f'spinor response residual {float(xp.max(errors)):.3g} at {z}')
+    return x[:len(h)], float(xp.max(errors)), nullity
 
 
 def _channels(rot, w):
@@ -165,7 +181,7 @@ def _prepare(state, negative, origin, max_memory, output):
 
 
 def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, density=False,
-           max_memory=None):
+           fixed_axis=False, max_memory=None):
     """Solve fully coupled Dirac-Coulomb TDHF on a converged x2c_spinor.Result.
 
     frequency is one real angular frequency or a 1-D grid in a.u., damping
@@ -174,6 +190,7 @@ def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, densi
     negative=False freezes the negative-energy subspace. The default
     includes that sector and at zero frequency differentiates the full
     stationary SCF equations. Nuclear coordinates and basis are fixed.
+    fixed_axis=True constrains both transverse integrated spin derivatives.
     max_memory in MB includes the resident spinor integral workspace.
     """
     if not isinstance(state, sp.Result):
@@ -181,27 +198,31 @@ def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, densi
     freq, damping = _frequencies(frequency, damping)
     negative = fixed._boolean(negative, 'negative')
     density = fixed._boolean(density, 'density')
+    fixed_axis = fixed._boolean(fixed_axis, 'fixed_axis')
     sys = state._system
     output = _storage(sys, 3, freq, density)
     rot, stationarity, h, symmetry, r = _prepare(state, negative, origin, max_memory, output)
-    return _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density)
+    return _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density,
+                     fixed_axis)
 
 
 def _storage(sys, count, freq, density):
     return freq.size*(16*(count**2+4*count*sys.m**2*density)+32)
 
 
-def _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density):
+def _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, density,
+              fixed_axis=False):
     """Joint response to an ordered set of Hermitian one-electron operators."""
     sys = rot.system
     xp, m = sys.xp, sys.m
     count, dim = len(r), len(h)
+    constraint, axis = transverse(rot, fixed_axis)
     q = _source(rot, r)
     alpha = xp.empty((freq.size, count, count), dtype=xp.complex128)
     dm = xp.zeros((freq.size, count, 2*m, 2*m), dtype=xp.complex128) if density else None
     residual, nullity = np.empty(freq.size), np.empty(freq.size, dtype=int)
     for i, omega in enumerate(freq.ravel()):
-        w, residual[i], nullity[i] = _solve(h, complex(omega, damping), -q)
+        w, residual[i], nullity[i] = _solve(h, complex(omega, damping), -q, constraint)
         alpha[i] = -2.*(q.T @ w)
         if density and dim:
             dm[i] = sys.ao @ _density(rot, w) @ sys.ao.T
@@ -209,4 +230,5 @@ def _evaluate(rot, h, stationarity, symmetry, r, freq, damping, negative, densit
         freq, alpha, residual, nullity = float(freq), alpha[0], float(residual[0]), int(nullity[0])
         if density:
             dm = dm[0]
-    return Result(freq, damping, negative, alpha, dm, residual, nullity, dim, stationarity, symmetry)
+    return Result(freq, damping, negative, alpha, dm, residual, nullity, dim, stationarity, symmetry,
+                  axis)

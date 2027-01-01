@@ -258,7 +258,7 @@ class Result:
                          int(max_cycle), fixed._positive(budget, 'max_memory'))
 
     def response(self, frequency=0., *, damping=0., negative=True, origin=None, density=False,
-                 max_memory=None):
+                 fixed_axis=False, max_memory=None):
         """Dirac-Coulomb TDHF electric response at one or more energies in Eh.
 
         Return the spinor_response.Result including the complex polarizability
@@ -266,14 +266,22 @@ class Result:
         """
         from .spinor_response import kernel
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
-                      density=density, max_memory=max_memory)
+                      density=density, fixed_axis=fixed_axis, max_memory=max_memory)
+
+    def velocity(self, frequency=0., *, damping=0., negative=True, origin=None, current='dirac',
+                 regularize=True, density=False, fixed_axis=False, max_memory=None):
+        """Electric response to c alpha or a projected commutator current."""
+        from .spinor_velocity import kernel
+        return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
+                      current=current, regularize=regularize, density=density,
+                      fixed_axis=fixed_axis, max_memory=max_memory)
 
     def multipole(self, frequency=0., *, damping=0., negative=True, origin=None, density=False,
-                  max_memory=None):
+                  fixed_axis=False, max_memory=None):
         """Joint response to the three dipole and six raw quadrupole fields."""
         from .spinor_multipole import kernel
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
-                      density=density, max_memory=max_memory)
+                      density=density, fixed_axis=fixed_axis, max_memory=max_memory)
 
     def quadratic(self, frequency=(0., 0.), *, damping=0., negative=True, origin=None,
                   density=False, max_memory=None):

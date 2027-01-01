@@ -69,6 +69,12 @@ and one cubic solve per energy. `max_memory` in MB includes the output.
 There is no Breit interaction, correlated excited-state kernel, nuclear
 motion or broadening model beyond the input linewidth.
 
+The [current response](M6_SPINOR_VELOCITY.md) shares these equations.
+For an open shell `fixed_axis=True` on `response`, `multipole` or
+`velocity` constrains just the two transverse derivatives of the
+integrated spin. `spin_axis` records the reference direction. The
+default follows the free determinant.
+
 ## Reproduction
 
 [The independent control](../benchmarks/spinor_response.py) builds
