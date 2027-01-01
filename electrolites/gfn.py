@@ -18,11 +18,11 @@ from .gfn_parameters import parameters as read_parameters
 from .xtb import _integer, _positive, _molecule, _KB, _solvation, _STATIC_SURFACE_KEYS
 
 
-def _vector(name, value):
+def _vector(name, value, size=3):
     a = np.asarray(value, dtype=object)
-    if (a.shape != (3,) or any(isinstance(v, bool) or not isinstance(v, Real)
+    if (a.shape != (size,) or any(isinstance(v, bool) or not isinstance(v, Real)
                               or not np.isfinite(float(v)) for v in a)):
-        raise ValueError(f'{name} must be a finite real 3-vector')
+        raise ValueError(f'{name} must be a finite real {size}-vector')
     return tuple(map(float, a))
 
 
@@ -104,14 +104,17 @@ class GFN:
     See docs/M6_GFN_MOIST.md and docs/M6_GFN_SLIC.md.
     A uniform field in atomic units couples to the solute about a
     fixed field_origin in bohr (default the Cartesian origin).
-    See docs/M6_GFN_ELECTRIC.md.
+    The optional qfield couples to XX, YY, ZZ, XY, XZ, YZ products
+    about the same origin, each once. See docs/M6_GFN_ELECTRIC.md
+    and docs/M6_GFN_QFIELD.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
                  solvent=None, state='gsolv', model=None, pv=None, gostshyp=None,
-                 pressure_options=None, moist_options=None, field=None, field_origin=None):
+                 pressure_options=None, moist_options=None, field=None, field_origin=None,
+                 qfield=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
         self.model = 'alpb' if solvent is not None and model is None else model
@@ -119,7 +122,7 @@ class GFN:
         self.pv, self.gostshyp = pv, gostshyp
         self.pressure_options = deepcopy(pressure_options)
         self.moist_options = deepcopy(moist_options)
-        self.field, self.field_origin = field, field_origin
+        self.field, self.field_origin, self.qfield = field, field_origin, qfield
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -202,10 +205,11 @@ class GFN:
     def _field_options(self):
         f = None if self.field is None else _vector('field', self.field)
         o = (0., 0., 0.) if self.field_origin is None else _vector('field_origin', self.field_origin)
-        return f, o
+        q = None if self.qfield is None else _vector('qfield', self.qfield, 6)
+        return f, o, q
 
     def _setup(self):
-        self.field, self.field_origin = self._field_options()
+        self.field, self.field_origin, self.qfield = self._field_options()
         self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
         self.state = state or 'gsolv'
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
@@ -218,11 +222,11 @@ class GFN:
 
     @cached_property
     def _model(self):
-        field, origin = self._field_options()
+        field, origin, qfield = self._field_options()
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                      spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
                      model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
-                     field=field, field_origin=origin)
+                     field=field, field_origin=origin, qfield=qfield)
 
     @staticmethod
     def _numpy(x):
@@ -487,8 +491,13 @@ class GFN:
         from .gfn_grid import cube
         return cube(self, outfile, field, **options)
 
+    def moments(self, origin=None):
+        """Valence dipole and raw and traceless quadrupoles at a fixed point in bohr."""
+        from .gfn_electric import moments
+        return moments(self, origin=origin)
+
     def electric_response(self, **options):
-        """Static, fixed-spin polarizability and density response in atomic units."""
+        """Static fixed-spin response in au, including QField with quadrupole=True."""
         from .gfn_electric import response
         return response(self, **options)
 
@@ -509,9 +518,9 @@ class GFN:
     def gradient(self):
         """Analytic derivative of e_tot, including the AO metric term."""
         self._check()
-        field, origin = self._field_options()
+        field, origin, qfield = self._field_options()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
                   model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
-                  field=field, field_origin=origin, deriv=True)
+                  field=field, field_origin=origin, qfield=qfield, deriv=True)
         return m.gradient(self._dm, self._weighted)
