@@ -5,6 +5,8 @@
 prefix or a set of original occupied orbitals. With UHF the two sets
 can have different indices **and different sizes**. Use this path
 for a checked low-energy window near an edge, including weak satellites.
+Inspect the selected holes and shake-up contributions with the
+[charged spin configuration tables](M3_ADC_ION_CONFIGURATIONS.md).
 
 ```python
 import numpy as np

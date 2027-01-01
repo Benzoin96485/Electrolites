@@ -160,9 +160,8 @@ def _blocks(vectors, restricted, occupied, virtual):
         raise ValueError('inconsistent active ADC dimensions')
 
 
-def _character(adc, group, restricted, orbitals, minimum):
-    occupied, virtual, nmo = orbitals
-    vectors = adc.U[:, list(group)]
+def _collect(group, nmo, blocks, minimum, entry_type):
+    """Projector diagonals and one-orbital marginals of ordered spin blocks."""
     holes, particles = ([np.zeros(n) for n in nmo] for _ in range(2))
     gram = np.zeros((len(group), len(group)))
     channels, entries = {}, []
@@ -170,7 +169,7 @@ def _character(adc, group, restricted, orbitals, minimum):
     def labels(key, index):
         return tuple(Orbital(('alpha', 'beta')[s], int(x[index])) for s, x in key)
 
-    for name, h, p, data in _blocks(vectors, restricted, occupied, virtual):
+    for name, h, p, data in blocks:
         flat = data.reshape(-1, len(group))
         gram += flat.T @ flat
         weights = np.einsum('ijk,ijk->ij', data, data)
@@ -182,12 +181,50 @@ def _character(adc, group, restricted, orbitals, minimum):
         keep = (weights > 0.) & (weights >= minimum*minimum)
         for i, a in zip(*np.nonzero(keep)):
             amplitude = float(data[i, a, 0]) if len(group) == 1 else None
-            entries.append(Configuration(labels(h, i), labels(p, a), amplitude, float(weights[i, a])))
+            entries.append(entry_type(labels(h, i), labels(p, a), amplitude, float(weights[i, a])))
     if not np.allclose(gram, np.eye(len(group)), atol=1.e-7, rtol=0.):
         raise ValueError('expected orthonormal physical configurations')
     entries.sort(key=lambda x: (-x.weight, x.holes, x.particles))
-    return Group(group, tuple(map(float, adc.E[list(group)])), tuple(entries), channels,
-                 tuple(holes), tuple(particles))
+    return tuple(entries), channels, tuple(holes), tuple(particles)
+
+
+def _character(adc, group, restricted, orbitals, minimum):
+    occupied, virtual, nmo = orbitals
+    blocks = _blocks(adc.U[:, list(group)], restricted, occupied, virtual)
+    data = _collect(group, nmo, blocks, minimum, Configuration)
+    return Group(group, tuple(map(float, adc.E[list(group)])), *data)
+
+
+def _threshold(min_amplitude):
+    if (isinstance(min_amplitude, bool) or not isinstance(min_amplitude, Real)
+            or not np.isfinite(min_amplitude) or not 0 <= min_amplitude <= 1):
+        raise ValueError('min_amplitude must be finite and between zero and one')
+    return float(min_amplitude)
+
+
+def _validated(adc, indices):
+    """Share original labels, group selection and eigenvector checks."""
+    es = adc._adc_es
+    restricted = isinstance(adc, radc.RADC)
+    if (adc.E.ndim != 1 or not len(adc.E) or adc.U.ndim != 2 or adc.U.shape[1] != len(adc.E)
+            or adc.U.dtype.kind != 'f' or not np.isfinite(adc.U).all()
+            or not np.isfinite(adc.E).all() or not np.array_equal(adc.E, host(es.E))):
+        raise ValueError('inconsistent ADC spectrum')
+    orbitals = _orbitals(adc, restricted)
+    groups = _groups(adc, indices, restricted)
+    selected = [i for group in groups for i in group]
+    if not np.array_equal(adc.U[:, selected], host(es.U[:, selected])):
+        raise ValueError('published and solver eigenvectors differ')
+    if hasattr(adc, 'configuration_indices'):
+        omitted = np.ones(len(adc.U), dtype=bool)
+        omitted[adc.configuration_indices] = False
+        if np.any(abs(adc.U[np.ix_(omitted, selected)]) > 1.e-10):
+            raise ValueError('amplitudes outside the selected CVS space')
+    if restricted:
+        adc_population._check_roots(es, selected, recheck=True)
+    else:
+        uadc_population._check_roots(adc, array_module(es.U), es, selected)
+    return restricted, orbitals, groups
 
 
 def analyze(adc, indices=None, *, min_amplitude=.1):
@@ -200,31 +237,11 @@ def analyze(adc, indices=None, *, min_amplitude=.1):
     Zero includes all nonzero configurations. Spin totals and orbital
     marginals always include the full group regardless of the threshold.
     """
-    if (isinstance(min_amplitude, bool) or not isinstance(min_amplitude, Real)
-            or not np.isfinite(min_amplitude) or not 0 <= min_amplitude <= 1):
-        raise ValueError('min_amplitude must be finite and between zero and one')
+    minimum = _threshold(min_amplitude)
     es = getattr(adc, '_adc_es', None)
     if (getattr(es, 'method_type', None) != 'ee' or getattr(adc, 'method', '') != 'adc(2)'
             or getattr(adc, 'U', None) is None or getattr(adc, 'E', None) is None):
         raise ValueError('provide a completed neutral adc_ee.solve result')
-    restricted = isinstance(adc, radc.RADC)
-    if (adc.E.ndim != 1 or not len(adc.E) or adc.U.ndim != 2 or adc.U.shape[1] != len(adc.E)
-            or adc.U.dtype.kind != 'f' or not np.isfinite(adc.U).all()
-            or not np.isfinite(adc.E).all() or not np.array_equal(adc.E, host(es.E))):
-        raise ValueError('inconsistent neutral spectrum')
-    orbitals = _orbitals(adc, restricted)
-    groups = _groups(adc, indices, restricted)
-    selected = [i for group in groups for i in group]
-    if not np.array_equal(adc.U[:, selected], host(es.U[:, selected])):
-        raise ValueError('published and solver eigenvectors differ')
-    if hasattr(adc, 'configuration_indices'):
-        omitted = np.ones(len(adc.U), dtype=bool)
-        omitted[adc.configuration_indices] = False
-        if np.any(abs(adc.U[np.ix_(omitted, selected)]) > 1.e-10):
-            raise ValueError('amplitudes outside the selected CVS space')
-    if restricted:
-        adc_population._check_roots(es, selected)
-    else:
-        uadc_population._check_roots(adc, array_module(es.U), es, selected)
-    return tuple(_character(adc, group, restricted, orbitals, float(min_amplitude))
+    restricted, orbitals, groups = _validated(adc, indices)
+    return tuple(_character(adc, group, restricted, orbitals, minimum)
                  for group in groups)
