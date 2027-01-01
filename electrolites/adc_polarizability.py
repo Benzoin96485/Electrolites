@@ -55,12 +55,13 @@ def _vertex(es, r, *, antisymmetric=False):
 
 def _rows(es, eris, doubles, size):
     xp = array_module(doubles)
+    width = doubles.shape[-1]
     all_holes = np.ones(es._nocc, bool)
     for c, gc, gaps, labels in cvs._couplings(es, eris, all_holes, all_holes, size, xp):
         i, j, lo, hi = labels
         d = doubles[i, j, lo:hi]
         gd = .5*d if i == j else 2*d-doubles[i, j].swapaxes(0, 1)[lo:hi]
-        yield c, gc, gaps, d.reshape(-1, 3), gd.reshape(-1, 3), labels
+        yield c, gc, gaps, d.reshape(-1, width), gd.reshape(-1, width), labels
 
 
 def _prepare(mf, frozen, auxbasis, gpu, max_memory):
