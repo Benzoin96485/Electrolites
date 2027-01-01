@@ -428,6 +428,13 @@ class GFN:
         from .gfn_stability import minimum
         return minimum(self, dm0, **options)
 
+    def _fod_weights(self):
+        f = self.mo_occ
+        if self.spin_polarized:
+            idx = np.arange(f.shape[-1]) < np.array(self.nelec)[:, None]
+            return np.where(idx, 1-f, f)
+        return np.where(np.arange(len(f)) < self.nelec[0], 2-f, f)
+
     def fod(self):
         """Fractional-occupation weighted AO density in the xTB convention.
 
@@ -436,14 +443,18 @@ class GFN:
         Contract each matrix with the overlap to obtain its electron count.
         """
         self._check()
-        f = self.mo_occ
-        if self.spin_polarized:
-            idx = np.arange(f.shape[-1]) < np.array(self.nelec)[:, None]
-            weight = np.where(idx, 1-f, f)
-        else:
-            weight = np.where(np.arange(len(f)) < self.nelec[0], 2-f, f)
         c = self.mo_coeff
-        return (c*weight[..., None, :])@c.swapaxes(-1, -2)
+        return (c*self._fod_weights()[..., None, :])@c.swapaxes(-1, -2)
+
+    def fod_analysis(self):
+        """Valence FOD populations and the ORCA XTBFOD charge column."""
+        from .gfn_fod import analyze
+        return analyze(self)
+
+    def thermal_response(self, **options):
+        """Analytic response to electronic temperature at fixed spin numbers."""
+        from .gfn_fod import thermal_response
+        return thermal_response(self, **options)
 
     def dipole(self):
         """Molecular dipole about the coordinate origin, in e Bohr."""
