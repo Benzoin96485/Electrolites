@@ -169,6 +169,21 @@ also have vanishing net gradient even with a fixed field origin.
 The implementation preserves the free-energy derivative and the
 net gradient $-QF$. This distinction matters for force calculations.
 
+[The fixed-density operator check](ORCA7_DISCREPANCIES.md#native-gfn-gradients-in-a-uniform-electric-field)
+extends this comparison to all 516 nonzero fields and four changes of
+origin. Removing the explicit operator derivative while retaining the
+field-polarized energy-weighted density reproduces `EnGrad` within
+3.77×10⁻⁸ Eh/bohr across these controls.
+
+The CuH⁺ branch predictor solves the signed local Newton equations for
+an initial density and reconverges the SCF at the original tolerance
+(10⁻¹⁰). At $F_z=-0.00012,-0.00030,-0.00060$ au the lowest scaled
+curvatures are −0.000266, −0.00215 and −0.00528. A finite perturbation
+with conserved particle numbers lowers the free energy by at least
+2.98×10⁻¹⁰, 1.37×10⁻⁸ and 1.06×10⁻⁷ Eh, respectively. The comparison
+tracks a stationary branch. These three points cannot establish a
+minimum-energy response.
+
 ### Replay
 
 Use the optional GFN, spin and ALPB data from [GFN](M6_GFN.md).

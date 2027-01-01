@@ -5399,3 +5399,75 @@ cannot explain the failed constrained solves. The pattern is consistent
 with sensitivity to redundant equations. The exact internal pivot or
 threshold is unknown. The nullspace solve checks consistency before
 dropping dependent directions.
+
+## Native GFN gradients in a uniform electric field
+
+In ORCA 7.0.0, native GFN1 and GFN2 energies and dipoles respond to the
+specified field. At a fixed field origin the printed `EnGrad` vectors do
+not differentiate those energies. These tests use the native driver.
+The external xTB interface rejects the field on the same water controls.
+
+For each row below we displaced the first atom by ±0.0008 and ±0.0016 bohr
+along $y$, held $F_y$ and the origin fixed and differentiated four native
+free energies. All columns after the field are $y$ gradients in Eh/bohr.
+
+| Molecule and calculation | $F_y$ (au) | Native energy differences | Native `EnGrad` | Library | Explicit field term omitted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H₂O, GFN1 | .001 | −.0050044910 | −.0062604206 | −.0050044909 | −.0062604206 |
+| H₂O, GFN2 | .001 | −.0046580444 | −.0058056350 | −.0046580444 | −.0058056349 |
+| H₂O, GFN2/ALPB | .001 | −.0013250793 | −.0025985232 | −.0013251308 | −.0025985232 |
+| HCOO⁻, GFN2/CPCM | .001 | −.0296046752 | −.0310997610 | −.0296046757 | −.0310997624 |
+
+The [archived data](../benchmarks/data/gfn_electric_orca7.json) also
+cover a second mixer, NH₄⁺/IEFPCM, OH/SLIC and hot spin-polarized FeCl₂.
+Across eight independent scans the largest library error is 5.16×10⁻⁸.
+The native gradient differs from the energy derivative by 0.000214 to
+0.001496. The fixed-origin translation law supplies a second test. With
+charge $Q$, translating the molecule by $a$ changes its energy by
+$-Q F\cdot a$. All 52 charged controls give zero net native gradient to
+1.1×10⁻¹². The library gives $-Q F$ within 8×10⁻¹⁶.
+
+### Separating the explicit term
+
+Keep the field-polarized density $D$ and energy-weighted density $W$,
+including the Pulay contribution $-W:S'$. The explicit field contribution
+to the gradient on atom $A$ is
+
+$$
+g_A^{\rm ext} =
+  \sum_j F_j D : \partial_A\big[r_j+(c_j-o_j)S\big] - Z_A^{\rm val} F .
+$$
+
+Here $r$ uses the local AO integral origin $c$, $o$ is the requested
+field origin and the derivative moves both AO centers at fixed $c$.
+$Z_A^{\rm val}$ is the shell reference population summed over the atom.
+The shift multiplying the overlap is essential even when the field is
+constant. Re-evaluating the rest of the Lagrangian with the field
+operator removed at the **same** $D,W$ agrees with direct subtraction
+to 3.1×10⁻¹⁶.
+
+[The diagnostic](../benchmarks/gfn_field_forces.py) uses 43 series,
+three axes and four field steps, plus four origin repeats. For each of
+the 520 calculations take the largest absolute Cartesian difference
+from native `EnGrad`. These are the ranges in Eh/bohr.
+
+| Comparison | Minimum | Maximum |
+| --- | ---: | ---: |
+| Full derivative | 4.42×10⁻⁵ | 3.65×10⁻³ |
+| Self-consistent zero-field derivative | 7.06×10⁻⁶ | 6.65×10⁻³ |
+| Remove just $-q_A F$ with the net atomic charges | 4.71×10⁻⁶ | 3.72×10⁻³ |
+| Remove $g_A^{\rm ext}$ | 8.45×10⁻¹¹ | 3.77×10⁻⁸ |
+
+This strongly supports omission of the explicit field derivative in
+the tested output. We cannot identify the responsible code in ORCA.
+The library retains the full derivative. Its subtraction is confined to
+this experiment. For three negative-$z$ CuH⁺ fields the matched stationary
+solutions have two negative curvature directions. These points test branch
+agreement only. None of the eight displaced-energy tests uses CuH⁺.
+
+Run `python -m benchmarks.gfn_field_forces --scans` for the energy
+comparisons and omit `--scans` for the complete experiment. Each line
+reports one JSON record. `--device cuda` selects the GPU. Independent
+workers may partition the series with `--shard INDEX COUNT`, starting at
+zero. [Generation instructions and a separate ALPB response
+comparison](M6_GFN_ELECTRIC.md) give the original input settings.
