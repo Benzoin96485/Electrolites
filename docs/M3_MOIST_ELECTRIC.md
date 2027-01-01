@@ -58,8 +58,9 @@ equilibrium [nuclear driver](M3_MOIST_HESSIAN.md) computes the Hessian.
   iSwiG or SwiG, with Gaussian or point ESP. GOSTSHYP and $pV$ may
   share the cavity. The latter and fixed-radius native cavity energies
   do not respond to the field. They enter the total nuclear Hessian.
-  Density contours, per-atom radii, frozen and nonequilibrium polarization
-  are outside the electric driver. Raman derivatives require regular
+  [EEQ DRACO](M6_DRACO_ELECTRIC.md) supports moving per-atom radii on
+  iSwiG conductors. Other radius providers, density contours, frozen and
+  nonequilibrium polarization are excluded. Raman derivatives require regular
   projections away from hard screening boundaries.
 * Both CPU and GPU4PySCF references return NumPy arrays. On a GPU
   reference the three first-order and six second-order occupied–virtual
