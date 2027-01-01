@@ -216,6 +216,7 @@ def fit_lines(centers, pairs, data, guess, *, fit_zj=False, dipolar=False, excit
     if fit_zj is True. All fitted parameters and bounds are in cm^-1.
     """
     centers, pairs = tuple(centers), tuple(pairs)
+    dipolar = aniso._dipolar_pairs(dipolar, ((i, j) for i, j, _ in pairs), len(centers))
     groups = {g for _, _, g in pairs}
     ng = len(groups)
     if (not groups or any(type(g) is bool or not isinstance(g, (int, np.integer)) for g in groups)

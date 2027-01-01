@@ -169,6 +169,7 @@ drivers = {
     'drop': 'build', 'isodensity': 'build', 'nonelectrostatic': 'solvation',
     'ceh': 'charges',
     'draco': 'attach', 'draco_hessian': 'analyze',
+    'isodensity_electric': 'analyze',
     'isodensity_hessian': 'analyze', 'nle_hessian': 'analyze',
     'nonradiative': 'ic_dynamics',
     'cosmors_geometry': 'segment_response',

@@ -260,6 +260,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Spinor current](docs/M6_SPINOR_VELOCITY.md) | `x.velocity(omega)` [E] | Coupled Dirac and commutator responses, mixed gauges, signed poles and optional spin direction constraint. |
 | [One-electron spectrum](docs/M6_SPINOR_SPECTRUM.md) | `spinor_spectrum.one_electron` [E] | All signed RKB lines, multipoles, scalar moments and regular velocity response. |
 | [One-electron magnetic curvature](docs/M6_SPINOR_MAGNETISM.md) | `spinor_magnetism.one_electron` [E] | Mean doublet curvature, signed contributions, point and Gaussian nuclear moments. |
+| [London magnetic curvature](docs/M6_SPINOR_MAGNETIC_BALANCE.md) | `spinor_magnetism.one_electron` [E] | Select `gauge='london'` and `balance='rmb'` independently for a Kramers pair. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
@@ -413,6 +414,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Resonant ADC(2) X-ray scattering](docs/M3_ADC_RIXS.md) | `adc_rixs.analyze`, `amplitudes`, `spectrum` [E] | Coherent electric-dipole scattering through selected neutral core states. Polarizations, elastic and inelastic terms, energy loss or emission grids. |
 | [Adaptive valence EE-ADC(2)](docs/M3_ADC_EE.md) | `adc_ee.solve` [E] | RHF singlets or triplets and spin-conserving UHF, full moments, automatic low-root and degenerate group checks. |
 | [ADC(2) block Lanczos](docs/M3_ADC_LANCZOS.md) | `adc_ee.solve` [E] | Pass `solver='lanczos'` for thick restarts, full reorthogonalization and independent rank checks. |
+| [Rootwise ADC(2)](docs/M3_ADC_ROOTWISE.md) | `adc_ee.solve` [E] | `solver='rootwise'` locks earlier states in the physical metric and checks the final subspace. |
 | [Spin-resolved ADC(2) counts](docs/M1_UADC_COUNT.md) | `radc_count.audit`, `uadc_count.audit` [E] | Independent rank checks for valence and CVS windows on CPU and GPU, with [core-space controls](docs/M1_RADC_LOWEST.md#core-projections). |
 | [Triplet EE-ADC(2)](docs/M3_RADC_TRIPLET.md) | `radc_triplet.solve` [E] | Spin-projected RHF valence and [core triplets](docs/M3_RADC_TRIPLET_CVS.md) with transition orbitals, state densities, gradients and triplet-to-triplet spectra on CPU and GPU. |
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
@@ -546,6 +548,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
 | [Cavities, cavitation and dispersion](docs/M3_CAVITY_TERMS.md) | `drop`, `isodensity`, `nonelectrostatic.solvation` [E] | SvdW-DROP and self-consistent density contours. Accessible-area terms for H, C, N and O with explicit nonaqueous number densities |
 | [Isodensity Hessians and IR](docs/M3_ISODENSITY_HESSIAN.md) | `isodensity_hessian.analyze`, `.vibrational` [E] | Equilibrium HF/KS solvent and pressure response on a smooth contour branch. Fixed projection identities, CPU and CUDA. |
+| [Isodensity electric response](docs/M3_ISODENSITY_ELECTRIC.md) | `isodensity_electric.analyze` [E] | Multipoles, analytic α, first hyperpolarizability and Raman spectra in solvent and pressure models. |
 | [Nonlocal dielectric flux and Hessians](docs/M3_NLE_SOURCE.md) | `moist.attach`, `nle_hessian.analyze` [E] | `nle_source="mixed"` includes the solute normal derivative and reaction flux on fixed-radius and isodensity cavities |
 | [TDA and full TD under pressure](docs/M3_PRESSURE_TD.md) | `pressure_td.solve`, `analyze`, `tait`, `slopes` [E] | Fixed radii, pV, GOSTSHYP, optional LR-C-PCM. Total gradients, dipoles and pressure derivatives on CPU or GPU |
 | [Excited-state pressure Hessians](docs/M3_PRESSURE_TD_HESSIAN.md) | `pressure_td_hessian.analyze`, `path`, `vibrational` [E] | RHF, RKS, UHF and UKS. Nuclear, static-field, pressure and dielectric second derivatives, IR and pressure-dependent observables. |
@@ -561,6 +564,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Coupled magnetic centers](docs/M3_POLY_ANISO_LOCAL.md) | `aniso_local.Cluster`, `cluster.states()`, `cluster.response()` [E] | Site moments, correlations and exchange derivatives. |
 | [Effective exchange](docs/M3_POLY_ANISO_EXCHANGE.md) | `aniso_exchange.project` [E] | Bilinear and higher-rank projections, with the SOC basis convention identified explicitly. |
+| [Magnetic symmetry](docs/M3_POLY_ANISO_SYMMETRY.md) | `aniso.symmetry_centers` [E] | Site expansion under spatial symmetry and all, selected or exchange-bond dipoles. |
 | [Magnetocaloric response](docs/M3_ANISO_MAGNETOCALORIC.md) | `aniso_magnetocaloric.thermodynamics` [E] | Isothermal entropy and adiabatic temperature changes for single crystals and powders. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |

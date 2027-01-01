@@ -446,7 +446,7 @@ class UADC(lib.StreamObject):
         if not np.isfinite(dev.e_corr):
             raise ArithmeticError('nonfinite UADC reference energy')
         mod = modules[kind]
-        dev._lanczos = getattr(self, '_lanczos', None)
+        dev._ee_solver = getattr(self, '_ee_solver', None)
         dev.E, dev.U, conv, residual, labels = self._secular(
             dev, mod, eris, int(nroots), guess, projection)
         del eris

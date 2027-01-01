@@ -13,11 +13,12 @@ from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 
 from . import _adc_symmetric, _uadc_ee, radc_count, radc_triplet, uadc_count
 from ._adc_lanczos import Lanczos
+from ._adc_rootwise import Rootwise
 from ._adc_solve import _Amplitudes, _run
 from ._population import host
 from ._radc_space import _Core, _Space
 
-__all__ = ['solve', 'Lanczos']
+__all__ = ['solve', 'Lanczos', 'Rootwise']
 
 
 def _frozen(spec, nocc, nmo):
@@ -41,7 +42,7 @@ class _EE(_Amplitudes):
     """PySCF amplitudes, sigma and full moments in a physical EE space."""
     def ee_adc(self, nroots, guess, eris):
         es = self.excited(self)
-        es._lanczos = getattr(self, '_lanczos', None)
+        es._ee_solver = getattr(self, '_ee_solver', None)
         es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
         if isinstance(self, _Core):
             es._cvs_space = self._space
@@ -132,14 +133,14 @@ def _eigenpairs(es, nroots, eris, uhf):
     es.U = v[:nroots].T if uhf else np.column_stack([space.expand(x) for x in v[:nroots]])
 
 
-def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol, lanczos=None):
+def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol, controls=None):
     if backend == 'cpu':
         adc = (_UADC if uhf else _RADC)(mf, frozen=frozen)
     else:
         from . import adc_gpu, uadc_gpu
         adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen)
     adc.method_type = 'ee'
-    adc._lanczos = lanczos
+    adc._ee_solver = controls
     return _run(adc, nroots, backend, auxbasis, root_tol)
 
 
@@ -288,6 +289,9 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     solver='lanczos' for thick-restart block Lanczos, or supply a Lanczos
     instance for custom space, block, iteration and memory limits. The
     result records one lanczos_history entry per attempted window.
+    solver='rootwise' locks successive roots using Davidson. Use
+    Rootwise(method='lanczos') for a block Lanczos search per root.
+    The result records rootwise_history including all guard roots.
 
     E (in Eh), U (column vectors), P (length oscillator strengths), X
     (MO transition blocks), conv and residual are host arrays. The solver
@@ -298,12 +302,14 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     if not all(isinstance(x, (bool, np.bool_)) for x in
                (gpu, triplet, verify_count, correlate_core, include_double_core)):
         raise TypeError('gpu, triplet, verify_count and CVS flags must be booleans')
-    if isinstance(solver, Lanczos):
-        lanczos = solver
-    elif isinstance(solver, str) and solver in ('auto', 'lanczos'):
-        lanczos = Lanczos() if solver == 'lanczos' else None
+    if isinstance(solver, (Lanczos, Rootwise)):
+        controls = solver
+    elif isinstance(solver, str) and solver == 'auto':
+        controls = None
+    elif isinstance(solver, str) and solver in ('lanczos', 'rootwise'):
+        controls = Lanczos() if solver == 'lanczos' else Rootwise()
     else:
-        raise ValueError("solver must be 'auto', 'lanczos' or a Lanczos instance")
+        raise ValueError("solver must be 'auto', 'lanczos', 'rootwise', Lanczos or Rootwise")
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
@@ -350,7 +356,7 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
         attempts.append(k)
         if triplet or core:
             adc = _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_core)
-            adc._lanczos = lanczos
+            adc._ee_solver = controls
             with warnings.catch_warnings():
                 if verify_count:
                     warnings.filterwarnings('ignore', 'requested triplet window cuts a degenerate',
@@ -358,9 +364,12 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
                     warnings.filterwarnings('ignore', 'nroots cuts a degenerate CVS', RuntimeWarning)
                 adc = _run(adc, k, backend, auxbasis, tol_residual)
         else:
-            adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual, lanczos)
+            adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual, controls)
         es = adc._adc_es
-        if lanczos is not None:
+        if isinstance(controls, Rootwise):
+            history.append(dict(es.rootwise_info))
+            adc.rootwise_history = tuple(history)
+        elif isinstance(controls, Lanczos):
             history.append(dict(es.lanczos_info))
             adc.lanczos_history = tuple(history)
         if (not host(es.conv).all() or not np.all(host(es.residual) < tol_residual)

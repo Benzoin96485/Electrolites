@@ -233,7 +233,7 @@ register('aniso', 'aniso',
 register('soc_phonon', 'soc_phonon',
          doc='[I10] Spin-phonon derivatives of spin-projected unrestricted TDA')
 register('spinor_magnetism', 'spinor_magnetism',
-         doc='[B02, I04, I05] Static Kramers pair magnetizability and nuclear shielding in a common RKB gauge.')
+         doc='[B02, I04, I05] Kramers pair magnetizability and shielding with common or London orbitals.')
 register('spinor_spectrum', 'spinor_spectrum',
          doc='[B02, I11] Dirac doublet spectra, signed dipole and quadrupole sum rules and currents.')
 register('spinor_velocity', 'spinor_velocity',
@@ -519,6 +519,8 @@ register('ceh', 'ceh',
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and spin-resolved numerical CEH response with optional external data.')
+register('isodensity_electric', 'isodensity_electric',
+         doc='[C02, C05, I11, I12, I13] Static electric response and Raman tensors for moving isodensity surfaces.')
 register('isodensity_hessian', 'isodensity_hessian',
          doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
              'Hessians with equilibrium orbital response and IR')

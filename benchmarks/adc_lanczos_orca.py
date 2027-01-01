@@ -33,17 +33,30 @@ def inputs():
             yield name+'/'+label, text.replace('MaxIter 150 end', 'MaxIter 150'+keywords+' end')
 
 
-def _length(out, name):
+def _length(out, name, nroots):
     group = out.split('SPECTRUM FOR '+name+' TRANSITION MOMENTS')
     ri._require(len(group) == 2, 'missing or repeated '+name+' table')
     table = group[1].split('ABSORPTION SPECTRUM VIA TRANSITION ELECTRIC DIPOLE MOMENTS', 1)
     ri._require(len(table) == 2, 'missing length table')
     lines = table[1].split('ABSORPTION SPECTRUM VIA TRANSITION VELOCITY', 1)[0]
     rows = re.findall(r'^\s*0-1A\s+->\s+(\d+)-1A\s+(.+)$', lines, re.M)
-    ri._require([int(i) for i, _ in rows] == [1, 2, 3], 'wrong length table state order')
+    order = [int(i) for i, _ in rows]
+    ri._require(sorted(order) == list(range(1, nroots+1)), 'wrong length table states')
     table = np.asarray([data.split() for _, data in rows], dtype=float)
-    ri._require(table.shape == (3, 8) and np.isfinite(table).all(), 'malformed length table')
-    return table
+    ri._require(table.shape == (nroots, 8) and np.isfinite(table).all(), 'malformed length table')
+    return order, table
+
+
+def _tables(row, out, *, sorted_batches=False):
+    for name, key in [('RIGHT', 'right'), ('LEFT', 'left'), ('LEFT-RIGHT', 'left_right')]:
+        order, table = _length(out, name, len(row['ev']))
+        expected = (row.setdefault('printed_order', order) if sorted_batches
+                    else list(range(1, len(order)+1)))
+        ri._require(order == expected, 'wrong length table state order')
+        np.testing.assert_allclose(table[:, 0], row['ev'], rtol=0., atol=5.01e-7)
+        row[key] = table[:, 3].tolist()
+        if key != 'left_right':
+            row['dipole_'+key] = table[:, -3:].tolist()
 
 
 def _strengths(row):
@@ -51,9 +64,10 @@ def _strengths(row):
     # Bound the propagated dot product error using the printed components.
     right, left = (np.asarray(row['dipole_'+side]) for side in ('right', 'left'))
     factor = (2./3.)*np.array(row['ev'])/ri.EV
+    n = len(factor)
     eps = .5e-5
     for key, a, b in [('right', right, right), ('left', left, left), ('left_right', left, right)]:
-        ri._require(a.shape == b.shape == (3, 3) and len(row[key]) == 3
+        ri._require(a.shape == b.shape == (n, 3) and len(row[key]) == n
                     and np.isfinite([a, b]).all(), 'invalid length table')
         tol = factor*(eps*(abs(a)+abs(b)).sum(axis=1)+3*eps**2)+.5e-9
         ri._require(np.all(abs(factor*(a*b).sum(axis=1)-row[key]) <= tol),
@@ -86,12 +100,7 @@ def extract(path, text):
     row['first_residual'] = float(steps[0][-1])
     row['last_residual'] = float(steps[-1][-1])
     if row['normal']:
-        for name, key in [('RIGHT', 'right'), ('LEFT', 'left'), ('LEFT-RIGHT', 'left_right')]:
-            table = _length(out, name)
-            np.testing.assert_allclose(table[:, 0], row['ev'], rtol=0., atol=5.01e-7)
-            row[key] = table[:, 3].tolist()
-            if key != 'left_right':
-                row['dipole_'+key] = table[:, -3:].tolist()
+        _tables(row, out)
     return row
 
 
@@ -127,8 +136,8 @@ def archive():
     return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def _cli(description, cases, read, validate, load):
+    parser = argparse.ArgumentParser(description=description)
     task = parser.add_mutually_exclusive_group(required=True)
     task.add_argument('--run', type=Path)
     task.add_argument('--read', type=Path)
@@ -137,12 +146,12 @@ def main():
     parser.add_argument('--save', type=Path)
     args = parser.parse_args()
     if args.audit:
-        print(json.dumps(audit(archive())))
+        print(json.dumps(validate(load())))
         return
     if args.run and not args.orca:
         parser.error('provide --orca with --run')
     rows = {}
-    for key, text in inputs():
+    for key, text in cases():
         path = (args.run or args.read) / key
         if args.run:
             path.mkdir(parents=True)
@@ -151,13 +160,19 @@ def main():
                 result = subprocess.run([str(args.orca.resolve()), 'calc.inp'], cwd=path,
                                         stdout=out, stderr=subprocess.STDOUT)
             (path / 'status').write_text(str(result.returncode))
-        rows[key] = extract(path, text)
-        print(key, rows[key]['solver'], rows[key]['normal'], rows[key]['steps'], flush=True)
-    print(json.dumps(audit(rows)))
+        row = rows[key] = read(path, text)
+        steps = ([(b['status'], b['steps']) for b in row['batches']]
+                 if 'batches' in row else row['steps'])
+        print(key, row['solver'], row['normal'], steps, flush=True)
+    print(json.dumps(validate(rows)))
     if args.save:
         with args.save.open('x') as fp:
             json.dump(rows, fp, indent=2, allow_nan=False)
             fp.write('\n')
+
+
+def main():
+    _cli(__doc__, inputs, extract, audit, archive)
 
 
 if __name__ == '__main__':
