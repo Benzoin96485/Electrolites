@@ -335,7 +335,7 @@ def double_hybrid_parameters(name, *, orca7=False, dh_dispersion=None):
 def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='simpson',
         fragment_mf=None, relaxed=None, conv_tol=1e-10, verbose=None, *, adld=None,
         double_hybrid=None, ri_auxbasis=None, frozen=None, fragment_frozen=None,
-        mp2_density=None, dh_dispersion=None):
+        mp2_density=None, dh_dispersion=None, preparation_options=None, fragment_dm0=None):
     """Decompose the interaction energy of ``fragments`` in the converged ``mf``.
 
     fragments : list of atom index lists. They must cover the molecule.
@@ -348,9 +348,15 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     fragment_mf : optional list of converged UHF/UKS (or None) in the fragment's
         own basis, spin ``abs(spins[i])``, to select a state or the orientation
         of a degenerate one. The state is kept by maximum overlap.
+    fragment_dm0 : optional own-basis SCF trial densities (or None) per
+        fragment, in sorted atom order with positive local spin. Unlike
+        fragment_mf, a trial does not constrain subsequent occupations.
     relaxed : optional list with, per fragment, the energy of the relaxed
         fragment (own basis, Eh), its coordinates (Bohr), or None (rigid).
-        Adds the preparation energy.
+        Adds the preparation energy. Use 'optimize' for all fragments or as
+        individual entries for own-basis ground-state optimization.
+    preparation_options : dict with gradient_tol (maximum absolute Cartesian
+        gradient in Eh/bohr, default 3e-6) and max_steps (default 80).
     adld : return the atomic D3 or D4 interaction as ``adld`` (docs/M3_ADLD.md).
         Automatic when using D3 or D4. Set False to suppress the atomic table.
     double_hybrid : name in ``double_hybrid_parameters`` matching the converged KS
@@ -398,8 +404,17 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         hybrid = _eda_dh.settings(hybrid, mol, frags, charges, spins,
                                   fragment_frozen, mp2_density, dh_dispersion)
     fragment_mf = [None]*nfrag if fragment_mf is None else list(fragment_mf)
-    if len(fragment_mf) != nfrag or (relaxed is not None and len(relaxed) != nfrag):
-        raise ValueError('EDA-NOCV: fragment_mf and relaxed need one entry per fragment')
+    if len(fragment_mf) != nfrag:
+        raise ValueError('EDA-NOCV: fragment_mf needs one entry per fragment')
+    guesses = [None]*nfrag if fragment_dm0 is None else list(fragment_dm0)
+    if len(guesses) != nfrag:
+        raise ValueError('EDA-NOCV: fragment_dm0 needs one entry per fragment')
+    if any(g is not None and r is not None for g, r in zip(guesses, fragment_mf)):
+        raise ValueError('EDA-NOCV: pass either fragment_dm0 or fragment_mf for a fragment')
+    if relaxed is not None or preparation_options is not None:
+        from . import _eda_preparation as prep_opt
+        relaxed, optimize, grad_tol, max_steps = prep_opt.requests(
+            relaxed, fragment_mf, hybrid, preparation_options)
     log = logger.new_logger(mf, verbose)
     xp = array_module(mf.mo_coeff)
     nao = mol.nao
@@ -415,7 +430,21 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         own_mol = _own_mol(mol, atoms, q, abs(sp))
         own = fragment_mf[i]
         if own is None:
-            own = _run(_fragment_scf(mf, own_mol, conv_tol), f'fragment {i}', solvent=solvent)
+            fm = _fragment_scf(mf, own_mol, conv_tol)
+            guess = guesses[i]
+            if guess is not None:
+                guess = xp.asarray(guess)
+                shape = (own_mol.nao,)*2
+                if fm.istype('UHF'):
+                    shape = (2,)+shape
+                if (guess.shape != shape or guess.dtype.kind not in 'fiu'
+                        or not bool(xp.isfinite(guess).all())
+                        or not bool(xp.allclose(guess, guess.swapaxes(-2, -1),
+                                                rtol=0., atol=1.e-10))):
+                    raise ValueError(f'EDA-NOCV: expected a real symmetric trial density '
+                                     f'of shape {shape} for fragment {i}')
+                guess = guess.astype(float, copy=False)
+            own = _run(fm, f'fragment {i}', guess, solvent)
         else:
             _check(own)
             if (getattr(own, 'with_solvent', None) is None) != (solvent is None):
@@ -557,11 +586,17 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         hybrid.add(res, full)
     if relaxed is not None:
         prep = []
+        if optimize:
+            res['optimizations'] = [None]*nfrag
         for i, r in enumerate(relaxed):
             if r is None:
                 prep.append(0.)
                 continue
-            if np.ndim(r) == 0:
+            if isinstance(r, str):
+                result = prep_opt.optimize(info[i], i, grad_tol, max_steps)
+                res['optimizations'][i] = result
+                e = result['energy']
+            elif np.ndim(r) == 0:
                 e = float(r)
             else:
                 m = _own_mol(mol, frags[i], charges[i], abs(spins[i]), r)
