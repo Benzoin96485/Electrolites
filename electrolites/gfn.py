@@ -3,7 +3,10 @@
 See docs/M6_GFN.md for conventions, validation and optional data packages.
 """
 from collections import deque
+from collections.abc import Mapping
+from copy import deepcopy
 from functools import cached_property
+from numbers import Real
 
 import numpy as np
 from scipy.special import expit, xlogy
@@ -84,16 +87,19 @@ class GFN:
     'bar1mol' or 'reference' for the solution standard state.
     For xTB COSMO, set model='xtb-cosmo' and supply a solvent name,
     a dielectric constant or 'infinity' (see docs/M6_GFN_COSMO.md).
+    For static cavity work, pv is a pressure in GPa. The default is
+    SvdW-DROP with MOIST GAUSS radii. See docs/M6_GFN_PV.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
-                 solvent=None, state='gsolv', model=None):
+                 solvent=None, state='gsolv', model=None, pv=None, pressure_options=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
         self.model = 'alpb' if solvent is not None and model is None else model
         self.solvent, self.state = solvent, state
+        self.pv, self.pressure_options = pv, deepcopy(pressure_options)
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -114,10 +120,41 @@ class GFN:
         self.e_tot = None
         self._setup()
 
+    def _pressure_model(self):
+        if self.pv is None:
+            if self.pressure_options is not None:
+                raise ValueError('pressure_options require pv in GPa')
+            return None
+        if self.model is not None:
+            raise ValueError('GFN pV requires a vacuum reference without ALPB or xTB COSMO')
+        if isinstance(self.pv, bool) or not isinstance(self.pv, Real):
+            raise ValueError('pv must be a finite, non-negative pressure in GPa')
+        from .moist_radii import RadiiSet
+        from .pressure import Pressure
+        options = {} if self.pressure_options is None else self.pressure_options
+        allowed = {'cavity', 'radii_table', 'lebedev_order', 'wleb_prune', 'drop_tolerance',
+                   'cut_f', 'cut_a', 'cfc', 'blend'}
+        if not isinstance(options, Mapping) or set(options)-allowed:
+            raise ValueError('use a mapping of static cavity options for pressure_options')
+        opts = dict(options)
+        cavity = opts.pop('cavity', 'DROP')
+        if not isinstance(cavity, str) or cavity.upper() not in ('DROP', 'CFC-DROP', 'ISWIG'):
+            raise ValueError('GFN pV supports static DROP, CFC-DROP and ISWIG cavities')
+        cavity = cavity.upper()
+        opts.setdefault('radii_table', RadiiSet())
+        opts.setdefault('lebedev_order', 21)
+        if cavity != 'ISWIG':
+            opts.update(scheme='ORCA7')
+            opts.setdefault('wleb_prune', 2)
+        elif 'blend' in opts:
+            raise ValueError('blend is specific to SvdW-DROP')
+        return Pressure(self.mol, pv=self.pv, surface_discretization_method=cavity, **opts)
+
     def _setup(self):
         self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
         self.state = state or 'gsolv'
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
+        self.with_pressure = self._pressure_model()
         self._parameters = read_parameters(self.gfn, self.params)
         self.basis = Basis(self.z, self.xyz, self.charge, self.spin,
                            self._parameters['element'], self.expansion)
@@ -128,7 +165,7 @@ class GFN:
     def _model(self):
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                      spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                     model=self.model)
+                     model=self.model, pressure=self.with_pressure)
 
     @staticmethod
     def _numpy(x):
@@ -280,8 +317,11 @@ class GFN:
         return self
 
     def _configuration(self):
+        pressure = self._pressure_model()
         return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
-                self.model, self.solvent, self.state)
+                self.model, self.solvent, self.state,
+                None if pressure is None else pressure._parameters(),
+                None if self.with_pressure is None else self.with_pressure._parameters())
 
     def _check(self):
         if not self.converged:
@@ -348,5 +388,5 @@ class GFN:
         self._check()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                  model=self.model, deriv=True)
+                  model=self.model, pressure=self.with_pressure, deriv=True)
         return m.gradient(self._dm, self._weighted)

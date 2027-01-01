@@ -55,12 +55,12 @@ def deck(method, name, mode):
             f'* xyz {q} {mult}\n'+atoms.replace(';', '\n')+'\n*\n')
 
 
-def _parse(folder, text, name, *, fod=None, geometry=None):
+def _parse(folder, text, name, *, fod=None, geometry=None, stem='calc'):
     q, mult, geom = MOLECULES[name] if geometry is None else geometry
     atoms = [s.split() for s in geom.split(';')]
     z = [charge(row[0]) for row in atoms]
     xyz = np.asarray([row[1:] for row in atoms], float)/BOHR
-    parts = (folder/'calc.engrad').read_text().split('#')
+    parts = (folder/f'{stem}.engrad').read_text().split('#')
     en = float(parts[6])
     grad = np.fromstring(parts[9], sep=' ').reshape(-1, 3)
     final = float(re.findall(r'FINAL SINGLE POINT ENERGY\s+(\S+)', text)[-1])

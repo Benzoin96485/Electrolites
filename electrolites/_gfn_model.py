@@ -43,7 +43,8 @@ class Model:
     """Geometry-dependent integrals, interaction kernels and observables."""
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
-                 spin_polarized=False, solvent=None, state='gsolv', model=None, deriv=False):
+                 spin_polarized=False, solvent=None, state='gsolv', model=None,
+                 pressure=None, deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -81,6 +82,13 @@ class Model:
                 [self.p['thirdorder']['shell']['spd'[ang]] for ang in basis.ang])
             self._init_multipoles()
             self._init_d4()
+        # Include the same static offset in SCF, trial occupations and
+        # variational stability searches. It has no electronic derivative.
+        self.pressure = pressure
+        if pressure is not None:
+            from .pressure import GPA
+            pressure.e_pv = pressure.pv*GPA*pressure.volume()
+            self.classical['pv'] = self.value(pressure.e_pv)
         self.solvent = None
         if solvent is not None:
             if model == 'xtb-cosmo':
@@ -278,6 +286,9 @@ class Model:
         grad = dx.cpu().numpy()+self.basis.pullback([a.cpu().numpy() for a in dmom])
         if self.gfn == 1:
             grad += self.d3_gradient
+        if self.pressure is not None:
+            from .pressure import GPA
+            grad += self.pressure.pv*GPA*self.pressure.surface.volume_gradient()
         if not np.isfinite(grad).all():
             raise RuntimeError('nonfinite native GFN gradient')
         return grad
