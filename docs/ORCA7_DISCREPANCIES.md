@@ -325,6 +325,14 @@ triplet found here, and the printed energy is 9.253 instead of 8.475 eV. With th
 H₂CO it returns the state of 7→8 (2.974 eV) again for 6→8 and 5→8. No external value was
 available for these two states. See [M3_AUTO_DELTA_SCF.md](M3_AUTO_DELTA_SCF.md).
 
+## Saddle order in generalized mode following
+
+ORCA 7.0.0 does not check the order of the solution. For H₂O 3→5 (HF, def2-SVP) the target was 1 and the result has
+order 2. In ten HF jobs with a constrained start and no given order its estimate was too low every time. In
+six it was 0 and the program stopped with an error. Some converged results have gradients up to 1e-4
+with a tolerance of 2e-6. Printed Hessian eigenvalues are half of the second derivative. Give the order
+in the input and examine the result. See [M3_DSCF_SADDLE_POINTS.md](M3_DSCF_SADDLE_POINTS.md).
+
 ## The MP2 guess printed during DLPNO-CCSD
 
 In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the

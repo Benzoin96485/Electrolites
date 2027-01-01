@@ -278,6 +278,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
 | [CSF-ROPT2](docs/M5_CSF_ROPT2.md) | `csf_ropt2.kernel(mf, reference)` [E] | Internal CISD or [CEPA(0)](docs/M5_CSF_CEPA0.md) and eight Dyall classes for a single CSF, exact or RI external integrals, [state-tracked numerical gradients](docs/M5_CSF_ROPT2_GRADIENT.md) on CPU or GPU and [analytical gradients](docs/M5_CSF_ROPT2_ANALYTIC.md) on CPU or GPU |
 | [Automatic ΔSCF spectra](docs/M3_AUTO_DELTA_SCF.md) | `auto_dscf.spectrum` [E] | Purified, ROHF-CSF (HF) and single-determinant schemes, checks of state character and triplet partner |
+| [ΔSCF saddle points](docs/M3_DSCF_SADDLE_POINTS.md) | `dscf_saddle` [E] | Generalized mode following, freeze-and-release and saddle order for RHF, UHF, RKS and UKS, CPU and GPU |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [Legacy xTB COSMO](docs/M6_GFN_COSMO.md) | `gfn.GFN(mol, 2, model='xtb-cosmo', solvent='water')` [E] | Native GFN1/2 and spin-polarized variants. Analytic gradients and a versioned external control. |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
