@@ -5048,3 +5048,22 @@ show all-pair dipoles in 36 `COOR` runs including sparse `PAIR` and
 `LIN3` lists. The [second manual example](M3_POLY_ANISO_SYMMETRY.md#inputs-and-reproduction)
 gives a reflection for a stated half-turn. Its mixed-site input and a
 separate reversed-pair control exit 0 with explicit stop diagnostics.
+
+## SCF hyperfine isotope selection and site indicators
+
+In the [single-atom isotope test](M3_ANISO_HYPERFINE_EPR.md#orca-700-isotope-controls),
+`ist=2` sets the H mass number to two. Both the printed HFC header and
+the property file retain spin ½, the proton prefactor and Aiso of
+1201.2843 MHz. Explicit `III=1.0, PPP=81.9033932688` gives spin 1
+and 184.4045 MHz in the same basis. The NH and NH₂ controls also
+retain the ¹⁴N spin and quadrupole moment on changing the label to
+¹⁵N. Check the spin, `PPP` and `QQQ` independently. Explicit mass,
+spin and prefactor controls recover every A element by rescaling
+within 4.27×10⁻¹⁴ MHz. Other isotope-dependent properties were not tested.
+
+[Orbital-only controls](M3_ANISO_HYPERFINE_EPR.md#orbital-contribution-and-response-convergence)
+give `orb=NO` in SOC0 and `orb=YES` in NucOrb, both with nonzero
+contributions. Isolated tensors reproduce full minus switched-off
+results within 9.61×10⁻¹⁵ MHz. Also, one rotated triplet NH response
+reaches SOC iteration 127 without the CP-SCF convergence marker yet
+produces property tables and reports normal termination.

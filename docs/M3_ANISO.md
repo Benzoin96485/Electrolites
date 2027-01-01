@@ -185,6 +185,10 @@ strengths. Unresolved labels are flagged at repeated energies and slopes.
 thermal absorption maps, fixed-frequency field sweeps, analytic field
 derivatives and the quasistatic first harmonic at finite modulation.
 
+[Hyperfine EPR](M3_ANISO_HYPERFINE_EPR.md) couples explicit nuclei to
+a spin Hamiltonian or electronic manifold and supports separate nuclear
+and electronic probes. The native isotope controls cover both HFC and EFG.
+
 [Angular magnetometry](M3_ANISO_TORQUE.md) separates the Cartesian
 moment from its projection contributions and gives arbitrary-axis
 torque scans and the magnetotropic susceptibility tensor.
