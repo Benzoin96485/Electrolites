@@ -135,7 +135,7 @@ class _System:
 
 
 def _system(mf, nshift, *, frozen, auxbasis, gpu, origin, block_size, batch_size, max_memory,
-            noutput=None, extra_mb=0.):
+            noutput=None, extra_mb=0., extra_vectors=0):
     if not isinstance(gpu, (bool, np.bool_)):
         raise TypeError('gpu must be boolean')
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple)) or not auxbasis):
@@ -158,7 +158,7 @@ def _system(mf, nshift, *, frozen, auxbasis, gpu, origin, block_size, batch_size
     tile = min(nv, block_size)*nv
     outputs = nshift if noutput is None else max(nshift, noutput)
     mb = 8.e-6*(26*n*n+3*nv**3+12*tile*(n+3)+8*batch_size*(n+3)**2+160*outputs)
-    mb += extra_mb
+    mb += extra_mb+8.e-6*extra_vectors*n*(n+1)
     if mb > max_memory:
         raise MemoryError(f'ADC response workspace {mb:.1f} MB exceeds max_memory')
     if gpu:
