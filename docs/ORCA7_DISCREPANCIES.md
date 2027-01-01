@@ -5229,3 +5229,16 @@ printed Stevens tables was 4.572 cm⁻¹. The ITO reconstruction agreed
 within 5.06×10⁻⁶ cm⁻¹ and the native ZEEM energies within 3.10×10⁻⁵ cm⁻¹
 of electronic diagonalization in the same ten states. Use the ITO table
 or the original operators for spectra with high magnetic ranks.
+
+## POLY_ANISO empirical rhombicity input
+
+The [12-line test and 52 archived runs](M3_ANISO_TUNNELING.md#poly_aniso-empirical-center-control)
+show that the B-site parameters printed as D and E/D are handled
+inconsistently by ORCA 7.0.0. Write the fifth number as r. Energies
+follow E = D r, including the sign resolved by separate x and y scans.
+Acceptance in these tests instead follows the numerical comparison
+|r/D| ≤ 1/3. For D = −0.2 cm⁻¹, r = 0.067 stops. For D = −2 cm⁻¹,
+r = 0.4 passes. Both exit 0. Check the normal ending and the requested
+spectrum. Substituting E for the fifth entry can change the model.
+A separate test scaling D and field together at fixed r verifies
+the quadratic Fe₈ spectrum at a scale accepted by the utility.

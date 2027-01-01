@@ -204,6 +204,10 @@ field-independent lattice heat capacity.
 
 ### Blocking barrier
 
+[Magnetic tunneling](M3_ANISO_TUNNELING.md) locates isolated
+resonances and symmetry-protected zeros and compares Landau–Zener
+probabilities to coherent finite-time sweeps.
+
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
 all matrix elements $`(|\mu_X|+|\mu_Y|+|\mu_Z|)/3`$, `reversal()` between the
 opposite states of each multiplet, and the splitting of each multiplet. This
