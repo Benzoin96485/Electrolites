@@ -211,6 +211,10 @@ is a qualitative picture, not a relaxation rate.
 
 ## Several centers
 
+[Virtual local excitations](M3_POLY_ANISO_VIRTUAL.md) give second-order
+corrections to the low product Hamiltonian, pair tensors and local
+magnetic operators, with diagnostics for intruding products.
+
 ```python
 a = aniso.Center(m, nstates=4, position=[0, 0, 0])        # bohr
 b = aniso.Center(m.rotated(c2), nstates=4, position=[0, 0, 6.])
