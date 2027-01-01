@@ -1,4 +1,4 @@
-"""Dense singles columns and restarted symmetric Davidson for ADC(2)."""
+"""Dense, restarted Davidson and block Lanczos solves for symmetric ADC(2)."""
 import numpy as np
 
 
@@ -60,6 +60,10 @@ def _seeds(diag, blocks, nroots, xp):
 def solve_block(adc, sigma, diag, nroots, guess, blocks=(), *, xp, nsingles=None,
                 dense_limit=512):
     """Lowest roots in one symmetric block. Rows hold trial vectors."""
+    controls = getattr(adc, '_lanczos', None)
+    if controls is not None:
+        from . import _adc_lanczos
+        return _adc_lanczos.solve(adc, sigma, diag, nroots, guess, controls, xp)
     if blocks and len(diag) <= dense_limit:
         if nsingles is None:
             nsingles = sum(blocks[:2]) if adc.method_type == 'ee' else blocks[0]

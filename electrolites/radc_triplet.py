@@ -110,6 +110,7 @@ def _check_vectors(adc, xp, vectors):
 
 
 def _eigenpairs(adc, es, mod, eris, nroots, xp):
+    es._lanczos = getattr(adc, '_lanczos', None)
     space = _space_for(adc, xp)
     if not 1 <= nroots <= space.size:
         raise ValueError(f'nroots must be between 1 and {space.size}')
