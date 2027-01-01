@@ -70,7 +70,8 @@ def _density(left, right, spin, roots):
 
 def determinants(mf, cores, nroots=4, *, correlate_core=False,
                  include_double_core=False, frozen=((), ()), ao_eri=None,
-                 spin_basis=None, state_pairs=None, mixed_valence_roots=None):
+                 spin_basis=None, state_pairs=None, mixed_valence_roots=None,
+                 configuration_vectors=False):
     """Strict ADC(2) on tiny molecules using explicit Fock-space states.
 
     For a first-order doubles generator T, the singles space couples to
@@ -80,6 +81,8 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     Optional state_pairs requests ordered off-diagonal densities. To
     include a disjoint valence solve, set mixed_valence_roots and index
     first the valence roots, then the nroots CVS roots.
+    Set configuration_vectors to retain all excited determinant labels
+    and coefficients in the excitation-operator phase convention.
     """
     orbitals = [(s, i) for occ in (1, 0) for s in (0, 1)
                 for i, n in enumerate(mf.mo_occ[s]) if n == occ and i not in frozen[s]]
@@ -223,6 +226,12 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     # Keep only the small singles block for CIS character comparisons.
     signs = np.array([_excite(ref, holes, particles)[1] for _, holes, particles, *_ in s])
     result.signed_singles = signs[:, None]*v[:len(s)]
+    if configuration_vectors:
+        result.configurations = [
+            (tuple(orbitals[i] for i in holes), tuple(orbitals[a] for a in particles))
+            for _, holes, particles, *_ in s+d]
+        phases = [_excite(ref, holes, particles)[1] for _, holes, particles, *_ in s+d]
+        result.coefficients = np.array(phases)[:, None]*v
     if state_pairs is not None:
         i, j = np.asarray(state_pairs).T
         if np.any(i == j):
