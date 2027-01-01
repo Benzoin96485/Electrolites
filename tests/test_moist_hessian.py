@@ -200,3 +200,26 @@ def test_boundaries():
             moist.attach(ref).Hessian()
     with pytest.raises(MemoryError, match='memory'):
         hess.fixed_derivatives(np.eye(mol.nao), solvent=mf.with_solvent, max_memory=.001)
+
+
+@pytest.mark.parametrize('name,cavity', [
+    ('C-PCM', 'ISWIG'), ('COSMO', 'SWIG'), ('IEF-PCM', 'ISWIG'), ('SS(V)PE', 'SWIG'),
+])
+def test_independent_pcm_hessian(name, cavity):
+    """Compare analytic fixed and total derivatives to PySCF on identical spheres."""
+    from pyscf.solvent.hessian.pcm import analytical_grad_vmat
+    mol = gto.M(atom='H .1 -.1 .05; F .2 .2 1', basis='sto-3g', verbose=0)
+    ref = scf.RHF(mol).PCM()
+    s = ref.with_solvent
+    s.method, s.eps, s.surface_discretization_method, s.lebedev_order = name, 20., cavity, 7
+    s.equilibrium_solvation = True
+    mf = moist.attach(scf.RHF(mol), name, 20., cavity=cavity, lebedev_order=7)
+    for obj in (ref, mf):
+        obj.run(conv_tol=1.e-13, conv_tol_grad=1.e-10)
+        assert obj.converged
+    assert abs(ref.e_tot-mf.e_tot) < 1.e-10
+    dm = ref.make_rdm1()
+    out = hess.fixed_derivatives(dm, solvent=mf.with_solvent)
+    np.testing.assert_allclose(out['fock1'], analytical_grad_vmat(s, dm), atol=1.e-9, rtol=0.)
+    np.testing.assert_allclose(out['hessian'], s.hess(dm), atol=1.e-9, rtol=0.)
+    np.testing.assert_allclose(mf.Hessian().kernel(), ref.Hessian().kernel(), atol=1.e-8, rtol=0.)
