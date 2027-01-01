@@ -422,6 +422,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Rootwise ADC(2)](docs/M3_ADC_ROOTWISE.md) | `adc_ee.solve` [E] | `solver='rootwise'` locks earlier states in the physical metric and checks the final subspace. |
 | [CIS-guided ADC(2)](docs/M3_ADC_CIS_HOMING.md) | `adc_cis_homing.select` [E] | Match singles projectors with explicit checks for unresolved character outside the window. |
 | [CIS updates in ADC](docs/M3_ADC_CIS_UPDATE.md) | `adc_ee.Davidson` [E] | Control block size, preconditioning, restarts and convergence in neutral spectra. |
+| [ADC configuration weights](docs/M3_ADC_CONFIGURATIONS.md) | `adc_configurations.analyze` [E] | Report signed amplitudes and rotation-invariant group weights in physical coordinates. |
 | [Charged ADC(2) windows](docs/M3_ADC_CHARGED.md) | `adc_charged.solve` [E] | Resolve IP and EA poles, degenerate groups and Dyson moments for restricted and unrestricted references. |
 | [Core ionization windows](docs/M3_ADC_CVS_IP_WINDOW.md) | `adc_charged.solve` [E] | Choose separate core orbitals for each spin and include weak satellites. |
 | [GPU Hermite integrals](docs/M1_ERI_HERMITE.md) | `fastmp2.get_int4c2e_ovpq` [E] | Transform high angular momentum Coulomb blocks in bounded tiles. |
@@ -556,6 +557,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MOIST boundary solvers](docs/M3_MOIST_KRYLOV.md) | `moist.attach` [E] | Original DPCM, dense or restarted GMRES, stored or streamed, with adjoint gradients. |
 | [Fitted MOIST surface potentials](docs/M3_MOIST_RI_ESP.md) | `moist_ri.orca_report` [E] | Use the full-density fit for variational gradients. Replay native incremental updates with a supplied seed. |
 | [MOIST iSwiG screening](docs/M3_MOIST_ISWIG.md) | `moist.attach` [E] | Control the exposed surface by area or switching weight, also under pressure. |
+| [CFC on DROP grids](docs/M3_CFC_DROP.md) | `moist.attach` [E] | Use atomic and pair pseudo-densities for energies, gradients and Hessians under pressure. |
 | [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
@@ -583,6 +585,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Virtual magnetic excitations](docs/M3_POLY_ANISO_VIRTUAL.md) | `aniso_virtual.downfold` [E] | Include virtual states in exchange and magnetic probes. Check isolation of the retained product space. |
 | [Magnetic tunneling](docs/M3_ANISO_TUNNELING.md) | `aniso_tunneling.crossing` [E] | Resolve tunnel splittings and field sweeps in a finite spin space. |
 | [Magnetic neutron scattering](docs/M3_ANISO_INS.md) | `aniso_ins.Scattering` [E] | Calculate single-crystal and powder spectra from local magnetic moments. |
+| [Ordered molecular fields](docs/M3_ANISO_WEISS.md) | `aniso_weiss.Weiss` [E] | Trace sublattice order and magnetic susceptibility across instabilities. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |
@@ -592,6 +595,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
 | [Magnetic reversal paths](docs/M3_MAGRELAX_PATHWAYS.md) | `magrelax.magnetic_pathways` [E] | Extract reversal currents and first passage times from population rates. |
 | [Quadratic spin phonons](docs/M3_MAGRELAX_QUADRATIC.md) | `magrelax.rates` [E] | Use linear and quadratic Hamiltonian derivatives for two-phonon transition rates. |
+| [Magnetic hysteresis](docs/M3_MAGRELAX_HYSTERESIS.md) | `magrelax.FieldSweep` [E] | Propagate populations and compute work, heat and magnetic reversal in a field loop. |
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Dispersion interaction density and atomic partitioning](docs/M3_ADLD_DID.md), [frozen-core QRO selection](docs/HFLD_QRO.md) | `adld.local`, `adld.interaction_density`, `adld.nonlocal_vv10`, `qro_fock="spin_blocks"` for open LED or HFLD |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3 and D4 atomic and group partitions in EDA |

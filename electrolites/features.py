@@ -250,6 +250,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_weiss', 'aniso_weiss',
+         doc='[I10] Solve self-consistent molecular fields and check stability of ordered states.')
 register('aniso_ins', 'aniso_ins',
          doc='[I10] Compute polarized and powder magnetic neutron spectra for a finite spin cluster.')
 register('aniso_tunneling', 'aniso_tunneling',
@@ -398,6 +400,8 @@ register('uadc_count', 'uadc_count',
              'levels by sector in valence and core windows')
 register('adc_charged', 'adc_charged',
          doc='[G12] Lowest removal and attachment poles with complete multiplets and Dyson moments.')
+register('adc_configurations', 'adc_configurations',
+         doc='[G12] Resolve spin and orbital configurations of neutral ADC roots and groups.')
 register('adc_cis_homing', 'adc_cis_homing',
          doc='[G12] Select ADC states by CIS character and bound the strength outside the computed window.')
 register('adc_ee', 'adc_ee',
