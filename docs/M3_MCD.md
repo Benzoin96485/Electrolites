@@ -6,6 +6,8 @@ or a [CAS spin–orbit interaction](M2_CAS_QDPT.md). See the
 [ORCA 7 MCD manual, §5.32](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/mcd.html)
 for the field, polarization, orientation average and plane-wave operator.
 The TD normalization option below was inferred from numerical controls.
+For the [orbital Faraday B term in EE-ADC(2)](M3_ADC_MCD_B.md)
+the projected equations include every intermediate singlet.
 
 ## Example
 
