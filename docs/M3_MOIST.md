@@ -151,6 +151,9 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
   default is 302 points per sphere; ORCA uses 170.
 - `point_potential=True` couples point charges to the solute, as ORCA does by
   default. The default here is Gaussian charges, as in PySCF.
+- [RI-J point potentials](M3_MOIST_RI_ESP.md) use `esp='ri'` after a
+  Coulomb-only fit. Use the variational full-density model for forces.
+  `moist_ri.orca_report` replays the seeded incremental ORCA calculation.
 - Other Hessians, TDDFT, correlated methods, GHF, periodic systems, ghost
   atoms and frozen solvent are excluded from this interface.
 
@@ -337,7 +340,7 @@ The summary's energy-change field then displays the total energy
 
 ## Not done
 
-- **CFC-DROP cavity** and the resolution of the identity for the potential.
+- **CFC-DROP cavity**.
 - Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 

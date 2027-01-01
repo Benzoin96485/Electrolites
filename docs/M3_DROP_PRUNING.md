@@ -42,7 +42,7 @@ select 86 points and level 4, or 50 points and level 5. In PySCF
 these correspond to `lebedev_order=15` and `11`. These settings
 describe the grid portion of those presets. Both external controls
 below explicitly use `ESP exact` to isolate the grid changes from the
-RI potential approximation.
+[RI potential approximation](M3_MOIST_RI_ESP.md), which has separate seeded controls.
 
 ## Source and algorithm
 
