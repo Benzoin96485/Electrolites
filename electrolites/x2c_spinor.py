@@ -264,6 +264,16 @@ class Result:
         return kernel(self, frequency, damping=damping, atoms=atoms, translation=translation,
                       max_memory=max_memory)
 
+    def nuclear_response(self, atoms=None, *, max_memory=None):
+        """First derivatives of the RKB density, Fock matrix and dipole per bohr."""
+        from .spinor_hessian import response
+        return response(self, atoms, max_memory=max_memory)
+
+    def hessian(self, atoms=None, *, components=False, max_memory=None):
+        """Relaxed Dirac-Coulomb energy Hessian in Eh/bohr²."""
+        from .spinor_hessian import kernel
+        return kernel(self, atoms, components=components, max_memory=max_memory)
+
     def gradient(self, atoms=None, *, components=False, translation=True):
         """Stationary Dirac-Coulomb nuclear derivatives in Eh/bohr.
 
