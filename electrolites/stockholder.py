@@ -38,9 +38,21 @@ def _ao_evaluator(xp):
 
 def _grid(mol, grids, level, xp):
     if grids is None:
+        from pyscf.dft import radi
         from pyscf.dft.gen_grid import Grids
         grids = Grids(mol)
         grids.level = level
+        # PySCF's tabulated Treutler scales stop before the end of period
+        # seven. Use a single element-independent rule for the whole grid
+        # in that case. Never modify a supplied grid or global parameters.
+        scales = getattr(radi, '_treutler_ahlrichs_xi', None)
+        if scales is not None and any(mol.atom_charge(i)+mol.atom_nelec_core(i) >= len(scales)
+                                      for i in range(mol.natm)):
+            # Resolving the overlap of a compact core and diffuse ligands
+            # without tabulated radius corrections needs a finer product.
+            grids.level = min(level+2, 9)
+            grids.radi_method = radi.gauss_chebyshev
+            grids.prune = grids.radii_adjust = None
         grids.build(with_non0tab=False)
     if grids.coords is None or grids.weights is None:
         raise ValueError('build the supplied quadrature grid first')
@@ -82,17 +94,18 @@ def _hirshfeld_weights(mol, centers, proatoms, xp, *, tail_bounds=False):
     """Select one common pro-atom convention for the entire molecule."""
     from ._hirshfeld import ELEMENTS, radial_weights
 
-    # The stockholder shape follows the element. Only charge bookkeeping
-    # and the AO density use the valence electron count of a molecular ECP.
+    # Calibrated profiles are indexed by the physical element even when
+    # the Hamiltonian and charge bookkeeping use an effective charge.
     elements = mol.atom_charges()
     if mol.has_ecp():
         elements = elements + np.array([mol.atom_nelec_core(i) for i in range(mol.natm)])
     available = ELEMENTS.issuperset(elements)
     if proatoms == 'auto':
-        proatoms = 'orca7' if available else 'spherical_hf'
-        if not available and not mol.has_ecp():
-            warnings.warn('ORCA 7 profiles cover H–Db and Mt–Cn. Using spherical HF '
-                          'pro-atoms for the entire molecule.', RuntimeWarning, stacklevel=3)
+        proatoms = 'orca7' if available else ('valence_hf' if mol.has_ecp() else 'spherical_hf')
+        if not available:
+            warnings.warn('ORCA 7 profiles cover H–Db and Mt–Cn. Using '
+                          f'{proatoms} pro-atoms for the entire molecule.',
+                          RuntimeWarning, stacklevel=3)
     if proatoms == 'orca7':
         if not available:
             raise NotImplementedError('ORCA 7 Hirshfeld profiles cover H–Db and Mt–Cn')
@@ -102,8 +115,13 @@ def _hirshfeld_weights(mol, centers, proatoms, xp, *, tail_bounds=False):
             return evaluate(_radii(centers, coords, xp))
 
         return proatoms, radial
+    if proatoms == 'valence_hf':
+        if tail_bounds:
+            raise ValueError('tail_bounds requires calibrated radial pro-atoms')
+        from ._hirshfeld_valence import ValenceHF
+        return proatoms, ValenceHF(mol, xp)
     if proatoms != 'spherical_hf':
-        raise ValueError("proatoms must be 'auto', 'orca7' or 'spherical_hf'")
+        raise ValueError("proatoms must be 'auto', 'orca7', 'spherical_hf' or 'valence_hf'")
     if mol.has_ecp():
         raise NotImplementedError('spherical HF pro-atoms require an all-electron basis')
     if tail_bounds:
@@ -354,9 +372,13 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
 
     Supply a built grid in bohr or use a fresh PySCF grid at the given level.
     proatoms='auto' uses ORCA 7 calibrated weights for H–Db and Mt–Cn and
-    warns before falling back to spherical HF for other molecules.
+    warns before falling back to spherical atomic HF for other molecules.
     Use 'orca7' to require the profiles or 'spherical_hf' to reproduce
-    the original neutral atomic HF convention. MBIS is independent of this.
+    the original all-electron convention. 'valence_hf' solves neutral
+    spherical atoms in each site's basis with its scalar ECP, if present.
+    Auto uses that model for an ECP molecule outside the calibrated set.
+    It reports proatom_angular (s,p,d,f), proatom_electrons, proatom_energy
+    (Eh) and proatom_residual (Eh). MBIS is independent of this.
     The AO density selects NumPy or CuPy. Use spherical bases and real
     restricted or spin-resolved densities. With molecular ECPs, charges
     use the effective nuclear charge and moments include explicit electrons
@@ -453,6 +475,8 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     result = {key: dict(value.result(z, totals), **diagnostics) for key, value in accum.items()}
     if 'hirshfeld' in result:
         result['hirshfeld']['proatoms'] = model
+        if model == 'valence_hf':
+            result['hirshfeld'].update(partition.diagnostics)
         if tail_bounds:
             lower, upper = host(limits)
             for j, key in enumerate(('charge', 'spin')):
