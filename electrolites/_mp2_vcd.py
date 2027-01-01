@@ -254,7 +254,61 @@ class _Response:
         grad = .5*_dot(self.d0, dh+df) + 2*_dot(self.tau, pair)+_dot(self.p, df)
         return z-b, z, dg, df, tx, grad
 
-    def tensors(self, origin, curvature=None):
+    def _london(self, r, centers):
+        """Magnetic response in an orthonormal frame transported with the AOs.
+
+        Divide each derivative by i. L is the ket connection. Subtracting
+        L from the MO coefficient derivative removes every in-span basis
+        derivative. The remaining orbital derivative is symmetric.
+        """
+        from ._vcd import _london
+
+        mol, c, xp = self.mol, self.c, self.xp
+        connection = c.T @ _london(r, centers, xp) @ c
+        h = -.5*mol.intor('int1e_giao_irjxp', 3)
+        h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
+        # The AO integrals are independent of the gauge origin. The
+        # common phase cancels between bra and ket at each electron.
+        ig = mol.intor('int2e_ig1', comp=3, aosym='s1')
+        fields = []
+        for lket, op, eri in zip(connection, h, ig):
+            dh = c.T @ xp.asarray(op) @ c + lket.T @ self.h - self.h @ lket
+            term = _transform(-xp.asarray(eri), [c]*4)
+            dg = term + term.transpose(2, 3, 0, 1)
+            del term
+            first = (lket.T @ self.g.reshape(len(c), -1)).reshape(self.g.shape)
+            dg += _pair_sym(first, sign=-1)
+            del first
+            z, d, f = self.orbitals(dh+_fock(dg, self.o, xp), odd=True)
+            t1 = self.amplitudes(self._pair(dg)+self._d_pair(self.g, z, True), f)
+            fields.append((z, d, t1))
+            del dg
+        return fields, connection
+
+    def _expectation(self, tx, dip, dip1):
+        """Electric derivative matched to the normalized wavefunction AAT."""
+        xp, i, a = self.xp, self.i, self.a
+        # Only the symmetric density change contributes to a real dipole.
+        # Interchanging the differentiated and undifferentiated amplitudes
+        # yields a transpose under contraction with the spin-adapted pair.
+        p = xp.zeros_like(self.p)
+        p[i, i] = -4*xp.einsum('ikab,jkab->ij', self.tau, tx)
+        p[a, a] = 4*xp.einsum('ijac,ijbc->ab', self.tau, tx)
+        change = (p-2*_dot(self.tau, tx)*self.p/self.norm2)/self.norm2
+        return (xp.einsum('pq,ypq->y', self.density, dip1)
+                + xp.einsum('pq,ypq->y', change, dip))
+
+    def _outside(self, ds, dr, centers, connection, rows):
+        """Contract the overlap <d_R chi|(1-P_MO)|d_B chi> with the 1-RDM."""
+        from ._vcd import _london
+
+        xp, c = self.xp, self.c
+        left = c[rows].T
+        mixed = left @ _london(dr[:, rows], centers, xp) @ c
+        mixed -= (left @ ds[rows] @ c) @ connection
+        return xp.einsum('pq,ypq->y', self.density, mixed)
+
+    def tensors(self, origin, curvature=None, *, gauge='common'):
         from pyscf import scf
 
         mol, c, xp = self.mol, self.c, self.xp
@@ -264,19 +318,25 @@ class _Response:
         nuclear = charges[:, None, None]*np.eye(3)
         positions = mol.atom_coords()-origin
         polar = xp.asarray(nuclear)
+        expectation = polar.copy()
         axial = xp.asarray(.25*np.cross(positions[:, None], nuclear))
         velocity = polar.copy()
         r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
         dip = c.T @ r @ c
         d = self.d0+self.relaxed
         moment = xp.asarray(charges @ mol.atom_coords())-xp.einsum('pq,xpq->x', d, dip)
-        with mol.with_common_orig(origin):
-            b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+        moment_exp = moment + xp.einsum('pq,xpq->x', d-self.density, dip)
+        if gauge == 'london':
+            centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
+            odd, connection = self._london(r, centers)
+        else:
+            with mol.with_common_orig(origin):
+                b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+            odd = [self.field(op, True) for op in c.T @ b @ c]
         ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
         # <p|-grad|q> equals <grad p|q>.
         efield = [self.field(op, False) for op in dip]
-        odd = [self.field(op, True) for op in c.T @ xp.concatenate([b, -ds]) @ c]
-        # No explicit magnetic basis dependence in the common-origin gauge.
+        odd.extend(self.field(op, True) for op in c.T @ (-ds) @ c)
         dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, n, n)
         dr = dr.transpose(1, 0, 3, 2)
         ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
@@ -290,6 +350,10 @@ class _Response:
                 gradient[atom, axis] += g
                 left = c[p:q].T @ dr[axis, :, p:q] @ c + u.T @ dip
                 dip1 = left + left.swapaxes(1, 2)
+                expectation[atom, axis] -= self._expectation(tx, dip, dip1)
+                if gauge == 'london':
+                    axial[atom, axis] += self._outside(ds[axis], dr[axis], centers,
+                                                       connection, slice(p, q))
                 for k in range(3):
                     polar[atom, axis, k] -= self._mixed(dip1[k], dg, df, tx, efield[k])
                 for k, (y, _, ty) in enumerate(odd):
@@ -299,7 +363,8 @@ class _Response:
                         velocity[atom, axis, k-3] += 2*self.overlap(x, tx, y, ty)
                 del dg
         return dict(apt=host(polar), apt_velocity=host(velocity), aat=host(axial),
-                    dipole=host(moment), gradient=host(gradient), e_corr=self.emp2,
+                    apt_expectation=host(expectation), dipole_expectation=host(moment_exp),
+                    gauge=gauge, dipole=host(moment), gradient=host(gradient), e_corr=self.emp2,
                     norm_squared=float(self.norm2), frozen=self.frozen,
                     origin=origin.copy(), response_residual=self.residual,
                     canonical_residual=self.canonical, backend='cpu' if xp is np else 'gpu')

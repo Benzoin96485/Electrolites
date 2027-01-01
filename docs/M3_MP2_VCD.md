@@ -1,9 +1,10 @@
 # Analytic MP2 infrared and vibrational circular dichroism spectra
 
 `electrolites.mp2_vcd` differentiates a conventional closed-shell MP2
-calculation in a common magnetic gauge. It returns analytic nuclear gradients,
+calculation with a common gauge origin or [London orbitals](M3_MP2_VCD_LONDON.md).
+It returns analytic nuclear gradients,
 harmonic force constants, length and velocity atomic polar tensors (APTs),
-atomic axial tensors (AATs) and three forms of rotatory strength. The Hessian
+atomic axial tensors (AATs) and mode-resolved rotatory strengths. The Hessian
 and length APT are derivatives of the MP2 energy. The AAT and velocity APT
 are overlaps of derivatives of the normalized first-order wavefunction.
 That distinction matters even in a complete numerical calculation.
@@ -39,8 +40,9 @@ origin is zero. A supplied Hessian uses Eh/bohr² in Cartesian (3N,3N) or
 | `apt`, `apt_velocity`, `aat` | Nuclear plus electronic tensors in atomic units in (atom, displacement, field) order. |
 | `norm_squared` | Squared norm before wavefunction normalization, including the reference. |
 | `canonical_residual`, `response_residual` | Maximum absolute Fock and stationary orbital-response errors in Eh. |
-| `length`, `velocity` | [Harmonic modes](M3_VIBRATIONS.md), frequencies in cm⁻¹, IR intensities in km/mol and signed strengths in units of 10⁻⁴⁴ esu² cm². |
-| `rotatory_strength_lgoi`, `lgoi_defined` | Origin-independent length-gauge strength and a mask for a resolved velocity direction. |
+| `dipole_expectation`, `apt_expectation` | Normalized wavefunction dipole and polar tensor in atomic units. The latter is the origin partner for `gauge='london'`. |
+| `length`, `velocity`, `expectation` | [Harmonic modes](M3_VIBRATIONS.md), frequencies in cm⁻¹, IR intensities in km/mol and signed strengths in units of 10⁻⁴⁴ esu² cm². |
+| `rotatory_strength_lgoi`, `lgoi_defined` | Common gauge only. Origin-independent length-gauge strength and a mask for a resolved velocity direction. |
 
 This in-core method requires complete real RHF orbitals without symmetry
 adaptation, a positive gap, conventional integrals, no ECP, solvent or
@@ -106,7 +108,7 @@ two indices of the same electron and eight across electrons give the full
 ordered sum. We tile the AO derivative by first shell. These steps use
 analytic integral derivatives throughout.
 
-A displacement $a$ of the magnetic origin changes the total AAT by
+In the default `gauge='common'` a displacement $a$ of the magnetic origin changes the total AAT by
 $-a\times P_{\rm VG}/4$. Thus velocity-gauge strengths are invariant.
 Length-gauge strengths can vary in a finite basis. For a mode with velocity
 polar vector $v$ and length polar vector $p$, the rank-one
