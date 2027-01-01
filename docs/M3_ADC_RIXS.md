@@ -9,6 +9,9 @@ preparation of an incoherent core population, use
 For a closed-shell reference with spin-orbit mixing in the intermediate
 and final windows, see [spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its
 complex moments use the same amplitude and map functions below.
+For RHF singlets with a common core lifetime, the
+[full CVS response](M3_ADC_CVS_RESOLVENT.md) provides XAS and
+coherent RIXS without selecting intermediate eigenvectors.
 
 ## Oxygen K edge of water
 
@@ -270,8 +273,9 @@ fifth and sixth reverses its sign.
 
 The CPU and A100 areas agreed to $9.75\times10^{-14}\,a_0^2$ across
 the four incident energies in the control. Six roots here illustrate
-window sensitivity. Establish convergence separately for a new
-spectrum.
+window sensitivity. Compare with [the full projected intermediate
+space](M3_ADC_CVS_RESOLVENT.md#hydrogen-peroxide-window-study)
+at the same incident energies before transferring a cutoff.
 
 ## Reproducible checks
 
