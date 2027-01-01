@@ -4,18 +4,18 @@ Part of C06 and G11 of the [roadmap](Electrolites_Next_Development_Plan.md): ver
 excitation energies with the reaction field of the ground state and a
 perturbative response of the solvent to the excitation. Code:
 [`electrolites/steom_pcm.py`](../electrolites/steom_pcm.py), built on
-[`solvent_corr`](M3_SOLVENT_CORR.md) and [`steom`](M3_STEOM.md).
+the reaction field of [`solvent_corr`](M3_SOLVENT_CORR.md) and [`steom`](M3_STEOM.md).
 
 ## Use
 
 ```python
 from pyscf import scf
-from electrolites import solvent_corr, steom_pcm
+from electrolites import steom_pcm
 
 mf = scf.RHF(mol).PCM()
 mf.with_solvent.eps = 80.151
 mf.run(conv_tol=1e-12)
-cc = solvent_corr.CCSD(mf, scheme="ptes", frozen=1).run()
+cc = steom_pcm.CCSD(mf, scheme="ptes-half", frozen=1).run()
 
 model = steom_pcm.prepare(cc, nroots=5)                 # options of steom.prepare
 r = model.solve(5)                                      # method="ih-fsmr", triplet=True
@@ -33,10 +33,11 @@ The polarization energy is $G[D]$, with $V[D+d]=V[D]+B[d]$ as in
 **Ground-state reaction field.** Orbitals and Fock matrix contain $V[D_0]$ of the SCF
 density. $\bar H$, the IP and EA equations and the singles matrix are those of
 the vacuum method with this Fock matrix, and their eigenvalues are $\omega^0_k$.
-The amplitudes $T$ come from the coupling scheme of the CCSD object:
+The amplitudes $T$ come from the coupling scheme of `steom_pcm.CCSD`, named as in
+[M3_CC_PCM](M3_CC_PCM.md):
 
 * `pte`: $T$ and $\bar H$ belong to the same Hamiltonian.
-* `ptes` (the choice of ORCA): the field of the singles density acts on $T$ but not on
+* `ptes-half` (the choice of ORCA): half of the field of the singles density acts on $T$ but not on
   $\bar H$. The result differs from `pte` by 0.03 mEh in water and by 0.26 to 0.37 mEh in
   formaldehyde.
 
@@ -60,13 +61,14 @@ formula. That ORCA uses the same one is inferred from its numbers, see below.
 
 ## Validation
 
-`python -m pytest tests/test_steom_pcm.py` (6 tests, 5 s):
+`python -m pytest tests/test_steom_pcm.py` (9 tests):
 
 | Check | Result |
 |---|---|
 | $\omega^0$ against a vacuum calculation with $V[D_0]$ as an explicit one-electron operator, both methods and spins | < 1e-8 Eh |
 | Shift against $G[D_0+P]-G[D_0]-\mathrm{Tr}\,V[D_0]P$, with $P$ summed over determinants | < 1e-10 Eh |
 | C-PCM: ratio of optical to static shift is that of $(\epsilon-1)/\epsilon$ | < 1e-9 |
+| Amplitude equations of the three schemes against the spin-orbital Newton solver of `cc_pcm` | energies < 2e-9 Eh, norm of $T_1$ < 1e-8 |
 | $\epsilon=1$: vacuum energies, no shift | < 1e-8 Eh |
 | HF in one sphere of radius $a$: shift against $-\tfrac12\frac{\epsilon-1}{\epsilon}\lvert\Delta\mu\rvert^2/a^3$ | 0.7 % at 20 bohr, 0.1 % at 40 bohr |
 
@@ -78,7 +80,7 @@ rebuilt cavity of ORCA (302 points on C). Maximum differences:
 | | STEOM, water | IH-FSMR, water | STEOM, formaldehyde, core frozen |
 |---|---:|---:|---:|
 | SCF energy, Eh | 4e-10 | 4e-10 | 8e-10 |
-| CCSD correlation energy (`ptes`), Eh | 2e-9 | 2e-9 | 6e-9 |
+| CCSD correlation energy (`ptes-half`), Eh | 2e-9 | 2e-9 | 6e-9 |
 | $\omega^0$, µEh | 3.3 | 3.0 | 6.3 |
 | Shift with $\epsilon=n^2$, µEh | 0.6 | 0.1 | 0.5 |
 | Range of the shift, mEh | −7.4 to −10.7 | −7.4 to −10.8 | −3.3 to −12.9 |

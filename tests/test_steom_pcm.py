@@ -5,7 +5,7 @@ from pyscf import cc, gto, scf
 from pyscf.solvent import pcm
 from test_steom import WATER
 
-from electrolites import solvent_corr, steom, steom_pcm
+from electrolites import cc_pcm, steom, steom_pcm
 
 
 def solvated(atom=WATER, basis='6-31g', eps=78.3553, scheme='pte', frozen=1, **kw):
@@ -17,7 +17,7 @@ def solvated(atom=WATER, basis='6-31g', eps=78.3553, scheme='pte', frozen=1, **k
     mf = scf.RHF(mol).PCM(p)
     mf.conv_tol, mf.conv_tol_grad = 1e-13, 1e-9
     mf.run()
-    c = solvent_corr.CCSD(mf, scheme, frozen=frozen)
+    c = steom_pcm.CCSD(mf, scheme, frozen=frozen)
     c.conv_tol, c.conv_tol_normt = 1e-12, 1e-9
     c.run()
     assert mf.converged and c.converged
@@ -75,6 +75,18 @@ def test_shift_is_the_quadratic_part(water):
     assert np.all(static < 0) and np.allclose(steom_pcm.shifts(m, r, 1.), 0, atol=1e-14)
 
 
+@pytest.mark.parametrize('scheme', steom_pcm.SCHEMES)
+def test_amplitude_equations_against_spin_orbitals(scheme):
+    """Energy, solvent term and singles of the independent Newton solver of cc_pcm."""
+    mf, c = solvated(scheme=scheme)
+    full = cc_pcm.CCSD(mf, frozen=1, tol=1e-11)
+    ref = full.kernel(scheme)
+    assert abs(c.e_corr - ref.e_corr) < 2e-9 and abs(c.e_solvent - ref.e_field) < 2e-9
+    w = full.base.work
+    assert abs(np.linalg.norm(cc_pcm._right(w, full.react, steom_pcm.SCHEMES[scheme]).t1)
+               - 2**.5*np.linalg.norm(c.cc.t1)) < 1e-8
+
+
 def test_vacuum_limit():
     _, c = solvated(eps=1., scheme='ptes')
     m = steom_pcm.prepare(c, active=(3, 2))
@@ -108,6 +120,10 @@ def test_input_checks(water):
     mf, _, m = water
     with pytest.raises(TypeError):
         steom_pcm.prepare(cc.CCSD(mf))
+    with pytest.raises(ValueError):
+        steom_pcm.CCSD(mf, 'pted')
+    with pytest.raises(NotImplementedError):
+        steom_pcm.CCSD(scf.UHF(mf.mol).PCM().run())
     with pytest.raises(ValueError):
         steom_pcm.shifts(m, m.solve(1), .5)
     with pytest.raises(ValueError):

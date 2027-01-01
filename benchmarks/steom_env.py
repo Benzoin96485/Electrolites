@@ -14,7 +14,7 @@ from pyscf.data import nist
 
 from benchmarks.solvent_corr import Cavity as Surface
 from benchmarks.steom import reference
-from electrolites import solvent_corr, somf, steom, steom_pcm, steom_soc
+from electrolites import somf, steom, steom_pcm, steom_soc
 
 DATA = Path(__file__).parent / 'data' / 'steom_env_orca7.json'
 CM = nist.HARTREE2WAVENUMBER
@@ -74,8 +74,8 @@ def solvent(case):
     mf.run()
     print(f"\n{case['method']} in C-PCM: {case['name']}\n  E(SCF) - ORCA",
           f"{mf.e_tot - case['e_scf']:.1e}")
-    for scheme in ('ptes', 'pte'):
-        c = solvent_corr.CCSD(mf, scheme, frozen=case['frozen'] or None).run()
+    for scheme in ('ptes-half', 'pte'):
+        c = steom_pcm.CCSD(mf, scheme, frozen=case['frozen'] or None).run()
         m = steom_pcm.prepare(c, active=case['active'])
         r = m.solve(len(case['energies']), method=case['method'])
         x = steom_pcm.shifts(m, r, case['refractive_index']**2)
