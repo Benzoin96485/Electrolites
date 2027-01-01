@@ -111,15 +111,9 @@ def _pair_term(system, u, v, si, sj, g, x, y):
     return 1j*xp.einsum('xbaijkl,baijkl->x', g, pair)
 
 
-def _interaction(system, mol, origin, balance, d, x, y):
-    """Twice the explicit ERI contribution, diagonal and transition.
-
-    For the diagonal, pair interchange cancels the energy factor 1/2.
-    The transition has one factor for the unpaired spinor and one for
-    all remaining labels with the correct complementary products.
-    """
+def _kernels(system, mol, origin, balance, extra=0):
+    """Stream one derivative tile for all needed determinant pairs."""
     xp, n = system.xp, system.n
-    out = xp.zeros((2, 3), dtype=xp.complex128)
     labels = []
     if origin is None:
         labels.extend([(0, 0, 'g1', False), (0, 1, 'g1spsp2', False),
@@ -127,7 +121,7 @@ def _interaction(system, mol, origin, balance, d, x, y):
     if balance == 'rmb':
         key = ('giao' if origin is None else 'cg')+'_sa10sp1'
         labels.extend([(1, 0, key, True), (1, 1, key+'spsp2', True)])
-    reserve = system.g.workspace_mb*1.e6
+    reserve = system.g.workspace_mb*1.e6+extra
     with mol.with_common_orig(np.zeros(3) if origin is None else origin):
         for u, v, name, one_side in labels:
             a, b = 4**u, 4**v
@@ -137,17 +131,36 @@ def _interaction(system, mol, origin, balance, d, x, y):
                     g = xp.asarray(raw).reshape(3, b, a, si.stop-si.start, sj.stop-sj.start, n, n)
                     del raw
 
-                    args = (system, u, v, si, sj, g)
-                    diag = _pair_term(*args, d, d)
-                    off = _pair_term(*args, x, y)+_pair_term(*args, y, x)
-                    if one_side:
-                        # Magnetic balance acts on both small functions.
-                        diag += diag.conj()
-                        off += (_pair_term(*args, adjoint(x), adjoint(y))
-                                + _pair_term(*args, adjoint(y), adjoint(x))).conj()
-                    out[0] += diag
-                    out[1] += off
-                    del args, g
+                    yield (system, u, v, si, sj, g), one_side
+                    del g
+
+
+def _explicit(args, one_side, x, y=None):
+    """Symmetrize the two electron labels, including both RMB slots.
+
+    Omit y for a single Hermitian density. For crossed complex densities
+    the one-sided RMB derivative requires both adjoints.
+    """
+    if y is None:
+        v = _pair_term(*args, x, x)
+        return v+v.conj() if one_side else v
+    v = _pair_term(*args, x, y)+_pair_term(*args, y, x)
+    if one_side:
+        v += (_pair_term(*args, adjoint(x), adjoint(y))
+              + _pair_term(*args, adjoint(y), adjoint(x))).conj()
+    return .5*v
+
+
+def _interaction(system, mol, origin, balance, d, x, y):
+    """Twice the explicit ERI contribution, diagonal and transition."""
+    xp = system.xp
+    out = xp.zeros((2, 3), dtype=xp.complex128)
+    for args, one_side in _kernels(system, mol, origin, balance):
+        out[0] += _explicit(args, one_side, d)
+        # The transition has one factor for the unpaired spinor and
+        # another for all other labels with the complementary products.
+        out[1] += 2.*_explicit(args, one_side, x, y)
+        del args
     return 2.*host(out)
 
 
@@ -156,9 +169,8 @@ def _odd_pair(diag, off):
                      np.stack([off.conj(), -diag], axis=-1)], axis=-2)
 
 
-def zeeman_matrix(system, c, d, metric, origin, balance, energy):
-    """Differentiate H-E*S for fixed determinant coefficients."""
-    mol, xp = system.mol, system.xp
+def _anchored(mol, origin):
+    """Place the London phase anchor at the charge center."""
     if origin is None:
         # Anchor the phases at the charge center. Rigid translations
         # would otherwise add center-dependent constant phases to the
@@ -166,6 +178,12 @@ def zeeman_matrix(system, c, d, metric, origin, balance, energy):
         r = mol.atom_coords()
         r = r - np.average(r, weights=mol.atom_charges(), axis=0)
         mol = mol.set_geom_(r, unit='Bohr', symmetry=False, inplace=False)
+    return mol
+
+
+def zeeman_matrix(system, c, d, metric, origin, balance, energy):
+    """Differentiate H-E*S for fixed determinant coefficients."""
+    mol, xp = _anchored(system.mol, origin), system.xp
     h1, s1 = sd._field_matrices(system, mol, origin, balance)
     if system.nelec == 1:
         return sd._expect(d, h1-energy*s1)

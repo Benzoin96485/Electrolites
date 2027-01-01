@@ -255,8 +255,20 @@ def _build(system, c, energy, atoms, origin, magnetization, g_factors, frame, ga
                         frame, gauge, balance, c, metric)
 
 
+def _origin(mol, origin, gauge, balance):
+    if balance not in ('rkb', 'rmb') or gauge not in ('common', 'london'):
+        raise ValueError("choose 'rkb' or 'rmb' with 'common' or 'london' gauge")
+    if gauge == 'london':
+        if origin is not None:
+            raise ValueError('a common origin applies only to the common gauge')
+        return None
+    if origin is None:
+        return np.average(mol.atom_coords(), axis=0, weights=mol.atom_charges())
+    return _vector(origin, 'origin')
+
+
 def _observables(system, d, s, energy, atoms, origin, magnetization, g_factors, frame,
-                 gauge='common', balance='rkb', c=None, metric=None):
+                 gauge='common', balance='rkb', c=None, metric=None, zeeman=None):
     if frame not in ('g', 'spin', 'pair'):
         raise ValueError("frame must be 'g', 'spin' or 'pair'")
     if g_factors is None:
@@ -267,18 +279,13 @@ def _observables(system, d, s, energy, atoms, origin, magnetization, g_factors, 
     atoms = system._atoms(atoms)
     if len(set(atoms)) != len(atoms):
         raise ValueError('give distinct atom indices')
-    if gauge == 'london':
-        if origin is not None:
-            raise ValueError('a common origin applies only to the common gauge')
-    elif origin is None:
-        origin = np.average(mol.atom_coords(), axis=0, weights=mol.atom_charges())
-    else:
-        origin = _vector(origin, 'origin')
-    if gauge == 'common' and balance == 'rkb':
-        zeeman = _expect(d, _zeeman(system, origin))
-    else:
-        from ._spinor_magnetic import zeeman_matrix
-        zeeman = zeeman_matrix(system, c, d, metric, origin, balance, energy-system.nuclear)
+    origin = _origin(mol, origin, gauge, balance)
+    if zeeman is None:
+        if gauge == 'common' and balance == 'rkb':
+            zeeman = _expect(d, _zeeman(system, origin))
+        else:
+            from ._spinor_magnetic import zeeman_matrix
+            zeeman = zeeman_matrix(system, c, d, metric, origin, balance, energy-system.nuclear)
     g = _components(zeeman)
     spin = _components(_expect(d, _spin(system)))
     rotation = np.eye(3) if frame == 'pair' else _align(g if frame == 'g' else spin)

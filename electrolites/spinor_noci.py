@@ -324,8 +324,9 @@ class Result:
         return adjoint(c)@host(a)@c
 
     def doublet(self, pair=0, atoms=None, *, origin=None, frame='g',
-                magnetization='charge', g_factors=None, min_gap=1.e-8):
-        """Kramers observables in an isolated pair. Common-origin RKB only.
+                magnetization='charge', g_factors=None, min_gap=1.e-8,
+                gauge='common', balance='rkb'):
+        """Kramers observables in an isolated pair. See zeeman for field options.
 
         pair is zero-based. Its gap from other retained roots must exceed
         min_gap in Eh. The returned overlap_singular_values is None since
@@ -340,21 +341,33 @@ class Result:
             raise ValueError('doublet is not isolated in the retained space')
         a = self._weighted([i, i+1])
         d = (a@self._cofactors)[None]@adjoint(a)[:, None]
+        z = None
+        if gauge != 'common' or balance != 'rkb':
+            z = self.zeeman(origin, gauge=gauge, balance=balance)[:, i:i+2, i:i+2]
         return sd._observables(self._system, d, None, self.energies[i], atoms, origin,
-                               magnetization, g_factors, frame)
+                               magnetization, g_factors, frame, gauge, balance, zeeman=z)
 
-    def zeeman(self, origin=None):
-        """All projected Zeeman operators in units of the Bohr magneton."""
+    def zeeman(self, origin=None, *, gauge='common', balance='rkb'):
+        """Zeeman matrices on all retained states in units of the Bohr magneton.
+
+        The default fixed basis uses a common gauge origin in bohr.
+        London orbitals and restricted magnetic balance ('rmb') include
+        the explicit AO derivatives of all integral and overlap terms.
+        Use the symmetric metric connection within the retained space.
+        """
         self._system._check()
-        if origin is None:
-            m = self._system.mol
-            origin = np.average(m.atom_coords(), weights=m.atom_charges(), axis=0)
-        return self.operator(sd._zeeman(self._system, _vector(origin, 'origin')))
+        o = sd._origin(self._system.mol, origin, gauge, balance)
+        if gauge == 'common' and balance == 'rkb':
+            return self.operator(sd._zeeman(self._system, o))
+        from ._noci_magnetic import zeeman
+        return zeeman(self, o, balance)
 
-    def magnetic_response(self, temperature, field=(0., 0., 0.), *, origin=None):
+    def magnetic_response(self, temperature, field=(0., 0., 0.), *, origin=None,
+                          gauge='common', balance='rkb'):
         """Thermal response of all retained roots for temperature in K and field in T."""
         from .qdpt import _magnetic_response
-        return _magnetic_response(self.energies, self.zeeman(origin), temperature, field)
+        z = self.zeeman(origin, gauge=gauge, balance=balance)
+        return _magnetic_response(self.energies, z, temperature, field)
 
 
 def _assemble(system, u, levels, projector, generators, projection, cutoff, batch_size):
