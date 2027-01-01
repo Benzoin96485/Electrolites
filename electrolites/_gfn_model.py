@@ -43,7 +43,7 @@ class Model:
     """Geometry-dependent integrals, interaction kernels and observables."""
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
-                 spin_polarized=False, solvent=None, state='gsolv', deriv=False):
+                 spin_polarized=False, solvent=None, state='gsolv', model=None, deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -83,8 +83,12 @@ class Model:
             self._init_d4()
         self.solvent = None
         if solvent is not None:
-            from ._gfn_alpb import ALPB
-            self.solvent = ALPB(self, solvent, state)
+            if model == 'xtb-cosmo':
+                from ._gfn_cosmo import COSMO
+                self.solvent = COSMO(self, solvent)
+            else:
+                from ._gfn_alpb import ALPB
+                self.solvent = ALPB(self, solvent, state)
             self.classical.update(self.solvent.classical)
 
     def value(self, x):

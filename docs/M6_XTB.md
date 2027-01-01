@@ -9,7 +9,8 @@ distinguishes the external driver and native Hamiltonians. Electrolites
 includes [native GFN0](M6_GFN0.md) and a
 [native GFN1/2 and spGFN1/2 solver](M6_GFN.md) on CPU and
 CUDA, selected with `backend='native'`, including
-[self-consistent ALPB and its derivatives](M6_GFN_ALPB.md). This page describes the
+[self-consistent ALPB](M6_GFN_ALPB.md) and
+[xTB COSMO gradients](M6_GFN_COSMO.md). This page describes the
 two other choices on CPU. The default uses the in-process
 [tblite](https://tblite.readthedocs.io/en/latest/api/python.html) library.
 The second runs the [xtb](https://xtb-docs.readthedocs.io/en/latest/)
@@ -62,12 +63,13 @@ must have parameters for the atoms and solvent.
 | backend | gfn | model | derivative |
 |---|---|---|---|
 | `native` | 0 | gas, [`alpb`](M6_GFN0_ALPB.md), [`xtb-cosmo`](M6_GFN0_COSMO.md) | analytic, CPU or CUDA |
-| `native` | 1, 2, with optional spGFN | gas, `alpb` | analytic, CPU or CUDA |
+| `native` | 1, 2, with optional spGFN | gas, `alpb`, [`xtb-cosmo`](M6_GFN_COSMO.md) | analytic, CPU or CUDA |
 | `tblite` | 1, 2, with optional spGFN | gas, `alpb`, `ddcosmo` | analytic |
 | `xtb` | 0, 1, 2 | gas | analytic |
 | `xtb` | 1, 2 | `alpb` | analytic |
 | `xtb` | 0 | `alpb` (GFN-FF solvent parameters in xtb 6.8.0) | central only |
-| `xtb` | 0, 1, 2 | `cosmo`, the legacy implementation invoked by ORCA 7 | central only |
+| `xtb` | 0 | `cosmo` (P16) | central only |
+| `xtb` | 1, 2 | `cosmo`, the implementation invoked by ORCA 7 | analytic with xTB 6.8.0, central otherwise |
 | `xtb` | 2 | `cpcmx` | central only |
 
 The Hamiltonians and solvent terms are provided by the selected backend.
@@ -95,8 +97,9 @@ solvent parameters, surface term and shift.
   ORCA 7.0.0 `DDCOSMO(water)` calls `--cosmo WATER` without `--tblite`.
   For GFN0 the external option selects a [P16 Born calculation with
   COSMO parameters](M6_GFN0_COSMO.md), reproduced by the native
-  `xtb-cosmo` option. GFN1/2 use the nonvariational legacy COSMO
-  path. For water GFN2 the two totals
+  `xtb-cosmo` option. For GFN1/2, xTB 6.8.0 includes both
+  [direct and adjoint COSMO potentials](M6_GFN_COSMO.md) in its charge
+  iterations. For water GFN2 the tblite/ddX and xTB COSMO totals
   are −5.076089297510 and −5.071497139554 Eh respectively. The method and
   backend are stored in every result. A missing ddX build raises an error.
 - [CPCM-X](https://xtb-docs.readthedocs.io/en/latest/gbsa.html) is an
@@ -134,7 +137,7 @@ NH₂ doublet, NH₄⁺ and formaldehyde with water and acetonitrile as solvents
 | comparison | energies | analytic gradients | max abs ΔE (Eh) | max abs Δgradient component (Eh/Bohr) |
 |---|---:|---:|---:|---:|
 | tblite 0.8.0 vs ORCA native, including spGFN | 20 | 20 | 5.17e-9 | 1.56e-8 |
-| executable vs ORCA driver using the same xtb 6.8.0 | 29 | 20 | 7.01e-12 | 1.12e-8 |
+| executable vs ORCA driver using the same xtb 6.8.0 | 29 | 22 | 7.01e-12 | 1.13e-8 |
 
 The second row tests units, dispatch, geometry, state and output handling.
 It cannot independently validate a Hamiltonian. The native comparisons use
@@ -146,5 +149,5 @@ full Cartesian finite differences, rotations, translation, charged species,
 standard states, nonconvergence and malformed or stale outputs.
 
 This covers molecular GFN-xTB. The separate NDDO, NDO and ZINDO methods of
-A12, arbitrary fitted parameters, GFN-FF, periodic systems and GPU xTB are
+A12, arbitrary fitted parameters, GFN-FF and periodic systems are
 outside this implementation.
