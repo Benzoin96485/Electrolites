@@ -200,6 +200,7 @@ drivers = {
     'spinor_velocity': 'kernel',
     'uadc_rixs_final_resolvent': 'run',
     'adc_rixs_final_resolvent': 'run',
+    'aniso_ins': 'Scattering',
     'aniso_tunneling': 'crossing',
     'aniso_virtual': 'downfold',
     'aniso_exchange': 'project',

@@ -250,6 +250,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_ins', 'aniso_ins',
+         doc='[I10] Compute polarized and powder magnetic neutron spectra for a finite spin cluster.')
 register('aniso_tunneling', 'aniso_tunneling',
          doc='[I10] Resolve avoided crossings, quenched tunneling and magnetic sweep probabilities.')
 register('aniso_virtual', 'aniso_virtual',
