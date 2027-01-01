@@ -11,8 +11,8 @@ def gradient(solvent, dm, first, second):
     n = len(surf['area'])
     v = solvent._solute(dm)[0]
     q = solvent._matrix @ v
-    q1 = solvent._potential(first)[0] @ solvent._matrix.T
-    q2 = solvent._potential(second)[0] @ solvent._matrix.T
+    q1 = (solvent._matrix @ solvent._potential(first)[0].T).T
+    q2 = (solvent._matrix @ solvent._potential(second)[0].T).T
     zero = np.zeros((n, 3))
     fixed, radial = [], []
     for x, y, u, w in zip(first, second, q1, q2):

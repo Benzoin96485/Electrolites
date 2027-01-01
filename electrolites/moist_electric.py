@@ -36,7 +36,7 @@ def _interface(solvent):
     v, vn = solvent._fields
     q = model.charges(v, vn)
     _, h1, h2, c, jac, _ = model._linear(q, vn)
-    solve = moist._lu(model.xp, jac)
+    solve = model._factor(jac)
     return solve, q, solve(.5*v, 1), h1, h2, c
 
 
