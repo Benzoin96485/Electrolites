@@ -10,14 +10,15 @@ from electrolites import aniso, qdpt
 # Baughman, Shane & McCormick, Acta Cryst. E67, m1. DOI 10.1107/S1600536810048749.
 CELL = [6.9179, 8.2866, 13.4395, 72.188, 87.292, 69.045]
 CO = [.08521, .39063, .24591]
+SITES = [CO, [-.07188, .25750, .37896], [.28898, .16529, .17970],
+         [.30208, .48322, .31660], [-.12874, .63518, .12131]]
 ROTATION = Rotation.from_rotvec([.7, -1.1, .35]).as_matrix()
 
 
 def test_published_triclinic_tetrachloridocobaltate():
     """Preserve signed images of the four ligands. Compare with published Table 1."""
     cell = aniso.CrystalCell(CELL)
-    sites = np.array([CO, [-.07188, .25750, .37896], [.28898, .16529, .17970],
-                      [.30208, .48322, .31660], [-.12874, .63518, .12131]]).T
+    sites = np.array(SITES).T
     xyz = cell.cartesian_angstrom(sites)
     assert_allclose(cell.fractional(xyz), sites, atol=1e-15, rtol=0)
     assert_allclose(cell.volume_angstrom3, 683.31, atol=.005, rtol=0)
@@ -152,7 +153,13 @@ def test_orca_cartesian_and_independent_reciprocal_conversion():
     from benchmarks.aniso_crystal import DATA, compare
 
     data = json.loads(DATA.read_text())
-    assert {'H2O+', 'CoH2'} <= data.keys()
+    assert {'H2O+', 'CoH2', 'CoCl4(2-)'} <= data.keys()
+    crystal = data['CoCl4(2-)']
+    assert crystal['cell'] == CELL and crystal['center'] == CO
+    lines = crystal['input'].split('*xyz -2 4')[1].strip().splitlines()
+    xyz = np.array([line.split()[1:] for line in lines[:5]], float)
+    sites = aniso.CrystalCell(CELL).fractional(xyz.T).T
+    assert_allclose(sites, SITES, atol=1e-14, rtol=0)
     for name, row in data.items():
         errors = compare(row)
         assert set(errors) == ({'g'} if name == 'H2O+' else {'g', 'D'})

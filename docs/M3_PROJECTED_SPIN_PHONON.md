@@ -330,6 +330,23 @@ gap is 49.9941438193 s⁻¹, compared to 49.9941437971 s⁻¹ from one phonon.
 The generators add before diagonalization. The isolated channel gaps
 do not add to the combined gap.
 
+A separate repeat solved the electronic problem again and checked all
+six ordered transitions of the retained three-level manifold. The table
+uses the same 38400-panel grid, in s⁻¹. The adaptive comparison includes
+the independently integrated uphill rates and the diagonal entries
+needed to conserve probability.
+
+| Electronic solve | Grid gap | Adaptive gap | Max absolute generator difference | Max adaptive equilibrium flux imbalance |
+| --- | ---: | ---: | ---: | ---: |
+| CPU | 5.499075116138e−9 | 5.499075116123e−9 | 1.67e−20 | 1.66e−24 |
+| A100 | 5.499076807927e−9 | 5.499076807912e−9 | 1.67e−20 | 6.62e−24 |
+
+The largest adaptive quadrature error estimate was 1.94e−18 s⁻¹.
+The smaller observed differences measure agreement between two integration
+methods on the same input. Changes from repeating the electronic solve
+are larger. For example, the two A100 grid gaps differ by about 2.4e−7
+relative.
+
 ### Device and timing
 
 `device="auto"` follows the reference electronic backend for the overlap.

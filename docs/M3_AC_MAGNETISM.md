@@ -287,6 +287,38 @@ The FeCl₄⁻ archive contains the same input arrays for both devices.
 frequencies. It includes synchronization, host transfers and construction
 of the tensors, and excludes the bias solve.
 
+### Device comparison
+
+The commands above ran on Perlmutter with one CPU BLAS thread and an
+NVIDIA A100-SXM4-80GB. For the 40 dense controls, the largest scaled
+dynamic error on GPU stayed below 9.35e−14 and the equilibrium flux error
+below 3.04e−16. The following probes use 20 K, the finite bias in the FeCl₄⁻
+example and the same longitudinal readout. Each run recomputes the
+electronic inputs for the first three species using the STO-3G
+controls, extrapolated displacements with step 0.02, and a damped Raman
+grid with 20800 panels from 0 to 5200 cm⁻¹. CH₂ and H₂O⁺ use projected
+unrestricted TDA. O₂ uses CASCI/SOMF. Susceptibilities are in cm³/mol.
+
+| Molecule | Hz | In phase, CPU | Loss, CPU | Lag, CPU | Upper bound on observed CPU–GPU differences in either quadrature |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CH₂ | 1 | 0.04493973 | 0.00498775 | 6.33320° | 9.62e−10 |
+| H₂O⁺ | 1e−5 | 0.00914507 | 0.00941336 | 45.82825° | 1.27e−12 |
+| O₂ | 1 | 0.00779724 | 0.00310650 | 21.72284° | 1.68e−10 |
+
+The largest lag change was below 1.06e−6 degrees. For the identical FeCl₄⁻
+electronic inputs, comparing both biases and both 1600 and 3200 panels,
+the largest difference in either quadrature at 10 kHz was 5.56e−17.
+The Kramers basis check on GPU stayed below 3.34e−16 across the tensor.
+The isothermal derivative agreed with the independent matrix exponential
+within 2.23e−16 on all seven molecular cases on both devices.
+
+For the 18-state timing above, the CPU and A100 first calls took
+0.13132 and 0.01335 s, with medians of 0.12326 and 0.01360 s over the
+next three calls. The maximum difference over the 32768 tensors was
+2.78e−16. The factor of 9.06 applies to this large frequency scan
+with an existing bias solution. Short sweeps and electronic structure
+work have different cost profiles.
+
 ## Scope
 
 For reproducible molecular comparisons use the same retained electronic

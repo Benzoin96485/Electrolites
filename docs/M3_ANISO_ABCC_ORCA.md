@@ -144,3 +144,25 @@ For this release, check the utility completion marker, stderr and the
 specific requested table before accepting a calculation. The archived
 [Cartesian comparison](../benchmarks/aniso_crystal.py) takes its reference
 only from the completed control.
+
+## Second pair at a measured triclinic geometry
+
+A second native pair uses the CoCl₄²⁻ fragment from the
+[Baughman–Shane–McCormick structure](https://journals.iucr.org/e/issues/2011/01/00/cv2786/index.html).
+The [archive](../benchmarks/data/aniso_crystal_orca7.json) holds the
+`CoCl4(2-)` input. Substitute `cobalt` for `radical` in the commands
+above and remove the two ABCC lines in the off directory. The calculation
+uses def2-SVP, CASSCF(7,5), ten quartet roots, SOC and `MLTP 4`.
+The center and ligand coordinates were obtained directly from the
+published fractional sites and cell, retaining the experimental
+orientation in the [chosen Cartesian frame](M3_ANISO_CRYSTAL_AXES.md).
+It is an isolated ion calculation without the crystal environment.
+
+Both runs produced a `cobalt.CASSCF.anisofile` with SHA-256
+`a0df90a5c781aacb6ceb4c50e0034d9f1bd177e1becca50192cb964e78e80400`.
+Both drivers exited 0 and printed normal termination. With ABCC, stderr
+again contained SIGSEGV and 11 unresolved frames. The standalone statuses
+were 0 and 139 without and with ABCC respectively. The successful control
+includes Cartesian g and D tables. The failed run prints g and stops
+before D. The [numerical comparison](M3_ANISO_CRYSTAL_AXES.md#orca-cartesian-reference)
+uses the completed calculation.

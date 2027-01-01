@@ -130,13 +130,21 @@ SINGLE_ANISO Cartesian tables. For D use the last three columns, which
 refer to the initial Cartesian frame. Axes are matched by the signed
 principal value, then aligned by sign. All lines in these controls are
 resolved. The molecular CoH₂ data use a test hexagonal cell with Co at
-the origin for the conversion.
+the origin for the conversion. The CoCl₄²⁻ data use the [second native
+ABCC pair](M3_ANISO_ABCC_ORCA.md#second-pair-at-a-measured-triclinic-geometry),
+with ASE mapping the experimental Co and four Cl sites to Cartesian
+coordinates. The archive retains the four lowest spin–orbit states used
+in the pseudospin analysis. This tests the isolated-ion calculation
+at the experimental geometry. The susceptibility of the crystal and
+the effects of counterions are outside this comparison.
 
 | System | Tensor | Largest main-value error | Largest Cartesian component error | Fractional site error from rounded axes |
 | --- | --- | ---: | ---: | ---: |
 | H₂O⁺ | g | 3.07e−9 | 4.74e−7 | 7.70e−8 |
 | CoH₂ | g | 3.43e−9 | 4.28e−7 | 4.55e−8 |
 | CoH₂ | D | 0.000481 cm⁻¹ | 3.83e−7 | 4.07e−8 |
+| CoCl₄²⁻ | g | 2.97e−9 | 5.00e−7 | 5.74e−8 |
+| CoCl₄²⁻ | D | 0.000485 cm⁻¹ | 4.85e−7 | 5.18e−8 |
 
 The last column compares with an independent conversion of the six-decimal
 Cartesian data using direct trigonometric vectors and reciprocal cross
