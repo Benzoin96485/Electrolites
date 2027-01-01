@@ -5264,3 +5264,16 @@ states that it omits the quadratic interaction called Raman I there.
 Electrolites identifies the terms by the vertices and supports their
 coherent sum as a separate extension. The native inputs only validate
 the two-linear-vertex contribution.
+
+## SINGLE_ANISO and POLY_ANISO field reversal with ZJPR
+
+[Two replays of three drivers and fourteen standalone cases](M3_ANISO_WEISS.md#native-field-reversal)
+isolate a change of the longitudinal `MVEC` total on reversing the
+applied direction. At 5 K and 0.1 T with `ZJPR` +0.14 cm⁻¹ the CoH₂
++z and −z totals are 0.4254506 and 0.3630436 μB. Changing the coupling
+sign exchanges the values. At zero coupling both give 0.3917900 μB.
+Even two isotropic doublets at 0.5 K and 0.05 T give 0.149064,
+0.167734 and 0.144434 μB on three powder grids. A direction-weighted
+feedback reproduces the converged data numerically. Electrolites keeps
+the physical tensor fixed. [Two stronger couplings](M3_ANISO_WEISS.md#strong-coupling-and-convergence)
+also exhibit iteration warnings with exit 0 and the success marker.
