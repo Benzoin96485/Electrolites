@@ -47,7 +47,8 @@ def _direction():
     return d/np.linalg.norm(d)
 
 
-def deck(key, offset=0, job='EnGrad', increment=.005, tight=True, full=False):
+def deck(key, offset=0, job='EnGrad', increment=.005, tight=True, full=False, *,
+         cavity='ISODENSITY', point=True, points=170):
     mol = _geometry(key)
     coords = mol.atom_coords()+offset*STEP*_direction()
     xyz = '\n'.join(symbol+' '+' '.join(f'{x:.15g}' for x in row)
@@ -56,9 +57,11 @@ def deck(key, offset=0, job='EnGrad', increment=.005, tight=True, full=False):
     freq = (f'%freq CentralDiff true Increment {increment} TransInvar false{flags} end\n'
             if job == 'NumFreq' else '')
     scf_opts = ' TolRMSP 1e-10 TolMaxP 1e-9 DirectResetFreq 1' if tight else ''
-    return (f'! HF Bohrs def2-SVP VeryTightSCF NoSOSCF {job} NoAutoStart {KEYWORDS[key]} ISODENSITY\n'
-            f'%maxcore 1700\n%moist\n Num_Leb 170\n{OPTIONS.get(key, "")}'
-            f' %drop\n  WLeb_Prune 0\n end\nend\n{freq}'
+    esp = '' if point else ' ESP gaussian\n'
+    grid = '' if cavity == 'ISWIG' else ' %drop\n  WLeb_Prune 0\n end\n'
+    return (f'! HF Bohrs def2-SVP VeryTightSCF NoSOSCF {job} NoAutoStart {KEYWORDS[key]} {cavity}\n'
+            f'%maxcore 1700\n%moist\n Num_Leb {points}\n{esp}{OPTIONS.get(key, "")}'
+            f'{grid}end\n{freq}'
             '%scf ConvCheckMode 0 Thresh 1e-14 TCut 1e-15 TolE 1e-12 TolG 1e-9 TolX 1e-9 '
             f'TolErr 1e-10 MaxIter 250{scf_opts} end\n* xyz 0 {mol.spin+1}\n{xyz}\n*\n')
 
@@ -122,7 +125,8 @@ def _reference(key, gpu, mol=None, nle_source=None):
     return mf
 
 
-def pressure_scan(key, mf, h, gpu, axis):
+def pressure_scan(key, mf, h, gpu, axis, *, reference=_reference,
+                  steps=(.005, .0025, .00125, .000625, .0003125)):
     """Second differences from gradients across the upper GOSTSHYP area switch."""
     if not hasattr(mf, 'with_pressure') or not mf.with_pressure.gostshyp:
         raise ValueError('--axis is for cases with GOSTSHYP')
@@ -131,7 +135,7 @@ def pressure_scan(key, mf, h, gpu, axis):
     near = np.argmin(abs(center['area']-upper))
     anchor = int(center['anchor'][near])
     out = dict(axis=axis, anchor=anchor, upper=upper, area=float(center['area'][near]))
-    for step in (.005, .0025, .00125, .000625, .0003125):
+    for step in steps:
         values = []
         areas = []
         changes = []
@@ -139,7 +143,7 @@ def pressure_scan(key, mf, h, gpu, axis):
             x = mf.mol.atom_coords()
             x.flat[axis] += sign*step
             mol = mf.mol.set_geom_(x, unit='Bohr', inplace=False)
-            other = _reference(key, gpu, mol)
+            other = reference(key, gpu, mol)
             values.append(_values(other)[1:10])
             surface = other.with_pressure.surface
             changes.append(iso._change(center, surface))

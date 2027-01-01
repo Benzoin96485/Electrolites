@@ -11,26 +11,30 @@ from . import drop, moist, pressure
 from ._pressure_hessian import _check_spheres, _sphere_block
 
 
-def compatible_nle(solvent, load):
-    if (not isinstance(solvent, moist._Continuum) or solvent.method != 'NLE'
-            or solvent.nle_source != 'mixed' or solvent.follows_density
+def compatible_static(solvent, load):
+    if (not isinstance(solvent, moist._Continuum) or solvent.follows_density
             or solvent.surface_discretization_method not in ('DROP', 'ISWIG', 'SWIG')
             or solvent.radii is not None or solvent.frozen
             or not solvent.equilibrium_solvation or callable(solvent.nonelectrostatic)):
-        raise NotImplementedError('mixed-source equilibrium NLE with fixed radii required')
+        raise NotImplementedError('equilibrium MOIST with fixed radii and native terms required')
     if load is not None:
         if (not isinstance(load, pressure.Pressure) or load.follows_density
                 or load.surface_discretization_method.upper() != solvent.surface_discretization_method):
-            raise NotImplementedError('NLE and pressure must use the same fixed-radius cavity')
+            raise NotImplementedError('MOIST and pressure must use the same fixed-radius cavity')
         if load.mol is not solvent.mol:
-            raise ValueError('NLE and pressure require the same molecule')
+            raise ValueError('MOIST and pressure require the same molecule')
 
 
 class StaticResponse(contour.SurfaceResponse):
     """SvdW projections or switched spherical quadrature at fixed radii."""
 
-    def __init__(self, mol, surface, fields, max_memory):
-        self.z, self.surface = contour.Coordinates(mol), surface
+    def __init__(self, mol, surface, fields, max_memory, *, compact=False):
+        if compact:
+            from ._static_medium_response import Nuclear
+            self.z = Nuclear(mol)
+        else:
+            self.z = contour.Coordinates(mol)
+        self.surface = surface
         self.points = len(surface['area'])
         size = self.z.size
         room = int(max_memory*1.e6/8)-14*self.points*size-6*size**2
