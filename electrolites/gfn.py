@@ -18,6 +18,14 @@ from .gfn_parameters import parameters as read_parameters
 from .xtb import _integer, _positive, _molecule, _KB, _solvation, _STATIC_SURFACE_KEYS
 
 
+def _vector(name, value):
+    a = np.asarray(value, dtype=object)
+    if (a.shape != (3,) or any(isinstance(v, bool) or not isinstance(v, Real)
+                              or not np.isfinite(float(v)) for v in a)):
+        raise ValueError(f'{name} must be a finite real 3-vector')
+    return tuple(map(float, a))
+
+
 def _fermi(eps, n, kT):
     """One spin channel. Work relative to the Fermi gap to avoid cancellation."""
     if n == 0 or n == len(eps):
@@ -94,13 +102,16 @@ class GFN:
     For MOIST models use model='moist-cpcm' or a related name,
     solvent='water' or a dielectric constant and optional moist_options.
     See docs/M6_GFN_MOIST.md and docs/M6_GFN_SLIC.md.
+    A uniform field in atomic units couples to the solute about a
+    fixed field_origin in bohr (default the Cartesian origin).
+    See docs/M6_GFN_ELECTRIC.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
                  solvent=None, state='gsolv', model=None, pv=None, gostshyp=None,
-                 pressure_options=None, moist_options=None):
+                 pressure_options=None, moist_options=None, field=None, field_origin=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
         self.model = 'alpb' if solvent is not None and model is None else model
@@ -108,6 +119,7 @@ class GFN:
         self.pv, self.gostshyp = pv, gostshyp
         self.pressure_options = deepcopy(pressure_options)
         self.moist_options = deepcopy(moist_options)
+        self.field, self.field_origin = field, field_origin
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -187,7 +199,13 @@ class GFN:
                                       dict(opts, cavity=cavity))
         return load, medium
 
+    def _field_options(self):
+        f = None if self.field is None else _vector('field', self.field)
+        o = (0., 0., 0.) if self.field_origin is None else _vector('field_origin', self.field_origin)
+        return f, o
+
     def _setup(self):
+        self.field, self.field_origin = self._field_options()
         self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
         self.state = state or 'gsolv'
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
@@ -200,9 +218,11 @@ class GFN:
 
     @cached_property
     def _model(self):
+        field, origin = self._field_options()
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                      spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                     model=self.model, pressure=self.with_pressure, medium=self.with_solvent)
+                     model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
+                     field=field, field_origin=origin)
 
     @staticmethod
     def _numpy(x):
@@ -393,6 +413,7 @@ class GFN:
         pressure, medium = self._surface_models()
         return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
                 self.model, self.solvent, self.state, self.gostshyp is None, self.pv is None,
+                self._field_options(),
                 None if medium is None else medium.signature(),
                 None if self.with_solvent is None else self.with_solvent.signature(),
                 None if pressure is None else pressure._parameters(),
@@ -466,8 +487,13 @@ class GFN:
         from .gfn_grid import cube
         return cube(self, outfile, field, **options)
 
-    def dipole(self):
-        """Molecular dipole about the coordinate origin, in e Bohr."""
+    def electric_response(self, **options):
+        """Static, fixed-spin polarizability and density response in atomic units."""
+        from .gfn_electric import response
+        return response(self, **options)
+
+    def dipole(self, origin=None):
+        """Dipole in e bohr about field_origin or a specified point in bohr."""
         self._check()
         mu = self.charges@self.xyz
         if self.gfn == 2:
@@ -476,14 +502,16 @@ class GFN:
             pos = (self.xyz-self.basis.center)[self.basis.ao_atom]
             dip = self.basis.moments(1)[1]-pos.T[:, :, None]*self.get_ovlp()
             mu -= np.einsum('xij,ij->x', dip, self.make_rdm1(spin_resolved=False))
-        return mu
+        o = self._field_options()[1] if origin is None else _vector('origin', origin)
+        return mu-self.charge*np.asarray(o)
 
     @torch.enable_grad()
     def gradient(self):
         """Analytic derivative of e_tot, including the AO metric term."""
         self._check()
+        field, origin = self._field_options()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
                   model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
-                  deriv=True)
+                  field=field, field_origin=origin, deriv=True)
         return m.gradient(self._dm, self._weighted)

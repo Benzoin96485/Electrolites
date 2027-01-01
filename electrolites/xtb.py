@@ -30,6 +30,8 @@ class Result:
     For applied pressure, pv is in GPa, volume in bohr^3 and pv_energy in Eh.
     gostshyp and gostshyp_energy use GPa and Eh respectively.
     moist_energy is the self-consistent MOIST polarization energy in Eh.
+    field (au), field_origin (bohr) and field_energy (Eh) describe the
+    uniform external field and its solute coupling at the final density.
     CPCM-X is a post-SCF energy, with no final-state orbital properties.
     """
     energy: float
@@ -51,6 +53,9 @@ class Result:
     gostshyp: float | None = None
     gostshyp_energy: float | None = None
     moist_energy: float | None = None
+    field: tuple[float, float, float] | None = None
+    field_origin: tuple[float, float, float] | None = None
+    field_energy: float | None = None
 
 
 def _integer(name, x, low, high=2**31-1):
@@ -280,7 +285,7 @@ def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
 def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solvent=None, state='gsolv',
         grad=False, step=2.e-4, accuracy=.01, max_cycle=250, temperature=300.,
         executable=None, scratch=None, timeout=None, device='cpu', pv=None, gostshyp=None,
-        pressure_options=None, moist_options=None):
+        pressure_options=None, moist_options=None, field=None, field_origin=None):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
     backend='native' supports GFN0/1/2 on CPU or CUDA.
@@ -301,13 +306,17 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     Native GFN1/2 also take model='moist-cpcm' and related MOIST
     methods with a solvent name or dielectric constant and moist_options.
     See docs/M6_XTB.md, docs/M6_GFN_PV.md, docs/M6_GFN_GOSTSHYP.md
-    and docs/M6_GFN_MOIST.md.
+    and docs/M6_GFN_MOIST.md. Native GFN1/2 also accept a uniform
+    electric field in au about a fixed field_origin in bohr.
     """
     gfn = _integer('gfn', gfn, 0, 2)
     if backend not in ('tblite', 'xtb', 'native'):
         raise ValueError("backend must be 'tblite', 'xtb' or 'native'")
     if moist_options is not None and not (isinstance(model, str) and model.startswith('moist-')):
         raise ValueError('moist_options require a native GFN MOIST model')
+    electric = field is not None or field_origin is not None
+    if electric and (backend != 'native' or gfn == 0):
+        raise ValueError("field and field_origin require GFN1/2 and backend='native'")
     pressure = pv is not None or gostshyp is not None or pressure_options is not None
     if pressure and (backend != 'native' or gfn == 0):
         raise ValueError("GOSTSHYP or pV work requires GFN1/2 and backend='native'")
@@ -352,9 +361,12 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                          model=model, solvent=solvent, state=state or 'gsolv',
                          temperature=temperature, max_cycle=max_cycle,
                          pv=pv, gostshyp=gostshyp, pressure_options=pressure_options,
-                         moist_options=moist_options,
+                         moist_options=moist_options, field=field, field_origin=field_origin,
                          conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
             info = dict(meta, version='native')
+            if electric:
+                info.update(field=mf.field, field_origin=mf.field_origin,
+                            field_energy=mf.components.get('field'))
             if model and model.startswith('moist-'):
                 info['moist_energy'] = mf.components['moist']
                 info['volume'] = mf.with_solvent._host.volume()
