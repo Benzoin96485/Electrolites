@@ -136,10 +136,12 @@ singles terms in µEh, this work / ORCA:
   canonical limit. Canonical ORCA UHF-QRO CCSD(T) without RI gives a CCSD shift of 688.717 µEh, a singles
   term of −1.871 and a (T) shift of 85.485. A PySCF UCCSD(T) of our determinant in our
   field, also without RI, gives 688.717, −1.871 and 85.485. With RI it gives our values in the table.
-  Why the ORCA local result moves away from this limit is open. These canonical runs are not part of
+  The [gas-phase audit](M5_OPEN_DLPNO_AUDIT.md) explains the CCSD part: ORCA loses
+  antisymmetric pair amplitudes for any positive `TCutPNO`. These canonical runs are not part of
   the stored data.
 * **NH₂, absolute values.** With TightPNO the CCSD energies differ by 470 µEh in vacuum
-  and 468 µEh in solution. This is a difference of the gas-phase open-shell methods.
+  and 468 µEh in solution. The [gas-phase audit](M5_OPEN_DLPNO_AUDIT.md) traces this to the pair spaces of a doubly and a singly
+  occupied orbital in both programs, and to a core factor that our solver ignored when these data were made.
 * **NH₂, reference.** The ORCA reference energy is 14.688 µEh higher in solution and equal in vacuum.
   ORCA keeps the solvation energy of the UHF density for the QRO determinant:
   $E_{\rm gas}[D_{\rm QRO}]+G[D_{\rm UHF}]$ reproduces its value to 2e-4 µEh. Our energy adds

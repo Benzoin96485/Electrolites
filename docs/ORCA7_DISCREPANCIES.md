@@ -306,6 +306,17 @@ under either choice. These data identify the effective denominator for
 the measured fractions. They cannot establish how ORCA computes it or
 which convention gives a better total energy.
 
+## Open-shell DLPNO-CCSD with a positive PNO cutoff
+
+For NH₂, planar CH₃ and O₂ (def2-SVP, all electrons), ORCA 7.0.0 stays 84 to 181 µEh below
+canonical RI-CCSD when `TCutPNO` is reduced to 1e-11. Only exactly zero gives the canonical energy. The pair
+density of a doubly and a singly occupied orbital omits the antisymmetric amplitudes, and the
+UMP2 correction for the lost directions is larger than the loss in CCSD. The keyword `TScaleTCutPNO_SomoDomo 0`,
+which the manual does not describe, removes the deviation. The energy printed as `E(CORR)(weak-pairs)`
+contains this correction also when no pair is weak. In the same runs the (T) energy with zero cutoffs
+differs from canonical RI-(T) by 2 to 9 µEh, for O₂ by 82 µEh, for an unknown reason.
+See [M5_OPEN_DLPNO_AUDIT.md](M5_OPEN_DLPNO_AUDIT.md).
+
 ## The MP2 guess printed during DLPNO-CCSD
 
 In [24 water-dimer controls](DLPNO_MP2_GUESS_AUDIT.md) the
