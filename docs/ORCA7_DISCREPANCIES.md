@@ -5106,3 +5106,14 @@ reproduces the separated-block controls within 9.02e−7 μB on matched
 angular grids. The [thermal correction and full-space checks](M3_ANISO_ZEEMAN.md#physical-accuracy-and-numerical-agreement)
 show that the virtual approximation can miss 0.0203 μB at 300 K with
 two retained CoH₂ states. These tests use one ensemble with zJ = 0.
+
+## SINGLE_ANISO ZEEM assignment syntax and first field
+
+The [six original and corrected directions](M3_ANISO_ZEEM_SPECTRUM.md#orca-700-parser-control)
+differ only in the equals signs. The manual syntax `ZEEM[0] 1.0, 0.0, 0.0`
+stops with invalid assignment and exit 3. `ZEEM[0]= 1.0, 0.0, 0.0`
+works for all six lines. On CoH₂ the requested initial field of zero
+becomes 0.0001 T. All 17 successful driver tables match the standalone
+tables byte for byte. The [two-system replay](M3_ANISO_ZEEM_SPECTRUM.md#native-tables-and-independent-checks)
+checks 4,750 sorted levels within 4.48e−5 cm⁻¹ at the written fields.
+Branch labels, slopes and dipole strengths have separate analytic tests.

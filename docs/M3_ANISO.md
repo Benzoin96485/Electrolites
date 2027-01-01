@@ -177,6 +177,10 @@ block with NCUT, ENCU or ERAT, completes boundary multiplets and gives
 both thermal and virtual-state corrections. Check convergence against
 full diagonalization, especially for a small gap or occupied higher states.
 
+[Directional Zeeman diagrams](M3_ANISO_ZEEM_SPECTRUM.md) give sorted
+energies, slopes, overlap-tracked branches and transverse transition
+strengths. Unresolved labels are flagged at repeated energies and slopes.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
