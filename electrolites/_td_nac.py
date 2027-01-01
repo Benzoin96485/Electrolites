@@ -1,6 +1,7 @@
 """Restricted derivative couplings with orbital relaxation."""
 import numpy as np
 
+from ._mgga_h1 import make_h1
 from . import soc_td
 from ._nuclear_response import _coupled, _forces, _nuclear, _origin
 from ._polar_response import _orbitals
@@ -48,7 +49,7 @@ def response(td, state, etf, native):
     hessian = None
     with _origin(mol):
         driver = mf.Hessian()
-        h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+        h1 = make_h1(driver, mf)
         if native:
             hessian, mo, residual = _curvature(mf, occ, orbitals, ds, driver, h1, xp)
             if xp is np:
@@ -124,7 +125,7 @@ def excited_curvature(td):
     ds = -xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
     with _origin(mf.mol):
         driver = mf.Hessian()
-        h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+        h1 = make_h1(driver, mf)
         hessian, _, err = _curvature(mf, occ, _orbitals(mf, xp), ds, driver, h1, xp)
     return hessian, err
 

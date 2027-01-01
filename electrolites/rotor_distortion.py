@@ -10,6 +10,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.data import nist
 
+from ._mgga_h1 import make_h1
 from . import anharmonic as an
 from ._harmonic_modes import _internal, _normal_modes
 from ._nuclear_response import _nuclear, _origin
@@ -52,7 +53,7 @@ def _response_hessian(mf, xp):
     orbitals = _orbitals(mf, xp)
     restricted = orbitals[3]
     coeff, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
-    h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+    h1 = make_h1(driver, mf)
     kwargs = dict(h1ao=h1) if xp is np else dict(h1mo=h1)
     if restricted:
         coeff, occ, energy, h1 = coeff[None], occ[None], energy[None], [h1]

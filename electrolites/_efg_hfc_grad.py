@@ -6,6 +6,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
+from ._mgga_h1 import make_h1
 from ._nuclear_response import _coupled, _forces, _nuclear, _origin
 from ._polar_response import _orbitals
 from ._population import host
@@ -277,7 +278,7 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=No
         driver.grid_response = moving and xp is not np
     # With PCM this includes dV_solv/dR at fixed AO density. The induced
     # field B[dD_alpha+dD_beta] enters separately in mf.gen_response.
-    h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+    h1 = make_h1(driver, mf)
     if orbitals[3]:
         h1 = [h1]
     if replace_core is not None:
