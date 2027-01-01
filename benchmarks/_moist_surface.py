@@ -243,6 +243,10 @@ def point_errors(mf, row, owner=None):
             charge = host(sol.model.charges(v, vn))
             check('weight', .5*charge-raw[:, 5])
             check('apparent', charge-raw[:, 9])
+        elif suffix == 'nonlocal' and sol.model.normal:
+            charge = sol.model.charges(v, vn)
+            weight, _ = sol.model.weights(v, vn, charge)
+            check('weight', host(weight)-raw[:, 5])
         else:
             check('weight', host(sol._matrix @ v)-raw[:, 5])
             if raw.shape[1] == 10:

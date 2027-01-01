@@ -16,7 +16,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent import _attach_solvent, pcm
 from scipy import constants, linalg, special
 
-from . import drop, moist_lpb, moist_slic, nonelectrostatic
+from . import drop, moist_lpb, moist_nle, moist_slic, nonelectrostatic
 from ._population import host
 from .pressure import _first, _missing, gaussian_shells
 
@@ -506,9 +506,8 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'ionic_strength', 'temperature', 'newton_tol', 'newton_maxiter', 'blend', 'cfc',
-            'point_potential', 'esp',
-            'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
+    _new = {'refractive_index', 'ionic_strength', 'temperature', 'newton_tol', 'newton_maxiter',
+            'blend', 'cfc', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'width_table', 'switch_cutoff',
             'nle_source', 'solver', 'storage',
@@ -522,7 +521,8 @@ class _Continuum:
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
              solver_block_size=64, wleb_prune=None, drop_tolerance=None,
              esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None,
-             newton_tol=None, newton_maxiter=None, ionic_strength=None, temperature=None):
+             newton_tol=None, newton_maxiter=None, ionic_strength=None, temperature=None,
+             refractive_index=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -538,11 +538,8 @@ class _Continuum:
             raise ValueError(f'{method} needs a finite dielectric constant')
         kappa, self.ionic_strength, self.temperature = moist_lpb._settings(
             method, eps, kappa, ionic_strength, temperature)
-        if any((x is None) == (method == 'NLE') for x in (eps_inf, correlation_length)):
-            raise ValueError('eps_inf and correlation_length (bohr) belong to NLE and are '
-                             'required there')
-        if method == 'NLE' and not (1. <= eps_inf <= eps and 0. < correlation_length < np.inf):
-            raise ValueError('NLE needs 1 <= eps_inf <= eps and a positive correlation length')
+        eps_inf, self.refractive_index, correlation_length = moist_nle._settings(
+            method, eps, eps_inf, refractive_index, correlation_length)
         if nle_source is not None and (method != 'NLE' or nle_source not in ('potential', 'mixed')):
             raise ValueError("nle_source='potential' or 'mixed' belongs to NLE")
         self.nle_source = 'potential' if nle_source is None and method == 'NLE' else nle_source
@@ -624,7 +621,9 @@ class _Continuum:
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter',
             'solver_restart', 'solver_block_size', 'newton_tol', 'newton_maxiter',
-            'ionic_strength', 'temperature')})
+            'ionic_strength', 'temperature', 'refractive_index')})
+        if self.refractive_index is not None:
+            options['eps_inf'] = None
         if self.ionic_strength is not None:
             # Retain the input variables so epsilon and temperature changes
             # recompute the screening length rather than freeze its old value.
@@ -1160,6 +1159,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         temperature (K, default 298.15). Without kappa, ionic_strength is
         required. See ``debye_kappa`` and ``moist_lpb.parameter_derivatives``.
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
+    refractive_index : for NLE the optical dielectric constant defaults to
+        the square of this index. An explicit eps_inf takes precedence.
+        See ``moist_nle.parameter_derivatives`` for material derivatives.
     nle_source : NLE, 'potential' (default) reconstructs the normal trace
         from the potential. 'mixed' uses the supplied normal derivative
         on the difference of Yukawa and Laplace single layers and solves
