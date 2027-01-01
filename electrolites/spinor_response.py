@@ -123,6 +123,8 @@ def _solve(h, z, rhs, constraint=None, diagnostics=None):
         nullity = int(xp.count_nonzero(null))
         b = adjoint(v) @ rhs
         if nullity:
+            if diagnostics is not None:
+                diagnostics['nullspace'] = v[:, null]
             if float(xp.max(abs(b[null]))) > 1.e-9:
                 raise ArithmeticError('driven undamped pole, specify positive damping')
             b[null] = 0.

@@ -63,6 +63,11 @@ raises an error even with nonzero optical damping. The calculation
 assumes a well-defined derivative of a stationary state in a finite
 basis. It does not include resonant vibronic structure.
 
+For a direct derivative of the induced density along a given displacement,
+see [spatial Raman response](M6_SPINOR_SPATIAL_RAMAN.md). It solves with
+one static nuclear leg and one optical leg. Its treatment of a smoothly
+transported Kramers pair is checked against a one-electron spectral sum.
+
 ## Normal modes
 
 Given a compatible harmonic Hessian `h`, use
