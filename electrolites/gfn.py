@@ -15,7 +15,7 @@ import torch
 from ._gfn_basis import Basis
 from ._gfn_model import Model, _sum_by
 from .gfn_parameters import parameters as read_parameters
-from .xtb import _integer, _positive, _molecule, _KB, _solvation
+from .xtb import _integer, _positive, _molecule, _KB, _solvation, _STATIC_SURFACE_KEYS
 
 
 def _fermi(eps, n, kT):
@@ -91,19 +91,23 @@ class GFN:
     SvdW-DROP with MOIST GAUSS radii. Set gostshyp in GPa for a
     density-dependent pressure term, alone or together with pv.
     See docs/M6_GFN_PV.md and docs/M6_GFN_GOSTSHYP.md.
+    For linear MOIST models use model='moist-cpcm' or a related name,
+    solvent='water' or a dielectric constant and optional moist_options.
+    See docs/M6_GFN_MOIST.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
                  spin_polarized=False, resolve_degeneracy=True, expansion='separate',
                  solvent=None, state='gsolv', model=None, pv=None, gostshyp=None,
-                 pressure_options=None):
+                 pressure_options=None, moist_options=None):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
         self.model = 'alpb' if solvent is not None and model is None else model
         self.solvent, self.state = solvent, state
         self.pv, self.gostshyp = pv, gostshyp
         self.pressure_options = deepcopy(pressure_options)
+        self.moist_options = deepcopy(moist_options)
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -124,29 +128,39 @@ class GFN:
         self.e_tot = None
         self._setup()
 
-    def _pressure_model(self, *, electronic=False):
-        if self.pv is None and self.gostshyp is None:
-            if self.pressure_options is not None:
-                raise ValueError('pressure_options require pv or gostshyp in GPa')
-            return None
-        if self.model is not None:
-            raise ValueError('GFN pressure requires a vacuum reference without ALPB or xTB COSMO')
+    def _surface_models(self, *, electronic=False):
+        pressure = self.pv is not None or self.gostshyp is not None
+        moist = self.model is not None and self.model.startswith('moist-')
+        if not pressure and self.pressure_options is not None:
+            raise ValueError('pressure_options require pv or gostshyp in GPa')
+        if not moist and self.moist_options is not None:
+            raise ValueError('moist_options require a native GFN MOIST model')
+        if not pressure and not moist:
+            return None, None
+        if pressure and self.model is not None and not moist:
+            raise ValueError('GFN pressure requires a reference without ALPB or xTB COSMO')
         for name, p in (('pv', self.pv), ('gostshyp', self.gostshyp)):
             if p is not None and (isinstance(p, bool) or not isinstance(p, Real)):
                 raise ValueError(f'{name} must be a finite, non-negative pressure in GPa')
         from .moist_radii import RadiiSet
         from .pressure import Pressure
-        options = {} if self.pressure_options is None else self.pressure_options
-        allowed = {'cavity', 'radii_table', 'lebedev_order', 'wleb_prune', 'drop_tolerance',
-                   'cut_f', 'cut_a', 'cfc', 'blend'}
-        if self.gostshyp is not None:
-            allowed.add('suppress_negative')
-        if not isinstance(options, Mapping) or set(options)-allowed:
-            raise ValueError('use a mapping of static cavity options for pressure_options')
-        opts = dict(options)
+        common = _STATIC_SURFACE_KEYS
+        material = {'point_potential', 'kappa', 'ionic_strength', 'temperature',
+                    'eps_inf', 'refractive_index', 'correlation_length', 'nle_source'}
+        extra = {'suppress_negative'} if self.gostshyp is not None else set()
+        opts = {}
+        for label, values, allowed in (('pressure_options', self.pressure_options, common | extra),
+                                       ('moist_options', self.moist_options, common | material)):
+            if values is None:
+                continue
+            if not isinstance(values, Mapping) or set(values)-allowed:
+                raise ValueError(f'use a mapping of supported static cavity options for {label}')
+            if opts.keys() & values.keys():
+                raise ValueError('specify shared pressure and MOIST cavity options only once')
+            opts.update(values)
         cavity = opts.pop('cavity', 'DROP')
         if not isinstance(cavity, str) or cavity.upper() not in ('DROP', 'CFC-DROP', 'ISWIG'):
-            raise ValueError('GFN pressure supports static DROP, CFC-DROP and ISWIG cavities')
+            raise ValueError('GFN supports static DROP, CFC-DROP and ISWIG cavities')
         cavity = cavity.upper()
         opts.setdefault('radii_table', RadiiSet())
         opts.setdefault('lebedev_order', 21)
@@ -156,13 +170,21 @@ class GFN:
         elif 'blend' in opts:
             raise ValueError('blend is specific to SvdW-DROP')
         mol = self.mol
-        if electronic and self.gostshyp is not None:
-            # The basis object uses a translated origin for its multipoles.
-            # Put its AO contractions and the cavity in the same input frame.
+        if electronic and (moist or self.gostshyp is not None):
+            # Put AO contractions and the cavity in the same input frame.
             mol = self.basis.mol.set_geom_(self.xyz, unit='bohr', symmetry=False, inplace=False)
             mol.max_memory = self.mol.max_memory
-        return Pressure(mol, pv=self.pv or 0., gostshyp=self.gostshyp or 0.,
-                        surface_discretization_method=cavity, **opts)
+        load = medium = None
+        if pressure:
+            settings = {k: v for k, v in opts.items() if k not in material}
+            load = Pressure(mol, pv=self.pv or 0., gostshyp=self.gostshyp or 0.,
+                            surface_discretization_method=cavity, **settings)
+        if moist:
+            from ._gfn_moist import ValenceContinuum
+            opts.pop('suppress_negative', None)
+            medium = ValenceContinuum(mol, self.basis, self.model, self.solvent,
+                                      dict(opts, cavity=cavity))
+        return load, medium
 
     def _setup(self):
         self.solvent, state = _solvation('native', self.gfn, self.model, self.solvent, self.state)
@@ -172,14 +194,14 @@ class GFN:
         self.basis = Basis(self.z, self.xyz, self.charge, self.spin,
                            self._parameters['element'], self.expansion)
         self.nelec = self.basis.nelec
-        self.with_pressure = self._pressure_model(electronic=True)
+        self.with_pressure, self.with_solvent = self._surface_models(electronic=True)
         self.__dict__.pop('_model', None)
 
     @cached_property
     def _model(self):
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                      spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                     model=self.model, pressure=self.with_pressure)
+                     model=self.model, pressure=self.with_pressure, medium=self.with_solvent)
 
     @staticmethod
     def _numpy(x):
@@ -207,8 +229,15 @@ class GFN:
             # Distribute the molecular charge over valence electrons,
             # starting all atomic multipoles at zero.
             pop = m.populations(m.s.new_zeros(shape))
-            return (pop[0]*(self.charge/self.basis.refs.sum()),
-                    *(torch.zeros_like(x) for x in pop[1:]))
+            fraction = self.charge/self.basis.refs.sum()
+            start = [pop[0]*fraction, *(torch.zeros_like(x) for x in pop[1:])]
+            if m.moist is not None:
+                # Keep the starting AO monopoles consistent with the trial
+                # shell charges so the first ESP includes both charges.
+                ref = self.basis.refs/(2*self.basis.ang+1)
+                start[-2 if self.spin_polarized else -1] = torch.diag(
+                    m.value((1.-fraction)*ref[self.basis.shell]))
+            return tuple(start)
         dm = np.asarray(dm0)
         if dm.shape != shape or np.iscomplexobj(dm) or not np.isfinite(dm).all():
             raise ValueError('invalid initial GFN density')
@@ -234,8 +263,8 @@ class GFN:
             if trial is not None:
                 self.initial_energy = self.e_tot
                 first_cycles = self.cycles
-                if m.gost is not None and self.spin_polarized:
-                    from ._gfn_gostshyp import relax
+                if m.full_density and self.spin_polarized:
+                    from ._gfn_surface import relax
                     trial, steps = relax(self, trial)
                     first_cycles += steps
                 self.e_tot = None
@@ -265,9 +294,9 @@ class GFN:
                 break
             if not np.isfinite(self.residual):
                 raise RuntimeError('nonfinite GFN residual')
-            if (m.gost is not None and self.spin_polarized and 4 <= self.cycles <= 10
+            if (m.full_density and self.spin_polarized and 4 <= self.cycles <= 10
                     and self.residual < 1.e-4 and bool(((occ > .01) & (occ < .99)).any())):
-                from ._gfn_gostshyp import polish
+                from ._gfn_surface import polish
                 candidate = polish(self, eps, c, occ, spin_dm, m.fock(pop)-fock)
                 if candidate is not None:
                     x, mixer = _vec(m.populations(candidate)), _Mixer()
@@ -286,6 +315,8 @@ class GFN:
             self.with_pressure.kernel(self._numpy(dm))
         elif self.gostshyp == 0.:
             terms['gostshyp'] = 0.
+        if m.moist is not None:
+            self.with_solvent.kernel(self._numpy(dm))
         self.components = terms
         self.e_tot = sum(terms.values())
         if not np.isfinite(self.e_tot):
@@ -308,11 +339,11 @@ class GFN:
         m = self._model
         eps = np.broadcast_to(self.mo_energy, self.occupations.shape)
         best, density = self.e_tot, None
-        # Discrete pressure points can split the pi pair slightly. Only try
-        # a transfer within 0.1% of kT and accept an actual energy decrease.
+        # A discrete surface can split the frontier pi pair slightly.
+        # Use a small thermal window and require an actual energy decrease.
         gap = 1.e-7
-        if m.gost is not None and self.spin_polarized:
-            gap = max(gap, .001*self._kt)
+        if m.full_density and self.spin_polarized:
+            gap = max(gap, (.01 if m.moist is not None else .001)*self._kt)
         for s, n in enumerate(self.nelec):
             if not 0 < n < self.basis.nao or eps[s, n]-eps[s, n-1] > gap:
                 continue
@@ -353,9 +384,11 @@ class GFN:
         return self
 
     def _configuration(self):
-        pressure = self._pressure_model()
+        pressure, medium = self._surface_models()
         return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
                 self.model, self.solvent, self.state, self.gostshyp is None, self.pv is None,
+                None if medium is None else medium.signature(),
+                None if self.with_solvent is None else self.with_solvent.signature(),
                 None if pressure is None else pressure._parameters(),
                 None if self.with_pressure is None else self.with_pressure._parameters())
 
@@ -424,5 +457,6 @@ class GFN:
         self._check()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
                   spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
-                  model=self.model, pressure=self.with_pressure, deriv=True)
+                  model=self.model, pressure=self.with_pressure, medium=self.with_solvent,
+                  deriv=True)
         return m.gradient(self._dm, self._weighted)

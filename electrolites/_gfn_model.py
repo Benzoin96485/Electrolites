@@ -44,7 +44,7 @@ class Model:
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
                  spin_polarized=False, solvent=None, state='gsolv', model=None,
-                 pressure=None, deriv=False):
+                 pressure=None, medium=None, deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -82,8 +82,13 @@ class Model:
                 [self.p['thirdorder']['shell']['spd'[ang]] for ang in basis.ang])
             self._init_multipoles()
             self._init_d4()
-        # Include the same static offset in SCF, trial occupations and
-        # variational stability searches. It has no electronic derivative.
+        # Use the same surface for polarization and both pressure terms.
+        self.moist = None
+        if medium is not None:
+            from ._gfn_moist import Polarization
+            self.moist = Polarization(medium, self)
+            if pressure is not None and pressure.surface is None:
+                pressure.build(surface=medium._host)
         self.pressure = pressure
         self.gost = None
         if pressure is not None:
@@ -93,8 +98,9 @@ class Model:
             if pressure.gostshyp:
                 from ._gfn_gostshyp import SurfacePressure
                 self.gost = SurfacePressure(pressure, self)
+        self.full_density = self.gost is not None or self.moist is not None
         self.solvent = None
-        if solvent is not None:
+        if solvent is not None and medium is None:
             if model == 'xtb-cosmo':
                 from ._gfn_cosmo import COSMO
                 self.solvent = COSMO(self, solvent)
@@ -235,7 +241,7 @@ class Model:
         if self.gfn == 2:
             for m in (self.dip, self.quad):
                 out.append(-_sum_by((m*dm).sum(-1).movedim(-1, 0), self.ao, self.n))
-        if self.gost is not None:
+        if self.full_density:
             out.append(dm)
         if self.polarized:
             out.append(spin)
@@ -249,6 +255,8 @@ class Model:
                  'third_order': self.gam3@cubic.pow(3)/3}
         if self.solvent is not None:
             terms.update(self.solvent.energy(atom))
+        if self.moist is not None:
+            terms['moist'] = self.moist.energy(state[-2 if self.polarized else -1])
         if self.gost is not None:
             terms['gostshyp'] = self.gost.energy(state[-2 if self.polarized else -1])
         if self.polarized:
@@ -280,7 +288,7 @@ class Model:
             v = v+torch.einsum('ix,xij->ij', potential[1][self.ao], self.dip)
             v = v+torch.einsum('ixy,xyij->ij', potential[2][self.ao], self.quad)
         f = self.h-.5*(v+v.T)
-        if self.gost is not None:
+        if self.full_density:
             f = f+potential[-2 if self.polarized else -1]
         if not self.polarized:
             return f
@@ -296,6 +304,8 @@ class Model:
         grad = dx.cpu().numpy()+self.basis.pullback([a.cpu().numpy() for a in dmom])
         if self.gfn == 1:
             grad += self.d3_gradient
+        if self.moist is not None:
+            grad += self.moist.medium.grad(dm.detach().cpu().numpy())
         if self.gost is not None:
             grad += self.pressure.grad(dm.detach().cpu().numpy())
         elif self.pressure is not None:

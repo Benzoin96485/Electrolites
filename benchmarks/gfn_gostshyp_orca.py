@@ -217,10 +217,10 @@ def read(path=DATA):
 
 def compare(key, data, device='cpu'):
     """Raw electronic, geometry and point errors on converged native cases."""
-    from electrolites.gfn import GFN
     case, row = CASES[key], data['rows'][key]
     if case.failed:
         raise ValueError(f'no converged native reference for {key}')
+    from electrolites.gfn import GFN
     mf = GFN(pv.molecule(case.base.geometry()), case.gfn, temperature=case.temperature,
              spin_polarized=case.name == 'oh', device=device, gostshyp=case.pressure,
              pv=1. if case.mode == 'mix' else None,
