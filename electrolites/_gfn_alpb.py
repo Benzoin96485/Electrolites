@@ -63,7 +63,7 @@ def _size(model, rad):
     return torch.linalg.det(inertia)**(1/6)/(.4*vol.sum()).sqrt()
 
 
-def _surface(model, radius, points=230):
+def _surface(model, radius, points=230, *, with_mask=False):
     # Numerical solvent-accessible area using a smoothed cubic switch.
     # Integrating r^2 times its radial derivative gives R^2 + w^2/5.
     grid = model.value(MakeAngularGrid(points))
@@ -71,7 +71,7 @@ def _surface(model, radius, points=230):
     xyz = grid[:, :3]
     weight = (4*pi)*grid[:, 3]
     block = max(1, 300000//(points*model.n))
-    areas = []
+    areas, masks = [], []
     for i in range(0, model.n, block):
         rows = slice(i, i+block)
         vec = (model.dr[rows, None, :, :]
@@ -80,8 +80,12 @@ def _surface(model, radius, points=230):
         u = ((dist-radius)/w).clamp(-1, 1)
         expose = (.5+.75*u-.25*u**3).masked_fill(model.eye[rows, None], 1.)
         visible = expose.prod(dim=-1)
-        areas.append(torch.where(visible > 1.e-6, visible, 0.)@weight)
-    return (radius.square()+w**2/5)*torch.cat(areas)
+        keep = visible > 1.e-6
+        areas.append(torch.where(keep, visible, 0.)@weight)
+        if with_mask:
+            masks.append(keep)
+    value = (radius.square()+w**2/5)*torch.cat(areas)
+    return (value, torch.cat(masks)) if with_mask else value
 
 
 class ALPB:
@@ -114,7 +118,9 @@ class ALPB:
         self.cm5 = _cm5(model, p['cm5']) if model.gfn == 1 else 0.
         rs = radius + p['cds'][0]/_BOHR
         tension, hbond = model.value(p['cds'][1:]).view(2, 94)[:, z]
-        self.surface = _surface(model, rs)
+        self.surface, mask = _surface(model, rs, with_mask=True)
+        self.surface_masks = {'solvent-accessible area cutoff': mask,
+                              'ALPB descreening cutoff': model.r <= 35/_BOHR}
         self.hydrogen = -hbond.square()*self.surface/(4*pi*_KCAL*rs.square())
         self.classical = {'cavity': 1.e-5*(self.surface@tension),
                           'shift': model.value(_shift(p['shift'], state))}
