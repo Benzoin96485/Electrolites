@@ -78,7 +78,8 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     triples through T. Build that map explicitly, including Pauli blocking
     and fermionic phases. The ground amplitudes are obtained from V on
     singles/doubles, independently of the spin-block tensor equations.
-    Optional state_pairs requests ordered off-diagonal densities. To
+    Optional state_pairs requests ordered off-diagonal densities and
+    their matching ground-subtracted diagonal ISR blocks. To
     include a disjoint valence solve, set mixed_valence_roots and index
     first the valence roots, then the nroots CVS roots.
     Set configuration_vectors to retain all excited determinant labels
@@ -253,6 +254,11 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
         ss = np.sum(v[:len(s), i]*v[:len(s), j], axis=0)
         result.unsubtracted = atomic(raw)
         result.state_pairs = atomic(raw-ss[:, None, None]*p02)
+        # The state-density convention above removes the entire MP2
+        # correction. For a diagonal element of the subtracted ISR
+        # operator only the singles sector reaches second order.
+        dd = np.sum(v[len(s):]**2, axis=0)
+        result.isr_diagonal = atomic(difference+dd[:, None, None]*p02)
     return result
 
 
