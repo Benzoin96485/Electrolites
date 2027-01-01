@@ -105,12 +105,12 @@ def _krylov(action, rhs):
         basis[size] = w/norm
 
 
-def _setup(state, max_memory):
+def _setup(state, max_memory, *, reserve=0, dimension=None, task='stability'):
     """Check the dense workspace and recover the orthonormal-frame density."""
     system, xp = state._system, state._system.xp
     system._check()
     k, m = system.nelec, system.m
-    dim = 2*(2*m-k)*k
+    dim = 2*(2*m-k)*k if dimension is None else dimension
     budget = max_memory*1.e6
     resident = state.workspace_mb*1.e6
     if xp is not np:
@@ -120,9 +120,9 @@ def _setup(state, max_memory):
             free = min(free, pool.get_limit()-pool.used_bytes())
         budget = min(budget, resident+free)
     per_column = 8*512*m*m
-    required = resident+8*(8*dim**2+128*m*m)+per_column
+    required = resident+reserve+8*(8*dim**2+128*m*m)+per_column
     if required > budget:
-        raise MemoryError(f'dense spinor stability needs {required/1.e6:.2f} MB')
+        raise MemoryError(f'dense spinor {task} needs {required/1.e6:.2f} MB')
     inv = xp.linalg.inv(system.ao)
     d = inv @ state.rkb_density @ inv.T
     return d, 1+int(min(budget-required, 144.e6)/per_column)

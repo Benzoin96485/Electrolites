@@ -1,0 +1,180 @@
+"""Length-gauge electric response of a four-component Dirac-Coulomb determinant.
+
+Cartesian electric dipoles act on both large and small components. The real
+orbital Jacobian already contains both excitation and de-excitation channels.
+Complexifying these coordinates keeps their two amplitudes independent.
+"""
+from dataclasses import dataclass
+from numbers import Real
+
+import numpy as np
+
+from . import _spinor_eri as eri, _spinor_newton as newton
+from . import x2c_coulomb as fixed, x2c_spinor as sp
+from ._population import array_module, host
+from ._sf_dhf import adjoint, blocks
+
+__all__ = ['kernel', 'Result']
+
+
+@dataclass(frozen=True)
+class Result:
+    """Polarizability and optional electron density in the reference AO frame.
+
+    Scalar frequency gives alpha[a,b] = d mu_a/d F_b and (if requested)
+    rkb_density[b,p,q] = d D_pq/d F_b on the SCF backend. An energy grid
+    prepends a leading axis to these arrays and to residual and nullity.
+    The residual is the maximum absolute error of the response equations
+    and nullity counts dark zero modes removed in the undamped solve.
+    """
+    frequency: object
+    damping: float
+    negative: bool
+    alpha: object
+    rkb_density: object
+    residual: object
+    nullity: object
+    dimension: int
+    stationarity: float
+    symmetry_error: float
+
+
+def _frequencies(frequency, damping):
+    a = host(frequency)
+    if (a.dtype.kind not in 'fiu' or a.ndim > 1 or not a.size
+            or not np.isfinite(a).all()):
+        raise ValueError('frequency must be a finite real scalar or a nonempty vector')
+    if (isinstance(damping, bool) or not isinstance(damping, Real)
+            or not np.isfinite(damping) or damping < 0.):
+        raise ValueError('damping must be finite and nonnegative')
+    return a.astype(float), float(damping)
+
+
+def _electric(system, origin):
+    """Matrices r_a in the orthogonal RKB frame."""
+    m, xp = system.mol, system.xp
+    with m.with_common_orig(origin):
+        ll = sp._spin_free(xp, xp.asarray(m.intor_symmetric('int1e_r')))
+        raw = m.intor('int1e_sprsp').reshape(3, 4, system.n, system.n)
+    ss = eri.matrix(system.q, xp.asarray(raw[:, [3, 0, 1, 2]]))
+    r = blocks(ll, xp.zeros_like(ll), ss)
+    return system.ao.T @ r @ system.ao
+
+
+def _rotations(system, d, negative):
+    rot = newton.Rotations(system, d, system.h+system.potential(d))
+    if rot.negative != system.m:
+        raise ArithmeticError('unexpected negative branch in the RKB complement')
+    stationarity = float(system.xp.linalg.norm(rot.g))
+    if not stationarity < 1.e-6:
+        raise ValueError('converge the spinor reference before computing response')
+    if not negative:
+        i = rot.negative
+        rot.v = rot.v[:, i:]
+        rot.delta, rot.scale, rot.g = rot.delta[i:], rot.scale[i:], rot.g[i:]
+        rot.negative = 0
+    return rot, stationarity
+
+
+def _source(rot, operators):
+    xp = rot.xp
+    vo = adjoint(rot.v) @ operators @ rot.o
+    return xp.ascontiguousarray(vo).view(xp.float64).reshape(len(vo), -1).T
+
+
+def _shift(h, z):
+    """H - i z J for exp(-i z t) and J(x,y)=(y,-x), interleaved."""
+    if not z:
+        return h
+    xp = array_module(h)
+    a = h.astype(xp.complex128)
+    i = xp.arange(0, len(h), 2)
+    a[i, i+1] -= 1j*z
+    a[i+1, i] += 1j*z
+    return a
+
+
+def _solve(h, z, rhs):
+    xp = array_module(h)
+    if not len(h):
+        return xp.zeros_like(rhs), 0., 0
+    a = _shift(h, z)
+    nullity = 0
+    if z.imag:
+        x = xp.linalg.solve(a, rhs.astype(xp.complex128))
+    else:
+        # Both static and real-frequency equations are Hermitian. Discard
+        # genuine gauge freedoms (e.g. Kramers rotations) only for dark RHS.
+        e, v = xp.linalg.eigh(a)
+        null = xp.abs(e) < 1.e-10
+        nullity = int(xp.count_nonzero(null))
+        b = adjoint(v) @ rhs
+        if nullity:
+            if float(xp.max(abs(b[null]))) > 1.e-9:
+                raise ArithmeticError('driven undamped pole, specify positive damping')
+            b[null] = 0.
+            e[null] = 1.
+        x = v @ (b/e[:, None])
+    error = float(xp.max(xp.abs(a@x-rhs)))
+    if not error < 1.e-8*max(1., float(xp.max(xp.abs(rhs)))):
+        raise ArithmeticError(f'spinor response residual {error:.3g} at {z}')
+    return x, error, nullity
+
+
+def _channels(rot, w):
+    """X_ia and Y_ia as [source, virtual, occupied] arrays."""
+    x = w[0::2].T.reshape(-1, *rot.g.shape)
+    y = w[1::2].T.reshape(x.shape)
+    return x+1j*y, x-1j*y
+
+
+def _density(rot, w):
+    # x and y can each be complex. Do not conjugate either when forming Y.
+    x, y = _channels(rot, w)
+    return rot.v @ x @ adjoint(rot.o) + rot.o @ y.swapaxes(1, 2) @ adjoint(rot.v)
+
+
+def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, density=False,
+           max_memory=None):
+    """Solve fully coupled Dirac-Coulomb TDHF on a converged x2c_spinor.Result.
+
+    frequency is one real angular frequency or a 1-D grid in a.u., damping
+    is a nonnegative broadening (Eh). Use exp(-i(omega+i*damping)t).
+    At frequency=0 a positive damping samples the imaginary axis.
+    negative=False freezes the negative-energy subspace. The default
+    includes that sector and at zero frequency differentiates the full
+    stationary SCF equations. Nuclear coordinates and basis are fixed.
+    max_memory in MB includes the resident spinor integral workspace.
+    """
+    if not isinstance(state, sp.Result):
+        raise TypeError('expected an x2c_spinor.Result')
+    freq, damping = _frequencies(frequency, damping)
+    negative = fixed._boolean(negative, 'negative')
+    density = fixed._boolean(density, 'density')
+    sys = state._system
+    xp, k, m = sys.xp, sys.nelec, sys.m
+    origin = sys.origin if origin is None else fixed._vector(origin, 'origin')
+    budget = sys.max_memory if max_memory is None else fixed._positive(max_memory, 'max_memory')
+    dim = 2*((1+negative)*m-k)*k
+    output = freq.size*(16*(9+12*m*m*density)+32)
+    reserve = output+16*(3*dim**2+48*dim+96*m*m)
+    d, block = newton._setup(state, budget, reserve=reserve, dimension=dim, task='response')
+    rot, stationarity = _rotations(sys, d, negative)
+    if dim:
+        h, symmetry = rot.hessian(block)
+    else:
+        h, symmetry = xp.empty((0, 0)), 0.
+    q = _source(rot, _electric(sys, origin))
+    alpha = xp.empty((freq.size, 3, 3), dtype=xp.complex128)
+    dm = xp.zeros((freq.size, 3, 2*m, 2*m), dtype=xp.complex128) if density else None
+    residual, nullity = np.empty(freq.size), np.empty(freq.size, dtype=int)
+    for i, omega in enumerate(freq.ravel()):
+        w, residual[i], nullity[i] = _solve(h, complex(omega, damping), -q)
+        alpha[i] = -2.*(q.T @ w)
+        if density and dim:
+            dm[i] = sys.ao @ _density(rot, w) @ sys.ao.T
+    if not freq.ndim:
+        freq, alpha, residual, nullity = float(freq), alpha[0], float(residual[0]), int(nullity[0])
+        if density:
+            dm = dm[0]
+    return Result(freq, damping, negative, alpha, dm, residual, nullity, dim, stationarity, symmetry)
