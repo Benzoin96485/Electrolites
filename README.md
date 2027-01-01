@@ -285,6 +285,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [CSF-ROPT2](docs/M5_CSF_ROPT2.md) | `csf_ropt2.kernel(mf, reference)` [E] | Internal CISD or [CEPA(0)](docs/M5_CSF_CEPA0.md) and eight Dyall classes for a single CSF, exact or RI external integrals, [state-tracked numerical gradients](docs/M5_CSF_ROPT2_GRADIENT.md) on CPU or GPU and [analytical gradients](docs/M5_CSF_ROPT2_ANALYTIC.md) on CPU or GPU |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [Legacy xTB COSMO](docs/M6_GFN_COSMO.md) | `gfn.GFN(mol, 2, model='xtb-cosmo', solvent='water')` [E] | Native GFN1/2 and spin-polarized variants. Analytic gradients and a versioned external control. |
+| [Static pressure on GFN cavities](docs/M6_GFN_PV.md) | `gfn.GFN` [E] | Choose `pv` in GPa for native GFN1/2 and their spin-polarized variants. |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
 | [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas, [ALPB](docs/M6_GFN0_ALPB.md) and [the xTB `--cosmo` P16 model](docs/M6_GFN0_COSMO.md), charge equilibration, EEQ stability diagnostics, orbitals and analytic gradients on CPU and CUDA |
@@ -434,6 +435,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
 | [State-following EE-ADC(2) vibrations](docs/M3_ADC_VIBRATION.md) | `adc_vibration.Scanner` [E] | Optimizations and semianalytic Hessians for isolated valence states, IR, isotope shifts and phase-aligned Herzberg–Teller derivatives. |
 | [Core-excited ADC vibrations](docs/M3_ADC_CVS_VIBRATION.md) | `adc_cvs_vibration.Scanner` [E] | Track a core window, locate stationary points and compute vibrational band observables. |
+| [Quadratic core coupling](docs/M3_ADC_CVS_QUADRATIC.md) | `adc_cvs_quadratic.kernel` [E] | Resolve mixed second derivatives, splittings and polarization directions within a core-excited subspace. |
 | [Local EE-ADC(2) vibronic couplings](docs/M3_ADC_IC.md) | `adc_ic.blocks`, `.lvc`, `.dynamics` [E] | Valence singlets, a selected triplet component and spin-conserving UHF roots. Orbital-label transport with explicit checks on root isolation. |
 | [Full final-state RIXS](docs/M3_ADC_RIXS_FINAL_RESOLVENT.md) | `adc_rixs_final_resolvent.run` [E] | Singlet intermediate and valence propagation, energy-loss and emission axes, spin-adapted ISR. |
 | [UADC(2) final-state RIXS](docs/M3_UADC_RIXS_FINAL_RESOLVENT.md) | `uadc_rixs_final_resolvent.run` [E] | Coherent spin channels in both absorption and emission, with moment checks. |
@@ -608,6 +610,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Pulsed dipolar spectroscopy](docs/M3_ANISO_DEER.md) | `aniso_deer.Experiment` [E] | Compute selective DEER echoes or fit a rigid distance to a phase-corrected signal. |
 | [Nuclear spin bath](docs/M3_ANISO_NUCLEAR_BATH.md) | `aniso_nuclear_bath.Bath` [E] | Propagate conditional nuclear clusters from hyperfine and dipolar couplings. |
 | [Spin-selective radical pairs](docs/M3_ANISO_RADICAL_PAIR.md) | `aniso_radical_pair.Pair` [E] | Compute transient singlet and triplet populations, product yields and dark fractions. |
+| [Muon spectroscopy](docs/M3_ANISO_MUSR.md) | `aniso_musr.Cluster` [E] | Propagate a polarized positive muon in a finite spin cluster with optional external fields. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |

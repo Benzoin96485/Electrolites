@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_musr', 'aniso_musr',
+         doc='[I02, I10] Propagate muon polarization in finite electron and nuclear spin clusters.')
 register('aniso_radical_pair', 'aniso_radical_pair',
          doc='[I01, I02, I10] Resolve spin-selective yields, transient populations and quantum nuclear effects.')
 register('aniso_nuclear_bath', 'aniso_nuclear_bath',
@@ -448,6 +450,8 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_cvs_quadratic', 'adc_cvs_quadratic',
+         doc='[G12, G14] Resolve quadratic couplings and curvatures in isolated core-excited subspaces.')
 register('adc_cvs_vibration', 'adc_cvs_vibration',
          doc='[G12, G14] Follow neutral core excited states through nuclear displacements and band scans.')
 register('adc_ion_vibration', 'adc_ion_vibration',
