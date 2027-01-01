@@ -138,6 +138,10 @@ basis. This is a difference of conventions.
 
 ### OH and the finite-temperature solution
 
+See [GFN FOD and thermal response](M6_GFN_MOIST_FOD.md) for
+`mf.fod_analysis()` and `mf.thermal_response()`, including solvent
+polarization and pressure at fixed geometry.
+
 With a symmetric initial density, GFN2 OH can converge with two
 degenerate β orbitals occupied by 0.5 electrons each. The default
 driver optimizes finite, number-conserving occupation transfers

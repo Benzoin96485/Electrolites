@@ -40,22 +40,27 @@ def record(work, case, executable=None):
     if ((folder/'calc.inp').read_text() != spec or '\n'.join(echo).rstrip() != spec.rstrip()
             or not all(token in text for token in required)):
         raise ValueError(f'{key}: changed input or invalid ORCA output')
+    r = _parse_fod(folder, text, method, name)
+    r['fod_charge_column'] = [p[0] for p in r.pop('populations')]
+    return key, r
+
+
+def _parse_fod(folder, text, method, name):
     totals = re.findall(r'N_FOD\s+=\s+(\S+)', text)
     spin = re.findall(r'N_FOD\((?:alpha|beta)\)\s+=\s+(\S+)', text)
     # ORCA uses one restricted channel on the closed-shell water control.
     channels = method.startswith('sp') and gf.MOLECULES[name][1] != 1
     if len(totals) != 1 or len(spin) != 2*channels:
-        raise ValueError(f'{key}: unexpected FOD blocks')
+        raise ValueError(f'{folder}: unexpected FOD blocks')
     total = float(totals[0])
     by_spin = list(map(float, spin))
     if (not np.isfinite([total, *by_spin]).all() or total < 0
             or by_spin and abs(sum(by_spin)-total) > 2.e-6):
-        raise ValueError(f'{key}: inconsistent spin totals')
+        raise ValueError(f'{folder}: inconsistent spin totals')
     r = gf._parse(folder, text, name, fod=total)
     r['fod'] = total
     r['fod_by_spin'] = by_spin
-    r['fod_charge_column'] = [p[0] for p in r.pop('populations')]
-    return key, r
+    return r
 
 
 def main():
