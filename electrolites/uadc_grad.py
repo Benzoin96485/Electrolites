@@ -318,4 +318,5 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
                       'cpu' if xp is np else 'gpu', adc.with_df is not None,
                       getattr(mf, 'with_df', None) is not None, reference, delta)
 
-    return radc_grad._Problem(indices, gap, res, vectors, evaluate, assemble)
+    return radc_grad._Problem(indices, gap, res, vectors, evaluate, assemble,
+                              float(adc.scf_energy+corr))
