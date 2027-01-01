@@ -5107,3 +5107,14 @@ table prints X, Y, Y. Its third component agrees with the vanishing
 longitudinal element. After mapping, all 240 triplets agree in magnitude
 within 8×10⁻⁸ μB. The separate population reversal calculation extends
 the qualitative UBAR model and requires rates from a specified bath.
+
+## MAGRELAX two-phonon terminology
+
+The [eight scaling controls](M3_MAGRELAX_QUADRATIC.md#native-magrelax-control)
+show that the ORCA 7.0.0 column `Raman-I-only` uses two linear
+interactions. Scaling the two necessary vertices by a and b changes
+this rate by a²b². Section 5.31 calls that process Raman II and
+states that it omits the quadratic interaction called Raman I there.
+Electrolites identifies the terms by the vertices and supports their
+coherent sum as a separate extension. The native inputs only validate
+the two-linear-vertex contribution.

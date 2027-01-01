@@ -1,4 +1,4 @@
-"""Phonon spectra and two-phonon rates from two linear vertices."""
+"""Phonon spectra and two-phonon rates with linear and quadratic coupling."""
 
 from dataclasses import dataclass
 from numbers import Integral
@@ -45,6 +45,10 @@ class RamanGrid:
     result depends on the order of the modes. Use a strictly positive
     lower bound with a Lorentzian bath and vary it to test IR sensitivity.
     backend="gpu" runs the frequency and mode contractions with CuPy.
+    vertices="coherent" adds a supplied quadratic vertex to the amplitude
+    from two linear vertices. "linear" and "quadratic" select one term.
+    "incoherent" adds their separate probabilities for comparison.
+    The ORCA diagnostic only supports the two-linear-vertex term.
     """
 
     lower_cm: float
@@ -53,6 +57,7 @@ class RamanGrid:
     width: float = 1.
     scheme: str = "symmetric"
     backend: str = "cpu"
+    vertices: str = "coherent"
 
     def __post_init__(self):
         lo = _scalar(self.lower_cm, "lower bound", zero=True)
@@ -68,6 +73,27 @@ class RamanGrid:
             raise ValueError("unknown Raman integration scheme")
         if not lo and self.scheme == "orca":
             raise ValueError("the ORCA grid requires a positive lower bound")
+
+        if self.vertices not in ("linear", "quadratic", "coherent", "incoherent"):
+            raise ValueError("unknown two-phonon vertices")
+
+    def _curvature(self, quadratic):
+        if self.vertices == "linear":
+            return None
+        if quadratic is None and self.vertices in ("quadratic", "incoherent"):
+            raise ValueError("supply quadratic_cm for this vertex selection")
+        if quadratic is not None and self.scheme == "orca":
+            raise ValueError("use symmetric integration for quadratic vertices")
+        return quadratic
+
+    def _amplitudes(self, linear, direct):
+        if direct is None:
+            return (linear,)
+        if self.vertices == "quadratic":
+            return (direct,)
+        if self.vertices == "incoherent":
+            return linear, direct
+        return (linear + direct,)
 
     def _module(self):
         if self.backend == "gpu":
@@ -114,20 +140,26 @@ def _vertices(v, f, i):
     return np.hstack((a, b)), np.hstack((b, a))
 
 
-def _squares(a, b, p, rx, ry, *, ordered):
+def _squares(a, b, p, rx, ry, grid, quadratic):
     """Contract mode pairs in blocks. Return weighted |M|^2 tiles."""
     # Bound temporary space even for many thousands of modes.
+    ordered = grid.scheme == "orca"
     xp = array_module(p)
     limit = 262144 if xp is np else 2097152
     side = max(1, int(np.sqrt(limit / len(p))))
     m = len(a)
     for j in range(0, m, side):
         ja = slice(j, j + side)
-        ap = p[:, None, :] * a[None, ja, :]
+        ap = None if grid.vertices == "quadratic" else p[:, None, :] * a[None, ja, :]
         for k in range(0, j + 1 if ordered else m, side):
             kb = slice(k, k + side)
-            contrib = abs(ap @ b[kb].T) ** 2
-            contrib *= rx[:, ja, None]
+            linear = None if ap is None else ap @ b[kb].T
+            direct = None if quadratic is None else quadratic[None, ja, kb]
+            terms = grid._amplitudes(linear, direct)
+            contrib = abs(terms[0])**2
+            if len(terms) == 2:
+                contrib += abs(terms[1])**2
+            contrib = contrib * rx[:, ja, None]
             contrib *= ry[:, None, kb]
             if ordered and j == k:
                 contrib = xp.tril(contrib)
@@ -136,7 +168,7 @@ def _squares(a, b, p, rx, ry, *, ordered):
             yield ja, kb, contrib
 
 
-def _sum_squares(a, b, p, rx, ry, ordered, products):
+def _sum_squares(a, b, p, rx, ry, grid, products, quadratic):
     xp = array_module(p)
     if products is not None:
         # Contract mode indices before the square. Cost linear in the
@@ -157,26 +189,29 @@ def _sum_squares(a, b, p, rx, ry, ordered, products):
         out = xp.empty(len(p))
         redo = slice(None)
     out[redo] = sum(tile.sum(axis=(1, 2)) for _, _, tile in
-                    _squares(a, b, p, rx, ry, ordered=ordered))
+                    _squares(a, b, p, rx, ry, grid, quadratic))
     return out
 
 
-def integrate(e, f, i, v, nu, gamma, shape, t, grid, *, pairs=False):
+def integrate(e, f, i, v, nu, gamma, shape, t, grid, *, pairs=False, quadratic=None):
     """Downward rates for all temperatures. Optionally keep unordered pairs."""
     xp = grid._module()
     kt = KB_CM * xp.asarray(t)
     gap = e[i] - e[f]
     ordered = grid.scheme == "orca"
     m, n = v.shape[:2]
+    quadratic = grid._curvature(quadratic)
+    if quadratic is not None:
+        quadratic = xp.asarray(quadratic[:, :, f, i])
     a, b = _vertices(v, f, i)
     out = xp.zeros((len(t), m, m) if pairs else (len(t),))
-    if not (a.any() and b.any()):
+    if quadratic is None and not (a.any() and b.any()):
         return host(out)
     a, b, nu, gamma = map(xp.asarray, (a, b, nu, gamma))
     ei, ef = xp.asarray(e[i] - e), xp.asarray(e[f] - e)
     limit = 262144 if xp is np else 2097152
     products = None
-    if not pairs and not ordered and m > 4*n and m*(2*n)**2 <= 8*limit:
+    if quadratic is None and not pairs and not ordered and m > 4*n and m*(2*n)**2 <= 8*limit:
         # Reuse the mode outer products on every frequency block. Split
         # real/imaginary columns so that real densities use real GEMM.
         def outer(z):
@@ -195,11 +230,11 @@ def integrate(e, f, i, v, nu, gamma, shape, t, grid, *, pairs=False):
         z = xp.hstack((ei - x[:, None], ef + x[:, None]))
         p = z / (z*z + grid.width**2)
         if pairs:
-            for ja, kb, tile in _squares(a, b, p, rx, ry, ordered=ordered):
+            for ja, kb, tile in _squares(a, b, p, rx, ry, grid, quadratic):
                 out[:, ja, kb] += (weight @ tile.reshape(len(x), -1)).reshape(
                     len(t), *tile.shape[1:])
         else:
-            out += weight @ _sum_squares(a, b, p, rx, ry, ordered, products)
+            out += weight @ _sum_squares(a, b, p, rx, ry, grid, products, quadratic)
     out = host(out)
     if pairs and not ordered:
         out = np.tril(out) + np.triu(out, k=1).transpose(0, 2, 1)

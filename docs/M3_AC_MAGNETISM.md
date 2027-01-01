@@ -8,8 +8,9 @@ equilibrium derivative.
 
 The [AC solver](../electrolites/_magrelax_ac.py) returns the complex
 tensor and separates relaxation from mixing between distinct energies.
-It uses the same one-phonon and two-linear-vertex Raman baths as
-`magrelax`. It works with spin Hamiltonians, [CASCI + SOC](M2_CAS_QDPT.md)
+It uses the one- and two-phonon baths of `magrelax`, including
+[optional quadratic vertices](M3_MAGRELAX_QUADRATIC.md). It works with spin
+Hamiltonians, [CASCI + SOC](M2_CAS_QDPT.md)
 and [projected unrestricted TDA](M3_PROJECTED_SPIN_PHONON.md).
 
 ## Example

@@ -268,7 +268,7 @@ def test_analytic_stretched_gaussian_derivative():
 
     g = np.array([-direction, direction])
     h = .4*np.outer(g, g)
-    out = sp.derivatives(solve(mol), h, solve, step=.01, extrapolate=True)
+    out = sp.derivatives(solve(mol), h, solve, step=.01, extrapolate=True, quadratic=True)
     derivative = np.imag(axial(distance+1.e-20j))/1.e-20
     expected = np.diag([1., 1., -2.])*derivative*np.vdot(g, out.zero_point_bohr[0])/3.
     assert_allclose(out.model.coupling_cm[0], expected, atol=2.e-10, rtol=0.)
@@ -277,6 +277,19 @@ def test_analytic_stretched_gaussian_derivative():
     assert_allclose(out.soc_cm, 0., atol=1.e-13)
     assert_allclose(out.spin_free_cm, 0., atol=1.e-12)
     assert np.linalg.norm(out.correction_cm) > 1.e-10
+    # Differentiate the analytic scalar Gaussian expression using a
+    # complex first derivative and a separate bond-distance increment.
+    def slope(r):
+        return np.imag(axial(r+1.e-20j))/1.e-20
+
+    eps = 2.e-5
+    d2 = (slope(distance+eps)-slope(distance-eps))/(2*eps)
+    expected = np.diag([1., 1., -2.])*d2*np.vdot(g, out.zero_point_bohr[0])**2/3.
+    assert_allclose(out.model.quadratic_cm[0, 0], expected, atol=3.e-9, rtol=0.)
+    assert_allclose(out.ssc_curvature_cm[0, 0], expected, atol=3.e-9, rtol=0.)
+    assert_allclose(out.spin_free_curvature_cm, 0., atol=1.e-10)
+    assert_allclose(out.soc_curvature_cm, 0., atol=1.e-11)
+    assert out.pair_overlaps.shape == (0, 8, 3)
 
 
 def test_independent_transport_components_and_fixed_origin(ch2):
@@ -352,3 +365,62 @@ def test_two_vertex_integral(ch2):
     assert_allclose(r.two_phonon.generator, independent, rtol=1.e-7, atol=0.)
     gap = np.sort(-np.linalg.eigvals(independent).real)[1]
     assert_allclose(r.two_phonon.gap_rate, gap, rtol=1.e-7, atol=0.)
+
+
+def test_mixed_curvature_tracking(ch2, water):
+    from pyscf.data import nist
+
+    result, trials = _differentiate(ch2, modes=[1, 0], step=.025, quadratic=True)
+    assert len(trials) == 8
+    assert_allclose(result.pair_modes, [[1, 0]])
+    assert result.pair_overlaps.shape == result.pair_indices.shape == (1, 4, 3)
+    assert result.pair_root_overlaps.shape == (1, 4, len(ch2[0].result.roots))
+    assert result.pair_root_overlaps.min() > .999
+    assert result.pair_overlaps.min() > .999
+    w = result.model.quadratic_cm
+    assert_allclose(result.spin_free_curvature_cm+result.soc_curvature_cm+result.ssc_curvature_cm,
+                    w, atol=1.e-14)
+    assert np.linalg.norm(w[0, 1]) > 1.e-6
+    assert np.linalg.norm(result.soc_curvature_cm) > 1.e-7
+    assert np.linalg.norm(result.ssc_curvature_cm) > 1.e-6
+    # Explicit spin determinants and inverse square root give an
+    # independent transformation for each pair of displacements.
+    def energy_terms(frame):
+        o = explicit(ch2[0], frame)[:3, :3]
+        e, u = np.linalg.eigh(o @ o.conj().T)
+        rot = (u/np.sqrt(e)) @ u.conj().T @ o
+        q = frame.result
+        vectors = q.vectors[:, :3] @ rot.conj().T
+        parts = []
+        for term in (q.hamiltonian, q.soc, q.ssc):
+            value = vectors.conj().T @ term @ vectors
+            value -= np.eye(3)*np.trace(value)/3
+            parts.append(value*nist.HARTREE2WAVENUMBER)
+        return np.stack(parts)
+
+    projected = np.stack([energy_terms(t) for t in trials[4:]])
+    diff = np.einsum('a,akij->kij', [1., -1., -1., 1.], projected)/(4*.025**2)
+    # Directly projecting the entire H retains the off-diagonal
+    # eigensolver residual discarded by the stationary energy formula.
+    # Bound its amplification at the four corners instead of folding
+    # a machine-dependent residual into the test tolerance.
+    bound = 0.
+    for trial in trials[4:]:
+        u = trial.result.vectors[:, :3]
+        p = u.conj().T @ trial.result.hamiltonian @ u
+        bound += np.linalg.norm(p-np.diag(p.diagonal()))*nist.HARTREE2WAVENUMBER/(4*.025**2)
+    assert bound < 1.e-6
+    assert_allclose(w[0, 1], diff[0], atol=bound+1.e-10, rtol=0.)
+    assert_allclose(result.soc_curvature_cm[0, 1], diff[1], atol=1.e-10)
+    assert_allclose(result.ssc_curvature_cm[0, 1], diff[2], atol=1.e-10)
+    # A Kramers ground doublet has no zero-field spin curvature, but
+    # its Zeeman operator may depend on two coordinates.
+    result, _ = _differentiate(water, modes=[0, 2], step=.025, quadratic=True)
+    assert_allclose(result.model.quadratic_cm, 0., atol=1.e-13)
+    assert_allclose(result.soc_curvature_cm, 0., atol=1.e-13)
+    assert_allclose(result.ssc_curvature_cm, 0., atol=1.e-13)
+    assert np.linalg.norm(result.model.moment_curvature) > 1.e-6
+    opts = dict(raman=magrelax.RamanGrid(0., 800., 200, vertices='quadratic'),
+                shape='damped')
+    assert result.model.rates(20., **opts).two_phonon.gap_rate == 0.
+    assert result.model.rates(20., field=FIELD, **opts).two_phonon.gap_rate > 0.
