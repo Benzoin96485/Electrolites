@@ -1,0 +1,225 @@
+"""One-shell AILFT from multistate second-order effective Hamiltonians.
+
+The complete set of CASCI roots of each spin is dressed by QD-NEVPT2 (the
+symmetrized form with off-diagonal couplings) or by DCD-CAS(2). The matrix is
+transformed from the CASCI roots to ligand-field spin functions and fitted as
+in ``ailft``. Energies are in hartree. See docs/M4_AILFT_MULTISTATE.md.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+import scipy.linalg
+from pyscf import mcscf
+from scipy.linalg import block_diag
+
+from electrolites import ailft
+from electrolites._population import host, real_array
+
+MODELS = ('qd-nevpt2', 'dcd-cas2')
+_OPTIONS = {'qd-nevpt2': {'contraction', 'nfrozen', 'sc_thresh', 'metric', 'thresh',
+                          'h_class', 'h_block_size'},
+            'dcd-cas2': {'order', 'difference_dedicated', 'nfrozen', 'max_det'}}
+DEGENERATE = 1e-7       # Eh, CASCI roots of one level
+
+
+@dataclass
+class MultistateAILFT:
+    """Fit of one model. Matrices are keyed by the spin S."""
+    model: str
+    fit: ailft.LigandField
+    diagonal: ailft.LigandField     # same fit without the couplings, QD-NEVPT2 only
+    hamiltonian: dict       # fitted matrix over ailft's spin functions, no core energy
+    heff: dict              # total energies and couplings in the CASCI roots
+    vectors: dict           # CASCI roots over ailft's spin functions, columns
+    e_cas: dict             # total CASCI energies
+    energies: dict          # eigenvalues of heff
+    splitting: float        # largest splitting of a degenerate CASCI level in heff
+    options: dict = field(default_factory=dict)
+
+
+def to_spin_functions(heff, vectors, *, dimension=None):
+    """C H C^T for an effective Hamiltonian over a complete set of roots.
+
+    vectors: the roots in columns over an orthonormal basis of the model
+    space. Phases and order of the roots cancel, if heff uses the same ones.
+    """
+    c = real_array(np, host(vectors), 'root vectors')
+    h = real_array(np, host(heff), 'effective Hamiltonian')
+    if c.ndim != 2:
+        raise ValueError('the root vectors must be a matrix')
+    dim = len(c) if dimension is None else dimension
+    if c.shape != (dim, dim):
+        raise ValueError(f'incomplete set of roots: {c.shape[1]} vectors of length {len(c)}, '
+                         f'but the ligand-field space has dimension {dim}')
+    if h.shape != (dim, dim) or not np.allclose(h, h.T, atol=1e-9, rtol=0):
+        raise ValueError('need one symmetric effective Hamiltonian over all roots')
+    if not np.allclose(c.T @ c, np.eye(dim), atol=1e-8, rtol=0):
+        raise ValueError('the root vectors must be orthonormal')
+    h = c @ h @ c.T
+    return (h + h.T)/2
+
+
+def degenerate_sets(e, tol=DEGENERATE):
+    """Slices of consecutive equal energies, with at least two members."""
+    cut = [0, *np.flatnonzero(np.diff(e) > tol) + 1, len(e)]
+    return [slice(a, b) for a, b in zip(cut, cut[1:]) if b - a > 1]
+
+
+def _complete(mol, occupied):
+    """occupied | an orthonormal basis of the remaining AO space."""
+    s = mol.intor_symmetric('int1e_ovlp')
+    sc = s @ occupied
+    if not np.allclose(occupied.T @ sc, np.eye(sc.shape[1]), atol=1e-8, rtol=0):
+        raise ValueError('the orbitals of r must be S-orthonormal')
+    w, v = scipy.linalg.eigh(s - sc @ sc.T, s)      # 0 inside, 1 outside
+    return np.hstack([occupied, v[:, w > .5]])
+
+
+def _roots(ham, given, norb, sectors):
+    """{S: (energies, vectors over spin functions)}, diagonal and complete."""
+    if given is not None and given.keys() != ham.keys():
+        raise ValueError(f'give the roots of every spin {sorted(ham)}')
+    out = {}
+    for s, h in ham.items():
+        if given is None:
+            out[s] = np.linalg.eigh(h)
+            continue
+        u = ailft._spin_basis(norb, sectors[s])
+        c = real_array(np, host(given[s]), f'S={s} roots')
+        if c.ndim != 2 or len(c) != len(u):
+            raise ValueError(f'the S={s} roots need one row per determinant ({len(u)})')
+        if c.shape[1] != len(h):
+            raise ValueError(f'incomplete set of roots for S={s}: {c.shape[1]} given, '
+                             f'{len(h)} are needed')
+        x = u.T @ c
+        if not np.allclose(x.T @ x, np.eye(len(h)), atol=1e-8, rtol=0):
+            raise ValueError(f'the S={s} roots are not orthonormal functions of this spin')
+        hx = x.T @ h @ x
+        if abs(hx - np.diag(np.diag(hx))).max() > 1e-7:
+            raise ValueError(f'the S={s} roots are not eigenvectors of the CASCI Hamiltonian '
+                             'in the active orbitals of r')
+        out[s] = np.diag(hx).copy(), x
+    return out
+
+
+def _casci(ref, mo, ncore, norb, ne, s, e, c):
+    """PySCF CASCI object that holds all roots of one spin."""
+    mc = mcscf.CASCI(ref, norb, ne, ncore=ncore)
+    shape = [ailft.comb(norb, k) for k in ne]
+    mc.mo_coeff, mc.converged, mc.verbose = mo, True, 0
+    mc.ci = [np.ascontiguousarray(x).reshape(shape)
+             for x in (ailft._spin_basis(norb, ne) @ c).T]
+    mc.e_tot, mc.fcisolver.spin = np.array(e), round(2*s)
+    return mc
+
+
+def _qd_nevpt2(solvers, backend, options):
+    from electrolites.mrpt2_multistate import QDNEVPT2
+    out = {}
+    for s, mc in solvers.items():
+        pt = QDNEVPT2(mc, backend=backend, **options)
+        pt.kernel()
+        if not pt.converged:
+            raise RuntimeError(f'QD-NEVPT2 failed for S={s}')
+        out[s] = pt.heff
+    return out
+
+
+def _dcd_cas2(solvers, roots, nelec, options):
+    from electrolites.dcdcas import dcdcas2
+    mc = next(iter(solvers.values()))
+    norb = mc.ncas
+    res = dcdcas2(mc, list(solvers), dm_active=np.eye(norb)*nelec/norb, **options)
+    out = {}
+    for s, b in res.blocks.items():
+        # from its CASCI roots to ours: both are complete
+        mine = np.array([c.ravel() for c in solvers[s].ci])
+        x = mine @ b.ci_cas.reshape(mine.shape[1], -1)
+        h = b.corrected_hamiltonian if options.get('order', 1) else b.hamiltonian
+        out[s] = to_spin_functions(h, x, dimension=len(roots[s][0]))
+    return out
+
+
+def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options):
+    """Fit V and F^k to a multistate effective Hamiltonian of one shell.
+
+    r: the result of ``ailft`` for the same reference. Its core and active
+        orbitals, spins and F0 are kept. The remaining AO space is virtual.
+    model: 'qd-nevpt2', options contraction='sc' (default) or 'fic', nfrozen,
+        or 'dcd-cas2', options order, difference_dedicated, nfrozen.
+    roots: {S: CASCI vectors in columns, over determinants with M = S} in the
+        active orbitals of r. The default diagonalizes the complete matrix.
+        Every spin of r needs all its roots.
+    """
+    if model not in MODELS:
+        raise ValueError(f'model must be one of {MODELS}')
+    unknown = options.keys() - _OPTIONS[model]
+    if unknown:
+        raise ValueError(f'unknown options for {model}: {sorted(unknown)}')
+    if backend not in ('cpu', 'gpu'):
+        raise ValueError("backend must be 'cpu' or 'gpu'")
+    if model == 'dcd-cas2' and backend != 'cpu':
+        raise ValueError('DCD-CAS(2) runs on the host')
+    if getattr(mf, 'with_df', None) is not None:
+        raise NotImplementedError('multistate AILFT requires exact integrals')
+    if getattr(mf, 'with_x2c', None) is not None:
+        raise NotImplementedError('multistate AILFT with X2C')
+    mol, norb = mf.mol, r.active.shape[1]
+    ncore = r.core.shape[1]
+    nelec = mol.nelectron - 2*ncore
+    shell = {5: 'd', 7: 'f'}[norb]
+    nfrozen = options.get('nfrozen', 0)
+    if isinstance(nfrozen, bool) or not isinstance(nfrozen, (int, np.integer)) \
+            or not 0 <= nfrozen <= ncore:
+        raise ValueError('nfrozen must count core orbitals')
+    spins = tuple(r.casscf.energies)
+    sectors = {s: ailft._strings(norb, nelec, s) for s in spins}
+    mo = _complete(mol, np.hstack([r.core, r.active]))
+    ref = mf.to_cpu() if getattr(mf, 'device', 'cpu') == 'gpu' else mf
+    h1, ecore = mcscf.CASCI(ref, norb, sectors[spins[0]], ncore=ncore).get_h1eff(mo)
+    if abs(h1 - r.h1).max() > 1e-7 or abs(ecore - r.ecore) > 1e-7:
+        raise ValueError('mf is not the reference of r')
+    ham = {s: ailft._matrix(r.h1, r.h2, norb, ne) for s, ne in sectors.items()}
+    states = _roots(ham, roots, norb, sectors)
+    solvers = {s: _casci(ref, mo, ncore, norb, sectors[s], s, e + r.ecore, c)
+               for s, (e, c) in states.items()}
+    if model == 'qd-nevpt2':
+        heff = _qd_nevpt2(solvers, backend, options)
+    else:
+        heff = _dcd_cas2(solvers, states, nelec, options)
+
+    f0 = r.casscf.slater[0]
+    full, diagonal, split = {}, {}, 0.
+    for s, h in heff.items():
+        e, c = states[s]
+        active = h - r.ecore*np.eye(len(h))
+        full[s] = to_spin_functions(active, c, dimension=len(ham[s]))
+        diagonal[s] = to_spin_functions(np.diag(np.diag(active)), c)
+        order = np.argsort(e, kind='stable')
+        for k in degenerate_sets(e[order]):
+            i = order[k]
+            split = max(split, float(np.ptp(np.linalg.eigvalsh(h[np.ix_(i, i)]))))
+    return MultistateAILFT(
+        model, ailft.fit(full, nelec, f0, shell=shell),
+        ailft.fit(diagonal, nelec, f0, shell=shell) if model == 'qd-nevpt2' else None,
+        full, heff, {s: c for s, (_, c) in states.items()},
+        {s: e + r.ecore for s, (e, _) in states.items()},
+        {s: np.linalg.eigvalsh(h) for s, h in heff.items()}, split, dict(options))
+
+
+def rotate_degenerate(vectors, energies, rng):
+    """Random rotations and signs inside degenerate levels, for invariance tests.
+
+    vectors: {S: columns}. energies: {S: ascending CASCI energies}.
+    """
+    out = {}
+    for s, c in vectors.items():
+        sets = {k.start: k.stop - k.start for k in degenerate_sets(energies[s])}
+        blocks, i = [], 0
+        while i < c.shape[1]:
+            n = sets.get(i, 1)
+            blocks.append(np.linalg.qr(rng.normal(size=(n, n)))[0]
+                          * rng.choice([-1., 1.], size=n))
+            i += n
+        out[s] = c @ block_diag(*blocks)
+    return out
