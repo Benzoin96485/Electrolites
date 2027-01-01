@@ -9,6 +9,9 @@ Choose [block Lanczos](M3_ADC_LANCZOS.md) with `solver="lanczos"`
 or `solver=adc_ee.Lanczos(max_space=100)` for a bounded Krylov basis.
 Choose [sequential locking](M3_ADC_ROOTWISE.md) with `solver="rootwise"`
 or `solver=adc_ee.Rootwise(method="lanczos")` to optimize one root at a time.
+To track a set of singlet, triplet or UHF singles, use
+[CIS target matching](M3_ADC_CIS_HOMING.md) with an independently
+checked bound on uncomputed states.
 
 ```python
 from pyscf import gto, scf
