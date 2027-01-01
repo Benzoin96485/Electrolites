@@ -10,7 +10,7 @@ conventions and the scope.
 from dataclasses import dataclass, replace
 
 import numpy as np
-from pyscf import fci, scf
+from pyscf import fci
 from pyscf.data.nist import HARTREE2EV
 
 from ._population import array_module, host
@@ -483,72 +483,19 @@ def casscf_dipoles(mc, *, origin='charge'):
 
 
 # ----------------------------------------------------- low-lying singlet states
-def _host_dscf(ref, mo, occ, conv_tol, conv_tol_grad, max_cycle):
-    """One IMOM calculation with PySCF from the ground-state orbitals."""
-    mf = ref.copy().reset()
-    mf.nelec = tuple(int(n) for n in occ.sum(axis=1))
-    mf = scf.addons.mom_occ_(mf, mo, occ)
-    mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = conv_tol, conv_tol_grad, max_cycle
-    # The last iterate already has a gradient below conv_tol_grad. An extra
-    # diagonalization without DIIS can step away from a saddle point.
-    mf.conv_check = False
-    mf.kernel(mf.make_rdm1(mo, occ))
-    return mf
-
-
 def search(mf, ncandidates=3, *, conv_tol=1e-10, conv_tol_grad=1e-6, max_cycle=100,
            same=.9):
     """Purified singlets of the lowest orbital-energy gaps of a closed shell.
 
-    Each of the ncandidates occupied-virtual pairs with the smallest gaps
-    starts one mixed and one triplet IMOM calculation from the ground-state
-    orbitals. A candidate is rejected if either is not converged, if the
-    mixed determinant overlaps by more than same with the ground state
-    (collapsed) or with an accepted one (duplicate). Returns the ground
-    state followed by the accepted singlets in order of energy, and a list
-    of records for all candidates with both determinants. This is not a complete state search.
+    The short form of auto_dscf.spectrum(mf, ncandidates): each of the
+    occupied-virtual pairs with the smallest gaps starts one mixed and one
+    triplet IMOM calculation from the ground-state orbitals. same is the
+    overlap above which a candidate is the ground state or a duplicate.
+    Returns the ground state followed by the accepted singlets in order of
+    energy, and a list of records for all candidates with both determinants.
+    This is not a complete state search.
     """
-    occ, energy = host(mf.mo_occ), host(mf.mo_energy)
-    if occ.ndim != 1 or np.any(occ == 1) or mf.mol.spin:
-        raise ValueError('a closed-shell RHF or RKS ground state is required')
-    ground = from_scf(mf)
-    o, v = np.flatnonzero(occ > 0), np.flatnonzero(occ == 0)
-    if not 0 < ncandidates <= len(o)*len(v):
-        raise ValueError('ncandidates exceeds the number of orbital pairs')
-    gap = energy[v][None]-energy[o][:, None]
-    order = np.argsort(gap, axis=None, kind='stable')[:ncandidates]
-    gpu = array_module(mf.mo_coeff) is not np
-    if not gpu:
-        mo = np.array([mf.mo_coeff]*2)
-        ref = mf.to_uks() if hasattr(mf, 'xc') else mf.to_uhf()
-    states, mixed_states, records = [], [], []
-    for k in order:
-        i, a = int(o[k//len(v)]), int(v[k % len(v)])
-        if gpu:
-            from . import delta_scf
-            res = delta_scf.singlet(mf, i, a, conv_tol=conv_tol, conv_tol_grad=conv_tol_grad,
-                                    max_cycle=max_cycle)
-            pair = [res['mixed']['mf'], res['triplet']['mf']]
-        else:
-            pair = []
-            for spin in (0, 1):
-                new = np.array([occ > 0, occ > 0], dtype=float)
-                new[spin, i], new[0, a] = 0., 1.
-                pair.append(_host_dscf(ref, mo, new, conv_tol, conv_tol_grad, max_cycle))
-        rec = dict(pair=(i, a), gap=float(gap.flat[k]), status='accepted',
-                   e_mixed=float(pair[0].e_tot), e_triplet=float(pair[1].e_tot))
-        records.append(rec)
-        if not all(m.converged for m in pair):
-            rec['status'] = 'not converged'
-            continue
-        mixed = from_scf(pair[0])
-        rec.update(mixed=mixed, triplet=from_scf(pair[1]))
-        if abs(pair_density(ground, mixed)[0]) > same:
-            rec['status'] = 'collapsed'
-        elif any(abs(pair_density(m, mixed)[0]) > same for m in mixed_states):
-            rec['status'] = 'duplicate'
-        else:
-            mixed_states.append(mixed)
-            states.append(singlet(mixed, pair[1].e_tot))
-            rec['energy'] = states[-1].energy
-    return [ground, *sorted(states, key=lambda s: s.energy)], records
+    from . import auto_dscf
+    r = auto_dscf.spectrum(mf, ncandidates, conv_tol=conv_tol, conv_tol_grad=conv_tol_grad,
+                           max_cycle=max_cycle, same=same)
+    return [r['ground'], *r['states']], r['records']

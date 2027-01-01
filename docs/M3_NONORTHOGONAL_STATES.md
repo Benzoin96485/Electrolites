@@ -171,18 +171,11 @@ roots, which have no state wave function. Supply their matrices directly.
 
 ## Search for low-lying singlets
 
-`search` sorts all occupied–virtual pairs of a closed-shell RHF or RKS
-reference by orbital-energy gap. For each of the first `ncandidates` pairs it
-converges a mixed and a triplet determinant with IMOM from the ground-state
-orbitals. PySCF is used on the host and `delta_scf` on the GPU. It rejects unconverged
-candidates and mixed determinants that overlap by more than 0.9 with the
-ground state or an accepted state. `records` lists the outcome of every
-candidate. This is not a complete state search. A state that is not
-reached from one of these pairs is missed.
-
-Both backends skip the extra diagonalization without DIIS after
-convergence. For the first PBE0 state of formaldehyde it raised the orbital
-gradient from 3 × 10⁻⁷ to 2 × 10⁻⁵, because the solution is a saddle point.
+`search(mf, n)` returns the ground state and the accepted purified singlets of the
+`n` smallest orbital-energy gaps of a closed-shell RHF or RKS reference, and a
+record for every candidate. It is a short form of
+[`auto_dscf.spectrum`](M3_AUTO_DELTA_SCF.md), which describes the selection, the
+checks and the limits.
 
 ## Validation
 
@@ -229,7 +222,8 @@ With ORCA's own orbitals instead of new SCF solutions, the formulas below
 give the printed dipoles and couplings to all printed digits. The PBE0
 energies differ by 1.6–1.7 × 10⁻⁵ Eh in all states, including the ground
 state. The PySCF energy is converged with the grid to 10⁻⁸ Eh. The cause of
-the shift was not established. The PBE0 job uses `NORI`, because
+the shift is the implementation of the functional: with `LibXC(PBE0)` in ORCA
+the ground-state difference is 1.3 × 10⁻⁷ Eh ([details](M3_AUTO_DELTA_SCF.md)). The PBE0 job uses `NORI`, because
 RIJCOSX is the default for hybrid functionals and shifts the energies by 10⁻⁴ Eh.
 
 These jobs show what ORCA prints:
@@ -263,8 +257,8 @@ from the orbitals.
   of determinants.
 - No spin–orbit coupling between nonorthogonal determinants, no magnetic
   or quadrupole transition moments, and no relaxed TDA dipoles.
-- ORCA's ROHF ΔSCF, freeze-and-release and generalized mode following are
-  not available. The minimum-splitting coupling is half of an energy difference
+- Freeze-and-release and generalized mode following are
+  not available. ROHF ΔSCF is in [auto_dscf](M3_AUTO_DELTA_SCF.md). The minimum-splitting coupling is half of an energy difference
   and has no function of its own.
 - Heavier elements, ECPs, large molecules and range-separated functionals were
   not tested. Oscillator strengths were not compared with experiment.
