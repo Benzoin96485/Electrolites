@@ -78,9 +78,6 @@ def adcc_states(mf, result, *, eri=None):
     solver vectors or MP data are used on the reference side.
     """
     import adcc
-    from adcc.backends.pyscf import import_scf
-    from adcc.projection import transfer_cvs_to_full
-
     adcc.set_n_threads(1)
     restricted = mf.mo_occ.ndim == 1
     cores = result['core_orbitals']
@@ -96,6 +93,18 @@ def adcc_states(mf, result, *, eri=None):
     n = len(result['valence_energy'])
     val = external_states(mf, 0, n, eri, triplet=triplet, frozen=nc)
     core = external_states(mf, nc, len(result['core_energy']), eri, triplet=triplet)
+    pad, c, ground = adcc_embed(mf, val, core)
+    v = [adcc.AmplitudeVector(ph=pad(c[0].ph, x.ph), pphh=pad(c[0].pphh, x.pphh))
+         for x in val.excitation_vector]
+    return val, core, v, c, ground
+
+
+def adcc_embed(mf, val, core):
+    """Transfer adcc vectors and the core-frozen MP reference into the full space."""
+    import adcc
+    from adcc.backends.pyscf import import_scf
+    from adcc.projection import transfer_cvs_to_full
+
     full = adcc.AdcMatrix('adc2', import_scf(mf))
     c = transfer_cvs_to_full(core, full)
     occupied = full.mospaces.occupied_orbitals
@@ -110,8 +119,6 @@ def adcc_states(mf, result, *, eri=None):
         y.set_from_ndarray(x, 1.e-9)
         return y
 
-    v = [adcc.AmplitudeVector(ph=pad(c[0].ph, x.ph), pphh=pad(c[0].pphh, x.pphh))
-         for x in val.excitation_vector]
     mp = full.ground_state
     t = pad(mp.t2oo, val.ground_state.t2oo)
     dm = mp.mp2_diffdm
@@ -127,7 +134,7 @@ def adcc_states(mf, result, *, eri=None):
         def mp2_diffdm(self):
             return dm
 
-    return val, core, v, c, Frozen(mp.reference_state)
+    return pad, c, Frozen(mp.reference_state)
 
 
 def adcc_errors(mf, result, *, eri=None):

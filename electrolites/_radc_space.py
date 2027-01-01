@@ -1,7 +1,10 @@
 """Independent coordinates and the spatial spin metric of restricted ADC(2)."""
 from copy import copy
+from types import SimpleNamespace
 
 import numpy as np
+
+from ._population import array_module
 
 
 class _Space:
@@ -102,3 +105,71 @@ class _Space:
         if self.mirror is not None:
             pairs = .5*self.mult*(pairs + full[self.mirror])
         return self.xp.concatenate((full[self.singles], self._mix(pairs, self.plus, self.minus)))
+
+    def projected_residual(self, vector, error):
+        """Require P u = u and return only the retained rows of (M - E) u."""
+        # An exact eigenvector of PMP can have nonzero omitted rows of M u.
+        if not float(self.xp.linalg.norm(vector-self.expand(self.reduce(vector)))) <= 1.e-8:
+            raise ValueError('vector outside the selected CVS space')
+        return self.reduce(error)
+
+
+class _Core:
+    """Selected-hole RHF projector and MP amplitudes on either backend."""
+
+    def _select_core(self, ncvs, core, correlate_core, include_double_core):
+        self._selector = self.ncvs = ncvs
+        self._core = core
+        self._correlate_core = bool(correlate_core)
+        self._include_double_core = bool(include_double_core)
+        selected = np.zeros(len(self.mo_occ), dtype=bool)
+        selected[list(core)] = True
+        selected = selected[self.get_frozen_mask()][:self._nocc]
+        self._holes = np.flatnonzero(selected)
+        self._space = _Space(self._kind, selected, self._nvir, self.include_double_core)
+
+    @property
+    def core_orbitals(self):
+        """Original occupied spatial MO indices, in ascending order."""
+        return self._core
+
+    @property
+    def correlate_core(self):
+        return self._correlate_core
+
+    @property
+    def include_double_core(self):
+        return self._include_double_core
+
+    @property
+    def dimension(self):
+        """Number of independent physical configurations after projection."""
+        return self._space.size
+
+    @property
+    def configuration_indices(self):
+        """All permitted rows of the full restricted vector, including EE partners."""
+        s = self._space
+        pairs = s.first if s.mirror is None else np.union1d(s.first, s.mirror)
+        return np.concatenate((s.singles, pairs))
+
+    def compute_amplitudes(self, eris):
+        if self.correlate_core:
+            return super().compute_amplitudes(eris)
+        # Canonical MP1 doubles have exactly two occupied endpoints.
+        # Mask the driving term privately before the MP2 contractions.
+        keep = SimpleNamespace(**vars(eris))
+        xp = array_module(eris.ovvo)
+        core = xp.asarray(self._holes)
+        keep.ovvo = eris.ovvo[:].copy()
+        keep.ovvo[core] = 0.
+        keep.ovvo[..., core] = 0.
+        t1, t2, ladder = super().compute_amplitudes(keep)
+        if t1[0] is not None:
+            t1[0][core] = 0.
+        if t2[1] is not None:
+            # Out-of-core PySCF datasets need basic slices to broadcast.
+            for rows in self._holes if xp is np else (core,):
+                t2[1][rows] = 0.
+                t2[1][:, rows] = 0.
+        return t1, t2, ladder

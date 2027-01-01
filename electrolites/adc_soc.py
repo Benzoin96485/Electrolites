@@ -1,9 +1,9 @@
 """Spin-resolved EE-ADC(2) densities and molecular spin-orbit state interaction.
 
 Use run(mf) with a canonical RHF reference or mix(singlets, triplets)
-with two matched valence adc_ee.solve results. densities(...) exposes
+with two matched valence or CVS adc_ee.solve results. densities(...) exposes
 the same spin tensors for ordered one-body densities and repeated mixes.
-See docs/M3_ADC_SOC.md for the phases, perturbation orders and limits.
+See docs/M3_ADC_SOC.md and docs/M3_ADC_CVS_SOC.md for phases, orders and limits.
 """
 from dataclasses import dataclass, field
 from numbers import Integral, Real
@@ -241,6 +241,51 @@ def _close(xp, a, b, message, atol=1.e-8):
         raise ValueError(message)
 
 
+def _projection(singlets, triplets):
+    """Require the same selected holes, MP reference and double-hole policy."""
+    a, b = singlets._adc_es, triplets._adc_es
+    selected, both = radc_count._core(singlets, a)
+    masks = uadc_count._core(triplets, b)
+    if (selected is None) != (masks is None):
+        raise ValueError('cannot mix CVS and valence states')
+    if selected is None:
+        return
+    core = singlets.core_orbitals
+    if (getattr(a, 'cvs_core_orbitals', None) != core
+            or getattr(b, 'cvs_core_orbitals', None) != (core, core)
+            or not all(np.array_equal(m, selected) for m in masks)
+            or singlets.correlate_core != triplets.correlate_core
+            or both != triplets.include_double_core):
+        raise ValueError('use the same CVS holes, core correlation and double-core choice')
+    eps = host(a.mo_energy)[:a._nocc]
+    if not selected.all() and np.min(abs(eps[selected, None]-eps[~selected])) <= 1.e-7:
+        raise ValueError('the CVS selection cuts a degenerate occupied group')
+
+
+def _device_residual(adc, states):
+    """Reapply the selected action on CUDA, including externally supplied windows."""
+    xp, es = states.xp, states.es
+    if states.restricted:
+        eris = adc.transform_integrals() if adc.with_df is not None else adc._conventional(False)
+        sigma = es.matvec(es.get_imds(eris), eris)
+        space = adc._space.device()
+    else:
+        _, module, _ = uadc_count._parent(adc)
+        eris = uadc_count._integrals(adc, es, adc._core_masks, xp)
+        sigma = module.matvec(es, module.get_imds(es, eris), eris)
+        rows = xp.asarray(adc.configuration_indices)
+    for i, e in enumerate(es.E):
+        v = xp.asarray(es.U[:, i])
+        error = sigma(v.copy()) - e*v
+        if states.restricted:
+            error = space.projected_residual(v, error)
+        else:
+            # radc_triplet._check_vectors has checked all unselected rows.
+            error = error[rows]
+        if not float(xp.linalg.norm(error)) <= es.tol_residual*max(1., float(xp.linalg.norm(v))):
+            raise RuntimeError('CVS root exceeds the residual tolerance')
+
+
 def _validate(singlets, triplets, verify_count):
     """Match both physical root windows and the canonical orbital frames."""
     if not isinstance(verify_count, (bool, np.bool_)):
@@ -248,10 +293,8 @@ def _validate(singlets, triplets, verify_count):
     if (not isinstance(singlets, radc.RADC)
             or not hasattr(getattr(triplets, '_adc_es', None), 'triplet_dimension')):
         raise TypeError('use restricted singlets and projected RHF triplets, in that order')
-    for adc in (singlets, triplets):
-        if (getattr(adc, 'method_type', None) != 'ee' or getattr(adc, 'ncvs', None) is not None
-                or hasattr(getattr(adc, '_adc_es', None), 'cvs_core_orbitals')):
-            raise NotImplementedError('use valence EE-ADC(2) states')
+    if any(getattr(adc, 'method_type', None) != 'ee' for adc in (singlets, triplets)):
+        raise NotImplementedError('use neutral EE-ADC(2) states')
     if not _same_molecule(singlets.mol, triplets.mol):
         raise ValueError('require the same geometry and AO basis')
     a, b = singlets.with_df, triplets.with_df
@@ -269,6 +312,7 @@ def _validate(singlets, triplets, verify_count):
     left, right = (adc_ops._states(adc, None, True, 1.e-8) for adc in (singlets, triplets))
     if left.xp is not right.xp:
         raise ValueError('singlet and triplet ADC must use the same backend')
+    _projection(singlets, triplets)
     x, y = left.es, right.es
     _close(np, host(x.mo_coeff_hf), c, 'changed RHF orbitals')
     _close(np, host(x.mo_energy), eps[mask], 'changed RHF energies')
@@ -280,7 +324,10 @@ def _validate(singlets, triplets, verify_count):
     for i, e in enumerate((y.mo_energy_a, y.mo_energy_b)):
         _close(np, host(e), eps[mask], 'mismatched canonical orbital energies')
         _close(np, host(y.mo_coeff[i]), ct[i][:, mask], 'changed triplet orbitals')
-    for adc, es, counter in ((singlets, x, radc_count), (triplets, y, uadc_count)):
+    for adc, states, counter in ((singlets, left, radc_count), (triplets, right, uadc_count)):
+        es = states.es
+        if states.xp is not np and hasattr(es, 'cvs_core_orbitals'):
+            _device_residual(adc, states)
         e = host(es.E)
         if np.any(np.diff(e) < 0.):
             raise ValueError('use increasing ADC energies')
@@ -389,12 +436,17 @@ def densities(singlets, triplets, *, verify_count=True):
     """Compute all reduced one-particle matrices for matched ADC spectra.
 
     Use the same RHF orbitals, frozen selection, ADC fit and backend.
+    CVS spectra require identical core orbitals and both CVS flags.
     By default check the physical counts of both input root windows.
     Both must contain complete spatial groups. Each projected triplet
     generates three sublevels in the returned interaction basis.
     """
     data = _build(*_validate(singlets, triplets, verify_count))
     data.metadata['verified_count'] = bool(verify_count)
+    if hasattr(singlets._adc_es, 'cvs_core_orbitals'):
+        data.metadata.update(core_orbitals=singlets.core_orbitals,
+                             correlate_core=bool(singlets.correlate_core),
+                             include_double_core=bool(singlets.include_double_core))
     return data
 
 
@@ -404,13 +456,19 @@ def mix(singlets, triplets, *, verify_count=True, **options):
 
 
 def run(mf, nroots=4, *, triplet_roots=None, gpu=False, frozen=None, auxbasis=None,
-        verify_count=True, tol_residual=1.e-9, **options):
-    """Solve both spin sectors and mix the lowest complete valence groups.
+        verify_count=True, tol_residual=1.e-9, ncvs=None, core_orbitals=None,
+        correlate_core=False, include_double_core=False, max_roots=None, **options):
+    """Solve both spin sectors and mix the lowest complete spatial groups.
 
     nroots is the requested number of excited singlets. triplet_roots
     defaults to the same number. gpu selects ADC and ISR contractions,
     auxbasis the ADC fit. Pass Transitions.mix options for the separate
     SOMF method, auxiliary basis, density choice and device.
+
+    Use ncvs or core_orbitals for CVS in both sectors, with the same
+    choices as adc_ee.solve. The interaction basis then includes the
+    reference and the selected neutral core states only. Converge the
+    singlet and triplet windows independently.
     """
     if triplet_roots is None:
         triplet_roots = nroots
@@ -419,7 +477,9 @@ def run(mf, nroots=4, *, triplet_roots=None, gpu=False, frozen=None, auxbasis=No
     if not mf.istype('RHF') or mf.istype('KohnShamDFT') or mf.istype('ROHF'):
         raise TypeError('use a canonical RHF reference')
     settings = dict(frozen=frozen, auxbasis=auxbasis, gpu=gpu, tol_residual=tol_residual,
-                    verify_count=verify_count)
+                    verify_count=verify_count, max_roots=max_roots,
+                    ncvs=ncvs, core_orbitals=core_orbitals, correlate_core=correlate_core,
+                    include_double_core=include_double_core)
     singlets = adc_ee.solve(mf, nroots, **settings)
     triplets = adc_ee.solve(mf, triplet_roots, triplet=True, **settings)
     # adc_ee.solve already counted and (when needed) extended both windows.

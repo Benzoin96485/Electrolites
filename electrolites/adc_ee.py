@@ -1,6 +1,7 @@
-"""Valence EE-ADC(2) with physical trial spaces and independent rank checks.
+"""EE-ADC(2) with physical trial spaces and independent rank checks.
 
 See docs/M3_ADC_EE.md for the spin convention and cost of window checks.
+See docs/M3_ADC_CVS_SOC.md for matched restricted CVS spectra.
 """
 import warnings
 from numbers import Integral, Real
@@ -13,7 +14,7 @@ from pyscf.adc import radc, radc_ee, uadc, uadc_ee
 from . import _adc_symmetric, _uadc_ee, radc_count, radc_triplet, uadc_count
 from ._adc_solve import _Amplitudes, _run
 from ._population import host
-from ._radc_space import _Space
+from ._radc_space import _Core, _Space
 
 __all__ = ['solve']
 
@@ -40,13 +41,58 @@ class _EE(_Amplitudes):
     def ee_adc(self, nroots, guess, eris):
         es = self.excited(self)
         es.matvec = MethodType(_uadc_ee._bound(es.matvec.__func__, eris), es)
+        if isinstance(self, _Core):
+            es._cvs_space = self._space
+            es.cvs_core_orbitals = self.core_orbitals
         _eigenpairs(es, nroots, eris, isinstance(self, uadc.UADC))
+        if isinstance(self, _Core):
+            es.cvs_group_tol = 1.e-8
+            es.next_energy = float(es.guard_energies[0]) if len(es.guard_energies) else np.inf
+            es.truncated_multiplet = es.next_energy-es.E[-1] <= es.cvs_group_tol
+            if es.truncated_multiplet:
+                warnings.warn('nroots cuts a degenerate CVS group. Increase nroots.',
+                              RuntimeWarning, stacklevel=3)
         es.P, es.X = es.get_properties(nroots)
         return es.E, es.U, es.P, es.X, es
 
 
 class _RADC(_EE, radc.RADC):
     excited = radc_ee.RADCEE
+
+
+class _CoreRADC(_Core, _RADC):
+    """Full active-space RHF vectors and both second-order MP amplitudes."""
+    _kind = 'ee'
+
+    def __init__(self, mf, frozen, core_orbitals, correlate_core, include_double_core):
+        super().__init__(mf, frozen=frozen)
+        self.method_type = 'ee'
+        self._frozen = self.frozen
+        self._select_core(None, core_orbitals, correlate_core, include_double_core)
+
+    def kernel(self, nroots=1, guess=None, eris=None):
+        if self.ncvs != self._selector or not np.array_equal(self.frozen, self._frozen):
+            raise ValueError('construct a fresh solver to change a CVS or frozen selection')
+        if (self.method != 'adc(2)' or self.method_type != 'ee' or guess is not None
+                or not self.compute_properties or self.approx_trans_moments):
+            raise NotImplementedError('use full-moment CVS-EE-ADC(2) without a restart')
+        if (isinstance(nroots, bool) or not isinstance(nroots, Integral)
+                or not 1 <= nroots <= self.dimension):
+            raise ValueError(f'nroots must be between 1 and {self.dimension}')
+        if eris is None and self.with_df is None and getattr(self._scf, 'with_df', None):
+            # _run bound the conventional transform on the initial solve.
+            # PySCF would otherwise inherit the SCF fit on a direct rerun.
+            eris = self.transform_integrals()
+        result = super().kernel(nroots=nroots, eris=eris)
+        # PySCF only replaces _adc_es. Publish its current columns and
+        # invalidate any earlier rank audit even on a direct kernel rerun.
+        _window(self, nroots, nroots, (nroots,), None)
+        return result
+
+    def single_weights(self):
+        """Weights by selected spatial hole, summed over virtual orbitals."""
+        single = self.U[self._space.singles].reshape(len(self._holes), self._nvir, -1)
+        return (single**2).sum(axis=1)
 
 
 class _UADC(_EE, uadc.UADC):
@@ -63,7 +109,8 @@ def _eigenpairs(es, nroots, eris, uhf):
         blocks = (i*a, j*b, i*(i-1)*a*(a-1)//4, i*j*a*b, j*(j-1)*b*(b-1)//4)
         action = sigma
     else:
-        space = _Space.valence('ee', occ, vir)
+        space = getattr(es, '_cvs_space', None) or _Space.valence('ee', occ, vir)
+        ns = len(space.singles)
         diag = np.concatenate((diag[space.singles], diag[space.first]))
         blocks = (ns, len(space.first))
 
@@ -91,6 +138,18 @@ def _solve(mf, uhf, frozen, nroots, backend, auxbasis, root_tol):
         adc = (uadc_gpu.UADC if uhf else adc_gpu.RADC)(mf, frozen=frozen)
     adc.method_type = 'ee'
     return _run(adc, nroots, backend, auxbasis, root_tol)
+
+
+def _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_core):
+    if triplet:
+        return radc_triplet._new(mf.to_uhf(), frozen, gpu, True, core,
+                                  correlate_core, include_double_core)
+    if gpu:
+        from .radc_cvs import CVSEE
+    else:
+        CVSEE = _CoreRADC
+    return CVSEE(mf, frozen=frozen, core_orbitals=core, correlate_core=correlate_core,
+                 include_double_core=include_double_core)
 
 
 def _reference(mf, uhf, frozen, triplet):
@@ -167,6 +226,11 @@ def _window(adc, size, requested, attempts, report):
         es.conv, es.residual = es.conv[:size], es.residual[:size]
         if hasattr(es, 'spin_channels'):
             adc.spin_channels = es.spin_channels = es.spin_channels[:size]
+        if hasattr(es, 'transition_dipole'):
+            es.transition_dipole = es.transition_dipole[:size]
+    if hasattr(es, 'cvs_core_orbitals'):
+        adc.next_energy = es.next_energy
+        adc.truncated_multiplet = es.truncated_multiplet
     if getattr(adc, 'device', None) == 'gpu' and isinstance(adc._scf, scf.uhf.UHF):
         # The UADC GPU driver already publishes host copies. Keep the
         # transfer cost independent of whether the window was enlarged.
@@ -191,13 +255,21 @@ def _positive(value, name):
 
 
 def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
-          verify_count=True, max_roots=None, tol_residual=1.e-9, margin=1.e-6):
-    """Return a completed physical valence EE-ADC(2) solver with full moments.
+          verify_count=True, max_roots=None, tol_residual=1.e-9, margin=1.e-6,
+          ncvs=None, core_orbitals=None, correlate_core=False, include_double_core=False):
+    """Return a completed physical EE-ADC(2) solver with full moments.
 
     Use real canonical RHF (singlets, or triplets with triplet=True) or
     UHF (spin-conserving). Frozen selections are a core count, spatial
     indices for RHF, or a pair of index lists for UHF. auxbasis chooses
     the ADC fit independently of any SCF fit.
+
+    For closed-shell RHF select neutral CVS states via ncvs (first
+    occupied orbitals) or core_orbitals (original spatial MO indices
+    starting at zero). By default exclude the selected holes from MP
+    correlation and keep exactly one selected hole in each excitation.
+    correlate_core and include_double_core relax these two choices
+    independently. Without a selection the solve is valence.
 
     By default, compare ranks on both sides of each group within nroots.
     On a missing root or incomplete final group expand the root window
@@ -214,8 +286,9 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     window_sizes records the attempted counts. rank_check is the accepted
     audit or None if disabled. These diagnostics refer to this solve only.
     """
-    if not all(isinstance(x, (bool, np.bool_)) for x in (gpu, triplet, verify_count)):
-        raise TypeError('gpu, triplet and verify_count must be booleans')
+    if not all(isinstance(x, (bool, np.bool_)) for x in
+               (gpu, triplet, verify_count, correlate_core, include_double_core)):
+        raise TypeError('gpu, triplet, verify_count and CVS flags must be booleans')
     if getattr(mf, 'device', 'cpu') == 'gpu':
         mf = mf.to_cpu()
     if auxbasis is not None and (not isinstance(auxbasis, (str, dict, list, tuple))
@@ -227,6 +300,23 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
         raise ValueError('margin must exceed tol_residual and the 1.e-9 count clearance')
     uhf = isinstance(mf, scf.uhf.UHF)
     frozen, dimension = _reference(mf, uhf, frozen, triplet)
+    if uhf and (ncvs is not None or core_orbitals is not None):
+        raise NotImplementedError('CVS in adc_ee.solve requires closed-shell RHF')
+    occ = mf.mol.nelec[0]
+    excluded = frozen if uhf or triplet else (frozen or (),)
+    core = radc_triplet._core(occ, excluded, ncvs, core_orbitals,
+                              correlate_core, include_double_core)
+    if core:
+        indices = excluded[0] if excluded else ()
+        no = occ - sum(i < occ for i in indices)
+        nv = len(mf.mo_occ)-no-len(indices)
+        if triplet:
+            dimension = sum(radc_triplet._dimensions(no, nv, len(core), include_double_core))
+        else:
+            # One selected and one spectator hole, plus the symmetric
+            # square of the selected singles when two holes are allowed.
+            ns = len(core)*nv
+            dimension = ns*(1+(no-len(core))*nv) + (ns*(ns+1)//2 if include_double_core else 0)
     if (not isinstance(nroots, Integral) or isinstance(nroots, bool)
             or not 1 <= nroots <= dimension):
         raise ValueError(f'nroots must be between 1 and {dimension}')
@@ -243,12 +333,13 @@ def solve(mf, nroots=1, *, frozen=None, auxbasis=None, gpu=False, triplet=False,
     k = nroots
     while True:
         attempts.append(k)
-        if triplet:
-            adc = radc_triplet._new(mf.to_uhf(), frozen, gpu, True, None, False, False)
+        if triplet or core:
+            adc = _projected(mf, frozen, gpu, triplet, core, correlate_core, include_double_core)
             with warnings.catch_warnings():
                 if verify_count:
                     warnings.filterwarnings('ignore', 'requested triplet window cuts a degenerate',
                                             RuntimeWarning)
+                    warnings.filterwarnings('ignore', 'nroots cuts a degenerate CVS', RuntimeWarning)
                 adc = _run(adc, k, backend, auxbasis, tol_residual)
         else:
             adc = _solve(mf, uhf, frozen, k, backend, auxbasis, tol_residual)

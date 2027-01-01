@@ -15,7 +15,7 @@ The table gives the parent solvers for ground-state absorption.
 |---|---|---|
 | RHF, singlet EE | `pyscf.adc.radc.RADC` | [`adc_gpu.RADC`](M1_ADC_PROPERTIES_ECD.md) |
 | UHF, spin-conserving EE | `pyscf.adc.uadc.UADC` | [`uadc_gpu.UADC`](M1_UADC_GPU.md) |
-| RHF, singlet CVS-EE | — | [`radc_cvs.CVSEE`](M1_RADC_CVS.md) |
+| RHF, singlet CVS-EE | [`adc_ee.solve` with a core selection](M3_ADC_CVS_SOC.md) | [`radc_cvs.CVSEE`](M1_RADC_CVS.md) |
 | UHF, spin-conserving CVS-EE | — | [`uadc_xas.CVSEE`](M1_UADC_XAS.md) |
 
 All four GPU solvers support conventional and [fitted correlation

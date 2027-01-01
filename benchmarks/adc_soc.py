@@ -84,7 +84,8 @@ def _eigenpairs(h, order, ns, nt):
     return np.r_[0., energies[0], energies[1].repeat(3)], np.column_stack(columns)
 
 
-def determinants(mf, frozen, ns, nt, eri=None):
+def determinants(mf, frozen, ns, nt, eri=None, *, core_orbitals=(), correlate_core=False,
+                 include_double_core=False):
     """Dense tiny-basis reference with explicit triples. Interleave alpha and beta."""
     ids = [i for i in range(len(mf.mo_occ)) if i not in frozen]
     n = len(ids)
@@ -113,8 +114,12 @@ def determinants(mf, frozen, ns, nt, eri=None):
     one, two = list(configurations(1)), list(configurations(2))
     order, _, gaps = zip(*(one+two), strict=True)
     k = len(one)
-    t = {i: -v(i, ref)/gap for i, _, gap in two}
-    t2 = {i: -sum(v(i, j)*u for j, u in t.items())/gap for i, _, gap in one+two}
+    # Direct hole counts on bit strings, independent of all ADC row maps.
+    mask = sum(3 << (2*ids.index(p)) for p in core_orbitals)
+    holes = {i: (mask & ~i).bit_count() for i in order}
+    t = {i: -v(i, ref)/gap if correlate_core or not holes[i] else 0. for i, _, gap in two}
+    t2 = {i: (-sum(v(i, j)*u for j, u in t.items())/gap
+              if correlate_core or not holes[i] else 0.) for i, _, gap in one+two}
     mp2 = sum(v(ref, i)*u for i, u in t.items())
 
     # Excite every available pair on each single. B maps singles onto
@@ -132,7 +137,15 @@ def determinants(mf, frozen, ns, nt, eri=None):
     h[:k, :k] += .5*(z+z.T)-np.eye(k)*mp2
     h[:k] += [[v(i, j) for j in order] for i in order[:k]]
     h[k:, :k] = h[:k, k:].T
-    levels, vec = _eigenpairs(h, order, ns, nt)
+    if core_orbitals:
+        keep = [i for i, det in enumerate(order)
+                if holes[det] == 1 or (include_double_core and holes[det] == 2)]
+        levels, sub = _eigenpairs(h[np.ix_(keep, keep)], [order[i] for i in keep], ns, nt)
+        # The operator still acts on the full reference and its MP corrections.
+        vec = np.zeros((len(order), ns+nt))
+        vec[keep] = sub
+    else:
+        levels, vec = _eigenpairs(h, order, ns, nt)
     y = dict(zip(order, vec, strict=True))
     s = {i: y[i] for i in order[:k]}
     f = dict(zip(tri, b @ vec[:k], strict=True))
@@ -224,18 +237,31 @@ def _phase(left, right):
     return np.sign(value)
 
 
-def explicit(mf, data, frozen, fit):
-    """Align just one overall sign per spatial root using its M=0 transition."""
+def _align(d, measured, labels, levels):
+    """One M=0 rotation per spatial eigenspace, repeated for all spin components."""
+    rotation = np.eye(len(d))
+    for spin in (0, 1):
+        pos = np.array([i for i, (_, s, m) in enumerate(labels) if i and s == spin and not m])
+        for block in np.split(pos, np.flatnonzero(np.diff(levels[pos]) > 1.e-8)+1):
+            n = len(block)
+            a = d[0, block].reshape(n, -1)
+            b = measured[0, block].reshape(n, -1)
+            u, w, vh = np.linalg.svd(a @ b.T)
+            if w[-1] < 1.e-11:
+                raise AssertionError('ground transition blocks cannot fix the spatial frame')
+            for m in range(-spin, spin+1):
+                rotation[np.ix_(block+m, block+m)] = u @ vh
+    return np.einsum('ia,ij...,jb->ab...', rotation, d, rotation, optimize=True)
+
+
+def explicit(mf, data, frozen, fit, **projection):
+    """Align the spatial roots using just their M=0 ground transitions."""
     ns, nt = data.metadata['nsinglets'], data.metadata['ntriplets']
-    levels, d = determinants(mf, frozen, ns, nt, _fit(mf.mol, fit))
+    levels, d = determinants(mf, frozen, ns, nt, _fit(mf.mol, fit), **projection)
     out = dict(energy=_error(levels, data.spin_free, 1.e-9))
     measured = np.array([[data.density(i, j, ao_repr=False) for j in range(len(d))]
                          for i in range(len(d))])
-    signs = np.ones(len(d))
-    for i, (_, spin, m) in enumerate(data.labels):
-        if not m and i:
-            signs[i-spin:i+spin+1] = _phase(d[0, i], measured[0, i])
-    d *= (signs[:, None]*signs)[..., None, None, None, None]
+    d = _align(d, measured, data.labels, levels)
     out['density'] = _error(d, measured)
     for field in (None, 'scf', 'mp2', 'average'):
         method = 'exact' if field else '1e'
@@ -246,15 +272,17 @@ def explicit(mf, data, frozen, fit):
         e, u = np.linalg.eigh(np.diag(levels)+so)
         mixed = u.conj().T @ mu @ u
         f = (2./3.)*(e[1:]-e[0])*(abs(mixed[:, 0, 1:])**2).sum(axis=0)
+        starts = np.r_[0, 1+np.flatnonzero(np.diff(e[1:]) > 1.e-8)]
         out[k] = dict(soc=_error(so, result.soc, 1.e-10),
                       dipole=_error(mu, result.unmixed_dipoles, 1.e-7),
                       levels=_error(e, result.energies, 1.e-9),
-                      strength=_error(f, result.oscillator_strengths, 1.e-7))
+                      strength=_error(np.add.reduceat(f, starts), result.grouped()['f_length'],
+                                      1.e-7))
     return out
 
 
 
-def _spin_flip(mf, n, frozen, eri):
+def _spin_flip(mf, n, frozen, eri, ncvs=0):
     """Independent M=-1 diagonalization on the unrestricted closed-shell limit."""
     import adcc
     from adcc.backends.pyscf import import_scf
@@ -272,52 +300,69 @@ def _spin_flip(mf, n, frozen, eri):
 
         source.eri_builder.compute_mo_eri = transform
     kw = dict(frozen_core=frozen) if frozen else {}
-    state = adcc.adc2(source, n_spin_flip=n, conv_tol=1.e-9, output=None, **kw)
+    if ncvs:
+        kw['core_orbitals'] = ncvs
+    solve = adcc.cvs_adc2 if ncvs else adcc.adc2
+    state = solve(source, n_spin_flip=n, conv_tol=1.e-9, output=None, **kw)
     if not state.converged or state.spin_change != -1 or (eri is not None and not reads):
         raise AssertionError('invalid independent spin-flip solve')
     return state
 
 
-def independent_adcc(mf, data, frozen, fit):
+def independent_adcc(mf, data, frozen, fit, *, ncvs=0):
     """Check the M=0 and M=-1 spin blocks of ordered pairs with adcc 0.17."""
     import adcc
     from adcc.adc_pp.state2state_transition_dm import state2state_transition_dm
     adcc.set_n_threads(1)
     ns, nt = data.metadata['nsinglets'], data.metadata['ntriplets']
     eri = _fit(mf.mol, fit)
-    singlet = external_states(mf, 0, ns, eri, frozen=frozen)
-    triplet = external_states(mf, 0, nt, eri, triplet=True, frozen=frozen)
+    singlet = external_states(mf, ncvs, ns, eri, frozen=frozen)
+    triplet = external_states(mf, ncvs, nt, eri, triplet=True, frozen=frozen)
     pos = np.array([i for i, (_, _, m) in enumerate(data.labels) if not m and i])
     e = np.r_[singlet.excitation_energy, triplet.excitation_energy]
     out = dict(version=adcc.__version__, energy=_error(e, data.spin_free[pos], 1.e-8))
-    roots = [*singlet.excitation_vector, *triplet.excitation_vector]
-    ref = singlet.reference_state
+    if ncvs:
+        from .adc_core_valence import adcc_embed
+        val = external_states(mf, 0, 1, eri, frozen=ncvs)
+        _, s, mp = adcc_embed(mf, val, singlet)
+        _, t, _ = adcc_embed(mf, val, triplet)
+        roots = [*s, *t]
+    else:
+        mp = singlet.ground_state
+        roots = [*singlet.excitation_vector, *triplet.excitation_vector]
 
-    def ao(x):
+    def ao(x, ref):
         return np.array([block.to_ndarray() for block in x.to_ao_basis(ref)])
 
     def actual(i, j):
         d = data.density(i, j, relative=True)
         return d[[0, 1], [0, 1]]
 
-    ground = np.array(list(map(ao, [*singlet.transition_dm, *triplet.transition_dm])))
+    ground = np.array([ao(d, a.reference_state)
+                       for a in (singlet, triplet) for d in a.transition_dm])
     result = np.array([actual(0, i) for i in pos])
     phase = np.array([_phase(x, y) for x, y in zip(ground, result, strict=True)])
     out['ground'] = _error(phase[:, None, None, None]*ground, result, 2.e-7)
     out.update(ss=0., ts=0., tt=0.)
     for i, u in enumerate(roots):
         for j in range(i+1):
-            d = state2state_transition_dm('adc2', singlet.ground_state, u, roots[j])
+            d = state2state_transition_dm('adc2', mp, u, roots[j])
             key = 'ss' if i < ns else 'ts' if j < ns else 'tt'
-            val = _error(phase[i]*phase[j]*ao(d), actual(pos[i], pos[j]), 2.e-7)
+            val = _error(phase[i]*phase[j]*ao(d, mp.reference_state),
+                         actual(pos[i], pos[j]), 2.e-7)
             out[key] = max(out[key], val)
     # Two M=0 triplets cannot test the vector operator. Solve for M=-1
     # separately, matching each overall sign by the lowered singles block.
-    flip = _spin_flip(mf, nt, frozen, eri)
+    flip = _spin_flip(mf, nt, frozen, eri, ncvs)
     out['flip_energy'] = _error(flip.excitation_energy, triplet.excitation_energy, 1.e-8)
     out.update(flip_single=0., flip_density=0.)
     signs = []
-    ref = flip.reference_state
+    if ncvs:
+        uhf = mf.to_uhf()
+        val = external_states(uhf, 0, 1, eri, frozen=ncvs)
+        _, trans, mp = adcc_embed(uhf, val, flip)
+    else:
+        trans, mp = flip.excitation_vector, flip.ground_state
     for i, v in enumerate(flip.excitation_vector):
         a = triplet.excitation_vector[i].ph.to_ndarray()
         o, w = np.array(a.shape)//2
@@ -327,8 +372,9 @@ def independent_adcc(mf, data, frozen, fit):
         out['flip_single'] = max(out['flip_single'], _error(low, sign*b, 2.e-7))
         signs.append(sign*phase[ns+i])
         for j in range(i+1):
-            d = state2state_transition_dm('adc2', flip.ground_state, v, flip.excitation_vector[j])
-            value = _error(signs[i]*signs[j]*ao(d), actual(pos[ns+i]+1, pos[ns+j]+1), 2.e-7)
+            d = state2state_transition_dm('adc2', mp, trans[i], trans[j])
+            value = _error(signs[i]*signs[j]*ao(d, mp.reference_state),
+                           actual(pos[ns+i]+1, pos[ns+j]+1), 2.e-7)
             out['flip_density'] = max(out['flip_density'], value)
     return out
 

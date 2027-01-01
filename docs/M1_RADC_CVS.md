@@ -4,6 +4,8 @@
 strengths for **doublets**. `CVSEE` gives neutral **singlets** and
 length-gauge XAS. Both use a converged real molecular RHF reference on
 one GPU. They preserve the supplied orbital energies and occupations.
+For a checked neutral window on either CPU or GPU, including triplets
+and spin-orbit mixing, use [`adc_ee.solve` and `adc_soc`](M3_ADC_CVS_SOC.md).
 For an open-shell reference use [CVS-IP-UADC(2)](M1_UADC_CVS.md) or
 [CVS-EE-UADC(2)](M1_UADC_XAS.md).
 Use [`adc_ops.analyze`](M3_ADC_OPS.md) to obtain both absorption
