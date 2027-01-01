@@ -40,7 +40,11 @@ frequencies passed to `debye` in Hz. The relaxation of an observable
 has covariance units, e.g. μB² for the magnetic moment. `debye` gives
 the relaxing part with an $e^{+i\omega t}$ drive. Divide by $k_BT$
 in consistent units for the corresponding classical susceptibility.
-No equilibrium Van Vleck or diamagnetic contribution is added.
+This covariance omits equilibrium Van Vleck and diamagnetic terms.
+For magnetic response in cm³/mol, use
+[`mr.ac_susceptibility`](M3_AC_MAGNETISM.md) on the rate or secular
+solution. It adds inter-level mixing and reports the lag and any
+stationary weight inaccessible to the drive.
 
 Use `mr.rates(energies_cm, frequency_cm, coupling_cm, T)` for a
 zero-field calculation in the energy basis. `from_spin_orbit` accepts
@@ -213,7 +217,8 @@ $-\tfrac12\{\sum_\kappa\gamma_\kappa A^{\kappa\dagger}A^\kappa,\rho\}$.
 A positive-gap channel has an adjoint with the thermal reverse weight.
 The zero-frequency Raman block includes diagonal amplitudes and can
 produce pure dephasing. This extends the molecular bath model to coherences.
-No nonsecular mixing, Lamb shift or coherent spin drive is included.
+This generator omits nonsecular mixing and Lamb shifts. A weak field
+can be treated by the [linear AC calculation](M3_AC_MAGNETISM.md).
 
 `diagonal_block` recovers the diagonal rates for the grouped levels.
 `slow_sector` contains both populations and coherences within each

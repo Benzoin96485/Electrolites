@@ -3,8 +3,9 @@
 Energies, zero-point couplings, widths and frequencies are in cm^-1, fields
 in T, temperatures in K and rates in s^-1. Use SpinPhononModel.rates for
 populations or SpinPhononModel.secular to retain equal-frequency coherences.
+Use ac_susceptibility on either solution for a weak field modulation.
 The population gap need not measure magnetic T1. See docs/M3_MAGRELAX.md
-for the bath, projection and perturbation assumptions.
+and docs/M3_AC_MAGNETISM.md for bath, projection and drive assumptions.
 """
 
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ import numpy as np
 from pyscf.data import nist
 
 from . import aniso
+from ._magrelax_ac import ACResponse, ACSignal, ac_susceptibility
 from ._magrelax_kinetics import (Correlation, Population, _energies, _real_array,
                                 _scalar, population)
 from ._magrelax_qdpt import (ProjectedDerivatives, Projection, displacements,
@@ -24,7 +26,8 @@ from ._magrelax_secular import Secular, Sector, solve as _secular
 __all__ = ["SpinPhononModel", "RamanGrid", "Relaxation", "Channels",
            "Population", "Correlation", "population", "rates", "ProjectedDerivatives",
            "Projection", "displacements", "project_qdpt", "qdpt_derivatives",
-           "wavefunction_overlap", "Secular", "Sector"]
+           "wavefunction_overlap", "Secular", "Sector",
+           "ACResponse", "ACSignal", "ac_susceptibility"]
 
 
 def _operators(x, shape, name):
@@ -117,6 +120,8 @@ class Relaxation:
 
     total, one_phonon and optional two_phonon are separate solutions.
     The two generators add, their spectral gaps generally do not.
+    moment_operator is the physical magnetic moment in the field basis
+    in mu_B. Its real diagonal is magnetic_moments.
     """
 
     total: Population
@@ -130,6 +135,7 @@ class Relaxation:
     shape: str
     min_gap: float
     raman: RamanGrid | None
+    moment_operator: np.ndarray | None = None
 
     @property
     def gap_rate(self):
@@ -317,9 +323,8 @@ class SpinPhononModel:
             raise ValueError("expected a vector of positive temperatures")
         nu = self.frequency_cm
         field, gamma, min_gap = _bath(field, fwhm, nu, min_gap, shape, raman)
-        e, v, mu = self._field_basis(field)
-        if mu is not None:
-            mu = mu.diagonal(axis1=1, axis2=2).real
+        e, v, moment_operator = self._field_basis(field)
+        mu = None if moment_operator is None else moment_operator.diagonal(axis1=1, axis2=2).real
         f, i, gap, base = _channels(e, nu, v, gamma, shape, min_gap)
         kt = aniso.KB_CM * t
         down = base.sum(axis=1) / -np.expm1(-gap[None, :] / kt[:, None])
@@ -337,7 +342,7 @@ class SpinPhononModel:
                 second = population(e, two[j], temp)
                 total = population(e, one[j] + two[j], temp)
             results.append(Relaxation(total, first, second, field, mu, nu, v, gamma,
-                                      shape, min_gap, raman))
+                                      shape, min_gap, raman, moment_operator))
         return tuple(results)
 
 
