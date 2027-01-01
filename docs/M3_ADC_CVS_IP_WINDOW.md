@@ -182,9 +182,13 @@ geometries in bohr and spin-free X2C one-electron SCF. Use the local
 and cc-pVTZ-X2C on H. The charged calculation uses conventional integrals,
 the default correlated-core model and a prefix count. These are vertical
 energies. The analytic gradient controls above use nonrelativistic HF.
-The table below reports CPU results. For a CUDA repeat, allow memory
-for the high-angular-momentum conventional integral kernels outside the
-CuPy pool. A shared-device run was stopped at a transient 36 GiB.
+The table below reports both CPU and A100 results to the digits shown.
+A shared-device run was initially stopped at a transient 36 GiB. The
+[tiled Hermite implementation](M1_ERI_HERMITE.md) reduced the largest
+per-process sample to 1036 MiB. Across the four edges the unrestricted
+device results agreed with the CPU spatial roots to 2.85e−14 Eh and
+with their summed weights to 3.47e−14. The corresponding residue matrices
+agreed to 9.25e−14.
 
 | K edge | `ncvs` | Published SR-ADC(2), eV | Computed, eV | Spin-summed weight |
 |---|---:|---:|---:|---:|
