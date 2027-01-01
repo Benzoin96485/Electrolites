@@ -191,8 +191,11 @@ class _Model:
 def _loewner(e, f, derivative):
     """First divided difference, including repeated eigenvalues."""
     gap = e[:, None]-e
-    return np.divide(f[:, None]-f, gap, out=_mean(derivative),
-                     where=abs(gap) > 1.e-6*_KT)
+    # The direct occupation difference loses digits twice when a
+    # nearly degenerate pair enters a second divided difference.
+    particle_hole = f[:, None]*(1-f)
+    numerator = -(particle_hole+particle_hole.T)*np.tanh(gap/(2*_KT))
+    return np.divide(numerator, gap, out=_mean(derivative), where=gap != 0.)
 
 
 def _operator_gradient(size, n, coeff, r):
