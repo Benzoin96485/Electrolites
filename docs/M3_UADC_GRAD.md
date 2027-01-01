@@ -7,6 +7,8 @@ The result includes relaxed alpha and beta AO densities, a static dipole
 and a nuclear gradient for both the state and its matched MP2 reference.
 An energy-only ADC(2) calculation suffices. For a spatial RHF reference
 see [restricted ADC gradients](M3_RADC_GRAD.md).
+For tracked core excitations, Hessians and IR intensities see
+[CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md).
 The open-shell scope here follows [PySCF UADC](https://pyscf.org/user/adc.html).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes its ADC2 module for closed-shell references.

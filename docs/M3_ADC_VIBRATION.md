@@ -8,6 +8,9 @@ reconverges the electronic problem for each geometry and returns the
 those analytic gradients. The same calculations give the MP2 reference
 curvature, both static dipole derivatives and a signed derivative of the
 ground-to-state transition dipole.
+For a selected core excitation or the centroid of a complete core
+multiplet see [CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md). For a
+change of electron number see [ion vibrations](M3_ADC_ION_VIBRATION.md).
 
 ## Run a scan or optimization
 

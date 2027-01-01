@@ -1,5 +1,8 @@
 # Removal and attachment spectra from tracked ADC(2) vibrations
 
+For neutral core excitations at fixed electron count see
+[CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md).
+
 `electrolites.adc_ion_vibration.Scanner` follows an isolated IP, EA or
 CVS-IP state. One path gives the total energy, gradients, frequencies and
 IR of both the initial MP2 state and the corresponding ion. A `Band` built

@@ -9,6 +9,8 @@ promoted electron are both present. For electron removal use
 For resonant scattering into valence states, see
 [spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its CVS intermediate
 block excludes the ground state and uses the valence ground energy.
+For vibrational derivatives of the spin-free singlets and triplets,
+see [CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md).
 
 ## Atomic L-edge example
 

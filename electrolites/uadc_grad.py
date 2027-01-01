@@ -247,7 +247,7 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
 
 
 def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
-             root_tol, z_tol, reference, *, check_block=False):
+             root_tol, z_tol, reference, *, check_block=False, tracked=None):
     radc_grad._settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     xp, es, module, label = uadc_population._backend(adc, energy_only=True)
     mf = _reference(adc, es, xp, gradient)
@@ -256,7 +256,8 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
             or es.U.ndim != 2 or es.U.shape[1] != len(energies) or es.U.dtype.kind != 'f'
             or min(*es._nocc, *es._nvir) <= 0):
         raise ValueError('invalid UADC eigenpairs or orbital dimensions')
-    order, cluster, gap = radc_grad._cluster(energies, index, group_degenerate, degeneracy_tol)
+    order, cluster, gap = radc_grad._cluster(energies, index, group_degenerate, degeneracy_tol,
+                                            tracked=tracked)
     dim = len(adc.configuration_indices) if hasattr(adc, 'configuration_indices') else len(es.U)
     if order[-1] in cluster and len(energies) < dim:
         triplet = hasattr(es, 'triplet_dimension')

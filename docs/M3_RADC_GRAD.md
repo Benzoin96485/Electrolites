@@ -10,6 +10,8 @@ their differences.
 For unrestricted spin densities and derivatives see [UADC gradients](M3_UADC_GRAD.md).
 For [directional splittings](M3_ADC_DEGENERATE.md), compute the full
 derivative matrices of an isolated degenerate group.
+For a geometry path, a centroid Hessian and isotope spectra of a
+core excitation see [CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md).
 
 ## Water example
 

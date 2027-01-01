@@ -758,8 +758,15 @@ def _separable_gradient(mf, ref, p, d, w):
     hcore, s1 = g.hcore_generator(mol), g.get_ovlp(mol)
     total = (p+d).sum(0)
     uhf = mf.istype('UHF')
-    # E_JK[p + d] - E_JK[d] is E_JK[p] plus the term linear in d
-    for sign, x in ((1, p+d), (-1, d)):
+    # Both combinations give E_JK[p] plus the term linear in d.
+    # The DF derivative factors its input density with an absolute
+    # rank cutoff. A vanishing correlation density alone leaves zero
+    # columns and no valid block size, so keep p in both contractions.
+    if getattr(mf, 'with_df', None) is not None:
+        terms = ((4./3., p+.5*d), (-1./3., p-d))
+    else:
+        terms = ((1., p+d), (-1., d))
+    for sign, x in terms:
         dm = x if uhf else x.sum(0)
         v = g.get_veff(mol, dm)
         aux = getattr(v, 'aux', None)
