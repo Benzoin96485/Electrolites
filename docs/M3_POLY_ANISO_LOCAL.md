@@ -118,9 +118,11 @@ changes thermal moments, free energy and the diagonal site blocks
 of susceptibility. It has no exchange derivative, and the reported
 exchange means and correlations refer only to the coupled space.
 The eigenstate analysis never adds separate ensembles. There is no
-intermolecular mean field here. Dipolar coupling, if enabled, applies
-to every pair. ORCA `COOR` describes only listed pairs, so the dipolar
-comparison below uses two sites. The dense product size grows
+intermolecular mean field here. The two-site dipole example uses
+`dipolar=True`. [Larger clusters](M3_POLY_ANISO_SYMMETRY.md#which-dipoles-enter-the-spectrum)
+can also select dipoles by exchange edge or explicit pairs. The tested
+native `COOR` runs include all pairs even for incomplete exchange lists.
+The dense product size grows
 multiplicatively. Local response additionally stores three operator
 matrices per site. Converge the local truncations and avoid interpreting
 the highest included roots as converged excitations.
