@@ -9,6 +9,9 @@ with the second-order intermediate state representation (ISR).
 It does not require a list of converged excited states.
 For absolute photon cross sections see
 [Rayleigh and electronic Raman scattering](M3_ADC_LIGHT_SCATTERING.md).
+
+For an initially excited molecule see
+[excited-state polarizabilities and Stark shifts](M3_ADC_EXCITED_POLARIZABILITY.md).
 The [two-photon absorption calculation](M3_ADC_TWO_PHOTON.md) uses
 this propagator with a second, excited-state dipole vertex.
 The [first hyperpolarizability](M3_ADC_HYPERPOLARIZABILITY.md) uses

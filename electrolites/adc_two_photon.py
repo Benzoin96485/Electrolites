@@ -221,7 +221,8 @@ def _states(adc, indices, degeneracy_tol):
     return data, energy, tol
 
 
-def _system(adc, data, energy, tol, nshift, origin, block_size, batch_size, max_memory):
+def _system(adc, data, energy, tol, nshift, origin, block_size, batch_size, max_memory, *,
+            extra_mb=0.):
     """Match the active space and recheck the selected roots, including device solves."""
     xp, es, groups = data.xp, data.es, data.groups
     ns = es._nocc*es._nvir
@@ -232,7 +233,7 @@ def _system(adc, data, energy, tol, nshift, origin, block_size, batch_size, max_
     auxbasis = None if adc.with_df is None else adc.with_df.auxbasis
     system = ap._system(adc._scf, nshift, frozen=frozen, auxbasis=auxbasis, gpu=xp is not np,
                         origin=origin, block_size=block_size, batch_size=batch_size,
-                        max_memory=max_memory, extra_mb=extra)
+                        max_memory=max_memory, extra_mb=extra+extra_mb)
     if (not np.array_equal(es.mo_coeff, system.es.mo_coeff)
             or system.info['fitted'] != (adc.with_df is not None)):
         raise ValueError('the response and final states require identical orbitals and fit')

@@ -83,8 +83,12 @@ def _border(system, energy):
     return by_tile, labels
 
 
-def _projected(system, energy, roots, max_memory):
-    """Constrain the full physical solution, then eliminate regular doubles."""
+def _projected(system, energy, roots, max_memory, *, check_pole=False):
+    """Constrain each physical solution, then eliminate regular doubles.
+
+    The real constraints span an entire multiplet. A complex shift and
+    multiple electric sources are used for excited-state polarizabilities.
+    """
     xp = array_module(system.a)
     o, v = system.es._nocc, system.es._nvir
     n, k = o*v, len(roots)
@@ -93,7 +97,9 @@ def _projected(system, energy, roots, max_memory):
     border, labels = _border(system, energy)
     h = n+k
     width = h+len(labels)
-    extra = 8.e-6*6*(width**2-h**2)
+    dtype = np.result_type(system.singles.dtype, energy)
+    columns = system.singles.shape[1]
+    extra = dtype.itemsize*1.e-6*(6*(width**2-h**2)+4*columns*len(labels))
     system.info['retained_mb'] = max(extra, system.info.get('retained_mb', 0.))
     if system.info['workspace_mb']+extra > max_memory:
         raise MemoryError('retained doubles exceed the ADC response workspace')
@@ -104,10 +110,10 @@ def _projected(system, energy, roots, max_memory):
             available = min(available, pool.get_limit()-pool.used_bytes())
         if extra*1.e6 > available:
             raise MemoryError('retained doubles exceed available device memory')
-    a = xp.zeros((width, width))
+    a = xp.zeros((width, width), dtype=dtype)
     a[:n, :n] = system.a-energy*xp.eye(n)
     a[:n, n:h], a[n:h, :n] = u.T, u
-    rhs = xp.zeros((width, 3))
+    rhs = xp.zeros((width, columns), dtype=dtype)
     rhs[:n] = system.singles
 
     def reciprocal(gap):
@@ -133,17 +139,22 @@ def _projected(system, energy, roots, max_memory):
             a[pos, pos] = gap[index]-energy
             rhs[pos] = source[index]
 
+    if check_pole and abs(energy.imag) <= 1.e-9:
+        # A pole may be dark to all right-hand sides. Test the constrained
+        # equations, so a bare pole or the removed cluster alone is legal.
+        if not float(xp.linalg.svd(a, compute_uv=False).min()) > 1.e-9:
+            raise ValueError('move the frequency away from a projected ADC pole')
     sol = xp.linalg.solve(a, rhs)
     err = float(abs(a @ sol-rhs).max())
     if not err < 1.e-8:
         raise ArithmeticError('inaccurate projected ADC response')
-    y = xp.empty((o, o, v, v, 3))
+    y = xp.empty((o, o, v, v, columns), dtype=dtype)
     for c, _, gap, source, _, (i, j, lo, hi) in system.rows():
         # The doubles of the constraints enter both the eliminated
         # system and the recovered ket.
         corr = d[:, i, j, lo:hi].reshape(k, -1).T @ sol[n:h]
         x = (source-c @ sol[:n]-corr)*reciprocal(gap)[:, None]
-        tile = x.reshape(hi-lo, v, 3)
+        tile = x.reshape(hi-lo, v, columns)
         y[i, j, lo:hi] = tile
         if i != j:
             y[j, i, :, lo:hi] = tile.swapaxes(0, 1)
@@ -152,12 +163,12 @@ def _projected(system, energy, roots, max_memory):
         y[i, j, alpha, beta] = sol[h:]
         y[j, i, beta, alpha] = sol[h:]
     gd = _metric(d).reshape(k, -1)
-    overlap = u @ sol[:n]+gd @ y.reshape(-1, 3)
+    overlap = u @ sol[:n]+gd @ y.reshape(-1, columns)
     error = float(abs(overlap).max())
     if not error < 1.e-8:
         raise ArithmeticError('the projected response is not orthogonal in the spatial metric')
-    mu = u @ system.singles+gd @ system.doubles.reshape(-1, 3)
-    response = xp.concatenate((sol[:n], y.reshape(-1, 3)), axis=0).T
+    mu = u @ system.singles+gd @ system.doubles.reshape(-1, columns)
+    response = xp.concatenate((sol[:n], y.reshape(-1, columns)), axis=0).T
     return response, mu, err, error, len(labels)
 
 
