@@ -12,6 +12,11 @@ supply static inputs. [The ENDOR model](M3_ANISO_ENDOR.md) describes the
 shared two-band assumption, microwave rotating frame, pulse calibration,
 thermal preparation and readout.
 
+For ideal pulse trains in an interacting nuclear environment, use
+[conditional nuclear dynamics and cluster expansion](M3_ANISO_NUCLEAR_BATH.md).
+It includes internuclear couplings, with a diagnostic for the electron
+projection and tests against unprojected electron–nuclear evolution.
+
 ## From a wavefunction
 
 ```python
