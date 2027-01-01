@@ -471,6 +471,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
+| [Multistate ligand field](docs/M4_AILFT_MULTISTATE.md) | `ailft_multistate.multistate` [E] | One d or f shell from QD-NEVPT2 (CPU, GPU) or DCD-CAS(2) (CPU), complete roots, exact integrals |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
 | [Three-shell spin-orbit coupling](docs/M4_AILFT_THREE_SOC.md) | `ailft_three_soc.spectrum`, `fit`, `fit_matrices` [E] | Mixed s, p and d levels, orbital and many-electron fits |
 | [Three-shell orbital optimization](docs/M4_AILFT_ORBITAL.md) | `ailft_orbital.Problem` [E] | Spin-adapted restricted state averages, analytic gradients and projected curvature with CI response. [Native Ni²⁺ checks](docs/M4_AILFT_CAHF.md) |
