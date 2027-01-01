@@ -4,6 +4,8 @@ Use [`adc_ee.solve`](M3_ADC_EE.md) with a UHF reference for a neutral
 core spectrum with an independent count of the excitation energies.
 It accepts different alpha and beta core selections. CPU and CUDA
 produce the same public eigenvector layout and spin transition blocks.
+Use [CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md) to follow such a
+window and differentiate its energies and transition strengths.
 This example computes the first four nitrogen K-edge poles of NH₂.
 
 ```python

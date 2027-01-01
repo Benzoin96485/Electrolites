@@ -163,7 +163,7 @@ def _reference(adc):
     return mf, es, xp
 
 
-def _cluster(energies, index, group_degenerate, tol):
+def _cluster(energies, index, group_degenerate, tol, *, tracked=None):
     if (not isinstance(index, Integral) or isinstance(index, bool)
             or not 0 <= index < len(energies)):
         raise ValueError('select a computed zero-based ADC root')
@@ -172,13 +172,21 @@ def _cluster(energies, index, group_degenerate, tol):
     indices = next(group for group in groups if index in group)
     if len(indices) > 1 and not group_degenerate:
         raise ValueError('select an isolated root or request the group centroid')
+    if tracked is not None:
+        # A previously degenerate subspace may split on displacement.
+        # Differentiate the trace over that same set of physical states.
+        from .uadc_population import _groups
+        if not group_degenerate or index not in tracked:
+            raise ValueError('use a complete tracked group containing the selected root')
+        complete = _groups(energies, tracked, True, tol)
+        indices = np.array([i for group in complete for i in group])
     other = np.delete(energies, indices)
     gap = float(abs(other[:, None]-energies[indices]).min(initial=np.inf))
     return order, indices, gap
 
 
-def _group(adc, es, index, group_degenerate, tol):
-    order, indices, gap = _cluster(es.E, index, group_degenerate, tol)
+def _group(adc, es, index, group_degenerate, tol, *, tracked=None):
+    order, indices, gap = _cluster(es.E, index, group_degenerate, tol, tracked=tracked)
     if hasattr(es, 'conv') and not np.asarray(es.conv)[indices].all():
         raise RuntimeError('requested ADC roots did not converge')
     if order[-1] in indices:
@@ -309,7 +317,7 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
 
 
 def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
-             root_tol, z_tol, reference, *, check_block=False):
+             root_tol, z_tol, reference, *, check_block=False, tracked=None):
     _settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     mf, es, xp = _reference(adc)
     mol = adc.mol
@@ -319,7 +327,7 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
     point = gauge_origin(mol, origin)
     if not np.isfinite(point).all():
         raise ValueError('use a finite dipole origin in bohr')
-    indices, gap = _group(adc, es, index, group_degenerate, degeneracy_tol)
+    indices, gap = _group(adc, es, index, group_degenerate, degeneracy_tol, tracked=tracked)
     vectors, g, denom, excluded, core, res = _validate(
         adc, es, xp, indices, root_tol, check_block=check_block)
     corr = float(es.e_corr)

@@ -19,27 +19,6 @@ from ._vibronic_ht import normal_displacements
 __all__ = ['Band', 'Derivatives', 'Point', 'Scanner']
 
 
-def _core_selection(core, uhf, frozen, nelec):
-    """Select original occupied orbitals in each spin independently."""
-    from numbers import Integral
-
-    if uhf and (not isinstance(core, (list, tuple)) or len(core) != 2):
-        raise ValueError('CVS-IP requires two UHF core lists, alpha and beta')
-    groups = core if uhf else (core,)
-    result = []
-    for s, group in enumerate(groups):
-        if (not isinstance(group, (list, tuple, np.ndarray)) or np.ndim(group) != 1 or not len(group)
-                or any(isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < nelec[s]
-                       for i in group) or len(group) != len(set(group))):
-            raise ValueError('use distinct occupied core orbital indices in each spin')
-        g = tuple(sorted(map(int, group)))
-        inactive = set(frozen[s] if uhf else frozen)
-        if inactive.intersection(g):
-            raise ValueError('selected core orbitals cannot be frozen')
-        result.append(g)
-    return tuple(result) if uhf else result[0]
-
-
 @dataclass(frozen=True)
 class Point(av._Point):
     """An isolated ion and the aligned spin-resolved AO Dyson coefficients.
@@ -159,7 +138,7 @@ class Scanner(av.Scanner):
         self.dyson_response = bool(dyson_response)
         super().__init__(mf, index=index, **kwargs)
         if core_orbitals is not None:
-            self.core_orbitals = _core_selection(core_orbitals, self.uhf, self.frozen, self.mol.nelec)
+            self.core_orbitals = av._core_selection(core_orbitals, self.uhf, self.frozen, self.mol.nelec)
             self._settings = self._model_key()
 
     def _model_key(self):
