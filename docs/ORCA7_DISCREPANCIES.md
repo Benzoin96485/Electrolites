@@ -5285,3 +5285,13 @@ Even two isotropic doublets at 0.5 K and 0.05 T give 0.149064,
 feedback reproduces the converged data numerically. Electrolites keeps
 the physical tensor fixed. [Two stronger couplings](M3_ANISO_WEISS.md#strong-coupling-and-convergence)
 also exhibit iteration warnings with exit 0 and the success marker.
+
+## MP2 numerical frequencies and the scope of AnFreq
+
+For H₂O₂ with cc-pVDZ, the largest difference from the analytic MP2
+frequency drops from 2.115 to 0.00393 cm⁻¹ on tightening the SCF and
+relaxed-density convergence and decreasing the central step eightfold.
+The [one-variable controls and convergence history](M3_MP2_VCD.md#orca-700-scope-and-sensitivity)
+support numerical error. The MP2 AnFreq requests with and without VCD
+both exit 25 in 7.0.0. The RHF VCD control succeeds. Only the nuclear
+and electric parts were compared against conventional MP2 in ORCA.
