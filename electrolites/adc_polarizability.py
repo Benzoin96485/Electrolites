@@ -124,11 +124,14 @@ class _System:
         # An undamped shift can coincide with a *dark* root even if
         # all three source contractions happen to be finite.
         real = np.unique(np.r_[0., shifts.real[shifts.imag <= 1.e-9]])
+        counts = {}
         for lo, hi in lib.prange(0, len(real), self.batch_size):
             values = real[lo:hi]
             r = radc_count._inertia(self.es, self.eris, self.a, values, 1.e-9, self.block_size)
             if np.any(r['count'][values == 0.]):
                 raise ValueError('require positive singlet ADC(2) excitation energies')
+            counts.update(zip(values.tolist(), r['count'].tolist(), strict=True))
+        return counts
 
     def solve(self, shifts):
         return cvs._shifted(self.a, self.singles, (row[:5] for row in self.rows()), shifts, 3)
@@ -240,7 +243,8 @@ def run(mf, freq=0., *, frozen=None, auxbasis=None, gpu=False, origin='mass',
     system = _system(mf, len(shifts), frozen=frozen, auxbasis=auxbasis, gpu=gpu, origin=origin,
                      block_size=block_size, batch_size=batch_size, max_memory=max_memory,
                      noutput=len(z))
-    system.check(shifts)
+    # Reuse the inertia counts when differentiating an undamped response.
+    system.info['pole_counts'] = system.check(shifts)
     result = np.empty((len(shifts), 3, 3), complex)
     residual = np.empty(len(shifts))
     for start, stop in lib.prange(0, len(shifts), system.batch_size):

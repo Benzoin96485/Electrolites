@@ -11,6 +11,8 @@ for anharmonic and near-infrared spectra.
 
 For Raman activities at an excited-state minimum, see
 [static derivatives of one isolated CIS/TDA state](M3_TDA_RAMAN.md).
+For wavelength-dependent Raman tensors at a ground-state minimum, see
+[harmonic Raman scattering with ADC(2)](M3_ADC_RAMAN.md).
 
 ## Raman activities
 
