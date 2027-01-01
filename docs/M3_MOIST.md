@@ -163,7 +163,8 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
 
 `gsolv` returns the electronic $\Delta G=E(\text{solution})-E(\text{gas})$ and
 its parts. `nonelectrostatic='water'` adds [cavitation and dispersion](M3_CAVITY_TERMS.md#cavitation-and-dispersion).
-Thermal terms are not included.
+With `optimize=True, thermal=True`, [two-phase thermochemistry](M3_MOIST_GSOLV.md)
+adds `dgsolv_T` under the same ideal-gas standard state in both phases.
 
 ### Limits to keep in mind
 
@@ -344,7 +345,7 @@ The summary's energy-change field then displays the total energy
 
 ## Not done
 
-- Thermal corrections to GSOLV and nonequilibrium or excited-state Hessians.
+- Nonequilibrium or excited-state Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 
 ## Sources

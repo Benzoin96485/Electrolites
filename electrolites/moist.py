@@ -1181,16 +1181,32 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
                          'Continuum'+mf.__class__.__name__)
 
 
-def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
+def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, thermal=False, **settings):
     """Solvation free energy E(solution)-E(gas) from a gas-phase and a solution run.
 
     mf : gas-phase SCF object. method, eps and settings: as in ``attach``. With
     optimize=True the geometry is relaxed in both phases with geomeTRIC.
     Returns a dictionary (hartree): the energies, the model energy with its
-    nonelectrostatic part, the
-    polarization of the solute, the relaxation of its geometry, and both SCF
-    objects. Thermal contributions are not included.
+    nonelectrostatic part, the polarization of the solute, the relaxation of
+    its geometry, and both SCF objects. dgsolv always denotes the electronic
+    difference. Set thermal=True with optimize=True to compute both Hessians
+    and add dgsolv_T in the same ideal-gas standard state. A dictionary of
+    moist_thermo.kernel options also enables this calculation, for example
+    thermal={'temperature': [250., 298.15], 'quasi_rrho': False}. The top-level
+    thermal and dgsolv_T correspond to the first (T, P) state. See
+    thermochemistry['states'] for the full grid and all corrections.
     """
+    if thermal is not False:
+        if thermal is True:
+            thermal = {}
+        if not isinstance(thermal, dict):
+            raise ValueError('thermal must be a boolean or a dictionary of thermochemistry options')
+        if not optimize:
+            raise ValueError('thermal GSOLV requires optimize=True')
+        from . import moist_thermo
+        moist_thermo._mass(mf.mol, thermal.get('mass'))
+        moist_thermo._options(**{k: v for k, v in thermal.items() if k != 'mass'})
+
     def run(m, dm0=None):
         m.kernel(dm0)
         if not m.converged:
@@ -1225,8 +1241,14 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
         relaxation = float(moved.e_tot-gas.e_tot)
     model = float(solution.scf_summary['e_solvent'])
     total = float(solution.e_tot-gas.e_tot)
-    return {'e_gas': float(gas.e_tot), 'e_solution': float(solution.e_tot), 'dgsolv': total,
-            'model': model, 'nonelectrostatic': solution.with_solvent._terms()['energy'],
-            'polarization': total-model-relaxation, 'relaxation': relaxation,
-            'dgsolv_kcal': total*nist.HARTREE2J*constants.N_A/4184.,
-            'gas': gas, 'solution': solution}
+    out = dict(e_gas=float(gas.e_tot), e_solution=float(solution.e_tot), dgsolv=total,
+               model=model, nonelectrostatic=solution.with_solvent._terms()['energy'],
+               polarization=total-model-relaxation, relaxation=relaxation,
+               dgsolv_kcal=total*nist.HARTREE2J*constants.N_A/4184., gas=gas, solution=solution)
+    if thermal is not False:
+        report = moist_thermo.kernel(gas, solution, **thermal)
+        out['thermochemistry'] = report
+        for key in ('temperature', 'pressure', 'thermal', 'g_gas', 'g_solution',
+                    'dgsolv_T', 'dgsolv_T_kcal'):
+            out[key] = report[key]
+    return out
