@@ -232,6 +232,8 @@ register('aniso', 'aniso',
          doc='[I10] SINGLE_ANISO magnetism and principal axes in crystal cells')
 register('soc_phonon', 'soc_phonon',
          doc='[I10] Spin-phonon derivatives of spin-projected unrestricted TDA')
+register('spinor_magnetism', 'spinor_magnetism',
+         doc='[B02, I04, I05] Static Kramers pair magnetizability and nuclear shielding in a common RKB gauge.')
 register('spinor_spectrum', 'spinor_spectrum',
          doc='[B02, I11] Dirac doublet spectra, signed dipole and quadrupole sum rules and currents.')
 register('spinor_velocity', 'spinor_velocity',
@@ -240,8 +242,12 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_exchange', 'aniso_exchange',
+         doc='[I10] Local magnetic axes and raw-state representations of pair exchange and dipolar couplings.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
+register('aniso_cw_epr', 'aniso_cw_epr',
+         doc='[I10] Polarized CW-EPR lines, field sweeps, field derivatives and first harmonics.')
 register('aniso_local', 'aniso_local',
          doc='[I10] Local moments, exchange derivatives and intersite thermal response.')
 register('spinor_efg', 'spinor_efg',
@@ -508,6 +514,8 @@ register('isodensity', 'isodensity',
          doc='[C02, M3] Self-consistent isodensity surfaces with first derivatives.')
 register('nonelectrostatic', 'nonelectrostatic',
          doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
+register('ceh', 'ceh',
+         doc='[C03] Native CEH-v2 spin-resolved atomic charges, Jacobians and second derivatives.')
 register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and spin-resolved numerical CEH response with optional external data.')

@@ -259,6 +259,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Four-component electric response](docs/M6_SPINOR_RESPONSE.md) | `x.response(omega)`, `x.quadratic((u,v))` [E] | Damped dipole response and [first hyperpolarizabilities](docs/M6_SPINOR_QUADRATIC.md) with both Dirac sectors |
 | [Spinor current](docs/M6_SPINOR_VELOCITY.md) | `x.velocity(omega)` [E] | Coupled Dirac and commutator responses, mixed gauges, signed poles and optional spin direction constraint. |
 | [One-electron spectrum](docs/M6_SPINOR_SPECTRUM.md) | `spinor_spectrum.one_electron` [E] | All signed RKB lines, multipoles, scalar moments and regular velocity response. |
+| [One-electron magnetic curvature](docs/M6_SPINOR_MAGNETISM.md) | `spinor_magnetism.one_electron` [E] | Mean doublet curvature, signed contributions, point and Gaussian nuclear moments. |
 | [Spinor multipoles](docs/M6_SPINOR_MULTIPOLE.md) | `x.multipole(omega)`, `spinor_multipole.atomic(x)` [E] | Nine electric fields, coupled complex response, Hirshfeld partitions, gradients and Hessians with a quadratic potential. |
 | [Spinor EFG slopes](docs/M6_SPINOR_EFG.md) | `x.efg_grad()` [E] | Contact density, quadrupole coupling and Mössbauer derivatives at selected probes. |
 | [Spinor vibrations](docs/M6_SPINOR_HESSIAN.md) | `x.nuclear_response()`, `x.hessian()`, `x.raman(omega)` [E] | Analytic Hessian, IR and [dispersive Raman activities](docs/M6_SPINOR_RAMAN.md) |
@@ -411,6 +412,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [ADC(2) between core and valence states](docs/M3_ADC_CORE_VALENCE.md) | `adc_ops.core_states`, `core_valence`, `xes_spectrum` [E] | X-ray absorption and emission within the neutral sector, matched CVS and valence projectors on CPU and GPU |
 | [Resonant ADC(2) X-ray scattering](docs/M3_ADC_RIXS.md) | `adc_rixs.analyze`, `amplitudes`, `spectrum` [E] | Coherent electric-dipole scattering through selected neutral core states. Polarizations, elastic and inelastic terms, energy loss or emission grids. |
 | [Adaptive valence EE-ADC(2)](docs/M3_ADC_EE.md) | `adc_ee.solve` [E] | RHF singlets or triplets and spin-conserving UHF, full moments, automatic low-root and degenerate group checks. |
+| [ADC(2) block Lanczos](docs/M3_ADC_LANCZOS.md) | `adc_ee.solve` [E] | Pass `solver='lanczos'` for thick restarts, full reorthogonalization and independent rank checks. |
 | [Spin-resolved ADC(2) counts](docs/M1_UADC_COUNT.md) | `radc_count.audit`, `uadc_count.audit` [E] | Independent rank checks for valence and CVS windows on CPU and GPU, with [core-space controls](docs/M1_RADC_LOWEST.md#core-projections). |
 | [Triplet EE-ADC(2)](docs/M3_RADC_TRIPLET.md) | `radc_triplet.solve` [E] | Spin-projected RHF valence and [core triplets](docs/M3_RADC_TRIPLET_CVS.md) with transition orbitals, state densities, gradients and triplet-to-triplet spectra on CPU and GPU. |
 | [Splitting of degenerate ADC(2) states](docs/M3_ADC_DEGENERATE.md) | `adc_degenerate.kernel` [E] | Energy gradients, dipole and density matrices in an isolated eigenspace, directional limits and two-state axes, RHF or UHF |
@@ -535,6 +537,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CC2 linear response](docs/M3_CC2_RESPONSE.md) | `cc2_response.CC2`, `polarizability`, `c6` [E] | Fixed RHF or UHF orbitals, real, imaginary and damped frequencies on CPU or GPU |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Fixed-orbital CCSD and EOM-CCSD response at real, imaginary and damped frequencies. Static orbital relaxation and C₆ |
 | [DRACO dynamic cavities](docs/M6_DRACO.md) | `draco.attach` [E] | Native analytic EEQ, [spin-resolved CEH](docs/M6_DRACO_OPEN_CEH.md) with xTB or high-precision tblite charges and numerical response and an optional standalone control. External parameter data. |
+| [Native CEH-v2](docs/M6_DRACO_NATIVE_CEH.md) | `ceh.charges` [E] | Spin-resolved charges and nuclear response. Set `charges='native-ceh'` in DRACO for the coupled properties. |
 | [DRACO Hessians and IR](docs/M6_DRACO_HESSIAN.md) | `draco_hessian.analyze`, `.vibrational` [E] | Analytic equilibrium EEQ with iSwiG C-PCM and COSMO, plus explicit mixed and numerical options. [GPU meta-GGA response](docs/M3_RKS_HESSIAN_RESPONSE.md) also covers pressure Hessians. |
 | [Solvent electric response](docs/M3_MOIST_ELECTRIC.md) | `moist_electric.analyze`, `moist_electric.raman` [E] | Static electric derivatives and Raman response for equilibrium MOIST and [EEQ DRACO](docs/M6_DRACO_ELECTRIC.md). |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
@@ -555,9 +558,11 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS and RAS hyperfine gauge corrections](docs/M5_KRAMERS_GAUGE.md) | `kramers.kramers_tensors(si, atoms=[0], gauge_2e=True)` [E] | Opt-in electron-pair contribution from the full transition two-particle density |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Coupled magnetic centers](docs/M3_POLY_ANISO_LOCAL.md) | `aniso_local.Cluster`, `cluster.states()`, `cluster.response()` [E] | Site moments, correlations and exchange derivatives. |
+| [Effective exchange](docs/M3_POLY_ANISO_EXCHANGE.md) | `aniso_exchange.project` [E] | Bilinear and higher-rank projections, with the SOC basis convention identified explicitly. |
 | [Magnetocaloric response](docs/M3_ANISO_MAGNETOCALORIC.md) | `aniso_magnetocaloric.thermodynamics` [E] | Isothermal entropy and adiabatic temperature changes for single crystals and powders. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
+| [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
