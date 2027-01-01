@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('nqr', 'nqr',
+         doc='[I02, I10] Compute single-crystal and powder nuclear quadrupole spectra with weak applied fields.')
 register('aniso_musr', 'aniso_musr',
          doc='[I02, I10] Propagate muon polarization in finite electron and nuclear spin clusters.')
 register('aniso_radical_pair', 'aniso_radical_pair',
@@ -463,6 +465,8 @@ register('adc_degenerate', 'adc_degenerate',
 register('radc_triplet', 'radc_triplet',
          doc='[G12, G15] Valence and core triplet EE-ADC(2), spin transition '
              'densities and relaxed response on CPU and GPU')
+register('adc_rixs_vibronic', 'adc_rixs_vibronic',
+         doc='[G06, G12] Sum coherent vibronic scattering paths for ADC(2) resonant inelastic X-ray spectra.')
 register('adc_rixs', 'adc_rixs',
          doc='[G06, G12] Coherent resonant electric-dipole X-ray scattering '
              'through selected neutral core ADC(2) states on CPU and GPU')
@@ -771,6 +775,8 @@ register('csf_ropt2', 'csf_ropt2',
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
+register('mp2_hyper_raman', 'mp2_hyper_raman',
+         doc='[D04, I12, I13] Compute analytic static MP2 fourth derivatives and polarized hyper-Raman spectra.')
 register('mp2_raman', 'mp2_raman',
          doc='[D04, I12, I13] Compute static Raman spectra and the electric first hyperpolarizability at MP2.')
 register('mp2_vcd', 'mp2_vcd',
