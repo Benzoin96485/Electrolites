@@ -195,8 +195,8 @@ def _six_lines(ground, backend, *, centers=None):
     return expected, light.contrast
 
 
-def nh(backend):
-    """Compare two ground-state tensor sets using identical trial optical parameters."""
+def nh_tensors():
+    """Archived ORCA 7 response and freshly computed ground-triplet NH tensors."""
     import json
     from pyscf import gto, scf
     from benchmarks.aniso_hyperfine_epr import DATA
@@ -220,6 +220,12 @@ def nh(backend):
     a = (first+epr.hyperfine_soc(mf, g_factors=factors).A
          + epr.hyperfine_gauge(mf, g_factors=factors).A)
     ours = build(g, d, a[0], efg_hfc.efg(mf)[0]['V'])
+    return ref, ours
+
+
+def nh(backend):
+    """Compare two ground-state tensor sets using identical trial optical parameters."""
+    ref, ours = nh_tensors()
     print('NH g,D,A and Q', ours)
     f0, c0 = _six_lines(ref, backend)
     f, c = _six_lines(ours, backend)

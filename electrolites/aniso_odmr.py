@@ -78,7 +78,7 @@ class ODMR:
         reset = _scalar(nuclear_reset_per_us, 'nuclear reset', nonnegative=True)
         dephasing = _scalar(dephasing_per_us, 'dephasing', nonnegative=True)
         self._dims = [3*n, 3*n, n]
-        self._dark, self._pump, self._drive, self._blocks, self._trace = generator(
+        self._dark, self._pump, self._drive, self._blocks, self._trace, self._ground_mhz = generator(
             ground, excited, field, _axis(optical_axis), rates, dims, reset, dephasing)
         self._light = np.zeros_like(self._trace)
         e = self._blocks[1]
