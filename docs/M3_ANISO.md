@@ -244,6 +244,11 @@ local moments, response to uniform and site-specific fields, spin
 correlations and exchange gradients. The POLY_ANISO expectation table
 has an empirical 0.01 T probe convention in the tested calculations.
 
+[Effective pair exchange](M3_POLY_ANISO_EXCHANGE.md) resolves the
+bilinear exchange and dipole tensors in specified local frames and
+reconstructs higher-rank terms. The native first-order table has a
+basis dependence that is visible under SOC phase changes.
+
 ## Validation
 
 `python -m pytest -q tests/test_aniso.py` runs 30 tests in about 15 s:
