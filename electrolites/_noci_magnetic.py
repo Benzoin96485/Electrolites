@@ -112,7 +112,7 @@ def _corrections(state, mol, origin, balance, s1, center):
 def zeeman(state, origin, balance):
     """Symmetric metric connection in the retained zero-field CI roots."""
     sys = state._system
-    if np.any(sys.field):
+    if np.any(sys.field) or np.any(sys.qfield):
         raise NotImplementedError('field-dependent magnetic bases require zero electric field')
     mol = mag._anchored(sys.mol, origin)
     h1, s1 = sd._field_matrices(sys, mol, origin, balance)

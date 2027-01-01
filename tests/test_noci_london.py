@@ -122,9 +122,13 @@ def test_guards(state, monkeypatch):
     for option in ({'gauge': 'bad'}, {'balance': 'bad'}):
         with pytest.raises(ValueError, match='rmb'):
             y.zeeman(**option)
-    a = ci.solve(sp.solve(state.mol, light_speed=12., field=[.02, .01, .02]))
-    with pytest.raises(NotImplementedError, match='zero electric'):
-        a.zeeman(**OPTS)
+    for fields in (dict(field=[.02, .01, .02]), dict(qfield=[0., .001, 0., 0., .001, 0.])):
+        other = sp.solve(state.mol, light_speed=12., **fields)
+        a = ci.solve(other)
+        with pytest.raises(NotImplementedError, match='zero electric'):
+            a.zeeman(**OPTS)
+        with pytest.raises(ValueError, match='incompatible'):
+            ci.solve(state, [other])
     monkeypatch.setattr(y._system, 'max_memory', y._system.g.workspace_mb)
     with pytest.raises(MemoryError, match='transition densities'):
         y.zeeman(**OPTS)
