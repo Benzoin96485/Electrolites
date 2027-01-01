@@ -7,6 +7,7 @@ chemist's order. The reference and virtual spaces are both transported.
 from numbers import Integral
 
 import numpy as np
+from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
 from ._population import host, real_array
 
@@ -103,7 +104,17 @@ class _Response:
             from gpu4pyscf.lib.cupy_helper import get_avail_mem
             if required > get_avail_mem():
                 raise MemoryError('insufficient GPU memory for the in-core response')
-        self.h = c.T @ xp.asarray(mf.get_hcore()) @ c
+        # GPU4PySCF 1.8.1 builds the nuclear potential from point charges.
+        # For a transported finite-nucleus reference use the same libcint
+        # nucleus model as the AO derivative integrals. Keep explicit hcore
+        # overrides and verify stationarity below in either case.
+        extended = mol.nucmod or np.any(mol._atm[:, NUC_MOD_OF] != NUC_POINT)
+        if xp is not np and extended and 'get_hcore' not in vars(mf):
+            from pyscf.scf.hf import get_hcore
+            hcore = get_hcore(mol)
+        else:
+            hcore = mf.get_hcore()
+        self.h = c.T @ xp.asarray(hcore) @ c
         self.g = g = _transform(xp.asarray(mol.intor('int2e', aosym='s1')), [c]*4)
         canonical = float(abs(self.h + _fock(g, o, xp)-xp.diag(e)).max())
         if not np.isfinite(canonical) or canonical > 1.e-6:

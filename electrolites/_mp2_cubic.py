@@ -63,13 +63,19 @@ class Cubic(Static):
         self._density(third, [(x, y), (y, x)], multiplicity=3)
         return third
 
-    def _direction(self, u):
+    def _field_densities(self, u):
+        """First through third relaxed responses in the fixed orthonormal frame."""
         xp = self.xp
         x = self.first(xp.einsum('x,xij->ij', u, self.dip), pair=False)
         y = self.second(x, x, pair=False)
         r = self._third(x, y)
         d = r.relaxed+_comm(r.z, self.full)
         d += _transport(_comm, self.full, x.relaxed, y.relaxed, -x.z, -y.z)
+        return x, y, r, d
+
+    def _direction(self, u):
+        xp = self.xp
+        x, y, r, d = self._field_densities(u)
         moments = -xp.einsum('xij,yij->yx', self.dip, xp.stack([x.d, y.d, d]))
         if not self.nuclear:
             return moments, None
