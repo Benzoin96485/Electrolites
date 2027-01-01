@@ -183,6 +183,17 @@ def _shifted(a, f, tiles, shifts, width, *, residual_block=None):
     return result, residual, solution
 
 
+def _intensity(t, xp, pol, angle_deg, orientational_average):
+    """Polarization-resolved squared norms of ordered scattering tensors."""
+    flat = t.reshape(*t.shape[:2], 9)
+    if angle_deg is not None or (pol is not None and orientational_average):
+        flat = flat @ xp.asarray(adc_rixs._average(pol, angle_deg)).T
+    elif pol is not None:
+        p = xp.asarray(pol)
+        flat = (p[1].conj() @ t @ p[0])[:, :, None]
+    return (abs(flat)**2).sum(axis=2)
+
+
 @dataclass
 class Response:
     """Host RIXS tensor [incident, final, outgoing, incoming] in atomic units.
@@ -232,13 +243,7 @@ class Response:
         sizes = np.array(list(map(len, self.final_groups[k:])))
         widths = adc_rixs._width(fwhm_ev, np.cumsum(sizes)-sizes, sizes, 'fwhm_ev')
         t = xp.asarray(self.tensor[:, k:])
-        flat = t.reshape(*t.shape[:2], 9)
-        if angle_deg is not None or (pol is not None and orientational_average):
-            flat = flat @ xp.asarray(adc_rixs._average(pol, angle_deg)).T
-        elif pol is not None:
-            p = xp.asarray(pol)
-            flat = (p[1].conj() @ t @ p[0])[:, :, None]
-        intensity = (abs(flat)**2).sum(axis=2)
+        intensity = _intensity(t, xp, pol, angle_deg, orientational_average)
         x, y = xp.asarray(opts['x']), xp.asarray(opts['y'])
         out = xp.zeros((len(x), len(y)))
         for i in range(0, len(widths), block_size):
