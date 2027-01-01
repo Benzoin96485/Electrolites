@@ -268,6 +268,15 @@ class Result:
         return kernel(self, frequency, damping=damping, negative=negative, origin=origin,
                       density=density, fixed_axis=fixed_axis, max_memory=max_memory)
 
+    def magnetic_response(self, frequency=0., *, atoms=None, damping=0., negative=True,
+                          origin=None, magnetization='charge', density=False,
+                          fixed_axis=False, max_memory=None):
+        """Common-gauge magnetizability and nuclear shielding in fixed RKB."""
+        from .spinor_magnetic_response import kernel
+        return kernel(self, frequency, atoms=atoms, damping=damping, negative=negative,
+                      origin=origin, magnetization=magnetization, density=density,
+                      fixed_axis=fixed_axis, max_memory=max_memory)
+
     def velocity(self, frequency=0., *, damping=0., negative=True, origin=None, current='dirac',
                  regularize=True, density=False, fixed_axis=False, max_memory=None):
         """Electric response to c alpha or a projected commutator current."""

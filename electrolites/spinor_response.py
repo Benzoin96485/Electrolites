@@ -163,11 +163,10 @@ def _density(rot, w):
     return rot.v @ x @ adjoint(rot.o) + rot.o @ y.swapaxes(1, 2) @ adjoint(rot.v)
 
 
-def _prepare(state, negative, origin, max_memory, output):
-    """Share the Jacobian, electric operators and workspace checks."""
+def _jacobian(state, negative, max_memory, output):
+    """Converged rotations, dense workspace check and real orbital Hessian."""
     sys = state._system
     xp, k, m = sys.xp, sys.nelec, sys.m
-    origin = sys.origin if origin is None else fixed._vector(origin, 'origin')
     budget = sys.max_memory if max_memory is None else fixed._positive(max_memory, 'max_memory')
     dim = 2*((1+negative)*m-k)*k
     reserve = output+16*(3*dim**2+48*dim+96*m*m)
@@ -177,7 +176,14 @@ def _prepare(state, negative, origin, max_memory, output):
         h, symmetry = rot.hessian(block)
     else:
         h, symmetry = xp.empty((0, 0)), 0.
-    return rot, stationarity, h, symmetry, _electric(sys, origin)
+    return rot, stationarity, h, symmetry
+
+
+def _prepare(state, negative, origin, max_memory, output):
+    """Share the Jacobian, electric operators and workspace checks."""
+    sys = state._system
+    origin = sys.origin if origin is None else fixed._vector(origin, 'origin')
+    return (*_jacobian(state, negative, max_memory, output), _electric(sys, origin))
 
 
 def kernel(state, frequency=0., *, damping=0., negative=True, origin=None, density=False,
