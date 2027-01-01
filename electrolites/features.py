@@ -316,6 +316,8 @@ register('aniso_local', 'aniso_local',
          doc='[I10] Local moments, exchange derivatives and intersite thermal response.')
 register('spinor_efg', 'spinor_efg',
          doc='[B02, I02, I08] Four-component field-gradient, contact and quadrupole derivatives.')
+register('displacement_motion', 'displacement_motion',
+         doc='[J01, I13, B02] Differentiate molecular electron populations across fixed and moving planes.')
 register('spinor_displacement', 'spinor_displacement',
          doc='[B02, I11, J01] Integrate Dirac densities and complex electric response over parallel half-spaces.')
 register('spinor_multipole', 'spinor_multipole',

@@ -577,6 +577,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA fragment populations](docs/M3_EDA_CHANNELS.md) | `eda_channels.analyze` [E] | Resolve spin, orbital, Pauli and MP2 changes on two or more fragments. |
 | [Counterpoise angular grids](docs/M3_EDA_GHOST_GRID.md) | `eda_nocv.refine_grid` [E] | Keep the full angular rule on selected elements, including their ghost centers. |
 | [Directional charge displacement](docs/M3_EDA_DISPLACEMENT.md) | `eda_displacement.analyze` [E] | Calculate the charge moved across arbitrary planes and locate fragment density crossings. |
+| [Vibrational charge displacement](docs/M3_DISPLACEMENT_MOTION.md) | `displacement_motion.kernel` [E] | Follow a bond, a moving fractional cutoff or a general plane with SCF and four-component responses. |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CC3 and CCSDT-1a, -1b, -2, -3 and -4](docs/M6_APPROX_GRAD.md) | `projected_grad.kernel(calc)`, `integral_derivatives` [E] | Analytic gradients and relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and CUDA. The two-electron derivatives need not obey density contraction identities. |
 | [CISDT, CCSDT and CCSDTQ ground-state derivatives](docs/M6_PROJECTED_GRAD.md) | `projected_grad.kernel(calc)`, `make_rdm12s` [E] | Analytic nuclear gradients, relaxed AO densities and dipoles, fixed-orbital spin 1- and 2-RDMs. RHF, UHF and high-spin ROHF |

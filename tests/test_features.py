@@ -261,6 +261,7 @@ drivers = {
     'aniso_cw_epr': 'spectrum',
     'aniso_local': 'Cluster',
     'spinor_efg': 'gradients',
+    'displacement_motion': 'kernel',
     'spinor_displacement': 'kernel',
     'spinor_multipole': 'kernel',
     'aniso_data': 'fit',
