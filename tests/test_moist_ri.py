@@ -302,3 +302,16 @@ def test_geometry_scanner_keeps_parent_fit():
     assert wet.with_df.mol is wet.mol
     assert wet.with_solvent._ri_fit is parent
     np.testing.assert_allclose(parent.aux.atom_coords(), wet.mol.atom_coords(), atol=1.e-12)
+
+
+def test_gsolv_uses_separate_gas_and_solution_fits():
+    case = ref.CASES['cpcm']
+    source = ref.reference(case)
+    report = moist.gsolv(source, esp='ri', **ref.settings(case))
+    gas, wet = report['gas'], report['solution']
+    assert len({id(obj.with_df) for obj in (source, gas, wet)}) == 3
+    assert abs(report['e_solution']+75.9712780325) < 1.e-8
+    assert abs(report['dgsolv']-report['polarization']-report['model']) < 1.e-12
+    wet.reset(shifted(wet.mol, .02))
+    assert gas.with_df.mol is source.with_df.mol is source.mol
+    assert wet.with_df.mol is wet.mol

@@ -1193,8 +1193,15 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
             raise RuntimeError('geometry not converged')
         return run(m.reset(mol))
 
-    solution = attach(mf.copy(), method, eps, **settings)
-    gas = run(mf.copy())
+    def clone(m):
+        obj = m.copy()
+        if getattr(m, 'only_dfj', False):
+            # Geometry relaxation resets the auxiliary basis with the molecule.
+            obj.with_df = copy(m.with_df)
+        return obj
+
+    solution = attach(clone(mf), method, eps, **settings)
+    gas = run(clone(mf))
     if optimize:
         gas = relax(gas)
         solution.reset(gas.mol)
@@ -1203,7 +1210,7 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
     if optimize:
         solution = relax(solution)
         # The gas-phase energy at the geometry in solution.
-        moved = run(gas.copy().reset(solution.mol), solution.make_rdm1())
+        moved = run(clone(gas).reset(solution.mol), solution.make_rdm1())
         relaxation = float(moved.e_tot-gas.e_tot)
     model = float(solution.scf_summary['e_solvent'])
     total = float(solution.e_tot-gas.e_tot)
