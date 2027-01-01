@@ -209,9 +209,10 @@ python -m pytest -q tests/test_moist_ri_gpu.py
 Across 30 CPU comparisons the maximum absolute deviations are
 9.69e−11 Eh in total energy, 6.98e−12 Eh in medium energy,
 4.11e−10 Eh/bohr in the reported gradient and 1.09e−9 in the density.
-One-to-one matching by Cartesian distance covers 6,801 of 6,819
-surface rows. PySCF's iSwiG screening loses three points per table
-of area at most 2e−9 bohr². On the matched rows the largest potential,
+One-to-one matching by Cartesian distance covers all 6,819 surface
+rows. The six iSwiG cases explicitly select the [native switch
+cutoff](M3_MOIST_ISWIG.md) of 1e−10. This restores three points per
+table of area at most 2e−9 bohr². The largest potential,
 energy weight and separate apparent charge differences are 7.08e−10,
 5.17e−10 and 5.00e−10.
 
