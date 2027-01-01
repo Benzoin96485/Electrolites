@@ -241,3 +241,34 @@ def test_charged_slic_static_potential():
     assert medium['energy']-base['energy'] == pytest.approx(mol.charge*.07, abs=1.e-13)
     for key in ('fock', 'gradient', 'fock1', 'hessian'):
         np.testing.assert_allclose(medium[key], base[key], atol=1.e-11, rtol=0.)
+
+
+@pytest.mark.parametrize('cavity', ['ISODENSITY', 'DROP', 'ISWIG'])
+def test_solvent_hess(cavity):
+    """The PCM-style call holds the AO density fixed and includes no SCF terms."""
+    from electrolites import isodensity_hessian as iso
+    from electrolites._equilibrium_hessian import _differentiate
+
+    mol = molecule()
+    dm = scf.RHF(mol).run().make_rdm1()
+    blocks = np.stack((.4*dm, .6*dm))
+    s = moist.Continuum(mol, 'IEF-PCM', 20., cavity=cavity, lebedev_order=7)
+    actual = s.hess(blocks)
+    assert s.model is None and actual.shape == (3, 3, 3, 3)
+    driver = iso if s.follows_density else hess
+    expected = driver.fixed_derivatives(dm, solvent=s)['hessian']
+    np.testing.assert_allclose(actual, expected, atol=1.e-11, rtol=0.)
+
+    def gradient(m, *args):
+        obj = moist.Continuum(m, **s.settings())
+        obj.kernel(dm)
+        return obj.grad(dm)
+
+    numerical = _differentiate(mol, gradient, .0001, 2).reshape(3, 3, 3, 3)
+    np.testing.assert_allclose(actual, numerical.transpose(0, 2, 1, 3), atol=2.e-6, rtol=0.)
+    s.frozen = True
+    with pytest.raises(NotImplementedError, match='equilibrium'):
+        s.hess(dm)
+    s.radii = np.ones(mol.natm)
+    with pytest.raises(NotImplementedError, match='per-atom radii'):
+        s.hess(dm)

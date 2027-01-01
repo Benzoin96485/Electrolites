@@ -100,6 +100,11 @@ def read(path=DATA):
 def _job(case, directory, exe, k=0, step=None):
     inp = case.deck(k, step)
     path = directory/(f'full{step}' if step else f'point{k:+d}')
+    return _measurement(case, path, inp, exe, k, step)
+
+
+def _measurement(case, path, inp, exe, k=0, step=None):
+    """Read an EnGrad or NumFreq calculation with a known model and geometry."""
     out = _prepare(path, inp, exe)
     echo = re.findall(r'^\| *\d+> (.*)$', out, flags=re.M)
     if echo[:-1] != inp.splitlines():

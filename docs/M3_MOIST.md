@@ -132,6 +132,8 @@ comparisons. [Fixed-radius Hessians](M3_MOIST_HESSIAN.md) support both sources.
   regular projections, [mixed-source NLE Hessians](M3_NLE_SOURCE.md)
   for fixed radii and regular isodensity contours, and
   [DRACO Hessians](M6_DRACO_HESSIAN.md) in the ranges described there.
+- [Static polarizability, first hyperpolarizability and analytic Raman
+  tensors](M3_MOIST_ELECTRIC.md) on regular fixed-radius cavities.
 - GPU4PySCF objects. C-PCM, COSMO, IEF-PCM, SS(V)PE, LPB and NLE run their
   matrices and, for the default NLE source, their integrals on the GPU.
   DPCM, SLIC and mixed-source NLE take the integrals from the CPU.

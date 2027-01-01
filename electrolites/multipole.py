@@ -271,6 +271,14 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
     supply third derivatives in the density, gradient and (for MGGA) tau.
     """
     xp = _reference(mf, tol, max_cycle, allow_single=True)
+    kind = _cubic_kind(mf, block_size)
+    with mf.mol.with_common_orig(_origin(mf, origin)):
+        r = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
+    response = static_response(mf, r, xp, tol, max_cycle)
+    return -_third(mf, response, kind, xp, block_size)
+
+
+def _cubic_kind(mf, block_size):
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
@@ -280,9 +288,16 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
                 (kind == 'MGGA' and libxc.needs_laplacian(mf.xc))):
             raise NotImplementedError('requires density, gradient and tau only')
         mf._numint.libxc.test_deriv_order(mf.xc, 3, raise_error=True)
-    with mf.mol.with_common_orig(_origin(mf, origin)):
-        r = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
-    response = static_response(mf, r, xp, tol, max_cycle)
+    return kind
+
+
+def _third(mf, response, kind, xp, block_size):
+    """Static cubic energy on the linear orbital path, including k_xc.
+
+    The first-order Fock matrices can include an induced potential.
+    A nonlinear medium additionally contributes its own cubic term.
+    """
+    r = response['int_r']
     v1 = response['v1']
     e3 = xp.zeros((3, 3, 3))
     for u, o, v, f in zip(response['us'], response['co'], response['cv'], v1):
@@ -298,4 +313,4 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
         e3 += _kxc_term(mf, response, kind, xp, block_size)
     if not bool(xp.isfinite(e3).all()):
         raise RuntimeError('nonfinite first hyperpolarizability')
-    return host(-e3)
+    return host(e3)
