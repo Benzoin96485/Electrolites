@@ -5059,3 +5059,50 @@ three-axis averages reproduce both columns within 2e−7 relative across
 finds different spin-feedback behavior in the zero- and finite-field
 columns. For TINT requests of 3, 5 and 7 temperatures, headings say
 4, 6 and 8 respectively and the tables have the requested row counts.
+
+## SINGLE_ANISO experimental temperatures and fields
+
+[Six CoH₂ inputs](M3_ANISO_DATA.md#input-and-output-diagnostics) with
+NCUT 40 were run through both ORCA 7.0.0 and its standalone
+`otool_single_aniso`. Both routes gave the same response and deviation
+tables. TEXP and HEXP override TINT and HINT as documented. The actual
+nonuniform grids are used despite the equal-spacing description.
+The printed deviations match the root mean square errors, computed
+separately for χT, χ and each magnetization isotherm.
+
+- The [manual's TEXP example](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/single_aniso.html)
+  includes 0 K. With nonzero observed χT there, the calculated row
+  uses 0.000100 K and both the experimental χ and `ST.DEV.CHI` read
+  `Infinity`. Both executions exit 0 and print completion markers.
+- HEXP maps 0 T to 0.000100 T in the moment and deviation calculation,
+  but preserves 0.00001 T. A requested −0.35 T is present in the generated
+  input and evaluated at +0.35 T. The [data API](M3_ANISO_DATA.md)
+  uses positive temperatures and signed fields, including exact zero.
+  Its weighted joint fit is a separate method.
+
+## SINGLE_ANISO Zeeman cutoffs and XFIE
+
+The [cutoff controls](M3_ANISO_ZEEMAN.md#state-counts-and-priority) pair
+12 complete ORCA 7.0.0 runs with the standalone utility. Magnetization
+tables and initial and final state counts match between the two routes.
+The CoH₂ electronic data are identical across these inputs.
+
+- The manual's ERAT 0.5 example describes half the states. CoH₂ and
+  CoCl₄²⁻ retain 28 of 40. The observed cutoff follows a fraction of
+  the energy span. Unspecified ENCU for CoH₂ at up to 11.7 K and 5.6 T
+  matches explicit 15,25 (two states). The documented 100,100 selects
+  ten. The NCUT > ENCU > ERAT priority is confirmed.
+- NCUT 1 can split a Kramers pair and yield a negative powder moment at
+  positive field. At +0.125 T and 4.5 K, CoH₂ gives −1.31556 μB with
+  one state and +0.19227 μB with both. Electrolites expands split pairs.
+- [Adding XFIE 3 to NCUT 2](M3_ANISO_ZEEMAN.md#interaction-with-xfie)
+  leaves the initial count at two but changes the magnetization count
+  to 40. The table agrees with NCUT 40 while its label still describes
+  an approximate correction. ERAT 0.5 and the unspecified cutoff show
+  the same effect. Compare using the final count.
+
+The [virtual-state diagnostic](M3_ANISO_ZEEMAN.md#virtual-state-diagnostic)
+reproduces the separated-block controls within 9.02e−7 μB on matched
+angular grids. The [thermal correction and full-space checks](M3_ANISO_ZEEMAN.md#physical-accuracy-and-numerical-agreement)
+show that the virtual approximation can miss 0.0203 μB at 300 K with
+two retained CoH₂ states. These tests use one ensemble with zJ = 0.

@@ -172,6 +172,11 @@ and the magnetization-to-field ratio. It separates a single bias
 direction, a powder and the three-axis mean found in the ORCA 7
 XFIE output. The fixed-bias trace from `chi_t` is distinct at finite field.
 
+[Partial Zeeman diagonalization](M3_ANISO_ZEEMAN.md) restricts the exact
+block with NCUT, ENCU or ERAT, completes boundary multiplets and gives
+both thermal and virtual-state corrections. Check convergence against
+full diagonalization, especially for a small gap or occupied higher states.
+
 ### Blocking barrier
 
 `blocking_barrier` diagonalizes $`\mu_Z`$ in each listed multiplet and returns
@@ -216,6 +221,10 @@ H=\sum_iH_i-\sum_{ij}\mathbf S_i\cdot\mathbf J_{ij}\cdot\mathbf S_j
 - `fit_lines` fits one J per group, and optionally $`zJ`$, to zero-field
   $`\chi T`$. It is a local least-squares fit. Several signs of J can fit similar
   data, so give several guesses.
+- [Magnetometry data](M3_ANISO_DATA.md) support nonuniform temperature
+  and field grids and joint weighted fits of susceptibility and magnetization.
+  Use `aniso_data.fit_lines` to include finite-field isotherms or
+  `aniso_data.fit` for a custom model.
 
 ## Validation
 
@@ -332,9 +341,11 @@ and run `python -m benchmarks.aniso --ito DIR` from the repository root.
   exchange beyond bilinear products of local vector operators.
 - The local states of a cluster do not respond to the neighbors. For orbital
   momenta give each center its own origin.
-- Plotting and fits to magnetization data are outside this module.
-- Not tested: complete lanthanide complexes with ligands, more than three
-  centers, large product spaces (24 states in the tests), and comparison with experiment.
+- Plotting is outside this module.
+- The tests omit complete lanthanide complexes with ligands, more than three
+  centers or large product spaces (24 states in the tests). The
+  [Cu–Ni teaching example](M3_ANISO_DATA.md)
+  has no claim of experimental provenance.
 
 ## Sources
 

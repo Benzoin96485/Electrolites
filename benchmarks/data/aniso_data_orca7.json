@@ -1,0 +1,272 @@
+{
+  "sha256": "b27359d96c33ba72ede08326960a2c09edab386734ba1b4e47028371104e7c7f",
+  "cases": {
+    "positive": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 3.7, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H 0.125, 0.35, 1.40, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        3.7,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.86657673,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        0.125,
+        0.35,
+        1.4,
+        5.6
+      ],
+      "moment": [
+        [
+          0.1922724505,
+          0.5307770913,
+          1.7410258534,
+          2.7520841167
+        ],
+        [
+          0.0753474286,
+          0.2105306954,
+          0.813323436,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99923107664909,
+        0.04083736537591,
+        0.1973164147,
+        0.1292569132
+      ],
+      "grid_ignored": []
+    },
+    "co": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 3.7, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H 0.00, 0.35, 1.40, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        3.7,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.86657673,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        0.0001,
+        0.35,
+        1.4,
+        5.6
+      ],
+      "moment": [
+        [
+          0.0001541425,
+          0.5307770913,
+          1.7410258534,
+          2.7520841167
+        ],
+        [
+          6.02966e-05,
+          0.2105306954,
+          0.813323436,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99923107664909,
+        0.04083736537591,
+        0.1731466924,
+        0.1247058408
+      ],
+      "grid_ignored": []
+    },
+    "both": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 3.7, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H 0.00, 0.35, 1.40, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  TINT 9., 37., 3\n  HINT 0., 1., 3\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        3.7,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.86657673,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        0.0001,
+        0.35,
+        1.4,
+        5.6
+      ],
+      "moment": [
+        [
+          0.0001541425,
+          0.5307770913,
+          1.7410258534,
+          2.7520841167
+        ],
+        [
+          6.02966e-05,
+          0.2105306954,
+          0.813323436,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99923107664909,
+        0.04083736537591,
+        0.1731466924,
+        0.1247058408
+      ],
+      "grid_ignored": [
+        "TINT",
+        "HINT"
+      ]
+    },
+    "signed": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 3.7, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H -0.35, 0.00, 1.40, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        3.7,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.86657673,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        0.35,
+        0.0001,
+        1.4,
+        5.6
+      ],
+      "moment": [
+        [
+          0.5307770913,
+          0.0001541425,
+          1.7410258534,
+          2.7520841167
+        ],
+        [
+          0.2105306954,
+          6.02966e-05,
+          0.813323436,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99923107664909,
+        0.04083736537591,
+        0.4430914934,
+        0.2027897931
+      ],
+      "grid_ignored": []
+    },
+    "tiny": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 3.7, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H 0.00001, 0.00008, 0.00010, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        3.7,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.86657673,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        1e-05,
+        8e-05,
+        0.0001,
+        5.6
+      ],
+      "moment": [
+        [
+          1.54144e-05,
+          0.000123314,
+          0.0001541425,
+          2.7520841167
+        ],
+        [
+          6.0298e-06,
+          4.82373e-05,
+          6.02966e-05,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99923107664909,
+        0.04083736537591,
+        0.7721571403,
+        0.3182040362
+      ],
+      "grid_ignored": []
+    },
+    "zeroT": {
+      "input": "! def2-SVP TightSCF NoRI NoSym\n%maxcore 2000\n%casscf\n nel 7\n norb 5\n mult 4\n nroots 10\n maxiter 120\n rel\n  dosoc true\n end\n aniso\n  doaniso true\n  MLTP 8\n  TEXP_temp 0.0, 7.3, 15.9, 43.8, 157.\n  TEXP_chiT 3.62, 3.49, 3.85, 3.22, 2.84\n  HEXP_temp 4.5, 11.7\n  HEXP_H 0.20, 0.35, 1.40, 5.60\n  HEXP_M[0]= 0.003, 0.63, 1.41, 2.73\n  HEXP_M[1]= 0.007, 0.25, 0.58, 2.33\n  NCUT 40\n  DoPLOT false\n end\nend\n*xyz 0 4\nCo 0 0 0\nH .2 .1 1.71\nH -.4 1.82 -.63\n*\n",
+      "temperature": [
+        0.0001,
+        7.3,
+        15.9,
+        43.8,
+        157.0
+      ],
+      "chi_t": [
+        3.83263086,
+        3.89960603,
+        3.97850931,
+        4.23062078,
+        4.77025064
+      ],
+      "field": [
+        0.2,
+        0.35,
+        1.4,
+        5.6
+      ],
+      "moment": [
+        [
+          0.3066315687,
+          0.5307770913,
+          1.7410258534,
+          2.7520841167
+        ],
+        [
+          0.1204981312,
+          0.2105306954,
+          0.813323436,
+          2.2515119395
+        ]
+      ],
+      "deviations": [
+        0.99766983749272,
+        "Infinity",
+        0.2302732828,
+        0.1369670154
+      ],
+      "grid_ignored": []
+    }
+  }
+}
