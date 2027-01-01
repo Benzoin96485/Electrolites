@@ -35,6 +35,8 @@ These are numerical controls for a fixed geometry and basis. They do
 not estimate the error relative to a measured edge. The ground and
 excited states preserve spin projection. The UHF calculation can have
 [spin contamination in both states](https://arxiv.org/pdf/2403.06241#page=3).
+Use [`uadc_spin.analyze`](M3_UADC_SPIN.md) to obtain spin-square
+matrices and their invariant principal values in a complete window.
 For pure singlets or triplets at a closed-shell reference use the
 [restricted CVS windows](M3_ADC_CVS_SOC.md).
 

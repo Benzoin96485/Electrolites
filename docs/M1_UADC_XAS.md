@@ -7,6 +7,8 @@ transition densities. The same roots can be used for polarized
 absorption spectra, atomic populations and natural transition orbitals.
 For independently counted neutral core roots on CPU and CUDA, use
 [`adc_ee.solve`](M3_UADC_CVS_EE_WINDOW.md) with the same selectors.
+Pass a checked result to [`uadc_spin.analyze`](M3_UADC_SPIN.md)
+for spin-square diagnostics of complete groups.
 For [analytic gradients](M3_UADC_GRAD.md), choose explicitly whether
 the MP2 reference includes the selected core pairs.
 For a closed-shell RHF reference, [CVS-EE-RADC(2)](M1_RADC_CVS.md)

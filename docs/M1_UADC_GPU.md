@@ -66,7 +66,9 @@ is the attachment energy $E(N+1)-E(N)$.
   The state densities are unrelaxed.
 - `reference_s2` is the UHF determinant value, including the frozen core.
   `get_spin_square()` for EE returns the ADC expectation and two electron
-  counts per root. IP and EA report the spin of the removed or attached
+  counts per root. [Spin-square matrices](M3_UADC_SPIN.md) also
+  resolve mixtures inside a complete neutral multiplet.
+  IP and EA report the spin of the removed or attached
   electron in `spin_channels`. This determines the change in $M_s$.
   Total spin can be contaminated. There is no charged-state $S^2$ routine.
 
