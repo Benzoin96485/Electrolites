@@ -82,21 +82,24 @@ def _term(c, sign, rows, i, a, b, pos, select, vj, oj):
     c[rows, :, a] -= sign*oj[b, i][:, select]
 
 
-def _neutral(es, eris, occupied, virtual, core, both, triplet, size, xp):
+def _neutral(es, eris, occupied, virtual, core, both, triplet, size, xp, *, valence=False):
     """Expose the same spin-orbital rows to the inertia count and resolvent."""
-    for c, d, _ in _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp):
+    args = (es, eris, occupied, virtual, core, both, triplet, size, xp)
+    for c, d, _ in _neutral_rows(*args, valence=valence):
         yield c, c, d, None
 
 
-def _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp):
+def _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp, *, valence=False):
     """Stream orthonormal EE rows. Retain selected core holes for CVS.
 
+    For valence propagation in the same reference allow only holes
+    outside the supplied core mask in both singles and doubles.
     For spin odd, retain the alpha-alpha row of each like-spin orbit
     and one of (ijab, jiba) in the mixed block. Taking the difference
     of the two singles legs then accounts for both sqrt(2) factors.
     """
     o, v = es._nocc, es._nvir
-    keep = [np.arange(n) if core is None else np.flatnonzero(core[s])
+    keep = [np.arange(n) if core is None else np.flatnonzero(core[s] != valence)
             for s, n in enumerate(o)]
     slot = [np.full(n, -1, dtype=int) for n in o]
     for pos, ids in zip(slot, keep):
@@ -120,7 +123,9 @@ def _neutral_rows(es, eris, occupied, virtual, core, both, triplet, size, xp):
                     continue
                 if core is not None:
                     count = int(core[s][i]) + int(core[u][j])
-                    if count == 0 or (count == 2 and not both):
+                    if valence and count:
+                        continue
+                    if not valence and (count == 0 or (count == 2 and not both)):
                         continue
                 if vi is None:
                     vi = _ovvv(es, eris, s, u, i, xp)
