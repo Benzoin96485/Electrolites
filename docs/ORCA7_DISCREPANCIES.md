@@ -5326,3 +5326,37 @@ ExtremeSCF reduces the native orbital gradient from 2.92×10⁻⁶ to
 9.98×10⁻¹⁰ and gives 1.108995958000 e. CuCl₂ is a control for the same
 protocol. This supports a combination of SCF stopping and output rounding.
 The AO population formula remains unchanged.
+
+## CHELPG exclusions and dipole constraints
+
+The [population manual, section 5.1.8](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/population.html)
+notes the limited BW radii. With a He spectator and a single-primitive
+basis on each site, the 100 probes from K to Og all gave precisely the
+same 58,492 grid indices as excluding He alone. A point 0.10731827 Å
+from the second center was accepted in each case. This bounds any
+effective second radius from above for this test. It cannot distinguish a
+very small radius from no exclusion. [The probes](../benchmarks/chelpg_radii.py)
+cover both options and all 118 elements. The default `COSMO` selection
+agreed with the CPCM radius table, including sites at which the MOIST
+COSMO radii differ.
+
+A separate check uses only `calc.property.txt` from the [molecular
+inputs](../benchmarks/chelpg_orca.py). With `Dipole true`, multiply the full
+precision CHELPG charges by the printed Cartesian coordinates in bohr
+and subtract the SCF total dipole. For neutral molecules the dipole is
+origin independent up to the small charge-sum errors shown here.
+
+| Input | Sum of native charges (e) | Largest native moment residual (au) |
+|---|---:|---:|
+| water-dip | −1.67e−16 | 1.75e−13 |
+| oh-dip | 5.70e−10 | 1.15e−7 |
+| hi-dip | −2.31e−8 | 5.21e−8 |
+| nacl-dip | 1.54e−8 | 3.37e−8 |
+
+For OH, 1.15e−7 divided by the 0.97 Å z separation in bohr corresponds
+to about 6.3e−8 e. This accounts for the scale of the largest charge
+difference with a nullspace fit at a matched electronic state.
+The native linear molecule equations are redundant. These observations
+do not identify a particular solver or internal tolerance. A different
+effect on OH without dipole constraints is traced to degenerate π
+occupations in the [state comparison](M3_CHELPG.md).
