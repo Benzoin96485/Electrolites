@@ -745,6 +745,56 @@ class Center:
     position: np.ndarray | None = None
     exchange: np.ndarray | None = None
 
+    def rotated(self, matrix, *, origin=(0., 0., 0.)):
+        """Image under an active orthogonal operation about origin (bohr).
+
+        Position is a polar vector. Spin, orbital and custom exchange
+        operators transform as axial vectors. The SOC state basis is kept.
+        """
+        if np.iscomplexobj(matrix):
+            raise ValueError('symmetry matrices must be real')
+        r = _rotation(matrix, improper=True)
+        origin = _position(origin)
+        pos = None if self.position is None else origin + r @ (_position(self.position)-origin)
+        q = self.exchange
+        if q is not None:
+            q = np.einsum('ab,bij->aij', np.linalg.det(r)*r, _vector(q, self.nstates, 'exchange'))
+        return Center(self.model.rotated(r), self.nstates, pos, q)
+
+
+def _position(value):
+    v = np.asarray(value)
+    if v.shape != (3,) or v.dtype.kind not in 'fiu' or not np.isfinite(v).all():
+        raise ValueError('positions must be finite real 3-vectors in bohr')
+    return v.astype(float)
+
+
+def symmetry_centers(representatives, operations, *, origin=(0., 0., 0.), convention='active'):
+    """Expand inequivalent centers, in type order then operation order.
+
+    Give one sequence of orthogonal matrices per representative, including
+    identity if the original center is wanted. Active matrices apply to
+    column coordinates. With convention='poly_aniso', supply the rows
+    of each SYMM record as printed (row-vector convention in ORCA 7.0.0).
+    See docs/M3_POLY_ANISO_SYMMETRY.md for COOR and pair selection.
+    """
+    reps, ops = tuple(representatives), tuple(operations)
+    if not reps or len(reps) != len(ops):
+        raise ValueError('give one operation list per inequivalent center')
+    if convention not in ('active', 'poly_aniso'):
+        raise ValueError("convention must be 'active' or 'poly_aniso'")
+    centers = []
+    for center, matrices in zip(reps, ops):
+        group = tuple(matrices)
+        if not group:
+            raise ValueError('each representative needs at least one operation')
+        if np.shape(group) == (3, 3):
+            group = (group,)
+        for matrix in group:
+            r = matrix if convention == 'active' else np.asarray(matrix).T
+            centers.append(center.rotated(r, origin=origin))
+    return tuple(centers)
+
 
 def exchange_tensor(isotropic=0., *, diagonal=None, dm=None, ising=None):
     """3x3 J of H = -S1.J.S2, in cm^-1.
@@ -793,14 +843,39 @@ def _dipolar_tensor(left, right):
     """Lab tensor of +A_i.T D A_j in cm^-1, A = L + g_e S."""
     if left.position is None or right.position is None:
         raise ValueError('dipolar coupling needs the center positions in bohr')
-    a, b = np.asarray(left.position), np.asarray(right.position)
-    if any(v.shape != (3,) or v.dtype.kind not in 'fiu' or not np.isfinite(v).all() for v in (a, b)):
-        raise ValueError('positions must be distinct finite 3-vectors')
-    r = a.astype(float) - b.astype(float)
+    r = _position(left.position) - _position(right.position)
     d = np.linalg.norm(r)
     if not np.isfinite(d) or d < 1e-6:
         raise ValueError('positions must be distinct finite 3-vectors')
     return DIPOLAR / d**3 * (np.eye(3) - 3*np.outer(r, r)/d**2)
+
+
+def _check_pair(i, j, n, seen, name):
+    if (not all(isinstance(k, (int, np.integer)) and not isinstance(k, bool)
+                and 0 <= k < n for k in (i, j))
+            or i == j or frozenset((i, j)) in seen):
+        raise ValueError(f'{name} needs unique pairs of different center indices')
+    seen.add(frozenset((i, j)))
+
+
+def _dipolar_pairs(dipolar, exchange_pairs, n):
+    """Materialize the requested pairs once, also for repeated fit calls."""
+    if dipolar is None:
+        return ()
+    if isinstance(dipolar, (bool, np.bool_)):
+        return tuple((i, j) for j in range(n) for i in range(j)) if dipolar else ()
+    if isinstance(dipolar, str):
+        if dipolar != 'exchange':
+            raise ValueError("dipolar must be a bool, 'exchange' or a list of pairs")
+        dipolar = exchange_pairs
+    try:
+        pairs = tuple((i, j) for i, j in dipolar)
+    except (ValueError, TypeError) as exc:
+        raise ValueError('dipolar needs a list of center pairs') from exc
+    seen = set()
+    for i, j in pairs:
+        _check_pair(i, j, n, seen, 'dipolar')
+    return pairs
 
 
 def _product_hamiltonian(centers, exchange, dipolar, max_states):
@@ -822,18 +897,14 @@ def _product_hamiltonian(centers, exchange, dipolar, max_states):
         two = np.einsum('xy,xik,yjl->ijkl', tensor, a, b)
         return _embed(two.reshape(dims[i]*dims[j], -1), [i, j], dims)
 
-    seen = set()
+    seen, edges = set(), []
     for i, j, value in exchange:
-        if (not all(isinstance(x, (int, np.integer)) and 0 <= x < len(centers)
-                    for x in (i, j)) or i == j or frozenset((i, j)) in seen):
-            raise ValueError('exchange needs unique pairs of different center indices')
-        seen.add(frozenset((i, j)))
+        _check_pair(i, j, len(centers), seen, 'exchange')
+        edges.append((i, j))
         h -= pair(i, j, ops[i], _tensor(value), ops[j])
-    if dipolar:
-        for j in range(len(centers)):
-            for i in range(j):
-                t = _dipolar_tensor(centers[i], centers[j])
-                h += pair(i, j, local[i].moment, t, local[j].moment)
+    for i, j in _dipolar_pairs(dipolar, edges, len(centers)):
+        t = _dipolar_tensor(centers[i], centers[j])
+        h += pair(i, j, local[i].moment, t, local[j].moment)
     return centers, local, ops, h
 
 
@@ -842,8 +913,10 @@ def couple(centers, exchange=(), *, dipolar=False, excited=True, max_states=4096
 
     exchange lists (i, j, J) for H = -S_i.J.S_j with the local spin
     operators (Lines model), J a number, 3-vector or 3x3 tensor in cm^-1.
-    dipolar couples L + g_e S of all pairs as point dipoles at the center
-    positions. excited adds, as independent centers, the response of the
+    dipolar=True couples L + g_e S of all pairs as point dipoles. Select
+    'exchange' for listed exchange edges (including J=0) or give explicit
+    pairs of zero-based indices. Only selected sites need positions in bohr.
+    excited adds, as independent centers, the response of the
     local states above the exchange basis.
     """
     centers, local, _, h = _product_hamiltonian(centers, exchange, dipolar, max_states)
@@ -885,7 +958,8 @@ def fit_lines(centers, pairs, temperatures, chi_t, guess, *, zj=None, dipolar=Fa
     stderr are linearized standard errors in the order of the parameters.
     """
     from scipy.optimize import least_squares
-    pairs = list(pairs)
+    centers, pairs = tuple(centers), tuple(pairs)
+    dipolar = _dipolar_pairs(dipolar, ((i, j) for i, j, _ in pairs), len(centers))
     t, y = np.asarray(temperatures, float), np.asarray(chi_t, float)
     ng = max(g for *_, g in pairs) + 1
     if sorted({g for *_, g in pairs}) != list(range(ng)):

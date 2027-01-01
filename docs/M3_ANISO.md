@@ -228,7 +228,8 @@ H=\sum_iH_i-\sum_{ij}\mathbf S_i\cdot\mathbf J_{ij}\cdot\mathbf S_j
 - The [broken-symmetry fit](M3_MULTICENTER_EXCHANGE.md) uses
   $`-2J\,\mathbf S_i\cdot\mathbf S_j`$. Multiply its J by 2 for this module.
 - `Center(exchange=...)` accepts other local operators, such as pseudospins.
-- Dipolar coupling applies to all pairs. The moment of a center is a point dipole.
+- `dipolar=True` couples all sites as point dipoles. With `'exchange'`
+  it uses the exchange list, or supply a separate list of site pairs.
 - `rotated(r)` creates a symmetry-equivalent center. Angular momenta are
   axial vectors, so an improper operation acts as $`\det(r)\,r`$.
 - States above the exchange basis contribute as uncoupled centers: the
@@ -247,6 +248,10 @@ H=\sum_iH_i-\sum_{ij}\mathbf S_i\cdot\mathbf J_{ij}\cdot\mathbf S_j
 local moments, response to uniform and site-specific fields, spin
 correlations and exchange gradients. The POLY_ANISO expectation table
 has an empirical 0.01 T probe convention in the tested calculations.
+
+[Equivalent sites and dipole pairs](M3_POLY_ANISO_SYMMETRY.md) describes
+`symmetry_centers`, the POLY_ANISO matrix convention and independent
+checks of inversion, field signs and dipoles on omitted exchange edges.
 
 [Effective pair exchange](M3_POLY_ANISO_EXCHANGE.md) resolves the
 bilinear exchange and dipole tensors in specified local frames and

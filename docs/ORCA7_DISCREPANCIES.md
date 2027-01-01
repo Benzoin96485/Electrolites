@@ -5031,3 +5031,20 @@ Pauli rotation within 6.29×10⁻¹² cm⁻¹, using the native tables alone.
 All 18 controls terminated successfully. The spectra are invariant
 under these basis changes to print precision. The issue concerns the
 coordinate interpretation of the decomposition in these runs.
+
+## POLY_ANISO equivalent sites and dipolar couplings
+
+In [an analytic two-site control](M3_POLY_ANISO_SYMMETRY.md#inversion-and-the-field)
+changing only the second `SYMM` matrix from identity to the manual's
+inversion changes a singlet ground state into a triplet. Field spectra
+also follow a reversal of one local moment. Analytic and CoH₂ pairs at
+identical positions give opposite Lines and dipolar matrices when
+inversion is replaced by explicit coordinates. This distinction affects
+improper operations. The 30 proper or unsymmetrized controls agree
+with ordinary axial moments and the observed row-vector convention.
+
+[Coordinate and spectrum checks](M3_POLY_ANISO_SYMMETRY.md#which-dipoles-enter-the-spectrum)
+show all-pair dipoles in 36 `COOR` runs including sparse `PAIR` and
+`LIN3` lists. The [second manual example](M3_POLY_ANISO_SYMMETRY.md#inputs-and-reproduction)
+gives a reflection for a stated half-turn. Its mixed-site input and a
+separate reversed-pair control exit 0 with explicit stop diagnostics.
