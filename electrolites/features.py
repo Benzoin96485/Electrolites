@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_nuclear_bath', 'aniso_nuclear_bath',
+         doc='[I02, I10] Compute Hahn and CPMG coherence in interacting nuclear spin clusters.')
 register('aniso_deer', 'aniso_deer',
          doc='[I10] Simulate four-pulse DEER and fit a calibrated distance ruler.')
 register('aniso_eseem', 'aniso_eseem',
@@ -580,6 +582,8 @@ register('cosmors', 'cosmors',
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist_ri', 'moist_ri',
          doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
+register('moist_lpb', 'moist_lpb',
+         doc='[C02] Differentiate LPB solvation with respect to ionic strength, screening and temperature.')
 register('moist_slic', 'moist_slic',
          doc='[C02] Differentiate nonlinear SLIC energies with respect to solvent parameters.')
 register('moist_radii', 'moist_radii',
@@ -759,6 +763,8 @@ register('csf_ropt2', 'csf_ropt2',
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
+register('mp2_raman', 'mp2_raman',
+         doc='[D04, I12, I13] Compute static Raman spectra and the electric first hyperpolarizability at MP2.')
 register('mp2_vcd', 'mp2_vcd',
          doc='[D04, I13] Compute analytic conventional MP2 IR and VCD spectra.')
 register('mp2_magnetic', 'mp2_magnetic',

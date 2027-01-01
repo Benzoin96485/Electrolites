@@ -566,6 +566,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [GSOLV thermochemistry](docs/M3_MOIST_GSOLV.md) | `moist_thermo.from_frequencies` [E] | Compute solvation free energies with `moist.gsolv` using separately optimized geometries and vibrational corrections. |
 | [MOIST radius tables](docs/M3_MOIST_RADII.md) | `moist_radii.RadiiSet` [E] | Select seven atomic radius sets and override individual elements or sites. |
 | [Nonlinear SLIC response](docs/M3_MOIST_SLIC.md) | `moist_slic.parameter_derivatives` [E] | Compute material derivatives with explicit SLIC convergence checks. |
+| [Electrolyte response](docs/M3_MOIST_LPB.md) | `moist_lpb.parameter_derivatives` [E] | Apply screening or ionic strength at a chosen temperature and resolve material derivatives. |
 | [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
@@ -604,6 +605,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Pulsed ENDOR](docs/M3_ANISO_ENDOR.md) | `aniso_endor.Spectrometer` [E] | Resolve Davies and Mims responses, including blind spots and finite RF bandwidth. |
 | [Spin echo modulation](docs/M3_ANISO_ESEEM.md) | `aniso_eseem.hyscore` [E] | Compute Hahn, stimulated and HYSCORE spectra from spin tensors or a CAS/RAS doublet. |
 | [Pulsed dipolar spectroscopy](docs/M3_ANISO_DEER.md) | `aniso_deer.Experiment` [E] | Compute selective DEER echoes or fit a rigid distance to a phase-corrected signal. |
+| [Nuclear spin bath](docs/M3_ANISO_NUCLEAR_BATH.md) | `aniso_nuclear_bath.Bath` [E] | Propagate conditional nuclear clusters from hyperfine and dipolar couplings. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
@@ -624,6 +626,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
+| [Analytic MP2 Raman](docs/M3_MP2_RAMAN.md) | `mp2_raman.kernel` [E] | Differentiate the MP2 energy three times for polarizability derivatives and static first hyperpolarizability. |
 | [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
 | [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops, [spin mixtures](docs/M3_ROTOR_SPIN.md) and [diatomic exchange](docs/M3_ROTOR_PAIR.md) |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
