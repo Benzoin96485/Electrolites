@@ -79,6 +79,9 @@ reference and integration errors are returned on the host alongside
 the grid moments. There is no redistribution. `block_size` bounds
 pointwise intermediates. The orbital equations still use dense matrices.
 
+[Four-component plane integrals](M6_SPINOR_DISPLACEMENT.md) also accept these
+nine induced density matrices, including their complex phases.
+
 ## Independent checks
 
 ```bash
