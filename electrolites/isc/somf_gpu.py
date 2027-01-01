@@ -71,7 +71,7 @@ def deriv_basis(mol):
     mol_c = cart_mol(mol)
     ip = gto.intor_cross('int1e_ipovlp', mol_c, mol_d)       # <d chi_c | phi>
     if not mol.cart:
-        ip = np.einsum('cs,kcd->ksd', mol.cart2sph_coeff(), ip)
+        ip = np.einsum('cs,kcd->ksd', mol.cart2sph_coeff(), ip, optimize=True)
     s = mol_d.intor('int1e_ovlp')
     loc, dloc = mol.ao_loc_nr(), mol_d.ao_loc_nr()
     t = np.zeros((3, mol.nao, mol_d.nao))
@@ -104,16 +104,21 @@ def projection_residual(mol, mol_d, t):
     mol_c = cart_mol(mol)
     gg = mol_c.intor('int1e_ipovlpip', comp=9).reshape(3, 3, mol_c.nao, mol_c.nao)
     ip = gto.intor_cross('int1e_ipovlp', mol_c, mol_d)
-    if not mol.cart:
+    # Only same-direction norms of individual AOs enter the check.
+    # Avoid the full four-index transformation for a diffuse shell set.
+    diagonal = gg[np.arange(3), np.arange(3)]
+    if mol.cart:
+        norms = diagonal.diagonal(axis1=1, axis2=2)
+    else:
         c = mol.cart2sph_coeff()
-        gg = np.einsum('ci,abcd,dj->abij', c, gg, c)
-        ip = np.einsum('cs,kcd->ksd', c, ip)
+        norms = np.einsum('ci,acd,di->ai', c, diagonal, c, optimize=True)
+        ip = np.einsum('cs,kcd->ksd', c, ip, optimize=True)
     s = mol_d.intor('int1e_ovlp')
     worst = 0.0
     for a in range(3):
-        norm = np.diag(gg[a, a])
+        norm = norms[a]
         res = (norm - 2 * np.einsum('ip,ip->i', t[a], ip[a])
-               + np.einsum('ip,pq,iq->i', t[a], s, t[a]))
+               + np.einsum('ip,pq,iq->i', t[a], s, t[a], optimize=True))
         worst = max(worst, float(np.max(np.abs(res) / norm)))
     return worst
 

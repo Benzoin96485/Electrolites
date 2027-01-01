@@ -21,6 +21,9 @@ RKB orbital density response to a **positive** current operator.
 Use `regularize=False` to compute only the direct length and current
 blocks, for example when a static current drives a zero mode.
 
+For one electron, [the direct spectrum](M6_SPINOR_SPECTRUM.md) also gives
+signed line strengths and independent angular-momentum benchmarks.
+
 ## Two currents
 
 The default current is velocity $c\boldsymbol\alpha$ without the
