@@ -29,9 +29,10 @@ common Becke grid on the CPU. A small radial table supplies the default
 Hirshfeld references. A supplied
 `grids=` object must already have coordinates in bohr and weights.
 No SCF grid is changed. Molecular ECPs are supported for [calibrated
-Hirshfeld populations](M3_HIRSHFELD_HEAVY.md) and [explicit-shell
-MBIS](M3_MBIS_ECP.md). Both use the effective nuclear charge and explicit
-density. MBIS requires a known closed-shell core. Ghost atoms, Cartesian
+Hirshfeld populations](M3_HIRSHFELD_HEAVY.md), [valence HF
+references](M3_HIRSHFELD_VALENCE.md) and [explicit-shell
+MBIS](M3_MBIS_ECP.md). All use the effective nuclear charge and explicit
+density. Valence HF and MBIS require a known closed-shell core. Ghost atoms, Cartesian
 bases, periodic cells and complex densities are outside this implementation.
 
 Each point uses the fraction of the promolecular density belonging to
@@ -46,7 +47,8 @@ checked against the grid integral before returning.
   profiles for H–Db and Mt–Cn. The returned `proatoms` field identifies
   the model. Request `'orca7'` to require coverage. For an unsupported
   element in an all-electron calculation, auto warns and switches the
-  whole molecule to `'spherical_hf'`. Explicit
+  whole molecule to `'spherical_hf'`. With any ECP present, the fallback
+  is `'valence_hf'` on all sites. Explicit
   `'spherical_hf'` reproduces the original model with neutral spherical
   atomic HF densities in each site's molecular basis, using PySCF's
   ground-state `CONFIGURATION`. Different models must not be mixed in
