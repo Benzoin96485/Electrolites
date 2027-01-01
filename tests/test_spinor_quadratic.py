@@ -89,3 +89,19 @@ def test_bad_options(state, kw):
 def test_memory(state):
     with pytest.raises(MemoryError):
         state.quadratic(max_memory=.1)
+
+
+@pytest.mark.parametrize('frequency', [0., 9400/219474.6313632])
+def test_rhf_extrapolation(frequency):
+    from pyscf import scf
+    from benchmarks.spinor_quadratic_rhf import quadratic
+    m = bench.molecule('water')
+    mf = scf.RHF(m).run(conv_tol=1.e-13, conv_tol_grad=1.e-10)
+    beta, error = quadratic(mf, frequency)
+    assert error < 1.e-10
+    values = []
+    for c in (80., 160., 320.):
+        spinor = sp.solve(m, light_speed=c, conv_tol_grad=5.e-10)
+        values.append(spinor.quadratic((frequency, frequency)).beta)
+    limit = (values[0]-20*values[1]+64*values[2])/45
+    assert_allclose(limit, beta, rtol=0., atol=3.e-7)

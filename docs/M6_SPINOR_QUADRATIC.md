@@ -86,3 +86,51 @@ JCP 145, 044311, Tables I and II](https://pure.unamur.be/ws/files/13849459/Coupl
 For d-aug-cc-pVDZ they give −9.04 a.u. at zero frequency and −9.67
 for second harmonic generation with 9400 cm⁻¹ incident light. The
 finite light speed result measures a different Hamiltonian.
+
+### Resolving the water comparison
+
+The independent [RHF control](../benchmarks/spinor_quadratic_rhf.py)
+uses PySCF's real spatial-orbital TDHF A and B matrices. For each input
+frequency solve for the occupied–virtual and virtual–occupied amplitudes
+and assemble a one-spin first-order projector $p_i$ and the corresponding
+first-order Fock matrix $f_i$. At frequencies $(-2\omega,\omega,\omega)$
+the lossless result is
+
+$$\beta=-2\sum_{(i,j,k)} \mathrm{Tr}[(1-2P) f_i p_j p_k].$$
+
+Here $P$ is the one-spin occupied projector and the sum permutes all
+three field labels. This follows by contracting the second-order
+equation with the first-order solution at the negative sum frequency.
+Idempotency supplies the virtual and occupied diagonal blocks with
+opposite signs. This calculation uses neither a second-order density
+solve nor the four-spinor kernels. Its static tensor agrees with the
+independent CPHF implementation to 7.8e−12 a.u.
+
+```bash
+python -m benchmarks.spinor_quadratic_rhf
+python -m benchmarks.spinor_quadratic_rhf --level 4 --cart
+python -m benchmarks.spinor_quadratic_rhf --level 3
+python -m benchmarks.spinor_quadratic_rhf --level 5
+```
+
+| Model and geometry | Static | 9400 cm⁻¹ |
+|---|---:|---:|
+| Published, two decimals | −9.04 | −9.67 |
+| Spatial RHF, 5d level 4 | −9.039350 | −9.675485 |
+| Spatial RHF, 5d level 3 | −9.041213 | −9.677180 |
+| Spatial RHF, 5d level 5 | −9.039381 | −9.675549 |
+| Spatial RHF, 6d level 4 | −9.032613 | −9.668243 |
+| Spinor $c=1200$, frozen negative sector, 5d level 4 | −9.039841 | −9.676011 |
+| Spinor physical $c$, both sectors, 5d level 4 | −9.077119 | −9.716020 |
+
+The spatial 5d level-4 SHG value lies 0.000485 a.u. beyond the nearest
+rounding boundary of the printed result. Interpreting 1064 nm literally
+changes it to −9.675269. The independent geometry reoptimizations change
+it by up to 0.00725 a.u. Here 5d versus 6d refers solely to geometry
+optimization. Every property uses the same spherical basis. None of
+these trials identifies the paper's exact optimized coordinates.
+The residual difference from the printed HF value is unresolved.
+Both spinor rows ran on an A100. The full finite-speed calculation
+solves 4440 coupled coordinates, compared with 2120 for the frozen
+negative sector. The small-basis tests extrapolate the complete
+spinor tensor to spatial RHF at both frequencies.
