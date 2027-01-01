@@ -220,6 +220,8 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_magnetic_response', 'spinor_magnetic_response',
+         doc='[B02, I04, I05] Static and damped magnetic response of stationary Dirac-Coulomb states.')
 register('spinor_response', 'spinor_response',
          doc='[B02, I11] Complex electric response of Dirac-Coulomb spinors')
 register('spinor_quadratic', 'spinor_quadratic',
@@ -246,6 +248,8 @@ register('aniso_exchange', 'aniso_exchange',
          doc='[I10] Local magnetic axes and raw-state representations of pair exchange and dipolar couplings.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
+register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
+         doc='[I01, I02, I10] Finite electron and nuclear spin Hamiltonians for polarized EPR.')
 register('aniso_cw_epr', 'aniso_cw_epr',
          doc='[I10] Polarized CW-EPR lines, field sweeps, field derivatives and first harmonics.')
 register('aniso_local', 'aniso_local',
@@ -1022,6 +1026,8 @@ register('dkh_hfc', 'dkh_hfc',
          doc='[B02/I02, M6] One-electron DKH spin-orbit hyperfine response '
              'and analytic nuclear derivatives for open-shell HF and KS in vacuum or C-PCM')
 
+register('nuclear_isotopes', 'nuclear_isotopes',
+         doc='[I02, I05, I07, I08] Magnetic mass-number selection and consistent site-resolved spin, g and Q.')
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
              'spin hyperfine tensors with analytic HF and KS nuclear derivatives '
