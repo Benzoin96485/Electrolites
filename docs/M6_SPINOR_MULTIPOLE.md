@@ -119,3 +119,42 @@ differences to 9.1e−10 and 5.8e−7. The largest extrapolated dipole,
 quadrupole, dipole–dipole and dipole–quadrupole differences are
 4.9e−9, 9.4e−9, 1.5e−7 and 1.8e−7 a.u. These controls test the
 nonrelativistic limit. They do not supply a relativistic benchmark.
+
+### Partition and SCF convergence
+
+At level 5 the independent spatial RHF/UHF calculation now reconverges
+the orbitals to a gradient target of 1e−10. The usual 3e−7 target
+changed the real-frequency atomic NH₂ result by about 2e−5. The
+following are maximum absolute differences of the extrapolated spinor
+result, with 160, 320 and 640 a.u. as the light speeds, from that
+tighter spatial calculation. The middle column includes all unsymmetrized
+dipole derivatives and atomic charge transfer. The last column compares
+the atomic quadrupoles differentiated with respect to all three
+components of the dipole field.
+
+| Molecule and frequency (Eh) | Charges, moments and dipole response | Mixed response |
+|---|---:|---:|
+| H₂O, 0, 0.08 and 0.08i | 1.6e−9 | 1.2e−9 |
+| LiF, 0, 0.08 and 0.08i | 4.4e−9 | 5.4e−9 |
+| NH₂, 0 and 0.08i | 2.6e−9 | 2.7e−9 |
+| NH₂, 0.08 | 2.1e−6 | 3.2e−6 |
+| NH₂, 0.08, doubled speeds | 3.2e−8 | 5.0e−8 |
+
+Reproduce the last row with `python -m benchmarks.spinor_atomic
+--names nh2 --axis r --speed 320`. The real-frequency NH₂ response
+is especially sensitive to the extrapolation. The near 64-fold
+reduction on doubling all three speeds is consistent with the first
+omitted $c^{-6}$ term. At $c=640$ a spectral solution gave a residual
+of 2.82e−8 before correction. One update against the original orbital
+equations gave 3.13e−15 with the same undamped-pole guard. This residual
+measures the linear solve, independently of SCF and extrapolation error.
+
+LiF shows a different pattern. Against the original ORCA atomic table
+the static, real and imaginary deviations are 0.00730, 0.00699 and
+0.00754 a.u. The molecular dynamic response agrees within 6.4e−8.
+Increasing the spinor grid from level 5 to 7 leaves the static atomic
+discrepancy unchanged to three significant digits. The [16 ORCA-only
+integration controls](M3_ATOMIC_RESPONSE.md) show that the sums of the
+printed atomic components converge slowly to the corresponding
+molecular tensor within ORCA. The raw atomic values and errors remain
+available for inspection.
