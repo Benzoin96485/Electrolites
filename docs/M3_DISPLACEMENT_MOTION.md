@@ -119,6 +119,89 @@ both spinor components have vanishing derivatives. An independent
 four-point displacement of water with a frozen core checks a varying
 complex input and a normal following the O–H bond.
 
+## Electronic moments between planes
+
+`Motion.slabs` uses a sampled profile to resolve the derivative of the
+electronic dipole into intervals. Choose strictly increasing distances
+and keep the same plane ordering for all displacements. For a Raman
+calculation with light aligned along a moving bond, use
+
+```python
+import numpy as np
+from pyscf import gto, scf
+from electrolites import mp2_spatial_raman as raman
+
+m = gto.M(atom='He .1 -.2 .3; H .43 .08 .91', basis='6-31g', charge=1, verbose=0)
+mf = scf.RHF(m).run(conv_tol=1.e-13, conv_tol_grad=1.e-10)
+v = np.zeros((2, 3))
+v[1, 2] = 1.
+z = np.linspace(-10., 11., 1051)
+line = raman.kernel(mf, z, v, bond=(0, 1), fractional=True).first.polarize()
+parts = line.slabs([500, 525, 550])
+print(parts.boundaries, parts.amplitude, parts.defect)
+print(parts.shares, parts.interference(0, 1))
+np.testing.assert_allclose(parts.shares.sum(-1), parts.strength, atol=1.e-12)
+```
+
+The supplied indices are **interior boundaries**. The first and last
+planes bound the integrated range. Omit the indices to return one result
+per grid cell, or pass `[]` for a single interval. Each cell contributes
+to exactly one slab. The last index of `population`, `reference` and
+`amplitude` labels the slab. `reference` is its negative electronic first
+moment. `amplitude` and `population_derivative` also carry a leading
+direction index. Distances and their derivatives are in bohr, even for
+fractional cuts. For ground-state profiles, the ions remain separate.
+
+For cumulative electron count $Q(s)$ and plane density $\rho=Q_s$, the
+negative electronic first moment in a cell of width $h$ and midpoint $c$ is
+
+$$
+ M=-\int_{s_0}^{s_1} s\rho\,ds
+   =-[sQ]_{s_0}^{s_1}+\int_{s_0}^{s_1}Q\,ds
+   \simeq -c\,\Delta Q-\frac{h^2}{12}\Delta \rho .
+$$
+
+The last expression integrates the cubic Hermite interpolant of $Q$
+using values and slopes at both endpoints. Combining the boundary and
+integral terms cancels a constant cumulative tail exactly. With
+$\Delta$ denoting right minus left, differentiate the quadrature as
+
+$$
+ M'=-c\,\Delta Q'-c'\Delta Q
+    -\frac{h^2}{12}\Delta\rho'-\frac{hh'}{6}\Delta\rho .
+$$
+
+The sampled derivatives already include the motion of individual
+planes. The extra midpoint and width terms account for the coordinate
+weight and the integration measure. `defect` is the full-space electronic
+dipole derivative minus the integrated sum. It includes tails outside
+the chosen range **and** quadrature error. Extend the range and refine
+the grid separately. Regional moments depend on the origin. Moving the
+origin by a constant $u$ along the normal changes a local moment by
+$u$ times the local population.
+
+For complex amplitudes $A_i=M'_i$ the coherent squared modulus is
+`strength` $=|\sum_i A_i|^2$. The pair term `interference(i,j)`
+is $2\,\mathrm{Re}(A_i A_j^*)$. The signed `shares` give each region
+half of every pair contribution and sum to `strength`. For an
+uncontracted tensor these quantities are evaluated separately per
+field component. For a specified incident field use `polarize` first.
+These quantities exclude orientational averages, frequency prefactors
+and thermal weights.
+
+The [independent check](../benchmarks/displacement_slabs.py) uses four
+displaced geometries at step 0.001 bohr and 40 Gauss–Legendre nodes per
+interval. It integrates $-s\rho$ directly with the incident polarization
+along the instantaneous bond. Run
+`python -m benchmarks.displacement_slabs water --frozen 1`.
+In water/STO-3G the largest absolute regional amplitude difference for
+32, 64 and 128 cells per interval decreases from 3.89e−9 to 2.38e−10 to
+9.72e−12 for Raman and from 3.26e−8 to 2.04e−9 to 1.29e−10 for hyper-Raman.
+The four Raman amplitudes are approximately −0.200, +0.146, −0.272 and
+−1.231. The second interval partly cancels the rest. The chosen range
+from −0.37 to 1.4 bond lengths deliberately excludes a contribution of
+about −0.372. The implementation leaves it visible in `defect`.
+
 ## Construction
 
 Let **n** be the unit normal, **o** the origin, and let the half-space end
