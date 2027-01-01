@@ -5135,3 +5135,20 @@ The [CoH₂ and CoCl₄²⁻ checks](M3_ANISO_TORQUE.md#replay-and-independent-c
 cover 10,080 torque components at zJ = 0. The NCUT 2 comparison uses a
 separate virtual-state correction. Equilibrium curvature is checked by
 free-energy derivatives.
+
+## POLY_ANISO local expectation values and input handling
+
+For [CoH₂ paired with CoCl₄²⁻](M3_POLY_ANISO_LOCAL.md#native-expectation-values-and-a-finite-probe),
+the zero-field eigenvectors reproduce the population table. They give
+a first-state site 1 moment of +0.00000262 μB along z, whereas the
+expectation table gives +4.41275 μB. A 0.01 T field along the lowest
+pair's principal magnetic axis reproduces the latter. Across 16 controls
+all magnetic components agree within 5.51×10⁻⁶ μB. Independent native
+energy derivatives confirm the summed projections. The site label
+uses $M=-L-2S$, while the printed columns agree with $-L-g_e S$.
+These observations apply to the [tested pairs and probes](M3_POLY_ANISO_LOCAL.md#independent-native-perturbations).
+
+The [mixed-site NNEQ and LIN9 inputs](M3_POLY_ANISO_LOCAL.md#input-controls-and-reproduction)
+give independent parser controls. Appending zero D and E/D to the
+three g values repairs the mixed-site input. Two LIN9 examples exit 2
+with a Fortran format error. The corresponding diagonal LIN3 succeeds.
