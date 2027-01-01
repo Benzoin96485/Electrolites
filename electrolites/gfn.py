@@ -456,6 +456,16 @@ class GFN:
         from .gfn_fod import thermal_response
         return thermal_response(self, **options)
 
+    def density_grid(self, coords, field='density', **options):
+        """Evaluate an electronic or FOD field at points in bohr."""
+        from .gfn_grid import evaluate
+        return evaluate(self, coords, field, **options)
+
+    def cube(self, outfile, field='density', **options):
+        """Write and return the valence field on a rectangular cube grid."""
+        from .gfn_grid import cube
+        return cube(self, outfile, field, **options)
+
     def dipole(self):
         """Molecular dipole about the coordinate origin, in e Bohr."""
         self._check()

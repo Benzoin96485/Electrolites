@@ -46,6 +46,9 @@ density. `a.charge_column` reproduces the FOD-specific printout. The
 reference counts here are 8, 7 and 7. A signed Mulliken component can
 be negative, even for a positive semidefinite density matrix.
 
+For fields at specified points and cube files see
+[GFN real-space densities](M6_GFN_FOD_GRID.md).
+
 ## Density conventions
 
 [ORCA 7 Section 3.5.3, Table 3.33](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/semiempirical.html)
