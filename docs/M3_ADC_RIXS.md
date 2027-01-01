@@ -12,6 +12,9 @@ complex moments use the same amplitude and map functions below.
 For RHF singlets with a common core lifetime, the
 [full CVS response](M3_ADC_CVS_RESOLVENT.md) provides XAS and
 coherent RIXS without selecting intermediate eigenvectors.
+For common widths in both spaces use
+[two full propagators](M3_ADC_RIXS_FINAL_RESOLVENT.md) to include all
+valence singlet final states.
 
 ## Oxygen K edge of water
 

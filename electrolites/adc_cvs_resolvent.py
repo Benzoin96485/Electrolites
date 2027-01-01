@@ -46,6 +46,7 @@ class _Dipoles:
     r: object
     x: object
     d: object
+    occupied_density: object
 
     def doubles(self, i, j):
         # i is the selected-hole ordinal and j is the partner occupied MO.
@@ -81,12 +82,11 @@ def _dipoles(es, xp, vectors, holes, point):
         x.append(u[0])
         d.append(z[1])
     f = np.sqrt(2.)*xp.concatenate(singles).reshape(3*len(singles), -1).T
-    return _Dipoles(f, r, xp.stack(x), xp.stack(d))
+    return _Dipoles(f, r, xp.stack(x), xp.stack(d), metric[0][0])
 
 
-def _tiles(es, eris, dipoles, holes, both, size):
-    """Stream C, G C, D and both E1 vertices in a shared pair orientation."""
-    xp = array_module(dipoles.singles)
+def _couplings(es, eris, holes, partners, size, xp):
+    """Stream singles-to-doubles rows in one occupied-pair orientation."""
     no, nv = es._nocc, es._nvir
     selected = np.flatnonzero(holes)
     ids = xp.asarray(selected)
@@ -95,12 +95,9 @@ def _tiles(es, eris, dipoles, holes, both, size):
     for index, i in enumerate(selected.tolist()):
         vi = radc_count._ovvv(es, eris, i, xp)
         for j in range(no):
-            if holes[j] and (not both or j > i):
+            if not partners[j] or (holes[j] and j > i):
                 continue
             vj = vi if i == j else radc_count._ovvv(es, eris, j, xp)
-            # Transition vectors vanish on double core holes. Their
-            # coupling to the singly excited space still modifies S(z).
-            f = dipoles.doubles(index, j) if not holes[j] else None
             for lo, hi in lib.prange(0, nv, size):
                 c = radc_count._coupling(eris.ovoo, vi, vj, i, j, lo, hi, xp)
                 c = c[:, :, ids, :].reshape((hi-lo)*nv, -1)
@@ -110,12 +107,29 @@ def _tiles(es, eris, dipoles, holes, both, size):
                     other = radc_count._coupling(eris.ovoo, vj, vi, j, i, lo, hi, xp)
                     gc = 2*c-other[:, :, ids, :].reshape(c.shape)
                 gaps = ev[lo:hi, None]+ev-eps[i]-eps[j]
-                if f is None:
-                    yield c, gc, gaps.ravel(), None, None
-                else:
-                    a = f[lo:hi]
-                    ga = 2*a-f.swapaxes(0, 1)[lo:hi]
-                    yield c, gc, gaps.ravel(), a.reshape(len(c), -1), ga.reshape(len(c), -1)
+                yield c, gc, gaps.ravel(), (index, j, lo, hi)
+
+
+def _core_rows(es, eris, dipoles, holes, both, size):
+    """Append both E1 vertices to each tile of projected core rows."""
+    xp = array_module(dipoles.singles)
+    partners = np.ones_like(holes) if both else ~holes
+    for c, gc, gaps, labels in _couplings(es, eris, holes, partners, size, xp):
+        index, j, lo, hi = labels
+        # Only the self energy survives for a double core hole.
+        if holes[j]:
+            yield c, gc, gaps, None, None, labels
+        else:
+            if lo == 0:
+                f = dipoles.doubles(index, j)
+            a = f[lo:hi]
+            ga = 2*a-f.swapaxes(0, 1)[lo:hi]
+            yield c, gc, gaps, a.reshape(len(c), -1), ga.reshape(len(c), -1), labels
+
+
+def _tiles(es, eris, dipoles, holes, both, size):
+    for row in _core_rows(es, eris, dipoles, holes, both, size):
+        yield row[:5]
 
 
 def _propagate(es, eris, dipoles, holes, both, shifts, tile, imds):
@@ -128,35 +142,45 @@ def _propagate(es, eris, dipoles, holes, both, shifts, tile, imds):
 
 
 def _schur(a, f, tiles, shifts, width):
-    """Eliminate doubles with three Cartesian columns per incoming spin sector."""
+    """Eliminate doubles and return only the source contractions and residuals."""
+    result, residual, _ = _shifted(a, f, tiles, shifts, width)
+    return result, residual
+
+
+def _shifted(a, f, tiles, shifts, width, *, residual_block=None):
+    """Solve for the first width columns and evaluate every bra, including complex ones."""
     xp = array_module(f)
     n, m = f.shape
     z = xp.asarray(shifts)
-    # The last width columns are incoming ground-state dipoles. The
-    # bottom rows are all outgoing bras, including the elastic channel.
+    # Conjugate the sources in the bra. The complex energy shift is
+    # unchanged on both legs of the Schur complement.
     p = xp.zeros((len(z), n+m, n+width), dtype=complex)
     p[:, :n, :n] = a
     diagonal = xp.arange(n)
     p[:, diagonal, diagonal] -= z[:, None]
     p[:, :n, n:] = f[:, :width]
-    p[:, n:, :n] = f.T
+    p[:, n:, :n] = f.conj().T
     for c, gc, gaps, d, gd in tiles:
         left, right = gc, c
         if d is not None:
-            left = xp.concatenate((gc, gd), axis=1)
+            left = xp.concatenate((gc, gd.conj()), axis=1)
             right = xp.concatenate((c, d[:, :width]), axis=1)
         target = p[:, :left.shape[1], :right.shape[1]]
         for k in range(len(z)):
             target[k] -= left.T @ (right/(gaps-z[k])[:, None])
     matrix, rhs = p[:, :n, :n], p[:, :n, n:]
     solution = xp.linalg.solve(matrix, rhs)
-    residual = xp.max(abs(matrix @ solution-rhs), axis=(1, 2))
+    errors = abs(matrix @ solution-rhs)
+    if residual_block is None:
+        residual = errors.max(axis=(1, 2))
+    else:
+        residual = errors.reshape(len(z), n, -1, residual_block).max(axis=(1, 3))
     result = p[:, n:, :n] @ solution-p[:, n:, n:]
     result = host(result.reshape(len(z), m//width, width, width))
     residual = host(residual)
     if not np.isfinite(result).all() or not np.max(residual) < 1.e-8:
         raise ArithmeticError('nonfinite or inaccurate complex ADC response')
-    return result, residual
+    return result, residual, solution
 
 
 @dataclass

@@ -7,6 +7,9 @@ including states too high to appear in a small core root window.
 This removes one truncation from [the finite sum over states](M3_ADC_RIXS.md).
 The choice of core orbitals, frozen spectators, valence final states,
 basis and ADC approximation still matter.
+With a common final linewidth the
+[full valence propagator](M3_ADC_RIXS_FINAL_RESOLVENT.md)
+also removes the valence root window.
 For an open-shell UHF reference use the
 [spin-conserving full CVS response](M3_UADC_CVS_RESOLVENT.md).
 
