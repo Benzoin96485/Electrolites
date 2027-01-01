@@ -266,3 +266,29 @@ The executable gave −0.0006124916077 kJ/mol, a difference of
 1.65e−8 kJ/mol. The absolute energy differences at the four displaced
 inputs were as large as 8.45e−6 kJ/mol. The tighter agreement of
 changes is specific to this test.
+
+### Two-solute comparison
+
+The table summarizes the A100 checks above for acetone and methanol
+in water. Each entry is a maximum absolute difference over both
+mixtures and both perturbed species. The opencosmorspy columns compare
+analytic slopes with centered differences at both accepted steps.
+Their units are per unit of the varied field, with a kJ/mol factor
+for solvation. The ORCA column compares the integrated derivative to
+the change in energy between the outer endpoints in kJ/mol. It uses
+ORCA parameters and larger initial steps to reduce rounding errors.
+
+| Varied field | opencosmorspy ln γ | opencosmorspy ΔG | ORCA change in ΔG |
+|---|---:|---:|---:|
+| Charge transfer (e) | 4.27e−8 | 1.43e−8 | 8.19e−7 |
+| Area transfer (Å²) | 5.85e−9 | 1.12e−8 | 8.25e−7 |
+| Position (Å) | 2.41e−8 | 5.96e−8 | 4.51e−6 |
+| Cavity volume (Å³) | 5.98e−8 | 1.49e−7 | 8.05e−7 |
+
+The 16 ORCA comparisons used 64 displaced inputs in total. Across
+these inputs the largest discrepancy in a single energy was
+3.29e−5 kJ/mol. With the internal value function the corresponding
+difference between integral and energy change was below
+7.12e−11 kJ/mol. The independent opencosmorspy values at the two
+central geometries agreed to 8.55e−11 for ln γ and
+4.64e−7 kJ/mol for solvation.
