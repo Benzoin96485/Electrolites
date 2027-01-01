@@ -22,6 +22,11 @@ sized to the free device memory and the integrals are recomputed per batch
 itself does not fit on the device it is kept on the host as the
 ``(nocc*nvir, nocc*nvir)`` matrix MP2's ``kernel`` already accepts.
 
+For total angular momentum of six or more, the screened Cartesian
+blocks use a tiled Hermite contraction to bound per-thread storage.
+FASTMP2_MD_MIN_L=8 raises that crossover. FASTMP2_MD_MIN_L=off
+keeps the original high-angular-momentum generator.
+
 ``FASTMP2_OFF=1`` restores GPU4PySCF's build; ``FASTMP2_BATCH`` fixes the
 occupied batch size and ``FASTMP2_HOST=1`` forces the host-resident result
 (both for testing).  Measured in ``docs/KERNEL_TARGETS_1.8.1.md`` §13.26.
@@ -285,6 +290,21 @@ def _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb, on_device,
     nvir = orbv.shape[1]
     from ._eri_sp import Coulomb
     sp = Coulomb(vhfopt)
+    from . import TESTED_GPU4PYSCF, gpu4pyscf_version
+    threshold = os.environ.get('FASTMP2_MD_MIN_L', '6')
+    if threshold not in ('6', '8', 'off'):
+        raise ValueError('FASTMP2_MD_MIN_L must be 6, 8 or off')
+    # The per-block Rys call uses the GINT C interface of the tested releases.
+    if (threshold != 'off' and 4*max(sp.angular) >= int(threshold)
+            and gpu4pyscf_version() in TESTED_GPU4PYSCF):
+        from . import _eri_md
+        md = _eri_md.Coulomb(sp, direct_scf_tol, threshold=int(threshold))
+
+        def integrals():
+            return _eri_md.integrals(int4c2e, sp, md, direct_scf_tol)
+    else:
+        def integrals():
+            return int4c2e.loop_int4c2e_general(vhfopt, omega=omega, direct_scf_tol=direct_scf_tol)
     H = cp.empty((nao, nao, nb, nvir))
     for i0 in range(0, nocc, nb):
         i1 = min(nocc, i0 + nb)
@@ -294,8 +314,7 @@ def _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb, on_device,
             H = H.ravel()[:nao * nao * (i1 - i0) * nvir]
             H = H.reshape(nao, nao, i1 - i0, nvir)
         H[:] = 0
-        for b0, b1, c0, c1, k0, k1, l0, l1, int4c in \
-                int4c2e.loop_int4c2e_general(vhfopt, omega=omega, direct_scf_tol=direct_scf_tol):
+        for b0, b1, c0, c1, k0, k1, l0, l1, int4c in integrals():
             # b0:b1 = i range, c0:c1 = j range (GPU4PySCF's naming i0..j1)
             X = int4c[0]                          # [L, K, J, I]
             sp.fill(X, b0, c0, k0, l0)

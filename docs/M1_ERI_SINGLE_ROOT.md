@@ -127,3 +127,7 @@ python -m benchmarks.eri_sp --legacy
 python tests/test_mp2.py
 python -m pytest -q tests/test_eri_sp.py tests/test_eri_sp_gpu.py tests/test_eri_stack_gpu.py
 ```
+
+For larger angular momenta the half transformation now uses
+[tiled Hermite Coulomb blocks](M1_ERI_HERMITE.md). The single-root
+correction and its independent CPU checks still apply.

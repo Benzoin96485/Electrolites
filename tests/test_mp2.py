@@ -2,7 +2,7 @@
 
 ``electrolites/fastmp2.py`` replaces ``int4c2e.get_int4c2e_ovov`` with a
 blocked half transformation. Test three batch layouts using identical
-GPU4PySCF integrals (bar 1e-12) and with the production s/p correction
+GPU4PySCF integrals (bar 1e-12) and with the production s/p and Hermite corrections
 (bar 1e-12 across layouts). Compare the latter to independent CPU libcint
 integrals (bar 1e-11) and check water RMP2 against CPU MP2 (bar 1e-10 Eh).
 
@@ -53,7 +53,8 @@ def check_ovov():
         with patch.dict(os.environ, env):
             # Isolate transformation errors from the single-root quadrature
             # change. A recording Mock would retain every AO tile in memory.
-            with patch('electrolites._eri_sp.Coulomb.fill', lambda *args: None):
+            with (patch('electrolites._eri_sp.Coulomb.fill', lambda *args: None),
+                  patch.dict(os.environ, {'FASTMP2_MD_MIN_L': 'off'})):
                 stock_err = float(abs(build() - ref).max())
             corrected = build()
         if auto is None:
