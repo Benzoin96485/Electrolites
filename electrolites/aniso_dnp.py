@@ -97,7 +97,92 @@ def _commutator(h):
     return -2j*np.pi*(np.kron(h, eye)-np.kron(eye, h.T))
 
 
-class SolidEffect:
+class _Rotating:
+    """Trace-constrained steady state and buildup for a common rotating frame."""
+
+    def _prepare(self, f, b1_t):
+        b1 = _scalar(b1_t, 'rotating field', nonnegative=True)
+        e = self.energies_mhz
+        if (np.any(f <= 0.) or np.any(np.maximum(self._max_gap-f, f-self.gap_mhz) > .25*f)
+                or 2*b1*self._drive_norm > .1*f.min()):
+            raise ValueError('microwave carrier or amplitude outside the rotating-wave regime')
+        n = len(e)
+        c = _commutator(b1*self.drive_mhz_t)
+        # Solve directly for the change from the undriven state, eliminating the last
+        # population by trace conservation. This avoids subtracting two
+        # close-to-identity states in weak polarization measurements.
+        rhs = -(c @ self._centered.ravel())[:-1]
+        a = self.dissipator_us+c
+        base = a[:-1, :-1].copy()
+        base[:, ::n+1] -= a[:-1, -1:]
+        return base, rhs
+
+    def _matrices(self, base, f, xp):
+        n = len(self.energies_mhz)
+        e = xp.asarray(self.energies_mhz)[None, :]-xp.asarray(f)[:, None]*xp.asarray(self._orders)
+        freq = (e[:, :, None]-e[:, None, :]).reshape(len(f), -1)[:, :-1]
+        a = xp.broadcast_to(xp.asarray(base), (len(f), *base.shape)).copy()
+        i = xp.arange(n*n-1)
+        a[:, i, i] -= 2j*np.pi*freq
+        return a
+
+    def _read(self, deviations):
+        n = len(self.energies_mhz)
+        change = np.zeros((len(deviations), n*n), complex)
+        change[:, :-1] = deviations
+        change[:, -1] = -change[:, ::n+1].sum(axis=1)
+        change = change.reshape(-1, n, n)
+        if (not np.isfinite(change).all()
+                or np.max(abs(change-change.conj().transpose(0, 2, 1))) > 1.e-7
+                or np.linalg.eigvalsh(change+self._off_density).min() < -1.e-7):
+            raise ArithmeticError('ill-conditioned driven density matrix')
+        return self._reference+np.einsum('sij,tji->ts', self._obs, change).real
+
+    def steady(self, microwave_mhz, b1_t, *, backend='cpu', batch_size=256):
+        """Stationary solution at each frequency, returned in supplied order."""
+        f = np.atleast_1d(aniso._real_grid(microwave_mhz))
+        if f.ndim != 1:
+            raise ValueError('supply a frequency or frequency vector')
+        base, rhs = self._prepare(f, b1_t)
+        block = _integer(batch_size, 'batch_size')
+        if backend == 'gpu':
+            import cupy as xp
+            import cupyx
+        elif backend == 'cpu':
+            xp = np
+        else:
+            raise ValueError('choose cpu or gpu backend')
+        values = np.empty((len(f), len(self._reference)))
+        for start in range(0, len(f), block):
+            sl = slice(start, start+block)
+            a = self._matrices(base, f[sl], xp)
+            b = xp.broadcast_to(xp.asarray(rhs)[:, None], (*a.shape[:2], 1)).copy()
+            if backend == 'gpu':
+                with cupyx.errstate(linalg='raise'):
+                    dr = xp.asnumpy(xp.linalg.solve(a, b))
+            else:
+                dr = np.linalg.solve(a, b)
+            values[sl] = self._read(dr[..., 0])
+        return self._pack(values)
+
+    def buildup(self, microwave_mhz, b1_t, times_us):
+        """Switch on a single microwave tone at t=0 from the stationary undriven state."""
+        f = np.array([_scalar(microwave_mhz, 'frequency', positive=True)])
+        t = np.atleast_1d(aniso._real_grid(times_us))
+        if t.ndim != 1 or np.any(t < 0.):
+            raise ValueError('supply nonnegative irradiation times')
+        base, rhs = self._prepare(f, b1_t)
+        # Augment the affine equation by a constant to handle short delays
+        # without subtracting nearly equal matrix exponentials.
+        a = np.zeros((len(rhs)+1, len(rhs)+1), complex)
+        a[:-1, :-1] = self._matrices(base, f, np)[0]
+        a[:-1, -1] = -rhs
+        dr = np.array([expm(x*a)[:-1, -1] for x in t])
+        values = self._read(dr)
+        return self._pack(values)
+
+
+class SolidEffect(_Rotating):
     """Static electron-nuclear cluster with independent spin-lattice baths.
 
     Supply an aniso_radical_pair.Radical (e.g. from_kramers), a Cartesian
@@ -134,6 +219,8 @@ class SolidEffect:
             e[block] = e[block].mean()
         self.energies_mhz = e
         self.gap_mhz = e[k]-e[k-1]
+        self._max_gap = e[-1]
+        self._orders = np.repeat([0, 1], k)
         s = u.conj().T @ model.spin @ u
         sz = np.einsum('a,aij->ij', axes[0], s)
         # Worst squared overlap of the entire low-energy band with
@@ -163,92 +250,17 @@ class SolidEffect:
         self._obs = obs
         w = np.expm1(-e/kt)
         den = np.exp(-e/kt).sum()
-        self._centered = (w-w.mean())/den
+        self._centered = np.diag((w-w.mean())/den)
         self.populations = np.exp(-e/kt)/den
+        self._off_density = np.diag(self.populations)
         error = self.dissipator_us @ np.diag(self.populations).ravel()
         if np.max(abs(error)) > 1.e-11*np.max(abs(self.dissipator_us)):
             raise ArithmeticError('static bath failed the thermal stationarity check')
-        self.thermal = np.einsum('sii,i->s', obs, self._centered).real
+        self.thermal = np.einsum('sii,i->s', obs, self._centered.diagonal()).real
 
-    def _prepare(self, f, b1_t):
-        b1 = _scalar(b1_t, 'rotating field', nonnegative=True)
-        e = self.energies_mhz
-        if (np.any(f <= 0.) or np.any(np.maximum(e[-1]-f, f-self.gap_mhz) > .25*f)
-                or 2*b1*self._drive_norm > .1*f.min()):
-            raise ValueError('microwave carrier or amplitude outside the rotating-wave regime')
-        n = len(e)
-        c = _commutator(b1*self.drive_mhz_t)
-        # Solve directly for the change from Gibbs, eliminating the last
-        # population by trace conservation. This avoids subtracting two
-        # close-to-identity states in weak polarization measurements.
-        rhs = -(c @ np.diag(self._centered).ravel())[:-1]
-        a = self.dissipator_us+c
-        base = a[:-1, :-1].copy()
-        base[:, ::n+1] -= a[:-1, -1:]
-        return base, rhs
+        self._reference = self.thermal
 
-    def _matrices(self, base, f, xp):
-        n = len(self.energies_mhz)
-        e = xp.asarray(self.energies_mhz)[None, :]-xp.asarray(f)[:, None]*(xp.arange(n) >= n//2)
-        freq = (e[:, :, None]-e[:, None, :]).reshape(len(f), -1)[:, :-1]
-        a = xp.broadcast_to(xp.asarray(base), (len(f), *base.shape)).copy()
-        i = xp.arange(n*n-1)
-        a[:, i, i] -= 2j*np.pi*freq
-        return a
-
-    def _read(self, deviations):
-        n = len(self.energies_mhz)
-        change = np.zeros((len(deviations), n*n), complex)
-        change[:, :-1] = deviations
-        change[:, -1] = -change[:, ::n+1].sum(axis=1)
-        change = change.reshape(-1, n, n)
-        if (not np.isfinite(change).all()
-                or np.max(abs(change-change.conj().transpose(0, 2, 1))) > 1.e-7
-                or np.linalg.eigvalsh(change+np.diag(self.populations)).min() < -1.e-7):
-            raise ArithmeticError('ill-conditioned driven density matrix')
-        return self.thermal+np.einsum('sij,tji->ts', self._obs, change).real
-
-    def steady(self, microwave_mhz, b1_t, *, backend='cpu', batch_size=256):
-        """Stationary solution at each frequency, returned in supplied order."""
-        f = np.atleast_1d(aniso._real_grid(microwave_mhz))
-        if f.ndim != 1:
-            raise ValueError('supply a frequency or frequency vector')
-        base, rhs = self._prepare(f, b1_t)
-        block = _integer(batch_size, 'batch_size')
-        if backend == 'gpu':
-            import cupy as xp
-            import cupyx
-        elif backend == 'cpu':
-            xp = np
-        else:
-            raise ValueError('choose cpu or gpu backend')
-        values = np.empty((len(f), len(self.thermal)))
-        for start in range(0, len(f), block):
-            sl = slice(start, start+block)
-            a = self._matrices(base, f[sl], xp)
-            b = xp.broadcast_to(xp.asarray(rhs)[:, None], (*a.shape[:2], 1)).copy()
-            if backend == 'gpu':
-                with cupyx.errstate(linalg='raise'):
-                    dr = xp.asnumpy(xp.linalg.solve(a, b))
-            else:
-                dr = np.linalg.solve(a, b)
-            values[sl] = self._read(dr[..., 0])
-        return Signal(values[:, 0], values[:, 1:], self.thermal.copy())
-
-    def buildup(self, microwave_mhz, b1_t, times_us):
-        """Switch on a single microwave tone at t=0 from static Gibbs."""
-        f = np.array([_scalar(microwave_mhz, 'frequency', positive=True)])
-        t = np.atleast_1d(aniso._real_grid(times_us))
-        if t.ndim != 1 or np.any(t < 0.):
-            raise ValueError('supply nonnegative irradiation times')
-        base, rhs = self._prepare(f, b1_t)
-        # Augment the affine equation by a constant to handle short delays
-        # without subtracting nearly equal matrix exponentials.
-        a = np.zeros((len(rhs)+1, len(rhs)+1), complex)
-        a[:-1, :-1] = self._matrices(base, f, np)[0]
-        a[:-1, -1] = -rhs
-        dr = np.array([expm(x*a)[:-1, -1] for x in t])
-        values = self._read(dr)
+    def _pack(self, values):
         return Signal(values[:, 0], values[:, 1:], self.thermal.copy())
 
 
