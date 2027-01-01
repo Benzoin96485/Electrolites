@@ -1018,6 +1018,17 @@ def _gpu_class():
     return GPUContinuum
 
 
+def _separate_geometry(source, target):
+    # reset(mol) mutates these helpers in place. A shared fit or grid
+    # would evaluate the gas Hessian at the solution's coordinates.
+    if source is not target:
+        for key in ('with_solvent', 'with_df', 'grids', 'nlcgrids', 'cphf_grids', '_numint'):
+            helper = getattr(source, key, None)
+            if helper is not None and getattr(target, key, None) is helper:
+                setattr(target, key, copy(helper))
+    return target
+
+
 def _mixin(base):
     """SCF mixin on top of the solvent mixin of PySCF or GPU4PySCF."""
     if base in _CACHE:
@@ -1028,13 +1039,7 @@ def _mixin(base):
         def as_scanner(self):
             # PySCF scanners shallow-copy the SCF attributes. Resetting a
             # shared solvent would move the parent's surface and CDS too.
-            scanner = super().as_scanner()
-            if scanner is not self and scanner.with_solvent is self.with_solvent:
-                scanner.with_solvent = copy(self.with_solvent)
-            if (scanner is not self and getattr(self, 'only_dfj', False)
-                    and scanner.with_df is self.with_df):
-                scanner.with_df = copy(self.with_df)
-            return scanner
+            return _separate_geometry(self, super().as_scanner())
 
         def undo_solvent(self):
             name = self.with_solvent.__class__.__name__
@@ -1215,17 +1220,17 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, thermal=False, **s
 
     def relax(m):
         from pyscf.geomopt.geometric_solver import kernel
-        done, mol = kernel(m)
+        method = m
+        if thermal is not False and hasattr(m, 'xc'):
+            method = m.nuc_grad_method().as_scanner()
+            method.grid_response = True
+        done, mol = kernel(method)
         if not done:
             raise RuntimeError('geometry not converged')
         return run(m.reset(mol))
 
     def clone(m):
-        obj = m.copy()
-        if getattr(m, 'only_dfj', False):
-            # Geometry relaxation resets the auxiliary basis with the molecule.
-            obj.with_df = copy(m.with_df)
-        return obj
+        return _separate_geometry(m, m.copy())
 
     solution = attach(clone(mf), method, eps, **settings)
     gas = run(clone(mf))

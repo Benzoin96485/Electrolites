@@ -240,6 +240,20 @@ def from_hessians(gas_mol, solution_mol, gas_hessian, solution_hessian, *, mass=
     return report
 
 
+def _gas_hessian(gas):
+    # Use the same moving quadrature, auxiliary response and checked orbital
+    # solve as for the continuum. In particular, the CPU KS Hessian's default
+    # fixed-grid derivative does not differentiate the optimized energy.
+    from . import _equilibrium_hessian as scf
+    from ._draco_response import coupled
+    from .isodensity_hessian import _electronic_require
+
+    _electronic_require(gas)
+    scf.canonical(gas, *scf.orbitals(gas))
+    h, _, _ = coupled(gas, None, 1.e-9, 80, 0., label='GSOLV vacuum')
+    return h
+
+
 def kernel(gas, solution, *, mass=None, **settings):
     """Run both Hessians for a converged vacuum and MOIST pair at their minima.
 
@@ -248,13 +262,13 @@ def kernel(gas, solution, *, mass=None, **settings):
     """
     from .moist import _Continuum
 
-    if (hasattr(gas, 'with_solvent')
+    if (hasattr(gas, 'with_solvent') or hasattr(gas, 'with_pressure')
             or not isinstance(getattr(solution, 'with_solvent', None), _Continuum)):
         raise ValueError('expected a vacuum and a MOIST calculation')
     if not gas.converged or not solution.converged:
         raise ValueError('converge both SCF calculations first')
     _options(**settings)
     mass = _mass(gas.mol, mass)
-    return from_hessians(gas.mol, solution.mol, gas.Hessian().kernel(),
+    return from_hessians(gas.mol, solution.mol, _gas_hessian(gas),
                          solution.Hessian().kernel(), mass=mass,
                          e_gas=float(gas.e_tot), e_solution=float(solution.e_tot), **settings)

@@ -60,9 +60,11 @@ def _apt(mf, mo1, total):
 
 
 def coupled(mf, fixed, response_tol, max_cycle, level_shift, *, reaction=None, label='DRACO'):
-    """Backend one- and two-electron derivatives plus the full equilibrium solve."""
+    """Backend electronic derivatives and equilibrium solve. fixed=None is vacuum."""
     xp = array_module(mf.mo_coeff)
-    if reaction is None:
+    if fixed is None:
+        inner = mf.Hessian()
+    elif reaction is None:
         inner = mf.undo_solvent().Hessian()
         reaction = mf.with_solvent._B_dot_x
     else:
@@ -96,7 +98,9 @@ def coupled(mf, fixed, response_tol, max_cycle, level_shift, *, reaction=None, l
             grids['cphf_grids'] = mf.grids
     if xp is not np:
         gpu_response(inner, mf, settings, reaction)
-    settings['make_h1'] = _with_fock(inner.make_h1, mf, fixed['fock1'], grid1)
+    if fixed is not None or grid1 is not None:
+        fock1 = None if fixed is None else fixed['fock1']
+        settings['make_h1'] = _with_fock(inner.make_h1, mf, fock1, grid1)
     with lib.temporary_env(inner, **settings), lib.temporary_env(mf, **grids):
         electronic = host(inner.kernel())+grid2
     if not hasattr(driver, 'mo1'):

@@ -130,3 +130,65 @@ def test_incompatible_inputs():
         moist.gsolv(mf, optimize=True, thermal={'temperature': -1.})
     with pytest.raises(ValueError, match='dictionary'):
         moist.gsolv(mf, optimize=True, thermal='yes')
+
+
+def test_independent_density_fits_and_ks_grids():
+    pytest.importorskip('geometric')
+    from pyscf import dft
+
+    def rks(mol):
+        mf = dft.RKS(mol, xc='pbe').density_fit(auxbasis='def2-universal-jkfit')
+        mf.small_rho_cutoff = 0.
+        mf.grids.level = 1
+        mf.conv_tol, mf.conv_tol_grad = 1.e-11, 1.e-7
+        return mf
+
+    source = rks(molecule('O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46'))
+    cfg = dict(cavity='ISWIG', lebedev_order=9)
+    result = moist.gsolv(source, optimize=True, thermal=True, **cfg)
+    gas, wet = result['gas'], result['solution']
+    scanner = wet.as_scanner()
+    scanner.reset(source.mol)
+    for key in ('grids', 'with_df'):
+        objects = (source, gas, wet, scanner)
+        assert len({id(getattr(m, key)) for m in objects}) == len(objects)
+        for m in objects:
+            np.testing.assert_allclose(getattr(m, key).mol.atom_coords(), m.mol.atom_coords())
+    independent = mt.kernel(rks(gas.mol).run(), moist.attach(rks(wet.mol), **cfg).run())
+    for phase in ('gas', 'solution'):
+        np.testing.assert_allclose(result['thermochemistry'][phase]['frequency'],
+                                   independent[phase]['frequency'], atol=.001, rtol=0.)
+    assert result['thermal'] == pytest.approx(independent['thermal'], abs=3.e-9)
+
+
+@pytest.mark.parametrize('spin', [0, 1])
+def test_gas_grid_and_fit_derivatives(spin):
+    """Fresh DFT quadratures and density fits at every displacement."""
+    from pyscf import dft
+
+    mol = molecule(('N' if spin else 'O')+' 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46', spin)
+
+    def build(m):
+        ks = dft.UKS if spin else dft.RKS
+        obj = ks(m, xc='pbe').density_fit(auxbasis='def2-universal-jkfit')
+        obj.grids.level = 1
+        obj.small_rho_cutoff = 0.
+        obj.run(conv_tol=1.e-13, conv_tol_grad=2.e-9, max_cycle=250)
+        assert obj.converged
+        return obj
+
+    direction = np.arange(9, dtype=float).reshape(3, 3)**2
+    direction -= direction.mean(axis=0)
+    direction /= np.linalg.norm(direction)
+    step = .003
+
+    def gradient(k):
+        moved = mol.set_geom_(mol.atom_coords()+k*step*direction, unit='bohr', inplace=False)
+        driver = build(moved).nuc_grad_method()
+        driver.grid_response = True
+        return driver.kernel()
+
+    h = mt._gas_hessian(build(mol))
+    ref = (gradient(-2)-8*gradient(-1)+8*gradient(1)-gradient(2))/(12*step)
+    assert abs(h.sum(axis=0)).max() < 1.e-8
+    np.testing.assert_allclose(np.einsum('abij,bj->ai', h, direction), ref, atol=1.e-7, rtol=0.)

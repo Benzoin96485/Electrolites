@@ -30,8 +30,12 @@ requires geomeTRIC. First the gas structure is relaxed, then the solution
 calculation starts with that geometry and density. The returned `gas` and
 `solution` objects have their own optimized structures. The existing
 electronic decomposition remains available, including geometry relaxation.
-The two `Hessian().kernel()` calls use the derivatives available for the
-selected SCF methods and cavity. Their support limits apply. The ORCA
+Both Hessians use the selected SCF backend. The orbital response, moving
+KS quadrature and auxiliary basis response enter both phases. For KS
+set `small_rho_cutoff=0.` before SCF and use a supported atomic grid.
+The two optimizations and geometry scanners keep separate fit and grid
+objects. This workflow requires at least two atoms and the support limits
+of the SCF and cavity Hessians apply. The ORCA
 solution reference uses numerical frequencies. Electrolites can instead
 use the [relaxed MOIST Hessian](M3_MOIST_HESSIAN.md).
 
