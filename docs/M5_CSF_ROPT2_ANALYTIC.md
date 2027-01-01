@@ -28,12 +28,68 @@ order. `return_info=True` provides the center energy result, separate
 reference, internal and external gradients, each class derivative and
 response diagnostics. The same energy options apply as in `kernel`.
 The analytical path requires a complete MO basis and a plain PySCF
-molecular HF reference. The CSF orbital optimization uses exact J/K.
-All derivative work runs on the CPU. The orbital Hessian, AO derivative
-integrals and spin-sector matrices are dense. `projector='sparse'` can
-reduce the cost of the central energy. The derivatives still require
-explicit matrices and check a major-array estimate against `max_memory`.
-This estimate excludes library workspaces.
+or GPU4PySCF molecular HF object. The CSF optimization uses exact J/K.
+`projector='sparse'` can reduce the cost of the central energy. Both
+derivative algorithms use dense orbital Hessians and spin-sector
+matrices. They check an estimate of the main arrays against
+`mf.max_memory` in MB. The estimate excludes library workspaces,
+memory pools and any integral caches owned by the HF object.
+
+## Shell-sliced integral derivatives
+
+```python
+host = csf_ropt2.gradient(mf, ref, blocked=True, atmlst=[1], nfrozen=2)
+dev = csf_ropt2.gradient(mf.to_gpu(), ref, atmlst=[1], nfrozen=2,
+                         return_info=True)
+print(dev['backend'], dev['estimated_memory_mb'])
+print(abs(dev['gradient'] - host).max())
+```
+
+The mean-field object chooses the backend. The PySCF default retains
+the original dense implementation. GPU4PySCF selects `blocked=True`
+and rejects `blocked=False`. A host copy of the reference is accepted on
+GPU without changing the supplied orbitals. The gradient and diagnostics
+are host arrays and scalars. The central MO coefficients remain on the
+device. Use `return_info=True` to inspect `backend` and `blocked`.
+
+Let $m$ be the AO dimension, $o$ the number of closed plus singly occupied
+orbitals and $b$ the largest AO batch. The exact response stores
+$(pq|ri)$ with $i<o$. Every independent intershell rotation has at least
+one occupied index. Permutation symmetry therefore gives the complete
+orbital Hessian from this tensor. The virtual shell contributes zero
+weight to the shell potentials. For the density change of shell $S$,
+
+$$
+J'_{pq}=2\sum_{i\in S,r}(pq|ri)U_{ri},\qquad
+K'_{pq}=\sum_{i\in S,r}[(pr|qi)+(qr|pi)]U_{ri}.
+$$
+
+Here $U$ includes the overlap connection and the coupled response.
+Both outer orbital indices of each unperturbed field move separately.
+For perturbation integrals, only the particle, hole, particle, hole
+block and its derivatives are needed. A particle is active or virtual
+and a hole is active or correlated closed. The exact derivative places
+the differentiated AO on each of the first two legs, adds orbital
+motion including semicanonical rotations, then exchanges the pairs.
+The fitted case differentiates both three-center integrals and the full
+Coulomb metric, with the same exact reference response. An axial null
+mode triggers an extra transformation with the differentiated occupied
+leg to verify rotational invariance.
+
+The four-index reference workspace scales as $O(m^3(o+b))$.
+The batch target is 16 MiB per derivative component with at least one
+complete AO shell. A whole $3m^4$ derivative tensor is unnecessary.
+The Hessian, external amplitudes, fitted three-center arrays and
+determinant matrices have separate costs. Increasing the number of
+open orbitals can still make a calculation impractical.
+
+On GPU the shell fields, the full response eigensystem, orbital and
+derivative integral transformations, fitted metric solve, external
+amplitudes and their energy contractions use CuPy. PySCF supplies AO
+integrals on the host. The independent central energy uses its usual
+exact host or fitted device transformation. Determinant algebra, local
+SVDs, CI response and small diagnostic arrays remain on the host.
+All stationarity, root, denominator and rank checks still apply.
 
 ## Coupled orbital equations
 
@@ -256,10 +312,13 @@ of $10^{-7}$ or larger is an error. Other guards are as follows.
 ## Reproduction
 
 ```bash
-python -m pytest -q tests/test_csf_ropt2_analytic.py
+python -m pytest -q tests/test_csf_ropt2_analytic.py tests/test_csf_ropt2_blocked.py
 python -m benchmarks.csf_ropt2_analytic
 python -m benchmarks.csf_ropt2_analytic --full-fd
 python -m benchmarks.csf_ropt2_analytic --refine-hno
+python -m benchmarks.csf_ropt2_analytic --blocked --full-fd
+python -m benchmarks.csf_ropt2_analytic --gpu
+python -m benchmarks.csf_ropt2_analytic --gpu --refine-hno
 ```
 
 These commands use existing [gradient cases](../benchmarks/data/csf_ropt2_gradient_orca7.json),
@@ -351,3 +410,35 @@ This refinement is confined to the benchmark.
 
 The two stencils use the same steps. The smaller errors after refinement
 indicate that displaced orbital convergence limits both numerical derivatives.
+
+### Shell-sliced validation on Perlmutter
+
+For the 19 archive cases, shell-sliced CPU gradients differ from
+dense CPU gradients by at most 2.23e−14 Eh/bohr. A100 results differ
+from dense CPU by at most 1.05e−13 Eh/bohr in the total, 2.74e−14
+Eh/bohr in any external class and 8.35e−12 Eh in signed orbital
+curvatures. All 153 Cartesian coordinates passed the independent
+four-point test with a maximum difference of 3.53e−8 Eh/bohr before
+the extra HNO orbital refinement. The different ORCA `DoCEPA`
+convention described [here](M5_CSF_CEPA0.md) is unchanged.
+
+The larger [triplet CH₂ check](../benchmarks/csf_ropt2_blocked.py)
+uses a distorted geometry, one frozen orbital and 115 AOs in cc-pVQZ.
+All three components of `int2e_ip1` together would require 4197.615 MB.
+The tests use `mf.max_memory=3000` MB and compare all nine analytic
+components between CPU and A100. Each independent CPU energy stencil
+moves the first hydrogen along all three axes by ±0.003 and ±0.006 bohr.
+The table gives program estimates for the principal arrays and maximum
+absolute differences in Eh/bohr. It does not measure process RSS.
+
+| PT integrals | Estimate, MB | A100 vs CPU | CPU vs stencil | Any class vs stencil |
+| --- | ---: | ---: | ---: | ---: |
+| Exact | 1476.08 | 1.91e−12 | 7.27e−10 | 4.63e−10 |
+| cc-pVQZ-RI | 1838.28 | 1.66e−12 | 7.05e−10 | 4.62e−10 |
+
+```bash
+python -m benchmarks.csf_ropt2_blocked --gpu
+python -m benchmarks.csf_ropt2_blocked --gpu --ri
+python -m benchmarks.csf_ropt2_blocked --fd
+python -m benchmarks.csf_ropt2_blocked --fd --ri
+```

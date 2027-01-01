@@ -181,8 +181,10 @@ full product of alpha and beta determinants.
   transformation and the local spin and determinant problems run on the
   host. The returned MO array follows the input device.
 * [Analytical gradients](M5_CSF_ROPT2_ANALYTIC.md) are available via
-  `csf_ropt2.gradient` on a complete PySCF orbital basis. This path uses
-  dense orbital response and integral derivatives on the CPU.
+  `csf_ropt2.gradient` on a complete orbital basis. GPU4PySCF uses
+  [shell-sliced integral derivatives](M5_CSF_ROPT2_ANALYTIC.md#shell-sliced-integral-derivatives).
+  PySCF accepts `blocked=True` for the same algorithm on CPU. Both
+  retain dense orbital response.
   `csf_ropt2.numerical_gradient` provides a separate
   [state-checked numerical derivative](M5_CSF_ROPT2_GRADIENT.md).
   Density-fitted SCF references, solvent and QM/MM are outside this scope.

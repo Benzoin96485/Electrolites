@@ -7,7 +7,7 @@ from pyscf import df
 from . import _csf_projection as projection
 from ._csf_numgrad import _isolated
 from ._csf_response import Fitted, Inactive, Orbitals, _rotate, subset
-from ._population import host
+from ._population import array_module, host
 
 
 def _rotation(h, g, n, pair):
@@ -16,7 +16,7 @@ def _rotation(h, g, n, pair):
     axis = int(block == 'i')
 
     def change(x):
-        y = np.zeros_like(x)
+        y = array_module(x).zeros_like(x)
         a, b = x.swapaxes(0, axis), y.swapaxes(0, axis)
         b[n+i], b[n+j] = -a[n+j], a[n+i]
         return y
@@ -38,28 +38,30 @@ class _Doubles:
 
     def __init__(self, n, h, g, ec, ev, inactive):
         self.n = n
+        xp = array_module(g)
         d = (ev[:, None, None, None]-ec[None, :, None, None]
              + ev[None, None, :, None]-ec[None, None, None, :])
         v = g[n:, n:, n:, n:]
         self.weight = -2*(2*v-v.transpose(0, 3, 2, 1))/d
-        self.energy = .5*np.sum(self.weight*v)
+        self.energy = .5*float((self.weight*v).sum())
         t2 = -.5*self.weight*v/d
         self.particles = 2*t2.sum(axis=(1, 2, 3))
         self.holes = -2*t2.sum(axis=(0, 2, 3))
         self.offdiag = []
-        indices = dict(zip('aibj', np.indices(d.shape, sparse=True)))
+        indices = {letter: xp.arange(k).reshape((1,)*i+(k,)+(1,)*(3-i))
+                   for i, (letter, k) in enumerate(zip('aibj', d.shape))}
         for pair, (gap, i, j) in inactive.pairs.items():
             _, dg = _rotation(h, g, n, pair)
             r = _divided(indices, pair)
             # The coupling derivative sums to zero when these levels are
             # replaced by their common mean. Subtract that expression
             # before taking the divided difference.
-            value = np.sum(self.weight*dg[n:, n:, n:, n:]*r/(d+gap*r))
+            value = xp.sum(self.weight*dg[n:, n:, n:, n:]*r/(d+gap*r))
             self.offdiag.append((i, j, value))
 
     def derivative(self, dg, dc, dv, f1):
         n = self.n
-        return (np.sum(self.weight*dg[n:, n:, n:, n:])+self.holes @ dc+self.particles @ dv
+        return ((self.weight*dg[n:, n:, n:, n:]).sum()+self.holes @ dc+self.particles @ dv
                 + sum(value*f1[i, j] for i, j, value in self.offdiag))
 
 
@@ -103,7 +105,8 @@ class _Model:
         self.energy = 0.
         self.dimension = 0
         self.metric_margin = np.inf
-        cols = pt._indices(np, name, same, len(ec), len(ev))
+        self.xp = xp = array_module(g)
+        cols = pt._indices(xp, name, same, len(ec), len(ev))
         count = len(next(iter(cols.values())))
         if not count:
             return
@@ -123,30 +126,31 @@ class _Model:
         eigen, rotation = np.linalg.eigh(matrix)
         self.z = q @ rotation
         self.dimension = len(eigen)*count
-        w = self.z.T @ raw
+        w = xp.asarray(self.z.T @ raw)
         idx = {k: v[None, :]+n for k, v in cols.items()}
         self.indices = []
         for ops, slot in zip(channels, slots):
-            mo = {**idx, **{k: v[:, None] for k, v in slot.items()}}
+            mo = {**idx, **{k: xp.asarray(v)[:, None] for k, v in slot.items()}}
             self.indices.append(tuple(mo[k] for k in ops))
         self.factor = .5 if same and name in ('Vij', 'Vab') else 1.
         coeff = self._values(h, g)
         source = w @ coeff
-        d = (eigen[:, None]-float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
+        e0 = float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
+        d = (xp.asarray(eigen)[:, None]-e0
              +sum(-ec[x] if k in 'ij' else ev[x] for k, x in cols.items()))
         t = -source/d
-        self.energy = np.sum(t*source)
+        self.energy = float(xp.sum(t*source))
         self.weight = 2*w.T @ t
-        self.tt = t @ t.T
+        self.tt = host(t @ t.T)
         self.raw1 = None
         if ci is not active.ci:
             # For an optimized external amplitude A = Z t the normal
             # residual H A + raw @ coeff need not vanish outside span(Z).
-            mixed = t @ coeff.T
+            mixed = host(t @ coeff.T)
             residual = _times_h(active, self.blocks, self.z) @ self.tt + raw @ mixed.T
             self.raw1 = 2*(self.z @ mixed+_column_adjoint(
                 raw, u, singular**2, keep, rotation, residual))
-        self.levels = np.sum(t*t, axis=0)
+        self.levels = xp.sum(t*t, axis=0)
         self.cols = cols
         self.offdiag = []
         for pair, (gap, i, j) in inactive.pairs.items():
@@ -154,11 +158,11 @@ class _Model:
                 continue
             dh, dg = _rotation(h, g, n, pair)
             r = _divided(cols, pair)
-            value = 2*np.sum(t*(w @ self._values(dh, dg))*r/(d+gap*r))
+            value = 2*xp.sum(t*(w @ self._values(dh, dg))*r/(d+gap*r))
             self.offdiag.append((i, j, value))
 
     def _values(self, h, g):
-        return self.factor*np.concatenate([(h if len(i) == 2 else g)[i] for i in self.indices])
+        return self.factor*self.xp.concatenate([(h if len(i) == 2 else g)[i] for i in self.indices])
 
     def derivative(self, dh, dg, dc, dv, f1, active1, de0, dci):
         if not self.dimension:
@@ -169,7 +173,7 @@ class _Model:
         if self.raw1 is not None:
             raw, _ = projection.raw_columns(dci, *self.args)
             change = np.sum(self.raw1*raw)
-        return (change + np.sum(self.weight*self._values(dh, dg))+np.sum(self.tt*projected)
+        return (self.xp.sum(self.weight*self._values(dh, dg))+float(change+np.sum(self.tt*projected))
                 + self.levels @ dd + sum(value*f1[i, j] for i, j, value in self.offdiag))
 
 
@@ -181,7 +185,7 @@ class _Perturbation:
 
         self.pattern = pattern
         n = len(pattern)
-        self.active = active = pt._Active(h[:n, :n], g[:n, :n, :n, :n], pattern)
+        self.active = active = pt._Active(host(h[:n, :n]), host(g[:n, :n, :n, :n]), pattern)
         self.csf = active.ci.ravel()
         self.cepa = center['internal'] == 'cepa0'
         self.ri = options.get('auxbasis') is not None
@@ -222,7 +226,7 @@ class _Perturbation:
         from . import csf_ropt2 as pt
 
         n = len(self.pattern)
-        active1 = pt._Active(dh[:n, :n], dg[:n, :n, :n, :n], self.pattern)
+        active1 = pt._Active(host(dh[:n, :n]), host(dg[:n, :n, :n, :n]), self.pattern)
         matrix = active1.matrix(*self.active.nelec)
         de0 = self.csf @ matrix @ self.csf
         x = matrix @ self.state
@@ -260,12 +264,16 @@ def _weight_margin(center, threshold):
 
 
 def gradient(mf, reference, *, atmlst=None, root_gap_tol=1.e-6, curvature_tol=1.e-7,
-             stationarity_tol=1.e-7, return_info=False, **options):
+             stationarity_tol=1.e-7, return_info=False, blocked=None, **options):
     """Analytical CSF-ROPT2 gradient in Eh/bohr for an isolated stationary reference.
 
     Supply a plain PySCF molecular HF object, a CSF-ROHF reference and
-    energy options accepted by ``kernel``. Both the active and inactive
-    response use dense matrices on the CPU. ``atmlst`` selects atoms in
+    energy options accepted by ``kernel``. With a GPU4PySCF HF object
+    the orbital Hessian, external projections and integral transformations
+    run on the GPU. AO integral generation and small determinant spaces
+    use the host. ``blocked=True`` also selects the shell-sliced algorithm
+    on CPU. The CPU default preserves the dense implementation.
+    ``atmlst`` selects atoms in
     the requested order. ``root_gap_tol`` guards energy denominators and
     root gaps. ``curvature_tol`` guards real orbital response eigenvalues.
     An invertible saddle is permitted. A verified axial symmetry of a
@@ -282,28 +290,46 @@ def gradient(mf, reference, *, atmlst=None, root_gap_tol=1.e-6, curvature_tol=1.
     if not atoms or any(not isinstance(i, Integral) or isinstance(i, bool)
                         or not 0 <= i < mol.natm for i in atoms) or len(set(atoms)) != len(atoms):
         raise ValueError('atmlst must contain distinct atom indices')
+    device = type(mf).__module__.startswith('gpu4pyscf.scf.')
     if (getattr(mf, 'with_x2c', None) is not None or getattr(mf, 'with_df', None) is not None
-            or not type(mf).__module__.startswith('pyscf.scf.')
+            or not (device or type(mf).__module__.startswith('pyscf.scf.'))
             or any(k in vars(mf) for k in ('get_hcore', 'get_jk', 'get_ovlp', 'energy_nuc'))):
         raise NotImplementedError('analytical response requires a plain PySCF HF reference')
+    if blocked is None:
+        blocked = device
+    if not isinstance(blocked, bool) or (device and not blocked):
+        raise ValueError('blocked must be boolean and enabled for GPU response')
+    if device:
+        import cupy
+        reference = dict(reference, mo_coeff=cupy.asarray(reference['mo_coeff']))
+    elif array_module(reference['mo_coeff']) is not np:
+        reference = dict(reference, mo_coeff=host(reference['mo_coeff']))
     center = pt.kernel(mf, reference, stationarity_tol=stationarity_tol, **options)
     internal_gap = _isolated(center, root_gap_tol)
     weight_margin = _weight_margin(center, options.get('cisd_thresh', .9))
-    c = host(center['mo_coeff'])
+    c = center['mo_coeff']
+    xp = array_module(c)
     if c.shape[1] != mol.nao:
         raise NotImplementedError('analytical response requires a complete orbital space')
     pattern = reference['csf']
     n, frozen = len(pattern), options.get('nfrozen', 0)
     nd = (mol.nelectron-n)//2
-    estimated = (8.e-6*14*mol.nao**4+2*pt._memory(pattern, nd-frozen, mol.nao-nd-n,
-                                                  max(1, mol.nao**3)))
+    estimated = 2*pt._memory(pattern, nd-frozen, mol.nao-nd-n, max(1, mol.nao**3))
+    if blocked:
+        from ._csf_blocked import BlockedOrbitals, memory
+        estimated += memory(mol, nd, n, frozen)
+    else:
+        estimated += 8.e-6*14*mol.nao**4
     aux = None
     if options.get('auxbasis') is not None:
         aux = df.addons.make_auxmol(mol, options['auxbasis'])
         estimated += 8.e-6*(14*mol.nao**2*aux.nao+8*aux.nao**2)
     if estimated > mf.max_memory:
         raise MemoryError(f'analytical CSF-ROPT2 estimate {estimated:.1f} MB exceeds max_memory')
-    orb = Orbitals(mf, c, pattern, curvature_tol)
+    if blocked:
+        orb = BlockedOrbitals(mf, c, pattern, curvature_tol, frozen, aux is None)
+    else:
+        orb = Orbitals(mf, c, pattern, curvature_tol)
     if not abs(orb.ref-center['e_ref']) < 1.e-8:
         raise ValueError('inconsistent orbital response reference')
     inactive = Inactive(orb, frozen, root_gap_tol)
@@ -317,7 +343,12 @@ def gradient(mf, reference, *, atmlst=None, root_gap_tol=1.e-6, curvature_tol=1.
     classes = {key: np.empty_like(ref) for key in center['e_class']}
     for atom, axis, u, f1, dh, dg, core, energy in orb.derivatives(mf, atoms):
         k = inactive.rotations(f1)
-        if fitted is None:
+        if blocked:
+            hrot = orb.heff @ k
+            h1 = (dh+hrot+hrot.T)[orb.particle][:, orb.hole]
+            g1 = (orb.external(dg, u+k) if fitted is None
+                  else fitted.derivative(atom, axis, u+k))
+        elif fitted is None:
             hrot, grot = _rotate(orb.heff, orb.g, k)
             h1, g1 = subset(dh+hrot, dg+grot, nd, n, frozen)
             del hrot, grot
@@ -327,11 +358,11 @@ def gradient(mf, reference, *, atmlst=None, root_gap_tol=1.e-6, curvature_tol=1.
             g1 = fitted.derivative(atom, axis, u+k)
         index = (atoms.index(atom), axis)
         ref[index] = energy
-        levels = np.diag(f1)
+        levels = xp.diag(f1)
         internal[index], parts = pt2.derivative(h1, g1, levels[frozen:nd], levels[nd+n:],
                                                f1, core, energy)
         for name, value in parts.items():
-            classes[name][index] = value
+            classes[name][index] = float(value)
     external = sum(classes.values())
     total = ref+internal+external
     if not np.isfinite(total).all():
@@ -340,9 +371,9 @@ def gradient(mf, reference, *, atmlst=None, root_gap_tol=1.e-6, curvature_tol=1.
         return total
     return dict(gradient=total, atoms=atoms, center=center, reference_gradient=ref,
                 internal_gradient=internal, external_gradient=external, class_gradients=classes,
-                orbital_curvatures=orb.curvatures, response_residual=orb.max_residual,
+                orbital_curvatures=host(orb.curvatures), response_residual=orb.max_residual,
                 axial_residual=orb.axial_residual, linearized_residual=orb.max_linearized,
                 weight_margin=weight_margin, metric_margin=pt2.metric_margin,
                 internal_gap=internal_gap, divided_differences=len(inactive.pairs),
                 ri_condition=None if fitted is None else fitted.condition,
-                estimated_memory_mb=estimated)
+                estimated_memory_mb=estimated, blocked=blocked, backend='gpu' if device else 'cpu')

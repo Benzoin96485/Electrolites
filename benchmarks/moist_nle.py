@@ -50,12 +50,16 @@ def extract(path, inp):
                 orbital_gradient=value(r'Last Orbital Gradient +\.\.\.'))
 
 
-def run(key, points, high):
+def run(key, points, high, nle_source=None, gpu=False, tolerance=1.e-7):
     charge, atoms = SOLUTES[key]
     mol = gto.M(atom=atoms, charge=charge, basis='def2-svp', verbose=0)
-    mf = moist.attach(scf.RHF(mol), 'NLE', EPS, eps_inf=high, correlation_length=LENGTH,
-                      lebedev_order=ORDER[points], scheme='ORCA7')
-    mf.conv_tol, mf.conv_tol_grad = 1.e-12, 1.e-7
+    bare = scf.RHF(mol)
+    if gpu:
+        bare = bare.to_gpu()
+        bare.direct_scf = False
+    mf = moist.attach(bare, 'NLE', EPS, eps_inf=high, correlation_length=LENGTH,
+                      lebedev_order=ORDER[points], scheme='ORCA7', nle_source=nle_source)
+    mf.conv_tol, mf.conv_tol_grad = 1.e-12, tolerance
     mf.kernel()
     if not mf.converged:
         raise RuntimeError(f'SCF failed for {key} {points} {high}')
@@ -65,8 +69,8 @@ def run(key, points, high):
         # Continuum solution for a unit point charge, then its discrete layers.
         kappa = np.sqrt(EPS/high)/LENGTH
         exact = (.5/RADIUS)*(1./EPS-1.+(1./high-1./EPS)/(1.+kappa*RADIUS))
-        v = np.ones(points)/RADIUS
-        discrete = .5*v @ mf.with_solvent.model.charges(v)
+        v = mf.with_solvent._xp.ones(points)/RADIUS
+        discrete = float(.5*v @ mf.with_solvent.model.charges(v, -v/RADIUS))
         diagnostics = f' {exact:14.10f} {discrete-exact:10.2e} {model-discrete:10.2e}'
     return mf.e_tot, model, diagnostics
 
@@ -76,6 +80,9 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--decks', type=Path)
     group.add_argument('--extract', type=Path)
+    parser.add_argument('--nle-source', choices=('potential', 'mixed'))
+    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--tolerance', type=float, default=1.e-7, help='SCF gradient threshold')
     parser.add_argument('--data', type=Path, default=DATA)
     args = parser.parse_args()
     refs, cache = {}, {}
@@ -96,7 +103,8 @@ def main():
             # printed value, and separately set the exact same value in ORCA.
             params = (key, points, EPS if setting == 'local' else EPS_INF)
             if params not in cache:
-                cache[params] = run(*params)
+                cache[params] = run(*params, nle_source=args.nle_source, gpu=args.gpu,
+                                    tolerance=args.tolerance)
             energy, model, diagnostics = cache[params]
             ref = refs[name]
             print(f"{name:18s}{model:14.10f} {energy-ref['energy']:10.2e}"

@@ -152,8 +152,9 @@ The estimate omits allocator and library overhead, host AO work, and the
 separate spin-free fit. The full half-filled space would have 48,620 rows,
 so restrictions are essential there. The implementation supports the
 same nonrelativistic, real, all-electron orbital references as the
-spin-free module. Orbital optimization over three shells, dynamical
-correlation, and transition intensities remain outside this calculation.
+spin-free module. See the separate modules for [orbital
+optimization](M4_AILFT_ORBITAL.md) and [E1 and E2 absorption of the
+SOC levels](M4_AILFT_INTENSITIES.md). Dynamical correlation is omitted.
 
 
 ## Independent checks

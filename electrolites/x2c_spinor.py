@@ -228,7 +228,12 @@ class Result:
         """Relax negative electronic modes by an unrestricted local min-max search.
 
         Return a dictionary with the resulting state, per-step history and
-        unrestricted curvature. A stable result is local to this AO basis.
+        unrestricted curvature. When both signs of the lowest unstable
+        mode predict a decrease, try both. The history records the changes
+        in energy (trial_changes in Eh) for converged trials and the count
+        of failed inner solves (failed_trials) at the accepted radius.
+        Choose the lower admissible trial. A stable result is local to
+        this AO basis.
         The new density may break time reversal. Uses the same dense
         workspace as stability(), once per accepted orbital step.
         """

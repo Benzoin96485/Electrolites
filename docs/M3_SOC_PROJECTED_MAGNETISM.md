@@ -94,9 +94,10 @@ the molecule and field together. There are no London orbitals, gauge
 response terms, diamagnetic $B^2$ operator, self-consistent orbital
 response, relativistic mass corrections, nuclear moments or
 picture-change corrections. SOMF may include mean-field two-electron
-SOC. The method omits explicit two-electron Breit–Pauli transition
-operators, field-dependent two-electron gauge corrections and direct
-spin–spin dipolar ZFS. Use a model with those terms when they matter.
+SOC. The method omits the explicit two-electron spin–orbit transition
+operator and field-dependent two-electron gauge corrections. The
+[direct dipolar spin–spin interaction](M3_SOC_PROJECTED_SSC.md) is
+available separately with `spin_spin="full"` or `spin_spin="same_spin"`.
 
 ## Finite-temperature response
 
@@ -255,7 +256,8 @@ $D=3D_{zz}/2$ and $E=(D_{xx}-D_{yy})/2$ in those axes.
 principal columns, `D_cm` and `E_cm` give the conventional parameters,
 and `residual_cm` is the Frobenius norm of the remainder.
 For $S\ge2$ higher even ranks may give a substantial residual. The
-fit excludes spin–spin coupling. Neither the fit nor its restriction
+fit uses the selected interactions, with SOC alone by default.
+Neither the fit nor its restriction
 to one parent enters `field_scan`, which uses all selected levels.
 
 ## Independent checks

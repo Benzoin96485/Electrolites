@@ -65,3 +65,17 @@ def test_newton_and_schur(device):
     assert_allclose(a['state'].e_tot, -3.24848818523596, atol=1.e-11, rtol=0.)
     with pytest.raises(MemoryError):
         y.stability(max_memory=.001)
+
+
+def test_device_saddle_choice(device):
+    from benchmarks.spinor_london import system
+
+    states = [sp.solve(system('li'), light_speed=16., gpu=g, conv_tol=1.e-13, conv_tol_grad=5.e-13)
+              for g in (False, True)]
+    a, b = [x.stabilize(conv_tol_grad=5.e-12) for x in states]
+    assert b['curvature']['unstable'] == 0 and b['state'].backend == 'gpu'
+    trials = b['history'][0]['trial_changes']
+    assert len(trials) == 2
+    assert_allclose(trials, a['history'][0]['trial_changes'], atol=2.e-11, rtol=0.)
+    assert_allclose(b['state'].e_tot, -8.10083994482737, atol=2.e-12, rtol=0.)
+    assert_allclose(b['state'].gradient(), a['state'].gradient(), atol=2.e-9, rtol=0.)
