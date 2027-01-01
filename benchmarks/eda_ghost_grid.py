@@ -20,13 +20,14 @@ CASES = ('aqua', 'linear', 'bent', 'three')
 PERM = ([0], [1, 2, 0], [4, 2, 0, 1, 3], [6, 4, 2, 0, 1, 3, 5])
 
 
-def density(mol, path):
+def density(mol, path, *, units='Angs'):
     """Transform the exported real spherical density. Check against both S and N."""
     a = json.loads(path.read_text())['Molecule']
-    if (a['CoordinateUnits'] != 'Angs' or a['HFTyp'] != 'RHF' or
+    if (units not in ('Angs', 'Bohrs') or a['CoordinateUnits'] != units or a['HFTyp'] != 'RHF' or
             a['Multiplicity'] != 1 or a['Charge'] != mol.charge):
         raise ValueError(f'{path}: wrong state or units')
-    np.testing.assert_allclose([b['Coords'] for b in a['Atoms']], mol.atom_coords(unit='Angstrom'),
+    coords = mol.atom_coords(unit='Angstrom' if units == 'Angs' else 'Bohr')
+    np.testing.assert_allclose([b['Coords'] for b in a['Atoms']], coords,
                                rtol=0., atol=1.e-8)
     np.testing.assert_array_equal([b['NuclearCharge'] for b in a['Atoms']], mol.atom_charges())
     labels = a['MolecularOrbitals']['OrbitalLabels']
