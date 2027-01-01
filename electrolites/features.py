@@ -252,6 +252,8 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_spin_wave', 'aniso_spin_wave',
+         doc='[I10] Resolve crystal spin waves and polarized neutron intensities at general wave vectors.')
 register('aniso_dipolar_lattice', 'aniso_dipolar_lattice',
          doc='[I10] Evaluate Ewald dipole interactions and collective magnetic modes of periodic systems.')
 register('aniso_weiss', 'aniso_weiss',
@@ -270,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_deer', 'aniso_deer',
+         doc='[I10] Simulate four-pulse DEER and fit a calibrated distance ruler.')
 register('aniso_eseem', 'aniso_eseem',
          doc='[I01, I02, I10] Propagate Hahn, stimulated and four-pulse electron spin echoes.')
 register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
@@ -574,6 +578,8 @@ register('cosmors', 'cosmors',
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist_ri', 'moist_ri',
          doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
+register('moist_radii', 'moist_radii',
+         doc='[C02, C05] Select MOIST atomic radius tables and element or site overrides.')
 register('moist_thermo', 'moist_thermo',
          doc='[C02] Compute RRHO and quasi-RRHO solvation corrections from separate phases.')
 register('moist', 'moist',

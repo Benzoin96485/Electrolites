@@ -562,6 +562,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MOIST iSwiG screening](docs/M3_MOIST_ISWIG.md) | `moist.attach` [E] | Control the exposed surface by area or switching weight, also under pressure. |
 | [CFC on DROP grids](docs/M3_CFC_DROP.md) | `moist.attach` [E] | Use atomic and pair pseudo-densities for energies, gradients and Hessians under pressure. |
 | [GSOLV thermochemistry](docs/M3_MOIST_GSOLV.md) | `moist_thermo.from_frequencies` [E] | Compute solvation free energies with `moist.gsolv` using separately optimized geometries and vibrational corrections. |
+| [MOIST radius tables](docs/M3_MOIST_RADII.md) | `moist_radii.RadiiSet` [E] | Select seven atomic radius sets and override individual elements or sites. |
 | [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
@@ -591,12 +592,14 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetic neutron scattering](docs/M3_ANISO_INS.md) | `aniso_ins.Scattering` [E] | Calculate single-crystal and powder spectra from local magnetic moments. |
 | [Ordered molecular fields](docs/M3_ANISO_WEISS.md) | `aniso_weiss.Weiss` [E] | Trace sublattice order and magnetic susceptibility across instabilities. |
 | [Crystal dipole fields](docs/M3_ANISO_DIPOLAR_LATTICE.md) | `aniso_dipolar_lattice.DipolarLattice` [E] | Choose a macroscopic boundary and resolve site responses at a reciprocal wave vector. |
+| [Crystal spin waves](docs/M3_ANISO_SPIN_WAVE.md) | `aniso_spin_wave.SpinWave` [E] | Compute dispersions and polarized neutron intensities from periodic exchange and crystal dipole fields. |
 | [Magnetic data fits](docs/M3_ANISO_DATA.md) | `aniso_data.fit`, `aniso_data.fit_lines` [E] | Joint susceptibility and magnetization fits at the supplied temperatures, fields and orientations. |
 | [Field-induced levels](docs/M3_ANISO_ZEEM_SPECTRUM.md) | `aniso_zeem.spectrum`, `aniso_zeeman.magnetization` [E] | Tracked crossings, [finite-field truncation](docs/M3_ANISO_ZEEMAN.md) and [angular torque](docs/M3_ANISO_TORQUE.md) via `aniso_torque.rotation`. |
 | [Continuous-wave EPR](docs/M3_ANISO_CW_EPR.md) | `aniso_cw_epr.spectrum` [E] | Field sweeps, polarization, thermal weights, analytic derivatives and finite modulation. |
 | [Electron–nuclear EPR](docs/M3_ANISO_HYPERFINE_EPR.md) | `aniso_hyperfine_epr.from_tensors` [E] | Couple effective spins, explicit multilevel moments or a Dirac doublet to selected nuclei. |
 | [Pulsed ENDOR](docs/M3_ANISO_ENDOR.md) | `aniso_endor.Spectrometer` [E] | Resolve Davies and Mims responses, including blind spots and finite RF bandwidth. |
 | [Spin echo modulation](docs/M3_ANISO_ESEEM.md) | `aniso_eseem.hyscore` [E] | Compute Hahn, stimulated and HYSCORE spectra from spin tensors or a CAS/RAS doublet. |
+| [Pulsed dipolar spectroscopy](docs/M3_ANISO_DEER.md) | `aniso_deer.Experiment` [E] | Compute selective DEER echoes or fit a rigid distance to a phase-corrected signal. |
 | [Crystal axes](docs/M3_ANISO_CRYSTAL_AXES.md) and [finite-field magnetism](docs/M3_ANISO_XFIE.md) | `aniso.crystal_axes`, `model.field_susceptibility` [E] | Crystal endpoints, single-axis, three-axis and powder averages of magnetization slopes and ratios |
 | [AC susceptibility](docs/M3_AC_MAGNETISM.md) | `magrelax.ac_susceptibility`, `soc_phonon.frame` [E] | [Projected spin–phonon coupling](docs/M3_PROJECTED_SPIN_PHONON.md), complex response and phase lag |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |

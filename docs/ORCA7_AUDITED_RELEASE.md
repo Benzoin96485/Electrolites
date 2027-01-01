@@ -156,6 +156,7 @@ and a reproduction of an experiment are separate claims.
 | Cavity screening | [MOIST iSwiG screening](M3_MOIST_ISWIG.md), 5246 native points and 8 numerical Hessians | The set of retained points must remain locally constant for derivatives. |
 | Fine cavity | [CFC on DROP grids](M3_CFC_DROP.md), 5748 native points, 85 gradient jobs and 11 numerical Hessians | MOIST implicit surfaces only. Original triangulation remains separate. |
 | Solvation thermochemistry | [GSOLV thermochemistry](M3_MOIST_GSOLV.md), independent partition functions, two-phase optimizations and low-frequency controls | Both phases use the same ideal-gas standard state. |
+| Cavity radii | [MOIST radius tables](M3_MOIST_RADII.md), 704 radii, 6244 matched surface points and 12 numerical Hessians | The charge-independent tables have no implicit radius response. |
 | Angular weights | [DROP pruning](M3_DROP_PRUNING.md), 9787 surface points and 41 native gradients | Check point membership across a derivative stencil. |
 | Isodensity electric response | [Isodensity electric response](M3_ISODENSITY_ELECTRIC.md), 793 native fields and 23 frequency checks in 13 models | Third derivatives use local numerical differentiation. |
 | CEH-v2 charges | [Native CEH-v2](M6_DRACO_NATIVE_CEH.md), 700 tblite single points and 70 ORCA structures | Requires the tblite 0.8.0 tables. The existing CEH backend is unchanged. |
@@ -175,10 +176,12 @@ and a reproduction of an experiment are separate claims.
 | Cluster scattering | [Magnetic neutron scattering](M3_ANISO_INS.md), five native cluster controls and two experimental systems | The scattering cross section is an independent extension. |
 | Sublattice response | [Ordered molecular fields](M3_ANISO_WEISS.md), 180 driver versus standalone values, negative feedback and spin-flop controls | The MnF₂ fit overestimates the transition temperature. |
 | Periodic dipoles | [Crystal dipole fields](M3_ANISO_DIPOLAR_LATTICE.md), Mn₁₂ crystal fields, MnF₂ modes and folded cells | The dipole-only ordering temperature omits exchange. |
+| Magnetic dispersion | [Crystal spin waves](M3_ANISO_SPIN_WAVE.md), local-state and finite-ring checks, MnF₂ doublet splitting of 179.419 μeV | Harmonic theory about a supplied stationary magnetic structure. |
 | Field-swept EPR | [Continuous-wave EPR](M3_ANISO_CW_EPR.md), ZEEM frequencies, thermal weights, independent Liouville response and polarization data | Linear equilibrium absorption with user-supplied widths. |
 | Hyperfine spectra | [Electron–nuclear EPR](M3_ANISO_HYPERFINE_EPR.md), 31 native inputs, Breit–Rabi levels, hydrogen and nitrogen-vacancy data | Static spin Hamiltonian. Select isotope parameters explicitly. |
 | Nuclear resonance | [Pulsed ENDOR](M3_ANISO_ENDOR.md), Si:P at 344.2 mT, two NH₂ isotopologues and independent propagation | Microwave band projection, no relaxation during the pulses. |
 | Electron spin echoes | [Spin echo modulation](M3_ANISO_ESEEM.md), projected SOC operators, phase cycles and two ¹⁵N cross peaks | Independent radical sites provide peak coordinates only. |
+| DEER | [Pulsed dipolar spectroscopy](M3_ANISO_DEER.md), Fresnel integration, 625 phase cycles and a measured 2 nm distance standard | Molecular spin pairs. The rigid ruler fit assumes a specific background. |
 | Molecular magnetism | [Projected U-TDA](M3_PROJECTED_SPIN_PHONON.md), [AC susceptibility](M3_AC_MAGNETISM.md), [crystal axes](M3_ANISO_CRYSTAL_AXES.md) and [finite fields](M3_ANISO_XFIE.md) | Distinguish powder, three-axis and single-crystal averages. [ABCC subprocess failure](M3_ANISO_ABCC_ORCA.md) can coexist with normal outer termination. |
 | ADC spin–orbit spectra | [Pauli and spin ladder tests](M3_ADC_SOC.md), independent adcc spin-flip controls and 24 ORCA weak lines in the CIS limit | Closed-shell valence roots and effective one-body SOC. Inspect root truncation and interference. |
 | Charged ADC(2) vibrations | [Dyson weights, modes and vibrational bands](M3_ADC_ION_VIBRATION.md) for IP, EA and CVS-IP | Isolated roots. Restricted doublet sum or one unrestricted spin channel. No continuum electron or absolute cross section. |
