@@ -129,6 +129,13 @@ At `cut_f=1.e-24` one point disappears at $-2h$ on the coarser
 stencil. The error is only 1.60e−10 Eh/bohr, illustrating why point
 identities are checked independently of the numerical error.
 
+The A100 suite checks CPU/GPU conversion, nine native controls
+including all four numerical Hessian pairs and the six iSwiG
+[RI potential comparisons](M3_MOIST_RI_ESP.md). Each comparison
+requires the full native surface table. As on the other DROP and
+sphere models, surface construction and its geometric derivatives
+run on the host.
+
 ## Reproduction
 
 The first two commands are optional. Use a fresh directory for the
@@ -143,4 +150,3 @@ python -m benchmarks.moist_iswig_orca --gpu --select default iefpcm mix
 python -m pytest -q tests/test_moist_iswig.py tests/test_moist_iswig_orca.py
 python -m pytest -q tests/test_moist_iswig_gpu.py
 ```
-
