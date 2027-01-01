@@ -9,6 +9,8 @@ preparation of an incoherent core population, use
 For a closed-shell reference with spin-orbit mixing in the intermediate
 and final windows, see [spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its
 complex moments use the same amplitude and map functions below.
+For a thermal initial mixture, Raman lines and vibrationally excited
+valence final states, use [harmonic RIXS](M3_ADC_RIXS_VIBRONIC.md).
 For RHF singlets with a common core lifetime, the
 [full CVS response](M3_ADC_CVS_RESOLVENT.md) provides XAS and
 coherent RIXS without selecting intermediate eigenvectors.

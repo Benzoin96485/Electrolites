@@ -241,6 +241,9 @@ Multistate spectra require additional coupling information and are
 rejected. Spin–orbit mixing, lifetime calculations, decay channels
 and experimental line assignments are outside this model.
 
+For scattering through one or more independent harmonic wells,
+use the gradients with [vibrationally resolved RIXS](M3_ADC_RIXS_VIBRONIC.md).
+
 ## Numerical checks
 
 The [benchmark](../benchmarks/adc_cvs_vibration.py) rebuilds the
