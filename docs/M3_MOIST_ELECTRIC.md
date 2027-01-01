@@ -55,7 +55,7 @@ equilibrium [nuclear driver](M3_MOIST_HESSIAN.md) computes the Hessian.
   third XC derivatives. Tests cover LDA, GGA, kinetic-energy-density
   meta-GGA, global hybrids and a range-separated hybrid.
 * The eight equilibrium models use fixed element radii on SvdW-DROP,
-  iSwiG or SwiG, with Gaussian or point ESP. GOSTSHYP and $pV$ may
+  [CFC-DROP](M3_CFC_DROP.md), iSwiG or SwiG, with Gaussian or point ESP. GOSTSHYP and $pV$ may
   share the cavity. The latter and fixed-radius native cavity energies
   do not respond to the field. They enter the total nuclear Hessian.
   [Native DRACO](M6_DRACO_ELECTRIC.md) supports moving per-atom radii on

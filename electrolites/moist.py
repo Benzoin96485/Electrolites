@@ -483,7 +483,7 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'blend', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
+    _new = {'blend', 'cfc', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'width_table', 'switch_cutoff',
             'nle_source', 'solver', 'storage',
@@ -496,7 +496,7 @@ class _Continuum:
              width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
              solver_block_size=64, wleb_prune=None, drop_tolerance=None,
-             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None):
+             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -538,8 +538,10 @@ class _Continuum:
             raise ValueError('phi_static belongs to SLIC')
         if gen_grid.LEBEDEV_ORDER.get(lebedev_order) not in pcm.XI:
             raise ValueError('no Gaussian exponent for this Lebedev order')
-        if cavity.upper() not in ('DROP', 'ISODENSITY', 'ISWIG', 'SWIG'):
-            raise ValueError("the cavity must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
+        cavity, self.cfc, scheme, wleb_prune = drop._cfc_options(
+            cavity, cfc, blend, scheme, wleb_prune)
+        if cavity not in ('DROP', 'CFC-DROP', 'ISODENSITY', 'ISWIG', 'SWIG'):
+            raise ValueError("the cavity must be 'DROP', 'CFC-DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
         if esp not in (None, 'ri'):
             raise ValueError("esp accepts 'ri' or None. Use point_potential for exact integrals")
         if esp == 'ri':
@@ -585,7 +587,7 @@ class _Continuum:
     def settings(self):
         """Keyword arguments that reproduce this solvent."""
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
-            'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
+            'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend', 'cfc',
             'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'nle_source', 'solver', 'storage',
@@ -653,7 +655,7 @@ class _Continuum:
             scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=self._xp,
             width_table=self.width_table, switch_cutoff=self.switch_cutoff,
             wleb_prune=self.wleb_prune, drop_tolerance=self.drop_tolerance,
-            cut_f=self.cut_f, cut_a=self.cut_a)
+            cut_f=self.cut_f, cut_a=self.cut_a, cfc=self.cfc)
 
     def build(self, ng=None):
         if self.frozen:
@@ -1108,7 +1110,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         the discrete three-field equations for the reaction traces.
     slic, phi_static : SLIC, dictionary of alpha, beta, gamma[, mu] with the field
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
-    cavity : 'DROP' (default), 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
+    cavity : 'DROP' (default), 'CFC-DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'.
+    cfc : optional mapping of a1, a2, c or a triple for CFC-DROP. Defaults
+        to (-15, -9, 5), with scheme='ORCA7' and wleb_prune=2.
         The isodensity surface follows the density in every SCF cycle.
     isovalue : its density in atomic units, 0.001 by default.
     nonelectrostatic : solvent name or arguments of ``nonelectrostatic.solvation``, for
@@ -1121,7 +1125,7 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         sites. First apply density_fit(auxbasis=..., only_dfj=True). Its
         auxiliary basis supplies ri_auxbasis. See moist_ri for the separate
         incremental protocol and its reported gradient.
-    wleb_prune : explicit ORCA7 angular pruning level 0 to 5 on DROP or ISODENSITY.
+    wleb_prune : explicit ORCA7 angular pruning level 0 to 5 on DROP, CFC-DROP or ISODENSITY.
         None keeps the original area screening. See drop.build.
     drop_tolerance : ORCA7 level-0 numerical cutoff parameter (default 1.e-10).
     cut_f, cut_a : opt into MOIST screening on fixed-radius ISWIG. Positive
