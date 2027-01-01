@@ -43,6 +43,10 @@ The result identifies degenerate subspaces and their metric projectors.
 
 ### Pseudospin
 
+[High-spin spectra](M3_ANISO_GIANT_SPIN.md) reconstruct a complete
+multiplet from tensor coefficients, vary zero-field and Zeeman ranks
+independently and diagnose intruding electronic states in a field.
+
 The magnetic moment is $`\boldsymbol\mu=-\mathbf A`$ with
 $`\mathbf A=\mathbf L+g_e\mathbf S`$. Choose $`N=2\tilde S+1`$ consecutive
 states that do not divide a degenerate level.
