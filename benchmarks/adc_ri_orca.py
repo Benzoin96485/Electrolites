@@ -167,7 +167,7 @@ def _properties(path, n):
     return dict(reference=ref, correlation=corr, total=total, final=final, ev=energies[0])
 
 
-def _validate(row, text):
+def _validate(row, text, *, final_index=0):
     _require(row['input'] == _fingerprint(text), 'incorrect input')
     n = int(re.search(r'NRoots (\d+)', text)[1])
     kind = 'ip' if 'IP-ADC2' in text else 'ea' if 'EA-ADC2' in text else 'ee'
@@ -182,10 +182,11 @@ def _validate(row, text):
     omega = np.array(row['ev'])/EV
     _require(np.max(abs(omega-row['rhs'])) <= 5.01e-7, 'RHS does not match property data')
     _require(abs(row['total']-row['reference']-row['correlation']) < 1.e-11, 'inconsistent MP2')
-    _require(abs(row['final']-row['total']-omega[0]) < 1.e-10, 'inconsistent final energy')
+    _require(0 <= final_index < n and abs(row['final']-row['total']-omega[final_index]) < 1.e-10,
+             'inconsistent final energy')
 
 
-def extract(path, text):
+def extract(path, text, *, match_final=False):
     _require((path / 'calc.inp').read_text() == text, 'different deck')
     out = (path / 'calc.out').read_text()
     _require(re.findall(r'Program Version +(\S+)', out) == ['7.0.0'], 'unexpected program version')
@@ -219,7 +220,12 @@ def extract(path, text):
         if 'PrintBasis' in text:
             basis = out.split('# Basis set for element : Li\n NewGTO Li\n', 1)[1].split('end;', 1)[0]
             row['li_d'] = float(basis.split(' D 1 ')[1].split()[1])
-    _validate(row, text)
+    if normal and match_final:
+        # A separately targeted root can differ from the first sorted
+        # excitation in the property file. Keep the exact matching index.
+        delta = np.abs(row['final']-row['total']-np.asarray(row['ev'])/EV)
+        row['final_index'] = int(delta.argmin())
+    _validate(row, text, final_index=row.get('final_index', 0))
     return row
 
 

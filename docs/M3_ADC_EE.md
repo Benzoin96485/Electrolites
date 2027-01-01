@@ -7,6 +7,8 @@ analysis](M3_ADC_OPS.md), [core-state construction](M3_ADC_CORE_VALENCE.md),
 or [RHF](M3_RADC_GRAD.md) and [UHF derivatives](M3_UADC_GRAD.md).
 Choose [block Lanczos](M3_ADC_LANCZOS.md) with `solver="lanczos"`
 or `solver=adc_ee.Lanczos(max_space=100)` for a bounded Krylov basis.
+Choose [sequential locking](M3_ADC_ROOTWISE.md) with `solver="rootwise"`
+or `solver=adc_ee.Rootwise(method="lanczos")` to optimize one root at a time.
 
 ```python
 from pyscf import gto, scf
