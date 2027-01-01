@@ -5,7 +5,8 @@
 surface charges, EEQ charges and radii all relax. The default electrostatic
 path is analytic for native EEQ, iSwiG spheres and C-PCM or COSMO. The
 independent gradient path reconverges the full SCF at every displacement.
-Both return NumPy arrays on CPU and GPU.
+Both return NumPy arrays on CPU and GPU. Reuse a computed Hessian
+with the [EEQ Raman driver](M6_DRACO_ELECTRIC.md).
 
 ## Public example
 

@@ -175,9 +175,21 @@ def calculate(mf, response, interface, tol, max_cycle, size):
     grad = _integrals(bare, host(dm), host(first), host(second), host(weighted), exchange)
     if kind is not None:
         grad += _xc_gradient(mf, kind, dm, first, second, xp, size)
-    grad += medium.gradient(mf, interface, dm.sum(axis=0), first.sum(axis=1), second.sum(axis=1))
+    densities = dm.sum(axis=0), first.sum(axis=1), second.sum(axis=1)
+    result = {}
+    if mf.with_solvent.radii is None:
+        grad += medium.gradient(mf, interface, *densities)
+    else:
+        from . import _draco_field
+        fixed, radial, jac = _draco_field.gradient(mf.with_solvent, *densities)
+        grad += fixed
+        contribution = np.einsum('tr,rax->tax', radial, jac)
+        result.update(fixed_radii=-_tensor(grad), radius_derivative=-_tensor(radial),
+                      radius_jacobian=jac, radius_response=-_tensor(contribution))
+        grad += contribution
     if not np.isfinite(grad).all():
         raise FloatingPointError('nonfinite static Raman derivative')
     beta = -host(xp.einsum('xij,tij->tx', response['int_r'], second.sum(axis=1)))
-    return dict(derivative=-_tensor(grad), hyperpolarizability=_tensor(beta),
-                second_residual=residual)
+    result.update(derivative=-_tensor(grad), hyperpolarizability=_tensor(beta),
+                  second_residual=residual)
+    return result

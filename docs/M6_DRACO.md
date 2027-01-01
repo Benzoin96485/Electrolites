@@ -13,7 +13,9 @@ include the EEQ charge and radius curvature. Use `mf.Hessian().kernel()`
 for analytic EEQ iSwiG C-PCM or COSMO. The separate
 `draco_hessian.analyze` interface also covers SMD with a numerical CDS
 contribution and full SCF gradient differences for DROP or external
-charge and radius providers.
+charge and radius providers. The [electric response](M6_DRACO_ELECTRIC.md)
+returns static polarizabilities and a decomposition of the Raman tensor
+into fixed-radius and radius-response terms on native EEQ iSwiG cavities.
 
 ## Getting the data
 

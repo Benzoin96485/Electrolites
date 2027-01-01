@@ -1,4 +1,4 @@
-"""Static electric response of a solute in a fixed-radius MOIST continuum."""
+"""Static electric response of a solute on fixed-radius and EEQ DRACO cavities."""
 from numbers import Integral, Real
 
 import numpy as np
@@ -16,7 +16,14 @@ __all__ = ['analyze', 'polarizability', 'hyperpolarizability', 'raman_response',
 def _reference(mf):
     if mf.mol.nelectron <= 1 or mf.mol.has_ecp() or getattr(mf.mol, 'pseudo', None):
         raise NotImplementedError('use at least two electrons and an all-electron basis')
-    obj = iso._reference(mf, moist_hessian._require)
+    solvent = getattr(mf, 'with_solvent', None)
+    if isinstance(solvent, moist._Continuum) and solvent.radii is not None:
+        from . import draco_hessian
+        if not solvent.equilibrium_solvation:
+            raise NotImplementedError('equilibrium DRACO response required')
+        obj = draco_hessian._reference(mf, 'response')
+    else:
+        obj = iso._reference(mf, moist_hessian._require)
     obj.chkfile = obj.diis_file = None
     return obj
 
@@ -142,11 +149,18 @@ def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
     """Analytic Cartesian d alpha/dR from two orders of field response.
 
     Also return beta from the second-order density. The derivative has
-    axes (atom, displacement, field, field). All quantities are in au.
+    axes (atom, displacement, field, field). For EEQ DRACO, return
+    fixed_radii, radius_derivative (radius, field, field), radius_jacobian
+    (radius, atom, xyz), and radius_response. All quantities are in au.
     """
     from . import _moist_raman
     obj = _reference(mf)
-    _moist_raman._regular_surface(obj.with_solvent._host)
+    margin = None
+    if obj.with_solvent.radii is None:
+        _moist_raman._regular_surface(obj.with_solvent._host)
+    else:
+        from ._draco_surface import topology
+        _, margin = topology(obj.with_solvent)
     xp = array_module(obj.mo_coeff)
     multipole._cubic_kind(obj, block_size)
     with obj.mol.with_common_orig((0., 0., 0.)):
@@ -155,6 +169,8 @@ def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
     with _kernel(obj.with_solvent, interface):
         result = _moist_raman.calculate(obj, field, interface, tol, max_cycle, block_size)
     alpha = -host(xp.einsum('xij,yij->xy', r, sum(field['dms'])))
+    if margin is not None:
+        result.update(minimum_margin=margin)
     result.update(polarizability=.5*(alpha+alpha.T), field_residual=field['residual'],
                   backend='cpu' if xp is np else 'gpu', stencil_evaluations=0,
                   translation=float(abs(result['derivative'].sum(axis=0)).max()))
@@ -162,11 +178,22 @@ def raman_response(mf, *, tol=1.e-10, max_cycle=80, block_size=2048):
 
 
 def raman(mf, hessian=None, *, mass=None, laser_nm=None, temperature=298.15, **kwargs):
-    """Static Raman activities from a fixed-radius MOIST equilibrium SCF."""
+    """Static Raman activities on fixed-radius or EEQ DRACO cavities.
+
+    For SMD the nuclear Hessian includes fourth-order differences of the
+    geometry-only CDS gradient. Report those evaluations separately.
+    """
     from .vibrations import raman_modes
     out = raman_response(mf, **kwargs)
+    out['cds_stencil_evaluations'] = 0
     if hessian is None:
-        hessian = moist_hessian.kernel(mf)
+        if mf.with_solvent.radii is None:
+            hessian = moist_hessian.kernel(mf)
+        else:
+            from . import draco_hessian
+            h = draco_hessian.analyze(mf, order=4)
+            hessian = h['hessian']
+            out['cds_stencil_evaluations'] = h['stencil_evaluations']
     out.update(raman_modes(mf.mol, hessian, out['derivative'], mass=mass,
                            laser_nm=laser_nm, temperature=temperature))
     return out
