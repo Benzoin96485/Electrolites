@@ -105,12 +105,9 @@ def _krylov(action, rhs):
         basis[size] = w/norm
 
 
-def _setup(state, max_memory, *, reserve=0, dimension=None, task='stability'):
-    """Check the dense workspace and recover the orthonormal-frame density."""
-    system, xp = state._system, state._system.xp
-    system._check()
-    k, m = system.nelec, system.m
-    dim = 2*(2*m-k)*k if dimension is None else dimension
+def _capacity(state, max_memory):
+    """Cap the total workspace in bytes by the available device memory."""
+    xp = state._system.xp
     budget = max_memory*1.e6
     resident = state.workspace_mb*1.e6
     if xp is not np:
@@ -119,6 +116,17 @@ def _setup(state, max_memory, *, reserve=0, dimension=None, task='stability'):
         if pool.get_limit():
             free = min(free, pool.get_limit()-pool.used_bytes())
         budget = min(budget, resident+free)
+    return budget
+
+
+def _setup(state, max_memory, *, reserve=0, dimension=None, task='stability'):
+    """Check the dense workspace and recover the orthonormal-frame density."""
+    system, xp = state._system, state._system.xp
+    system._check()
+    k, m = system.nelec, system.m
+    dim = 2*(2*m-k)*k if dimension is None else dimension
+    budget = _capacity(state, max_memory)
+    resident = state.workspace_mb*1.e6
     per_column = 8*512*m*m
     required = resident+reserve+8*(8*dim**2+128*m*m)+per_column
     if required > budget:
