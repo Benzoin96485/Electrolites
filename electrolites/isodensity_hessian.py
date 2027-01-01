@@ -71,13 +71,13 @@ def _require(mf):
 
 def _electronic_require(mf):
     if any(cls.__name__ in ('ROHF', 'ROKS') for cls in type(mf).__mro__):
-        raise NotImplementedError('continuum Hessians require RHF, RKS, UHF or UKS')
+        raise NotImplementedError('continuum response requires RHF, RKS, UHF or UKS')
     if (mf.do_disp() or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None
             or 'get_hcore' in vars(mf) or hasattr(mf, 'field_components')):
         raise NotImplementedError('use an unperturbed core without dispersion, X2C or MM')
     if hasattr(mf, 'xc') and (mf.do_nlc() or mf.small_rho_cutoff > 1.e-20):
-        raise NotImplementedError('continuum Hessians exclude NLC and require small_rho_cutoff=0')
+        raise NotImplementedError('continuum response excludes NLC and requires small_rho_cutoff=0')
 
 
 def _surface(mf):
@@ -91,7 +91,7 @@ def _reference(source, require):
     s, p = _models(source)
     if (not source.converged or any(x.mol is not source.mol for x in (s, p) if x is not None)
             or (s is not None and s.model is None) or (p is not None and p.surface is None)):
-        raise ValueError('converge the continuum SCF before computing its Hessian')
+        raise ValueError('converge the continuum SCF before computing its response')
     c, eps = scf.orbitals(source)
     mf = source.copy()
     mf.scf_summary = dict(source.scf_summary)
