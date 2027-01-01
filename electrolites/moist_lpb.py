@@ -55,8 +55,8 @@ def parameter_derivatives(mf):
             or not solvent.equilibrium_solvation or hasattr(solvent, '_ri_state')):
         raise ValueError('parameter derivatives require a converged equilibrium LPB reference')
     from .moist import _screening_derivative, debye_kappa
-    medium = type(solvent)(mf.mol, **solvent.settings())
     dm = mf.make_rdm1()
+    medium = solvent._fresh(mf)
     medium._follow(dm)
     v, _ = medium._solute(dm)
     model = medium.model
