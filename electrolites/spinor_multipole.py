@@ -86,16 +86,18 @@ def _momentum(sys, mol):
     return aux, u.reshape(2, aux.nao, 2*mol.nao)
 
 
-def _small(sys, origin):
+def _small(sys, origin, right=None):
     """Project six spatial products between the two sigma.p factors."""
     xp, m = sys.xp, sys.m
     aux, u = _momentum(sys, sys.mol)
     with aux.with_common_orig(origin):
         rr = aux.intor_symmetric('int1e_rr', comp=9)
-    values = xp.empty((6, m, m), dtype=xp.complex128)
+    ket = u if right is None else u @ right
+    values = xp.empty((6, m, ket.shape[-1]), dtype=xp.complex128)
+    bra = adjoint(u)
     for t, (i, j) in enumerate(zip(mp._I, mp._J, strict=True)):
         a = xp.asarray(rr[3*i+j])
-        values[t] = (adjoint(u) @ (a @ u)).sum(axis=0)
+        values[t] = (bra @ (a @ ket)).sum(axis=0)
     return values
 
 
