@@ -93,6 +93,14 @@ def moments(mf, *, origin=None):
     return _moments(mf, _raw(mf, 2), _origin(mf, origin))
 
 
+def _solve_fields(mf, op, operators):
+    """Canonical field tangents in the reference MO and AO bases."""
+    rhs = -mf._numpy(torch.stack([op.pack_ao(v.expand(2, -1, -1)) for v in operators]))
+    x, lowest, residuals = op.solve(rhs)
+    mo = torch.stack([op.unpack(op.m.value(y)) for y in x])
+    return rhs@x.T, mo, op.to_ao(mo), lowest, residuals
+
+
 @torch.enable_grad()
 def response(mf, *, method='auto', tol=1.e-9, max_cycle=200,
              cutoff=1.e-12, threshold=1.e-7, gap_tol=1.e-9, freeze_solvent=False,
@@ -125,18 +133,13 @@ def response(mf, *, method='auto', tol=1.e-9, max_cycle=200,
         # the constant S term vanishes in a trace-free perturbation.
         rr = _second_moments(raw, shift, include_constant=False)
         operators = torch.cat((operators, rr))
-    rhs = -mf._numpy(torch.stack([op.pack_ao(v.expand(2, -1, -1)) for v in operators]))
-    x, lowest, residuals = op.solve(rhs)
-    mo, density, fod = [], [], []
-    for direction, y in zip(operators, x):
-        a = op.unpack(op.m.value(y))
-        d = op.to_ao(a)
-        mo.append(mf._numpy(a))
-        density.append(mf._numpy(d))
-        derivative, gap = _fod_tangent(mf, op, mo[-1], d, external=direction)
+    a, mo, density, lowest, residuals = _solve_fields(mf, op, operators)
+    fod = []
+    mo = mf._numpy(mo)
+    for direction, y, d in zip(operators, mo, density):
+        derivative, gap = _fod_tangent(mf, op, y, d, external=direction)
         fod.append(derivative)
-    a = rhs@x.T
-    info = dict(polarizability=a, d_density=np.stack(density), d_mo_density=np.stack(mo),
+    info = dict(polarizability=a, d_density=mf._numpy(density), d_mo_density=mo,
                 d_fod=tuple(fod) if fod[0] is not None else None, minimum_gap=gap,
                 lowest_curvature=lowest, dimension=op.n, residuals=residuals,
                 freeze_solvent=freeze_solvent)
