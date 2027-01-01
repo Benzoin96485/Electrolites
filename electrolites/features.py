@@ -580,6 +580,8 @@ register('cosmors', 'cosmors',
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist_ri', 'moist_ri',
          doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
+register('moist_slic', 'moist_slic',
+         doc='[C02] Differentiate nonlinear SLIC energies with respect to solvent parameters.')
 register('moist_radii', 'moist_radii',
          doc='[C02, C05] Select MOIST atomic radius tables and element or site overrides.')
 register('moist_thermo', 'moist_thermo',
@@ -1049,6 +1051,8 @@ register('tda_response', 'tda_response',
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')
+register('mossbauer_dynamics', 'mossbauer_dynamics',
+         doc='[I08, I10] Propagate iron nuclear coherences through stochastic changes in hyperfine fields.')
 register('mossbauer', 'mossbauer',
          doc='[I08, M3/M6] Calibrated 57Fe isomer shifts, quadrupole splitting '
              'and hyperfine spectra with Cartesian and mode derivatives, '

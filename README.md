@@ -565,6 +565,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CFC on DROP grids](docs/M3_CFC_DROP.md) | `moist.attach` [E] | Use atomic and pair pseudo-densities for energies, gradients and Hessians under pressure. |
 | [GSOLV thermochemistry](docs/M3_MOIST_GSOLV.md) | `moist_thermo.from_frequencies` [E] | Compute solvation free energies with `moist.gsolv` using separately optimized geometries and vibrational corrections. |
 | [MOIST radius tables](docs/M3_MOIST_RADII.md) | `moist_radii.RadiiSet` [E] | Select seven atomic radius sets and override individual elements or sites. |
+| [Nonlinear SLIC response](docs/M3_MOIST_SLIC.md) | `moist_slic.parameter_derivatives` [E] | Compute material derivatives with explicit SLIC convergence checks. |
 | [DROP pruning](docs/M3_DROP_PRUNING.md) | `drop.build` [E] | Set angular weight pruning in solvent and pressure calculations, including moving contours. |
 | [Solvent derivatives](docs/M6_COSMORS_GEOMETRY.md) | `cosmors_geometry.segment_response`, `moist_hessian.kernel` [E] | OpenCOSMO-RS segment motion, activities and solvation. [MOIST Hessians and IR](docs/M3_MOIST_HESSIAN.md) at fixed radii |
 | [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
@@ -581,6 +582,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability](docs/M3_MOSSBAUER_WATER.md), [held-out shifts and the Fe Coulomb fit](docs/M3_MOSSBAUER_TRANSFER.md) |
+| [Dynamic iron spectra](docs/M3_MOSSBAUER_DYNAMICS.md) | `mossbauer_dynamics.Switching` [E] | Resolve classical switching of hyperfine fields with coherent nuclear transitions. |
 | [⁵⁷Fe nuclear derivatives](docs/M3_MOSSBAUER_GRAD.md) | `mossbauer.gradients`, `mossbauer.spectrum_gradient` [E] | Analytic Cartesian and mode derivatives of shifts, splittings, internal fields and the full velocity profile, including level degeneracy at finite temperature |
 | [CAS and RAS hyperfine gauge corrections](docs/M5_KRAMERS_GAUGE.md) | `kramers.kramers_tensors(si, atoms=[0], gauge_2e=True)` [E] | Opt-in electron-pair contribution from the full transition two-particle density |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
@@ -621,6 +623,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
+| [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
 | [Properties of mixed GVPT2 states](docs/M3_VIBRATIONAL_RESONANCE.md) | `vibrational_resonance.Model` [E] | Fixed-frame scalar or tensor expectations and populations with diagnostics for omitted states. |
 | [Quantum rotor correction](docs/M3_VIBRATIONAL_ROTOR.md) | `vibrational_rotor.ensemble`, `vibrational_average.average` [E] | Thermal centrifugal displacements of rigid linear and nonlinear tops, [spin mixtures](docs/M3_ROTOR_SPIN.md) and [diatomic exchange](docs/M3_ROTOR_PAIR.md) |
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
