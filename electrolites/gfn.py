@@ -91,9 +91,9 @@ class GFN:
     SvdW-DROP with MOIST GAUSS radii. Set gostshyp in GPa for a
     density-dependent pressure term, alone or together with pv.
     See docs/M6_GFN_PV.md and docs/M6_GFN_GOSTSHYP.md.
-    For linear MOIST models use model='moist-cpcm' or a related name,
+    For MOIST models use model='moist-cpcm' or a related name,
     solvent='water' or a dielectric constant and optional moist_options.
-    See docs/M6_GFN_MOIST.md.
+    See docs/M6_GFN_MOIST.md and docs/M6_GFN_SLIC.md.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
@@ -146,7 +146,8 @@ class GFN:
         from .pressure import Pressure
         common = _STATIC_SURFACE_KEYS
         material = {'point_potential', 'kappa', 'ionic_strength', 'temperature',
-                    'eps_inf', 'refractive_index', 'correlation_length', 'nle_source'}
+                    'eps_inf', 'refractive_index', 'correlation_length', 'nle_source',
+                    'slic', 'phi_static', 'newton_tol', 'newton_maxiter'}
         extra = {'suppress_negative'} if self.gostshyp is not None else set()
         opts = {}
         for label, values, allowed in (('pressure_options', self.pressure_options, common | extra),
@@ -260,13 +261,18 @@ class GFN:
         self._iterate(self._initial(dm0), ortho, tol, cycles)
         if dm0 is None and self.resolve_degeneracy:
             trial = self._frontier_trial()
-            if trial is not None:
-                self.initial_energy = self.e_tot
-                first_cycles = self.cycles
-                if m.full_density and self.spin_polarized:
+            steps = 0
+            if m.full_density and self.spin_polarized:
+                # A nonlinear interface can leave a negative mode even
+                # outside the near-degenerate frontier transfer window.
+                nonlinear = m.moist is not None and m.moist.interface is not None
+                partial = np.any((self.occupations > .01) & (self.occupations < .99))
+                if trial is not None or (nonlinear and partial):
                     from ._gfn_surface import relax
                     trial, steps = relax(self, trial)
-                    first_cycles += steps
+            if trial is not None:
+                self.initial_energy = self.e_tot
+                first_cycles = self.cycles+steps
                 self.e_tot = None
                 self._iterate(m.populations(trial), ortho, tol, cycles)
                 self.cycles += first_cycles
