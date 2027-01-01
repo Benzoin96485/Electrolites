@@ -79,17 +79,18 @@ class LondonTau:
             out.append(m-m.T)
         return xp.stack(out)
 
-    def fock(self):
+    def fock(self, *, tau='dobson'):
         """London derivative of the whole semilocal potential, [spin, B, i, j]."""
         xp, nao = self.xp, self.dm.shape[-1]
         out = xp.zeros((len(self.dm), 3, nao, nao))
         for coords, ao, v, ratio in self._blocks():
             for mat, d, u, q in zip(out, self.dm, v, ratio):
-                mat += self._london_matrix(coords, ao, u)
-                mat += self._operator(ao, q*self._london_current(coords, ao, d))
+                mat += self._london_matrix(coords, ao, u, phase_only=tau == 'gi')
+                if tau == 'dobson':
+                    mat += self._operator(ao, q*self._london_current(coords, ao, d))
         return out
 
-    def _london_matrix(self, coords, ao, u):
+    def _london_matrix(self, coords, ao, u, *, phase_only=False):
         """London derivative [B, i, j] of the matrix of a potential u[rho, grad rho, tau]."""
         xp = self.xp
         phase = .5*_cross(self.centers[:, None], coords.T[:, :, None], xp)
@@ -105,9 +106,9 @@ class LondonTau:
             for x in range(3):
                 t = phase[b]*(u[x+1, :, None]*ao[0] + .5*u[4, :, None]*ao[x+1])
                 # -A_i chi_i, A_i = e_b x (r - R_i) / 2
-                if x == e:
+                if x == e and not phase_only:
                     t -= .25*u[4, :, None]*s[c]*ao[0]
-                elif x == c:
+                elif x == c and not phase_only:
                     t += .25*u[4, :, None]*s[e]*ao[0]
                 m += t.T @ ao[x+1]
             out[b] = m-m.T

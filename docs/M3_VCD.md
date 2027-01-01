@@ -3,9 +3,10 @@
 The [I13 roadmap](Electrolites_Next_Development_Plan.md) implementation gives
 harmonic VCD and IR sticks from one real, converged RHF/RKS or UHF/UKS
 reference. It supports integer occupations, all-electron molecular bases,
-HF, LDA, GGA and global hybrids in vacuum. Solvent, density fitting,
-ECPs, X2C, external fields, range-separated hybrids, meta-GGAs and nonlocal
-correlation are outside this implementation.
+HF, LDA, GGA, kinetic-energy meta-GGA, global and range-separated hybrids
+in vacuum or equilibrium C-PCM. See the [response extension](M3_VCD_RESPONSE.md)
+for kinetic-energy prescriptions and the solvent convention. Density fitting,
+ECPs, X2C, external fields and nonlocal correlation remain outside this driver.
 
 ## Example
 
@@ -61,7 +62,8 @@ Here both origins are zero. With the imaginary unit removed, the London
 derivative of a ket on center R is −(R × r)/2 times the AO. The solver
 includes the overlap derivative, the one- and two-electron GIAO terms and
 the variation of the local or gradient-dependent XC matrix. Antisymmetric
-density response couples the magnetic equations through exchange.
+density response couples the magnetic equations through exchange and,
+for current-corrected meta-GGAs, the current kernel.
 
 For displacement x of atom A the polar tensor P is the derivative of the
 total electric dipole. The electronic axial tensor is the imaginary part of

@@ -92,7 +92,7 @@ def _london(r, centers, xp):
                         for i in range(3)], axis=-3)
 
 
-def tensors(mf, h1, hyb, xp, tol, max_cycle, native):
+def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1=None):
     """With a supplied Hessian solve six adjoint equations. With a native
     Hessian reuse the relaxed nuclear response for both tensors.
     """
@@ -107,15 +107,26 @@ def tensors(mf, h1, hyb, xp, tol, max_cycle, native):
     slices = mol.aoslice_by_atom()[:, 2:]
     positions = mol.atom_coords()
     centers = np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0)
-    f1 = _fock(mf, centers, hyb, xp)
+    from .magnetizability import _first_order
+    ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
+                                         virtual_only=True, tau=tau)
+    kernel = None
+    if field is not None:
+        # Both spins see the field from the total density. This static
+        # derivative applies to the six adjoints and nuclear motion alike.
+        vacuum = mf.gen_response(hermi=1)
+
+        def kernel(dm):
+            return vacuum(dm)+field.response(dm if restricted else dm.sum(axis=0))
+
+        dv = field.fock1().reshape(mol.natm, 3, mol.nao, mol.nao)
+        for f, c, o in zip(h1, coeff, co):
+            for a, matrix in enumerate(dv):
+                f[a] += matrix if xp is np else c.T @ matrix @ o
     centers = xp.asarray(centers)
     s = xp.asarray(mf.get_ovlp())
     r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
     london = _london(r, centers, xp)
-    sb = london-london.swapaxes(-1, -2)
-    oo = [-.5*(o.T @ sb @ o) for o in co]
-    rhs = [v.T @ (f @ o - (sb @ o)*e) for o, v, e, f in zip(co, cv, ei, f1)]
-    ub, _, magnetic_residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
     # Project the full ket derivative out of the occupied space, including
     # the derivative of the basis. The arbitrary occupied rotation cancels.
     cb = [v @ u - o @ (o.T @ london @ o) for o, v, u in zip(co, cv, ub)]
@@ -126,12 +137,13 @@ def tensors(mf, h1, hyb, xp, tol, max_cycle, native):
     el = xp.zeros((mol.natm, 3, 6))
     hessian_args = {}
     if native:
-        mo1, e1, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle)
+        mo1, e1, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol,
+                                     max_cycle, kernel=kernel)
         hessian_args = dict(mo1=mo1[0] if restricted else mo1,
                             mo_e1=e1[0] if restricted else e1)
     else:
         rhs = [v.T @ m for v, m in zip(cv, t)]
-        z, vz, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle)
+        z, vz, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, kernel=kernel)
     for spin, (o, c, w, b) in enumerate(zip(co, coeff, occ, cb)):
         if not native:
             # By self-adjointness V[U_oo] dotted into Z equals V[Z]
@@ -161,32 +173,82 @@ def tensors(mf, h1, hyb, xp, tol, max_cycle, native):
                 magnetic_residual=magnetic_residual, response_residual=residual), hessian_args
 
 
-def response(mf, native, tol, max_cycle):
-    from .multipole import _reference
+def _perturbations(driver, mf, exchange, xp, native, moving):
+    """Return first-order Hamiltonians and an optional explicit grid Hessian."""
+    kind = exchange[-1]
+    if xp is not np and moving:
+        if mf.small_rho_cutoff > 1.e-20:
+            raise NotImplementedError('GPU moving grids require small_rho_cutoff=0 before SCF')
+        if not hasattr(driver, 'grid_response'):
+            raise NotImplementedError('GPU backend lacks grid response')
+        driver.grid_response = True
+    if (xp is not np and kind == 'MGGA' and mf.mo_occ.ndim == 1 and not moving):
+        from ._mgga_h1 import make_h1
+        return make_h1(driver, mf, exchange), None
+    h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+    if not moving or xp is not np:
+        return h1, None
+    # PySCF 2.13 fixes the XC quadrature. Add back point and partition
+    # motion, using only first derivatives when a Hessian is supplied.
+    spin_h1 = [h1] if np.ndim(mf.mo_occ) == 1 else h1
+    if native:
+        from ._pressure_grid import motion
+        grid2, grid1 = motion(mf)
+        for matrices, correction in zip(spin_h1, grid1, strict=True):
+            for a, term in enumerate(correction):
+                matrices[a] += term
+        return h1, grid2
+    from ._efg_hfc_grad import _moving_grid
+    dm = np.asarray(mf.make_rdm1()).reshape(-1, mf.mol.nao, mf.mol.nao)
+    _moving_grid(mf, kind, dm, spin_h1)
+    return h1, None
 
-    xp = _reference(mf, tol, max_cycle)
-    if hasattr(mf, 'field_components') or getattr(mf, 'with_df', None) is not None:
-        raise NotImplementedError('VCD requires an unperturbed reference without density fitting')
+
+def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False):
+    from .magnetizability import _reference, _solvent_reference
+
+    bare, pcm = _solvent_reference(mf)
+    xp, exchange = _reference(bare, tol, max_cycle)
+    if tau not in ('dobson', 'ms', 'gi'):
+        raise ValueError('tau must be dobson, ms or gi')
+    if tau != 'dobson' and exchange[-1] != 'MGGA':
+        raise ValueError('alternative tau prescriptions require a meta-GGA')
     if mf.mol.natm < 2:
         raise ValueError('VCD requires a molecule with at least two atoms')
-    hyb = 1.
-    if hasattr(mf, 'xc'):
-        omega, _, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
-        if omega != 0 or mf._numint._xc_type(mf.xc) not in ('HF', 'LDA', 'GGA'):
-            raise NotImplementedError('VCD supports LDA, GGA and global hybrids')
-    obj = mf.copy()
+    if not isinstance(grid_response, (bool, np.bool_)):
+        raise ValueError('grid_response must be boolean')
+    moving = bool(grid_response and exchange[-1] != 'HF')
+    obj = bare.copy()
     obj.chkfile = None
     driver = obj.Hessian()
     with _origin(obj.mol):
-        h1 = driver.make_h1(obj.mo_coeff, obj.mo_occ)
-        result, relaxed = tensors(obj, h1, hyb, xp, tol, max_cycle, native)
+        h1, grid2 = _perturbations(driver, obj, exchange, xp, native, moving)
+        field, f1 = None, None
+        if pcm is not None:
+            from ._magnetic_pcm import response as field_response
+            from ._tda_cpcm import ground_field
+            # A scalar ESP has zero first magnetic derivative. The
+            # existing surface charges contribute through the AO phases.
+            f1, _ = field_response(*pcm, order=1)
+            field = ground_field(mf, second=native)
+            dm = obj.make_rdm1()
+            d = dm if dm.ndim == 2 else dm.sum(axis=0)
+            zero = xp.zeros_like(d)
+            field.first(d, zero, zero)
+        result, relaxed = tensors(obj, h1, exchange, xp, tol, max_cycle, native,
+                                  tau=tau, field=field, f1=f1)
         result['backend'] = 'cpu' if xp is np else 'gpu'
+        result['grid_response'] = moving
         h = None
         if native:
             # Share the force terms with the analytic Hessian. PySCF stores
             # them in AO pairs, GPU4PySCF in MO by occupied MO pairs.
             kwargs = dict(h1ao=h1) if xp is np else dict(h1mo=h1)
             h = host(driver.hess_elec(**kwargs, **relaxed)) + driver.hess_nuc(obj.mol)
+            if grid2 is not None:
+                h += grid2
+            if field is not None:
+                h += host(field.ground_hessian())
             if obj.do_disp():
                 h += driver.get_dispersion()
     return result, h

@@ -109,7 +109,7 @@ def _current_weight(rho, v):
     return np.divide(v[4], rho[0], out=np.zeros_like(rho[0]), where=rho[0] > 1e-11)
 
 
-def _xc_first(mf, co, fac, kind, centers):
+def _xc_first(mf, co, fac, kind, centers, *, tau='dobson'):
     """Imaginary GIAO derivative of the XC matrix at fixed density matrix."""
     nao = len(centers)
     out = np.zeros((len(co), 3, nao, nao))
@@ -129,11 +129,15 @@ def _xc_first(mf, co, fac, kind, centers):
                 if q is not None:
                     mat += ao[0].T @ np.einsum('xp,xpm->pm', v[1:4], q[i])
                 if kind == 'MGGA':
+                    # The phase-only approximation drops the derivative of
+                    # the phase gradient in the tau product, never in grad rho.
+                    dq = -g[i]*ao[1:] if tau == 'gi' else q[i]
                     for x in range(3):
-                        mat += (.5*v[4, :, None]*ao[x+1]).T @ q[i][x]
-                    j = _current(phi[s], p[i] @ c, q[i] @ c, fac)
-                    mat += ao[0].T @ np.einsum(
-                        'xp,xpm->pm', .5*_current_weight(rho[s], v)*j, ao[1:])
+                        mat += (.5*v[4, :, None]*ao[x+1]).T @ dq[x]
+                    if tau == 'dobson':
+                        j = _current(phi[s], p[i] @ c, q[i] @ c, fac)
+                        mat += ao[0].T @ np.einsum(
+                            'xp,xpm->pm', .5*_current_weight(rho[s], v)*j, ao[1:])
                 out[s, i] += mat-mat.T
     return out
 
@@ -288,8 +292,9 @@ def _second_order(mf, co, energies, fac, exchange, centers):
     return .5*(out+out.T)
 
 
-def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None):
-    """Solve the magnetic equations. Work in the full occupied space per spin."""
+def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None, *, virtual_only=False,
+                 tau='dobson'):
+    """Solve the full occupied problem. VCD only needs the virtual amplitudes."""
     from ._vcd import _fock, _jk
 
     mol = mf.mol
@@ -313,12 +318,13 @@ def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None):
     if kind == 'MGGA' and xp is not np:
         from ._london_tau import LondonTau
         from .nmr import magnetic_kernel
-        tau = LondonTau(mf, xp)
-        f1 += tau.fock()
-        kernel = magnetic_kernel(mf, tau)
+        current = LondonTau(mf, xp)
+        f1 += current.fock(tau=tau)
+        kernel = magnetic_kernel(mf, current if tau == 'dobson' else None)
     elif kind == 'MGGA':
-        f1 = f1 + _xc_first(mf, co, fac, kind, centers)
-        kernel = _dobson_response(mf, co, fac)
+        f1 = f1 + _xc_first(mf, co, fac, kind, centers, tau=tau)
+        if tau == 'dobson':
+            kernel = _dobson_response(mf, co, fac)
     elif omega and xp is not np:
         kernel = _exchange_response(mf, exchange, fac)
     sb = xp.asarray(-mol.intor_asymmetric('int1e_igovlp', 3))
@@ -328,6 +334,8 @@ def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None):
     rhs = [v.T @ a for v, a in zip(cv, h)]
     u, induced, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
                                     kernel=kernel)
+    if virtual_only:
+        return u, residual
     curvature = np.zeros((3, 3))
     first = []
     for o, v, a, b, r, s, e, x, w in zip(co, cv, h, rhs, induced, soo, energies, u, oo):

@@ -3058,7 +3058,15 @@ set. It is documented separately from the six fixture checks.
   transformations also have a Jacobian convention.
 * [VCD intensities](M3_VCD.md) show an empirical scale ratio of
   0.9938223 on 21 RHF lines. Its cause remains open. No such factor is
-  applied to the physical results.
+  applied to the physical results. The [additional 101 lines](M3_VCD_RESPONSE.md)
+  preserve all signs, including changes of kinetic-energy model. The raw
+  maximum normalized strength difference with a common Hessian is 0.625%
+  or less. Check which tau model the program actually prints. ORCA 7.0.0
+  defaulted to the ad-hoc model in these VCD jobs and gave the same six
+  TPSS peroxide lines with explicit GI. On the radical cation, asking for
+  Dobson changed the 949.825 cm⁻¹ strength from −915.31 to −1023.18.
+  The same report gives the grid sweep, including two unsupported angular
+  orders which stopped at startup with exit status zero.
 
 ## ASA executable controls
 
