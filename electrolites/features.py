@@ -272,6 +272,8 @@ register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
 register('aniso_endor', 'aniso_endor',
          doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_cross_effect', 'aniso_cross_effect',
+         doc='[I02, I10] Solve the driven dynamics of an exchange-coupled electron pair and nuclear spin.')
 register('aniso_dnp', 'aniso_dnp',
          doc='[I02, I10] Calculate driven solid-effect dynamic nuclear polarization with thermal relaxation.')
 register('nqr', 'nqr',
