@@ -51,3 +51,17 @@ def test_core_is_found_by_overlap(water):
     s = CPUUDLPNO(water, frozen_core=False, c_lmo=c[:, [3, 1, 0, 2, 4]], **OPTIONS)
     s.setup()
     np.testing.assert_array_equal(s.is_core, [False, False, True, False, False])
+
+
+@pytest.mark.parametrize('spin', (0, 2))
+def test_large_fitting_cut_keeps_pairs(spin):
+    """A tenfold T_CUT_MKN must not empty the fitting domains of the prescreening."""
+    mol = gto.M(atom='C 0 0 0; H 0 .99 .42; H 0 -.98 .43', spin=spin, basis='6-31g', verbose=0)
+    mf = (scf.ROHF if spin else scf.RHF)(mol).run(conv_tol=1e-11)
+    solver = CPUUDLPNO if spin else CPUDLPNO
+    e = []
+    for cut in (1e-3, 1e-2):
+        s = solver(mf, T_CUT_MKN=cut, **OPTIONS)
+        s.kernel()
+        e.append(s.e['ccsd'])
+    assert abs(e[1]-e[0]) < 2e-4
