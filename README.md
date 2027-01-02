@@ -544,6 +544,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda.analyze`, `stda.matrices` [E] | Restricted and unrestricted absorption and ECD in vacuum or with [C-PCM or COSMO polarized orbitals](docs/M6_STDA.md#orca-700-solvent-controls). CPU and GPU controls through Se and Br. |
 | [sTDA and sTD-DFT gradients](docs/M6_STDA_GRAD.md) | `stda_grad.analyze`, `.kernel` [E] | Isolated roots in vacuum or with static C-PCM or COSMO, restricted and unrestricted orbitals, analytic relaxation of the ground state and PT2 shifts |
+| [Local STEOM, IH-FSMR and EE-EOM in solution](docs/M3_LOCAL_EXCITED_PCM.md) | `local_excited_pcm` [E] | RHF in C-PCM and SMD, ground-state field with static or optical state correction, CPU and GPU, energies |
 | [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets, STEOM dipoles and core excitations, [spin–orbit interaction](docs/M3_STEOM_SOC.md) and [continuum solvation](docs/M3_STEOM_PCM.md) |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas.restrict` [E] | CI and CASSCF with occupation restrictions, [SC, FIC and QD-NEVPT2](docs/M4_ORMAS_NEVPT2.md) |
 | [Mixed core diagnosis and CASCI repair](docs/M5_FROZEN_CORE.md) | `frozen_core.check_frozen`, `frozen_core.separate_core` [E] | For full-CI references, recheck roots and energy after separating the frozen shell |
@@ -553,7 +554,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals. [HF and N₂ curves](docs/M5_FIC_MRCI.md#hf-and-n₂-spectroscopic-constants) |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md), [DFT/MRCI(2)](docs/M5_DFT_MRCI2.md) and [p-DFT/MRCI](docs/M5_DFT_MRCI_PRUNED.md) | `dftmrci.kernel`, `dftmrci2.kernel` and `dftmrci_pruned.kernel` [E] | R2016 and R2016-short from BHLYP, sparse CSF matrix, iterative selection, selected spin states, densities, transition moments, spectra and ORCA file exchange |
 | [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces or [spatial contractions through 72 MOs](docs/M5_MR_EOM_SPATIAL.md), [CPU and CUDA direct CI](docs/M5_MR_EOM_DIRECT.md), [matrix-free Newton–Krylov solvers](docs/M5_MR_EOM_KRYLOV.md), [CIS active selection](docs/M5_MR_EOM_CIS.md), [Newton solvers and frozen-core FCI checks](docs/M5_MR_EOM_NEWTON.md), optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [multi-orbital SXD and U options](docs/M5_MR_EOM_WICK.md), unrelaxed spectra and spin–orbit state interaction. |
-| [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
+| [Uncontracted MRCI, DDCI, SORCI, MRMP2–4](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules, including ACPF-2a and ORCA-compatible selection |
 
 ### Properties and analysis
 

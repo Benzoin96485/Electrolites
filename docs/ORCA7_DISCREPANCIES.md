@@ -5636,3 +5636,18 @@ they range from −3.397 to −4.918 mEh, while OOCCD and CCSD(T) do not change.
 RHF NCPF differs by up to 2.7e-6 Eh. Doubling the singles–singles elements that Eq. (3.139) of the manual sets
 to zero reproduces all 21 ORCA energies to 1.6e-8 Eh. UHF NCPF/1 and /3 differ by up to 1.8e-6 Eh without an
 explanation. See [M5_COUPLED_PAIR.md](M5_COUPLED_PAIR.md).
+
+## Active space of STEOM-DLPNO-CCSD in solution
+
+ORCA 7.0.0 adds the static linear solvent response to the CIS step that selects the active orbitals. Adding
+it here reproduces its 24 CIS energies within 0.6 µEh and its active-space sizes. We use the fixed ground-state
+field, so STEOM energies differ by up to 1.3 mEh. Of this, 0.66 mEh (formaldehyde) and 0.30 mEh (water) stay
+unexplained. The water energies of ORCA also change by 0.22 mEh with the order of the atoms. See
+[M3_LOCAL_EXCITED_PCM.md](M3_LOCAL_EXCITED_PCM.md).
+
+## Fock matrix of solvated references on the GPU
+
+This error was ours. The GPU code for CCSD(T), EOM-CCSD and the DLPNO back-transformation omitted the
+reaction field from the Fock matrix of a solvated GPU reference. Orbital energies of water were wrong by 29 mEh, and
+(T) by 0.8 µEh. `ccsd_t._fock_mo` now includes the field. Recompute solvated GPU results of these methods
+from earlier versions. `cc_pcm`, `steom_pcm` and `dlpno_pcm` were not affected.
