@@ -93,8 +93,6 @@ def test_origin(spin, full):
     td = _response(spin, full)
     with pytest.raises(NotImplementedError, match='all-electron'):
         ops.analyze(td)
-    with pytest.raises(NotImplementedError, match='plane-wave'):
-        ops.analyze(td, ecp_path='center', semiclassical=True)
     shift = np.array([2.5, -.5, .98])
     pairs = {}
     for path in ('center', 'straight'):
@@ -169,6 +167,7 @@ def test_canonical_control(key):
     canonical = result['canonical']
     assert canonical['scf'] < 1.e-8 and canonical['energy_ev'] < 2.e-6
     assert canonical['f_velocity'] < 7.e-6
+    assert canonical['f_semiclassical'] < 7.e-6
     assert canonical['f_second_velocity'] < 8.e-6
     assert canonical['R_velocity_cgs'] < .01
     for path in ('straight', 'center'):

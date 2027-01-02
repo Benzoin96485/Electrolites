@@ -144,7 +144,7 @@ def _wave_amplitude(mol, directions, k, density, xp, step, limit):
     return amplitude
 
 
-def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
+def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, current=None):
     """Isotropic finite-wavelength strengths from transverse plane waves."""
     from pyscf.dft.LebedevGrid import MakeAngularGrid
 
@@ -170,6 +170,8 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
         for start in range(0, len(grid), block):
             sl = slice(start, start+block)
             amplitude = _wave_amplitude(mol, directions[sl], k, density, xp, step, limit)
+            if current is not None:
+                amplitude += current.amplitude(n, directions[sl], k, density)
             total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
             if circular:
                 # n . Im(A* x A) is unchanged by the common phase and
@@ -185,15 +187,18 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
 
 
 def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *,
-           excited=False, allow_casida=False, ecp_path=None):
+           excited=False, allow_casida=False, ecp_path=None, ecp_grid=None):
     if ecp_path is not None:
         from ._magnetic_ecp import check
         if ecp_path not in ('canonical', 'center', 'straight'):
             raise ValueError("ecp_path must be 'canonical', 'center' or 'straight'")
         # The diagnostic uses the same scalar-ECP reference restrictions.
         check(td.mol, 'center' if ecp_path == 'canonical' else ecp_path)
-        if semiclassical:
-            raise NotImplementedError('nonlocal plane-wave operators require a finite-wavevector current')
+    if ecp_grid is not None:
+        if not semiclassical or ecp_path not in ('center', 'straight'):
+            raise ValueError('ecp_grid requires a nonlocal semiclassical current')
+        from ._ecp_wave import validate_grid
+        validate_grid(ecp_grid)
     scalar_ecp = ecp_path is not None
     mf = td._scf
     mol = mf.mol
@@ -259,7 +264,7 @@ def _read_roots(roots, occupied, virtual, root_tol):
 
 
 def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
-                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None):
+                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None, ecp_grid=None):
     """Contract fixed AO operators once, even when two energies label each root."""
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
@@ -276,10 +281,15 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
             tensors = (moment('int1e_rr', 2), moment('int1e_irp', 2, True),
                        moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
 
+    current = None
     nonlocal_current = ecp_path in ('center', 'straight')
     if nonlocal_current:
         from ._ecp_current import moments
-        dv, da, db = moments(mol, point, ecp_path, multipoles)
+        if semiclassical:
+            from ._ecp_wave import Current
+            current = Current(mol, ecp_path, contract, xp, ecp_grid)
+        dv, da, db = moments(mol, point, ecp_path, multipoles or semiclassical,
+                             record=current.record if semiclassical else None)
         extra = contract(dv, True)
         v = v+extra
         if multipoles:
@@ -290,9 +300,11 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
 
     def evaluate(energy):
         out = _strengths(mol, energy, point, xp, d, v, tensors, density, semiclassical,
-                         angular_points, circular, adjusted_groups)
+                         angular_points, circular, adjusted_groups, current)
         if nonlocal_current:
             out.update(velocity_ecp=extra, velocity_convention='nonlocal', ecp_path=ecp_path)
+            if current is not None:
+                out.update(ecp_grid=current.grid)
         elif ecp_path == 'canonical':
             out.update(velocity_convention='canonical', ecp_path=ecp_path)
         return out
@@ -304,7 +316,7 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
 
 
 def _strengths(mol, e, point, xp, d, v, tensors, density, semiclassical, angular_points,
-               circular, adjusted_groups):
+               circular, adjusted_groups, current):
     """Use the given frequency in every prefactor, adjusted origin and wave vector."""
     result = dict(energy=e, energy_ev=e*HARTREE2EV, dipole=d, velocity=v,
                   f_length=(2./3)*e*_dot(d, d), f_velocity=(2./3)*_dot(v, v)/e,
@@ -312,7 +324,7 @@ def _strengths(mol, e, point, xp, d, v, tensors, density, semiclassical, angular
     if tensors is not None:
         _expansion(result, *tensors, adjusted_groups=adjusted_groups)
     if semiclassical:
-        wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular)
+        wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular, current=current)
         if circular:
             wave, df = wave
             result['df_semiclassical'] = df
@@ -349,7 +361,7 @@ def _pairs(e, initial):
 
 
 def _excited(roots, states, initial, point, multipoles, semiclassical, angular_points,
-             *, return_density=False, ecp_path=None):
+             *, return_density=False, ecp_path=None, ecp_grid=None):
     """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
     channels, e, tda, err = states
     if not tda:
@@ -382,7 +394,7 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
         return total
 
     result = _properties(roots.mol, e[j]-e[i], point, xp, contract, density,
-                         multipoles, semiclassical, angular_points, ecp_path=ecp_path)
+                         multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
     result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                   root_residual=err, singlet=bool(roots.singlet) if len(channels) == 1 else None,
                   tda=True, method='cis')
@@ -401,7 +413,7 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
 
 
 def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
-            transient=None, parent_energy=None, circular=False, ecp_path=None):
+            transient=None, parent_energy=None, circular=False, ecp_path=None, ecp_grid=None):
     channels, e, tda, err = states
     xp = array_module(channels[0].ci)
 
@@ -419,7 +431,7 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
 
     result = _properties(roots.mol, e, point, xp, contract, density,
                          multipoles, semiclassical, angular_points,
-                         parent_energy=parent_energy, circular=circular, ecp_path=ecp_path)
+                         parent_energy=parent_energy, circular=circular, ecp_path=ecp_path, ecp_grid=ecp_grid)
     weights = tuple(host((ch.unit**2).sum(axis=2)) for ch in channels)
     info = dict(donor_weight=weights[0] if len(channels) == 1 else weights,
                 root_residual=err, tda=tda)
@@ -433,7 +445,7 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
         result['parent'] = deepcopy(dict(result['parent'], **info))
     if transient is not None:
         result['transient'] = _excited(roots, states, transient, point, multipoles,
-                                       semiclassical, angular_points, ecp_path=ecp_path)
+                                       semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
     return result
 
 
@@ -453,7 +465,7 @@ def _all_orbitals(td, no, nmo, utda, root_tol):
 
 
 def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_points=110,
-            root_tol=1e-6, ecp_path=None):
+            root_tol=1e-6, ecp_path=None, ecp_grid=None):
     """Analyze an existing all-orbital TDA or full X,Y response.
 
     Use restricted singlets or spin-conserving unrestricted roots. Alpha
@@ -472,17 +484,20 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
     For scalar ECPs choose ecp_path='center' or 'straight'. The velocity
     includes the nonlocal commutator. Multipoles include the moments of
     the same path current through second order in photon wave vector.
-    The explicit 'canonical' control omits all nonlocal current terms.
+    With semiclassical=True the selected path is integrated at finite
+    wavelength. The optional ecp_grid=(64, 302) specifies radial and
+    angular quadrature about each ECP site, separate from angular_points
+    for photon directions. The 'canonical' control omits nonlocal terms.
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                                  ecp_path=ecp_path)
+                                  ecp_path=ecp_path, ecp_grid=ecp_grid)
     states = _all_orbitals(td, no, nmo, utda, root_tol)
-    return _sticks(td, states, point, multipoles, semiclassical, angular_points, ecp_path=ecp_path)
+    return _sticks(td, states, point, multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
               angular_points=110, root_tol=1e-6, method='cis', pole_tol=1e-4,
-              block_size=4096, return_density=False, ecp_path=None):
+              block_size=4096, return_density=False, ecp_path=None, ecp_grid=None):
     """Upward transitions from one excited root (one-based) or 'all'.
 
     The default method='cis' takes converged all-orbital CIS/TDA roots,
@@ -512,7 +527,7 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
                                   excited=True, allow_casida=method in ('quadratic', 'unrelaxed'),
-                                  ecp_path=ecp_path)
+                                  ecp_path=ecp_path, ecp_grid=ecp_grid)
     if not isinstance(return_density, (bool, np.bool_)):
         raise ValueError('return_density must be a boolean')
     if method not in ('cis', 'quadratic', 'unrelaxed'):
@@ -540,7 +555,7 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
             return host(xp.einsum('xij,nji->nx', xp.asarray(integrals), dm))
 
         result = _properties(td.mol, e[j]-e[i], point, xp, contract, lambda n: dm[n].T,
-                             multipoles, semiclassical, angular_points, ecp_path=ecp_path)
+                             multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
         result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                       singlet=bool(td.singlet) if utda is None else None, tda=False,
                       method=method, **diagnostics)
@@ -549,7 +564,7 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
         return result
     states = _all_orbitals(td, no, nmo, utda, root_tol)
     return _excited(td, states, initial, point, multipoles, semiclassical, angular_points,
-                    return_density=return_density, ecp_path=ecp_path)
+                    return_density=return_density, ecp_path=ecp_path, ecp_grid=ecp_grid)
 
 
 def spectrum(result, grid_ev, *, fwhm_ev=1., shift_ev=0., gauge='length', model='dipole'):

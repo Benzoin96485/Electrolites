@@ -95,7 +95,7 @@ def _spin_windows(mf, no, nmo, orbwin, xasloc, core_fock):
 
 def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
             semiclassical=False, angular_points=110, xasloc=None, core_fock='projected',
-            transient=None, ecp_path=None):
+            transient=None, ecp_path=None, ecp_grid=None):
     """Solve core-restricted singlet or spin-conserving unrestricted roots.
 
     orbwin = (first occupied, last occupied, first virtual, last virtual)
@@ -128,14 +128,14 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
     weights by donor. The input response and SCF objects are unchanged.
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                                  ecp_path=ecp_path)
+                                  ecp_path=ecp_path, ecp_grid=ecp_grid)
     if core_fock not in ('projected', 'orbital') or (xasloc is None and core_fock != 'projected'):
         raise ValueError("core_fock must be 'projected' or, with xasloc, 'orbital'")
     if utda is not None:
         spaces, info = _spin_windows(td._scf, no, nmo, orbwin, xasloc, core_fock)
         states = _utd.read(td, utda, root_tol, spaces)
         result = _sticks(td, states, point, multipoles, semiclassical, angular_points,
-                         transient=transient, ecp_path=ecp_path)
+                         transient=transient, ecp_path=ecp_path, ecp_grid=ecp_grid)
         result.update(info)
         return result
     i, j, a, b = _window(orbwin, no, nmo)
@@ -151,6 +151,6 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
                           donors=donors, correction=correction)
     states = _read_roots(roots, occupied, virtual, root_tol)
     result = _sticks(roots, states, point, multipoles, semiclassical, angular_points,
-                     transient=transient, ecp_path=ecp_path)
+                     transient=transient, ecp_path=ecp_path, ecp_grid=ecp_grid)
     result.update(orbwin=(i, j, a, b), solver=roots.solver_used, **info)
     return result
