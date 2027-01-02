@@ -335,6 +335,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields. Use `freq=` for [dynamic RI-MP2](docs/M3_MP2_DYNAMIC.md) on RHF/UHF and [adiabatic double hybrids](docs/M3_DH_DYNAMIC.md) on RKS/UKS. |
 | [One-electron RI-J response](docs/M3_MULTIPOLE_RESPONSE.md#one-electron-ri-j) | `multipole.polarizability` [E] | Treat a bare HF1e Hamiltonian and a general single-electron UHF functional consistently with their SCF energies. |
 | [Scalar ECP multipole response](docs/M3_MULTIPOLE_ECP.md) | `multipole.polarizability` [E] | Choose canonical momentum or a nonlocal velocity operator. Includes dynamic and finite-field controls. |
+| [One doubly occupied meta-GGA orbital](docs/M3_PAIRED_MGGA.md) | `multipole` [E] | Constrained kinetic-energy-density derivatives with real and complex rotation checks. |
 | [Scalar ECP MP2 polarizability](docs/M3_MP2_ECP_DYNAMIC.md) | `mp2_dynamic.polarizability` [E] | Valence-only static and dynamic RI-MP2 with RHF or UHF and real or imaginary frequencies. |
 | [Scalar ECP double hybrids](docs/M3_DH_ECP_DYNAMIC.md) | `dh_dynamic.polarizability` [E] | Static and dynamic valence response for RKS and UKS. Check the low-density grid contribution in diffuse systems. |
 | [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
@@ -546,6 +547,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | FIC- (= PC-) and SC-NEVPT2 on the same engine | `fic_nevpt2_gpu.FICNEVPT2` [E] | CPU or GPU energies and Van Vleck couplings. The default uses the GPU. |
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
 | [Bloch QD-NEVPT2](docs/M5_QD_NEVPT_BLOCH.md) | `QDNEVPT2.bloch()` [E] | Solve the nonsymmetric effective Hamiltonian with left and right eigenvectors. The existing `kernel()` retains its symmetrized result. |
+| [State-specific inactive orbitals](docs/M5_QD_NEVPT_CORE.md) | `core_orbitals="state"` [E] | Diagonalize the full inactive Fock matrix for each root before freezing. The default subspace stays fixed. |
 | [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 | [Larger AC0, AC0D and NEVPTS spaces](docs/M4_AC0_LARGE.md) | `ac0.analyze(..., active_algorithm="direct")` [E] | Tiles the CI vector. LiH (2,50) on CPU and GPU, water dimer (16,16) AC0 and NEVPTS on one 40 GB A100 |
@@ -616,6 +618,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum.simulate` [E] | Coherent intensities for coupled spins, equivalent nuclei and isotope satellites. CPU or GPU |
 | [Magnetic isotopes](docs/M3_NUCLEAR_ISOTOPES.md) | `nuclear_isotopes.select` [E] | Use one site map for signed hyperfine, indirect coupling and quadrupole tensors. |
 | [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA in vacuum and [equilibrium C-PCM](docs/M3_NMR_CPCM.md) |
+| [Equilibrium magnetic response](docs/M3_MAGNETIC_DIELECTRICS.md) | `nmr`, `magnetizability` and `spin_rotation` [E] | All-electron COSMO, IEF-PCM and SS(V)PE with Gaussian solute potentials. Includes fitted orbitals. |
 | [Fitted NMR](docs/M3_NMR.md#fitted-and-finite-moment-shieldings) and [London g](docs/M3_EPR_RESPONSE.md#fitted-london-g) | `nmr`, `ncs`, `epr_response` [E] | RI-J and RI-JK for the standalone response drivers. Point and Gaussian probes for shielding, NICS and spin couplings |
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including [equilibrium C-PCM rotation](docs/M3_SPINROT_PCM.md) for all-electron solutes and [scalar ECP paths](docs/M3_MAGNETIC_ECP.md) for magnetizabilities |
 | [Fitted magnetic curvature](docs/M3_MAGNETIZABILITY.md#fitted-reference) | `magnetizability` [E] | All-electron RI-J and RI-JK magnetizabilities and rotational tensors. |
@@ -668,6 +671,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Current-dependent EPR](docs/M3_EPR_RESPONSE.md#meta-gga-current) | `epr_response.g_tensor`, `hyperfine_soc` and `hyperfine_gauge` [E] | Spin-resolved meta-GGA currents in conventional and fitted UKS |
+| [EPR in solution](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | Reaction-field contributions to the g tensor and hyperfine SOC and gauge terms with common or London origins. |
 | [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability](docs/M3_MOSSBAUER_WATER.md), [held-out shifts and the Fe Coulomb fit](docs/M3_MOSSBAUER_TRANSFER.md) |
 | [Dynamic iron spectra](docs/M3_MOSSBAUER_DYNAMICS.md) | `mossbauer_dynamics.Switching` [E] | Resolve classical switching of hyperfine fields with coherent nuclear transitions. |
 | [⁵⁷Fe nuclear derivatives](docs/M3_MOSSBAUER_GRAD.md) | `mossbauer.gradients`, `mossbauer.spectrum_gradient` [E] | Analytic Cartesian and mode derivatives of shifts, splittings, internal fields and the full velocity profile, including level degeneracy at finite temperature |
