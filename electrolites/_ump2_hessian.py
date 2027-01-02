@@ -211,7 +211,8 @@ def directional(mf, directions=None, *, fields=None, frozen=0, auxbasis=None, c_
 
     if gradient_only:
         return np.array([sum(evaluate(i, i, {})[0].values()) for i in range(len(v))])
-    g, h, details = from_directions(len(v), evaluate)
+    # The last two entries hold optional local-pair decompositions.
+    g, h, details, _, _ = from_directions(len(v), evaluate)
     return dict(gradient=sum(g.values()), hessian=sum(h.values()), gradients=g, components=h,
                 canonical_residual=residual,
                 correlation=energies, e_corr=float(sum(energies.values())), diagnostics=details,

@@ -8,7 +8,7 @@ from numpy.testing import assert_allclose
 from benchmarks import dlpno_fragment_gradient as grad
 from benchmarks import dlpno_mp2_second as bench
 from benchmarks.dlpno_mp2_fragment_second import check, direction, fld
-from electrolites import dlpno_field, mp2_polar, mp2_vcd
+from electrolites import dlpno_field, mp2_hessian, mp2_polar, mp2_vcd
 
 
 def assert_ledger(h):
@@ -28,6 +28,12 @@ def test_canonical_ir():
     parent = bench.solve(mf, dict(bench.FULL, fragments=[[0, 1], [2]]))
     z = dlpno_field.infrared(parent, resolve_pairs=True)
     assert_ledger(z['response'])
+    # Cross the shared directional driver with and without per-pair outputs.
+    d = np.zeros((2, mf.mol.natm, 3))
+    d[0, 1, 2] = 1.
+    f = np.array([[0., 0., 0.], [0., 1., 0.]])
+    spin = mp2_hessian.directional(mf, d, fields=f, frozen=1, auxbasis=bench.AUX)
+    assert_allclose(spin['hessian'][0, 1], -z['apt'][1, 2, 1], atol=1.e-9, rtol=0.)
     ref = mp2_vcd.kernel(mf, frozen=1, auxbasis=bench.AUX)
     pol = mp2_polar.polarizability(mf, frozen=1, auxbasis=bench.AUX)
     for k in ('hessian', 'gradient', 'apt', 'dipole'):
