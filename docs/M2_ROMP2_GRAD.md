@@ -27,6 +27,9 @@ dm = mp.make_rdm1_relaxed(ao_repr=True)      # (alpha, beta), ROHF part included
 
 `mp.ps` and `mp.pt` scale the opposite-spin and same-spin doubles (SCS).
 `DFMP2(rohf).Gradients()` raises and points to `DFROMP2`.
+For Coulomb-only fitting, use `fastdfj` and `only_dfj=True`. The
+[RI-J gradient](M2_MP2_RIJ_GRAD.md) preserves the direct exchange
+in the semicanonical response.
 
 ## Method: RMP2, as ORCA's ROMP2
 

@@ -67,7 +67,7 @@ def _uhf_like(mf, C, e, nocc):
     from gpu4pyscf.df.df_jk import _DFHF
     umf = scf.UHF(mf.mol)
     if isinstance(mf, _DFHF):
-        umf = umf.density_fit(auxbasis=mf.with_df.auxbasis)
+        umf = umf.density_fit(auxbasis=mf.with_df.auxbasis, only_dfj=mf.only_dfj)
         umf.with_df = mf.with_df
     for key in ('verbose', 'stdout', 'max_memory', 'direct_scf_tol'):
         if hasattr(mf, key):
