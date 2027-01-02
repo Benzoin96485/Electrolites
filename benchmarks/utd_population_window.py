@@ -59,7 +59,8 @@ def _read(path, deck, bounds, applied):
     if (path/'calc.inp').read_text() != deck or not all(k in text for k in (
             'Program Version 7.0.0', 'ORCA TERMINATED NORMALLY', 'SCF CONVERGED AFTER',
             'CONVERGENCE OF RESIDUAL NORM REACHED', 'calc.cispur.singlet.iroot0',
-            'calc.cispre.singlet.iroot1', 'calc.cisrre.singlet.iroot1')):
+            'calc.cispre.singlet.iroot1')) or (
+                len(bounds) == 2 and 'calc.cisrre.singlet.iroot1' not in text):
         raise ValueError(f'check input and convergence at {path}')
     ranges = re.findall(r'Operator (\d+):\s+Orbitals\s+(\d+)\.+\s*(\d+)\s+to\s+(\d+)\.+\s*(\d+)', text)
     if [tuple(map(int, row)) for row in ranges] != [(s, *row) for s, row in enumerate(bounds)]:

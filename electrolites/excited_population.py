@@ -20,7 +20,7 @@ def _scalar_ecp(td):
     from .multipole import _check
     _check(mf, allow_ecp=True)
     if getattr(td, 'with_solvent', None) is not None:
-        raise NotImplementedError('ECP populations require a vacuum TD reference')
+        raise NotImplementedError('scalar ECPs require a vacuum TD reference')
     return True
 
 
@@ -34,15 +34,14 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
     For UHF and UKS supply an (alpha, beta) pair of lists, masks or
     OrbWin bounds. None selects the full space of that spin.
     All-electron references support vacuum and LR-C-PCM. Scalar ECPs
-    require vacuum and are available only for fixed-geometry properties.
+    require vacuum. The same projected roots support nuclear gradients.
     """
     if host(td._scf.mo_occ).ndim == 2:
-        from . import _utd_population_window
-        return _utd_population_window.solve(td, occupied, virtual, pair_mask, orbwin, solver,
-                                             scalar_ecp=_scalar_ecp(td))
-    from . import td_window_grad
-    return td_window_grad._solve_window(td, occupied, virtual, pair_mask, orbwin, solver,
-                                        scalar_ecp=_scalar_ecp(td))
+        from . import utd_window_grad as driver
+    else:
+        from . import td_window_grad as driver
+    return driver.solve_window(td, occupied=occupied, virtual=virtual, pair_mask=pair_mask,
+                               orbwin=orbwin, solver=solver)
 
 
 def _window(td, state, relaxed, scalar_ecp):

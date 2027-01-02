@@ -212,10 +212,10 @@ def test_ecp_degenerate_boundary():
     x = ep.solve_window(td, occupied=[2, 3, 4], virtual=[5, 6, 7])
     with pytest.raises(NotImplementedError, match='degenerate occupied'):
         ep.densities(x, relaxed=True)
-    with pytest.raises(NotImplementedError, match='all-electron'):
+    with pytest.raises(NotImplementedError, match='degenerate occupied'):
         td_window_grad.analyze(x)
-    with pytest.raises(NotImplementedError, match='all-electron'):
-        td_window_grad.solve_window(td)
+    full = td_window_grad.solve_window(td)
+    assert np.isfinite(td_window_grad.kernel(full)).all()
 
 
 def test_orca_teh2_windows():
