@@ -13,11 +13,11 @@ __all__ = ['analyze', 'l_edge', 'group_lines', 'spectrum']
 spectrum = ops.spectrum
 
 
-def _integrals(mf, c, point, method, device, auxbasis, compute_soc):
+def _integrals(mf, dm, c, point, method, device, auxbasis, compute_soc):
     xp = array_module(c)
     mol = mf.mol
     if compute_soc:
-        z = somf.somf_integrals(mol, mf.make_rdm1(), method=method,
+        z = somf.somf_integrals(mol, dm, method=method,
                                 device=device, auxbasis=auxbasis)
         if not np.isfinite(z).all() or np.max(abs(z+z.transpose(0, 2, 1))) > 1.e-10:
             raise RuntimeError('invalid antisymmetric SOC integrals')
@@ -105,8 +105,7 @@ def _sticks(result, initial, temperature):
                   f_unweighted=strength, f_length=strength*p[i])
 
 
-def _core_window(mf, orbwin):
-    occ = host(mf.mo_occ)
+def _core_window(occ, orbwin):
     win = rohf_cis._window(occ, orbwin)
     lo, hi, start, stop = win
     if (hi-lo != 2 or not np.all(occ[lo:hi+1] == 2)
@@ -146,6 +145,60 @@ def group_lines(result, *, tol_ev=1.e-8):
     return {k: v[order] for k, v in lines.items()}
 
 
+def _device(mol, method, somf_device, soc_scale, temperature, initial, resolve_core,
+            complete_multiplets, core_shell):
+    """Check the options shared with general-spin references. Return the SOMF device."""
+    if not isinstance(method, str) or method not in somf.PRESETS:
+        raise ValueError("method must be 'exact', '1e' or 'ri1x'")
+    device = somf.resolve_device(mol, somf_device)
+    for key, value in (('soc_scale', soc_scale), ('temperature', temperature)):
+        if (not isinstance(value, Real) or isinstance(value, bool)
+                or not np.isfinite(value) or value < 0):
+            raise ValueError(f'{key} must be finite and nonnegative')
+    if initial is not None:
+        rohf_cis._positive(initial, 'initial', True)
+    if not isinstance(resolve_core, (bool, np.bool_)):
+        raise ValueError('resolve_core must be a boolean')
+    if not isinstance(complete_multiplets, (bool, np.bool_)):
+        raise ValueError('complete_multiplets must be a boolean')
+    if core_shell is not None and (
+            np.shape(core_shell) != (2,) or core_shell[1] not in (0, 1)
+            or not isinstance(core_shell[0], (int, np.integer)) or core_shell[0] < 1):
+        raise ValueError('core_shell must be (ncore, l) with l 0 or 1')
+    return device
+
+
+def _sectors(f, eri, specs, checks, limit, complete_multiplets):
+    """Spin-free roots of each spin, with the memory of extended multiplets."""
+    sectors, diagnostics = _roots(f, eri, specs, complete_multiplets)
+    if complete_multiplets:
+        counts = {k: info['retained_roots'] for k, info in diagnostics.items()}
+        extra = rocis._root_workspace(specs, True, counts)-rocis._root_workspace(specs, True)
+        checks['workspace_mb'] += extra
+        if checks['workspace_mb'] > limit:
+            raise MemoryError(f"complete multiplets require {checks['workspace_mb']:.1f} MB")
+    return sectors, diagnostics
+
+
+def _interact(mf, dm, c, sectors, point, *, method, device, auxbasis, soc_scale, resolve_core,
+              core_shell):
+    """Mix all sublevels with the SOMF operator of the density dm."""
+    # Without SOC the j levels of a p shell share each hole statistically.
+    spinors = core_shell is not None and core_shell[1] == 1 and soc_scale != 0
+    compute_soc = resolve_core or soc_scale != 0
+    z, r = _integrals(mf, dm, c, point, method, device, auxbasis, compute_soc)
+    result = _mix(sectors, soc_scale*z, r)
+    if resolve_core:
+        result.update(core_holes(sectors, z, result['vectors']))
+    if core_shell is not None:
+        ops, w = hole_operators(sectors, z, *core_shell, spinors=spinors)
+        result.update(hole_operators=host(ops), core_spinor_energy=w)
+    result.update(method=method, soc_scale=soc_scale, origin=point,
+                  somf_device=(device if method == 'exact' else 'cpu') if compute_soc else None,
+                  backend='cpu' if array_module(c) is np else 'gpu')
+    return result
+
+
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None,
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
@@ -176,53 +229,24 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     arrays are on the host.
     """
     requests = rocis._requests(nroots, higher, lower)
-    if not isinstance(method, str) or method not in somf.PRESETS:
-        raise ValueError("method must be 'exact', '1e' or 'ri1x'")
-    device = somf.resolve_device(mf.mol, somf_device)
-    for key, value in (('soc_scale', soc_scale), ('temperature', temperature)):
-        if (not isinstance(value, Real) or isinstance(value, bool)
-                or not np.isfinite(value) or value < 0):
-            raise ValueError(f'{key} must be finite and nonnegative')
-    if initial is not None:
-        rohf_cis._positive(initial, 'initial', True)
-    if not isinstance(resolve_core, (bool, np.bool_)):
-        raise ValueError('resolve_core must be a boolean')
-    if not isinstance(complete_multiplets, (bool, np.bool_)):
-        raise ValueError('complete_multiplets must be a boolean')
+    device = _device(mf.mol, method, somf_device, soc_scale, temperature, initial, resolve_core,
+                     complete_multiplets, core_shell)
     if resolve_core:
-        orbwin = _core_window(mf, orbwin)
-    if core_shell is not None and (
-            np.shape(core_shell) != (2,) or core_shell[1] not in (0, 1)
-            or not isinstance(core_shell[0], (int, np.integer)) or core_shell[0] < 1):
-        raise ValueError('core_shell must be (ncore, l) with l 0 or 1')
+        orbwin = _core_window(host(mf.mo_occ), orbwin)
     point = gauge_origin(mf.mol, origin)
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = rocis._prepare(
         mf, orbwin, None, requests, block_size, stationarity_tol, max_memory, lower_space,
         interaction=True, dftcis=dftcis, pno=pno, lower_exchange=lower_exchange)
-    sectors, diagnostics = _roots(f, eri, specs, complete_multiplets)
-    if complete_multiplets:
-        counts = {k: info['retained_roots'] for k, info in diagnostics.items()}
-        extra = rocis._root_workspace(specs, True, counts)-rocis._root_workspace(specs, True)
-        checks['workspace_mb'] += extra
-        if checks['workspace_mb'] > (mf.max_memory if max_memory is None else max_memory):
-            raise MemoryError(f"complete multiplets require {checks['workspace_mb']:.1f} MB")
-    # Without SOC the j levels of a p shell share each hole statistically.
-    spinors = core_shell is not None and core_shell[1] == 1 and soc_scale != 0
-    compute_soc = resolve_core or soc_scale != 0
-    z, r = _integrals(mf, c, point, method, device, auxbasis, compute_soc)
-    result = _mix(sectors, soc_scale*z, r)
-    if resolve_core:
-        result.update(core_holes(sectors, z, result['vectors']))
-    if core_shell is not None:
-        ops, w = hole_operators(sectors, z, *core_shell, spinors=spinors)
-        result.update(hole_operators=host(ops), core_spinor_energy=w)
+    limit = mf.max_memory if max_memory is None else max_memory
+    sectors, diagnostics = _sectors(f, eri, specs, checks, limit, complete_multiplets)
+    result = _interact(mf, mf.make_rdm1(), c, sectors, point,
+                       method=method, device=device, auxbasis=auxbasis, soc_scale=soc_scale,
+                       resolve_core=resolve_core, core_shell=core_shell)
     _sticks(result, initial, temperature)
-    result.update(**checks, sectors=diagnostics, method=method, soc_scale=soc_scale,
+    result.update(**checks, sectors=diagnostics,
                   reference_weight=float(diagnostics[0]['coeff'][0, 0]**2),
-                  somf_device=(device if method == 'exact' else 'cpu') if compute_soc else None,
-                  backend='cpu' if array_module(c) is np else 'gpu', origin=point,
                   ground_energy=float(mf.e_tot)+result['ground_shift']+result['energies'][0])
     return result
 
@@ -244,7 +268,7 @@ def l_edge(mf, core, nroots=None, *, higher=0, lower=0, acceptor_stop=-1,
     """
     if not isinstance(core, (list, tuple, np.ndarray)) or np.shape(core) != (2,):
         raise ValueError('core must be a pair of MO bounds')
-    win = _core_window(mf, (*core, 0, acceptor_stop))
+    win = _core_window(host(mf.mo_occ), (*core, 0, acceptor_stop))
     if lower_space not in ('core', 'contracted'):
         raise ValueError("L-edge lower_space must be 'core' or 'contracted'")
     result = analyze(mf, nroots, higher=higher, lower=lower, lower_space=lower_space,

@@ -193,9 +193,9 @@ backend separately, using the host below 200 AOs. The dense workspace
 estimate includes quadratic storage in the total number of magnetic
 sublevels. SCF and SOMF integral caches, Python objects and solver
 buffers require additional memory. [Core PNOs](M3_ROCIS_PNO.md) can
-reduce the virtual rank in every sector. X2C, ECPs, general-spin references
-and spin-dependent transition operators
-remain outside this interface. The [RIXS module](M3_ROCIS_RIXS.md)
+reduce the virtual rank in every sector. X2C, ECPs and spin-dependent
+transition operators remain outside this interface. For general-spin
+references use [`gs_rocis_soc`](M3_ROCIS_GENERAL_SOC.md). The [RIXS module](M3_ROCIS_RIXS.md)
 uses the complete dipole matrix from this state interaction.
 
 ### Two small timings
