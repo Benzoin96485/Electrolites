@@ -96,11 +96,17 @@ def from_scf(mf, opts, *, driver='cpu', reference=None, ccsd=False, triples=None
         if np.min(abs(overlap[i, j])) < .95:
             raise RuntimeError('Different localization minimum')
         cl = cl[:, j]*np.sign(overlap[i, j])
-    if driver == 'cpu':
-        obj = CPUDLPNO(mf, triples=triples, c_lmo=cl, **opts)
+    if driver in ('cpu', 'local_cpu'):
+        cls = CPUDLPNO
+        if driver == 'local_cpu':
+            from electrolites.dlpno.local import LocalDLPNO
+            cls = LocalDLPNO
+        obj = cls(mf, triples=triples, c_lmo=cl, **opts)
         if not ccsd:
             obj.stop_after = 'mp2'
-    elif driver == 'gpu':
+    elif driver in ('gpu', 'local_gpu'):
+        if driver == 'local_gpu':
+            opts = dict(opts, integral_backend='local')
         from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T
         from electrolites.dlpno_mp2 import DLPNO_MP2
         cls = DLPNO_CCSD_T if ccsd else DLPNO_MP2

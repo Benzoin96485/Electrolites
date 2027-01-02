@@ -150,9 +150,9 @@ complete reoptimization and energy difference within Electrolites.
 
 Use real, converged nonrelativistic all-electron HF orbitals and
 stationary Boys orbitals. Core freezing is global. The energy uses the
-standard dense RI backend and iterative LMP2. A local adjoint can
-differentiate that energy with on-demand RI blocks. The separate
-sparse local **energy** backend, semicanonical-only PNO construction,
+standard dense RI backend or, for RHF, [on-demand RI](DLPNO_FRAGMENT_LOCAL.md)
+with the corresponding adjoint. Both require iterative LMP2.
+Semicanonical-only PNO construction,
 HFLD subsystem projections and open-shell triples are outside this
 gradient interface. Alternate GPU PNO batch and resident-region
 builders with global rank tests are rejected. The direct CuPy path
@@ -559,7 +559,7 @@ g = mp.nuc_grad_method(method='adjoint').kernel()
 
 `CPUDLPNO` accepts the same option with `stop_after='mp2'`.
 The default remains `mp2_convention='default'`. The new option
-requires a partition, iterative MP2 and standard RI. It cannot be
+requires a partition and iterative MP2. It cannot be
 combined with CCSD, open shells, HFLD or `ORCA_COMPAT`.
 
 1. The fitting population on atom A is the signed sum of

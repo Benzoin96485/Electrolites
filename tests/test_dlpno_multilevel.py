@@ -151,7 +151,7 @@ def test_unsupported_combinations():
         DLPNO_CCSD_T(mf, triples='t0', fragments=groups).nuc_grad_method(level='ccsd')
     with pytest.raises(ValueError, match='adjoint'):
         DLPNO_MP2(mf, fragments=groups).nuc_grad_method(method='direct')
-    with pytest.raises(NotImplementedError, match='integral backend'):
+    with pytest.raises(NotImplementedError, match='closed-shell'):
         DLPNO_MP2(mf, fragments=groups, integral_backend='local')
     with pytest.raises(NotImplementedError, match='iterative'):
         DLPNO_MP2(mf, fragments=groups, ORCA_COMPAT=True).kernel()

@@ -59,8 +59,9 @@ mu = result.dipole(origin=[0.1, 0.2, 0.3])       # bohr origin, e bohr output
 response, solver control and parts of the replay remain on the host.
 The returned matrices are NumPy arrays. `integral_backend='dense'`
 is a separate replay that requires no `ri_backend` argument. Both
-replays use the ordinary RI parent, including full AO coefficient
-support inside the selected domains. They support CPU and GPU parents.
+replays support ordinary RI parents with full AO coefficient support.
+An [on-demand RHF parent](DLPNO_FRAGMENT_LOCAL.md) requires the local
+replay, which inherits its LMO and PAO coefficient cutoffs.
 
 | `term` | Target | Allows `pair=(a, b)` |
 |---|---|---|
@@ -419,7 +420,7 @@ checks. Every other record contains seven energies in field order.
 - The derivative requires a real nonrelativistic all-electron molecule,
   a converged HF reference with occupied-first integer occupations,
   stationary Boys localization in the selected basin, and a completed
-  standard-RI energy with fragment rules. Frozen-core and virtual
+  RI energy with fragment rules. Frozen-core and virtual
   subspaces must remain separated from any differently treated
   neighbors. The derivative on a discontinuous selection surface
   need not exist.

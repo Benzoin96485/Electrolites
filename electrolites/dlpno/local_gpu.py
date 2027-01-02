@@ -181,11 +181,16 @@ class LocalGPUDLPNO(DLPNO, LocalDLPNO):
         # adjoint installs sparse primitive views on its own state.
         self.orb, self.dip_e = self._orbital_reference, self._dipole_reference
         opt = self.opt
-        mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
-                ((self.doi_ij > opt['T_CUT_DO_IJ']) | (abs(self.dip_b) > opt['T_CUT_PRE'])
-                 | np.eye(self.n, dtype=bool)))
-        dom = self.domains(min(opt['T_CUT_MKN'], opt['T_CUT_MKN_TRIPLES']),
-                           min(opt['T_CUT_DO'], opt['T_CUT_DO_TRIPLES']))
+        if self.fragment_plan is not None:
+            # LocalDLPNO.setup already assigned orbitals. Include the
+            # partner diagonals even if their own energy is omitted.
+            mask, dom = su.extended_domains(self, bind=False)
+        else:
+            mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
+                    ((self.doi_ij > opt['T_CUT_DO_IJ']) | (abs(self.dip_b) > opt['T_CUT_PRE'])
+                     | np.eye(self.n, dtype=bool)))
+            dom = self.domains(min(opt['T_CUT_MKN'], opt['T_CUT_MKN_TRIPLES']),
+                               min(opt['T_CUT_DO'], opt['T_CUT_DO_TRIPLES']))
         self.ext = ExtDomains(self.mol.natm, dom.lmo_riatoms, dom.lmo_paos,
                               su.mask_pairs(mask), self.orb.nbf, sparse_positions=True)
         self.local_integrals.plan_domains(self.ext.lmos, self.ext.paos)

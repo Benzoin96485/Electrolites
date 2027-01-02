@@ -90,9 +90,9 @@ class DLPNO_CCSD_T:
         if cc_convention not in ('default', 'nev_doublet'):
             if cc_convention != 'gross_unordered':
                 raise ValueError("cc_convention must be 'default', 'gross_unordered' or 'nev_doublet'")
-            if (self._standalone_mp2 or integral_backend != 'dense' or mf.mol.spin
+            if (self._standalone_mp2 or mf.mol.spin
                     or getattr(mf.mo_occ, 'ndim', 0) == 2):
-                raise NotImplementedError('cc_convention requires ordinary RHF CC with standard RI')
+                raise NotImplementedError('cc_convention requires ordinary RHF CC')
             opts['cc_convention'] = cc_convention
         if isinstance(fragments, str):
             if fragments != 'auto':
@@ -100,8 +100,8 @@ class DLPNO_CCSD_T:
             from electrolites.dlpno.fragments import auto_fragments
             fragments = auto_fragments(mf.mol)
         if any(x is not None for x in (fragments, pair_levels, no_triples_fragments)):
-            if integral_backend == 'local':
-                raise NotImplementedError('fragment rules require the standard integral backend')
+            if integral_backend == 'local' and (led or mf.mol.spin or getattr(mf.mo_occ, 'ndim', 0) == 2):
+                raise NotImplementedError('local fragment rules require closed-shell RHF without LED')
             opts.update(fragments=fragments, pair_levels=pair_levels,
                         no_triples_fragments=no_triples_fragments)
         self.opts = opts
@@ -221,6 +221,9 @@ class DLPNO_CCSD_T:
                                                triples=self.triples)
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
+        if (method == 'direct' and self.integral_backend == 'local'
+                and ('fragments' in self.opts or 'cc_convention' in self.opts)):
+            raise ValueError('Local fragment energies require the matching adjoint')
         if method == 'adjoint':
             from electrolites.dlpno.local import LocalGradients
             return LocalGradients(self, **kwargs)

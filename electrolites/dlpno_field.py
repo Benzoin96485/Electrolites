@@ -92,10 +92,13 @@ def _closed(parent, base, level, term, fragment, backend, kind, ri_backend, tol)
     if kind == 'local':
         from .dlpno.local import _ri_provider
         from .dlpno.local_blocks import BlockAdjointDLPNO
-        provider = _ri_provider(base, ri_backend, lmo_cut=0., pao_cut=0.)
+        options = getattr(base, 'local_ri_options', dict(lmo_cut=0., pao_cut=0.))
+        provider = _ri_provider(base, ri_backend, **options)
         provider.validate_energy_support()
         state = BlockAdjointDLPNO(base, inputs=provider, level=level, backend=backend)
     else:
+        if hasattr(base, 'local_integrals'):
+            raise ValueError('Local fragment energies require a local field response')
         state = AdjointDLPNO(base, level=level, backend=backend)
     selected = None
     if fragment is not None:
