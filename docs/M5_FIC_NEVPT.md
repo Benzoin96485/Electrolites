@@ -59,6 +59,9 @@ formed from $`|0\rangle+\sum_{k=1}^{\lfloor m/2\rfloor}B x_k`$. `c0` is
 the reference weight, the reciprocal of its squared norm before normalization.
 This density contains neither CI nor orbital response. It is not an energy
 derivative and need not be size consistent.
+The attribute `wavefunction_order` reports the highest included amplitude
+order. [Transitions](M5_FIC_NEVPT_TRANSITIONS.md) use these normalized
+vectors, including frozen pairs.
 
 For orders three and above, `result.properties()` also computes
 [one-electron energy derivatives and dipoles](M5_FIC_NEVPT_PROPERTIES.md)
@@ -242,8 +245,10 @@ of the averaged Fock matrix.
 
 ## Limits
 
-- One root at a time. There is no coupling between roots, no transition density and
-  no spin-orbit coupling.
+- The perturbation series treats one root at a time. Separate
+  [transition and spin-orbit calculations](M5_FIC_NEVPT_TRANSITIONS.md)
+  use the resulting truncated vectors. Spin-orbit interaction requires
+  orthogonal inputs and supplies no multistate PT corrections.
 - Complete active spaces only, `max_cas = 8`. All molecular-orbital integrals are
   held in memory. Density-fitted references require an explicit
   [common fit](M5_FIC_NEVPT_RI.md) via `density_fit=mc.with_df`.
