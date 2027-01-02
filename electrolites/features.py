@@ -937,7 +937,7 @@ register('pnmr_relaxation', 'pnmr_relaxation',
          doc='[I01, I02, I10] Compute nuclear relaxation from paramagnetic fluctuations and diffusion.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
-             'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')
+             'NICS and spin couplings with conventional or fitted SCF and finite magnetic moments.')
 register('pnmr', 'pnmr',
          doc='[I05, M3] Thermal spin shielding with zero-field splitting, '
              'state sums, susceptibility and point-dipole estimates.')
