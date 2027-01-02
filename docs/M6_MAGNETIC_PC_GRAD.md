@@ -53,7 +53,8 @@ a spin density by a bare Fermi-contact factor would change this observable.
 * Real molecular UHF and UKS in vacuum or with
   [equilibrium PCM](M6_SCALAR_PCM_GRAD.md), all electrons, integer occupations,
   complete orbitals and a differentiable SCF solution are required.
-  Conventional and fully fitted J/K use the corresponding response. Apply
+  Direct, [RI-J](M6_SCALAR_PCM_GRAD.md#fitting-only-coulomb) and RI-JK
+  calculations use their matching orbital response. Apply
   `scalar_relativistic` before `density_fit`. Both PySCF and GPU4PySCF
   one-electron HF representations are supported in vacuum. Use an
   iterative `scf.uhf.UHF` reference for one electron in solution.

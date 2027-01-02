@@ -27,8 +27,10 @@ def test_other_paths(options):
     assert max(err.values()) < 5.e-8
 
 
-def test_cache_and_projection():
-    mf = demo.solve(0., method='dkh2', xc='pbe0', fit=True)
+@pytest.mark.parametrize('only_dfj', [False, True])
+def test_cache_and_projection(only_dfj):
+    mf = demo.solve(0., method='dkh2', xc='pbe0', fit=True, only_dfj=only_dfj)
+    fit, cderi = mf.with_df, mf.with_df._cderi
     pcm = mf.with_solvent
     cache = pcm._intermediates
     saved = {k: cache[k].copy() for k in ('q', 'v_grids', 'q_sym', 'dm')}
@@ -49,6 +51,7 @@ def test_cache_and_projection():
             value = (a if key in a else b)[key]
             assert_allclose(value/p, projected/p, atol=5.e-9, rtol=0)
             assert_allclose(r[key].sum(axis=0)/p, 0., atol=2.e-8, rtol=0)
+    assert mf.with_df is fit and mf.with_df._cderi is cderi
     assert pcm._intermediates is cache and pcm.surface is before[-1]
     assert (pcm.e, mf.e_tot, pcm.equilibrium_solvation) == before[:3]
     for k, v in saved.items():
