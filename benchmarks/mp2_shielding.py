@@ -37,13 +37,23 @@ def field(mf, gauge, auxbasis, frozen, point, origin):
     """Only constant, linear and mixed field terms can affect the desired slope."""
     m = mf.mol
     aug = _basis(m)
-    h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
     with aug.with_rinv_origin(point):
         moment = -1j*np.einsum('i,ipq->pq', SPIN, aug.intor_asymmetric('int1e_prinvxp', 3))
+    mixed = _mixed(m, aug, point, origin)
+
+    def probe(c, step):
+        return c.conj().T @ (step*moment) @ c+step**2*mixed
+
+    return slopes(mf, gauge, auxbasis, frozen, aug, origin, AXIS, probe)
+
+
+def slopes(mf, gauge, auxbasis, frozen, aug, origin, axis, probe):
+    """Rebuild magnetic orbitals in opposite moment perturbations."""
+    m = mf.mol
+    h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
     with aug.with_common_orig(origin):
         angular = aug.intor('int1e_cg_irxp', comp=3, hermi=2)
-    zeeman = -.5j*np.einsum('i,ipq->pq', AXIS, angular)
-    mixed = _mixed(m, aug, point, origin)
+    zeeman = -.5j*np.einsum('i,ipq->pq', axis, angular)
     fit = getattr(mf, 'with_df', None)
     if fit is None or mf.only_dfj or auxbasis is None:
         exact = _exact(aug)
@@ -52,14 +62,14 @@ def field(mf, gauge, auxbasis, frozen, point, origin):
     g = _fit(m, aug, auxbasis) if auxbasis else exact
 
     def slope(step):
-        phase = AXIS*step if gauge == 'giao' else np.zeros(3)
+        phase = axis*step if gauge == 'giao' else np.zeros(3)
         coeff = _coeff(m, aug, phase, origin)
         c = np.vstack(coeff)
         gj = j(coeff)
         gk = k(coeff) if k is not j else gj
         v = g(coeff) if g is not j else gj
         f = c.conj().T @ (h+step*zeeman) @ c
-        d = c.conj().T @ (step*moment) @ c+step**2*mixed
+        d = probe(c, step)
         metric = c.conj().T @ s @ c
         plus = energy(mf, f+d, metric, gj, gk, v, frozen)
         minus = energy(mf, f-d, metric, gj, gk, v, frozen)

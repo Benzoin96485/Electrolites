@@ -28,6 +28,10 @@ y = mp2_shielding.kernel(mf, points=[[0., 0., 1.5]], **kw)
 print(x["isotropic"], y["corr"])
 ```
 
+The default probes are point magnetic moments. Use `magnetization`
+for [finite Gaussian probes](M3_MP2_GAUSSIAN_MOMENTS.md#orbital-shielding-and-spin-rotation),
+also at individual NICS heights.
+
 Choose zero-based `atoms` or supply `points` in bohr. Probes need no
 ghost atoms. The default `origin="giao"` uses London orbitals.
 Choose Cartesian coordinates in bohr or `"nuclear"` or `"charge"`

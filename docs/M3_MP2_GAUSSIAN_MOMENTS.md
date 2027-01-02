@@ -99,3 +99,64 @@ point probes.
 python -m benchmarks.mp2_gaussian_moments --label cart --frozen 0 --model scs
 python -m pytest tests/test_mp2_gaussian_moments*.py
 ```
+
+## Orbital shielding and spin-rotation
+
+The same `magnetization` option is available to
+[`mp2_shielding.kernel` and `nics`](M3_MP2_SHIELDING.md) and
+[`mp2_rotation.spin_rotation`](M3_MP2_ROTATION.md).
+With `atoms`, use zero-based atom indices even for reordered or repeated
+selections. With `points` or NICS heights, the indices refer to the
+supplied point or height order. A free probe has no charge model.
+The output `magnetization_exponents` follows the order of the returned
+tensors in each of these functions.
+
+```python
+from electrolites import mp2_rotation, mp2_shielding
+
+moments = {0: "charge", 1: 1.e8}
+s = mp2_shielding.kernel(mf, atoms=[1, 0], magnetization=moments, **kw)
+c = mp2_rotation.spin_rotation(mf, atoms=[1, 0], magnetization=moments, **kw)
+p = mp2_shielding.kernel(mf, points=[[0., 0., 1.5]], magnetization=4., **kw)
+print(s["isotropic"], c["electronic_corr"], p["total"])
+```
+
+The same width applies to the magnetic moment operator, its explicit
+cross term with the external field, and its London phase derivative.
+The diamagnetic subtraction in the rotor uses this width with its
+origin at the nucleus. The rigid rotor's nuclear term, masses, inertia
+and rotational g tensor remain independent of the electronic probe.
+
+The [independent energy test](../benchmarks/mp2_gaussian_shielding.py)
+uses $A_m=m\times F$ on the same unpruned quadrature as above, with
+exponent 2.5 bohr⁻². The orbital moment is $-i A_m\cdot\nabla$.
+For a London orbital $\phi_j=\chi_j\exp(iB f_j)$, its matrix
+element between two orbitals has derivative
+
+$$
+\int \chi_i\left[(f_j-f_i)\, A_m\cdot\nabla\chi_j+
+                 \chi_j A_m\cdot\nabla f_j\right]\,d^3r.
+$$
+
+The explicit diamagnetic term is the integral of the dot product
+of the two vector potentials. For electronic spin-rotation the energy
+uses the local origin and omits this explicit term. The remaining
+integrals use Cartesian polynomial phase expansions. Reoptimizing
+complex orbitals and recomputing doubles in both relative signs of
+the fields gives independent mixed slopes at increments 0.003 and
+0.0015. The table shows the maximum absolute errors in 72 checks
+across the twelve systems and methods above.
+
+| Target | Gauge | SCF | MP2 change | Unit |
+|---|---|---:|---:|---|
+| Nuclear shielding | Common | 9.82e−7 | 2.62e−8 | ppm |
+| Free probe | Common | 2.20e−6 | 1.06e−8 | ppm |
+| Spin-rotation | Common | 3.93e−7 | 1.50e−9 | kHz |
+| Nuclear shielding | London | 1.66e−6 | 6.21e−9 | ppm |
+| Free probe | London | 1.18e−6 | 9.42e−9 | ppm |
+| Spin-rotation | London | 3.51e−7 | 1.20e−9 | kHz |
+
+```bash
+python -m benchmarks.mp2_gaussian_shielding --target spin --model sos --gauge giao
+python -m pytest tests/test_mp2_gaussian_shielding*.py
+```
