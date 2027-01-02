@@ -474,6 +474,21 @@ def _spin_operators(mol, coord):
     return np.stack([fc]+[a[x, w]-(x == w)*fc for x, w in _SD])
 
 
+def _moment_spin(mol, site, zeta):
+    """FC and the six SD components for a point or Gaussian moment."""
+    if not zeta:
+        with mol.with_rinv_zeta(0.):
+            return _spin_operators(mol, mol.atom_coord(site))
+    from .magnetic_pc import _field_derivative
+
+    # The trace of the potential Hessian gives the contact by Poisson's
+    # equation. Its traceless part is twice the spin-dipolar term.
+    f = _field_derivative(mol, site, zeta)
+    h = f+f.swapaxes(-1, -2)
+    fc = -np.trace(h)/3
+    return np.stack([fc]+[.5*(h[u, v]+(u == v)*fc) for u, v in _SD])
+
+
 def _pairs(mol, pairs):
     if pairs is None:
         return [(i, j) for i in range(mol.natm) for j in range(i)
@@ -484,6 +499,29 @@ def _pairs(mol, pairs):
     if any(not mol.atom_charge(a) for p in pairs for a in p):
         raise ValueError('ghost atoms have no nuclear moment')
     return pairs
+
+
+def _coupling_sites(mol, pairs, g_factors, magnetization):
+    """Validate sites and select isotope moments and widths in atom order."""
+    from ._nuclear_probe import exponents
+
+    if pairs is not None:
+        pairs = [tuple(p) for p in pairs]
+        if any(not ni._integer(i) for p in pairs for i in p):
+            raise ValueError('use zero-based integer indices')
+    pairs = _pairs(mol, pairs)
+    if not pairs:
+        raise ValueError('expected at least one pair of non-ghost nuclei')
+    g = atom_gyro_list(mol)
+    for i, value in (g_factors or {}).items():
+        if not ni._integer(i) or not 0 <= i < mol.natm:
+            raise ValueError('expected a zero-based isotope site')
+        if isinstance(value, ni.Isotope):
+            value = ni._check_site(mol, i, value).g_N
+        if not ni._number(value):
+            raise ValueError('nuclear g factors must be finite real numbers')
+        g[i] = value
+    return pairs, g, exponents(mol, magnetization, 'magnetization')
 
 
 def _spin_kernel(mf, restricted, pcm):
@@ -502,8 +540,8 @@ def _spin_kernel(mf, restricted, pcm):
     return apply
 
 
-def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cycle=80,
-              nquad=100, block_size=4096, max_rhs=24):
+def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, magnetization='point',
+              tol=1e-10, max_cycle=80, nquad=100, block_size=4096, max_rhs=24):
     """Indirect nuclear spin-spin coupling tensors.
 
     pairs are zero-based (default all). g_factors maps an atom to its nuclear
@@ -512,6 +550,10 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
     dso, pso, fc, sd and the traceless fc_sd cross term. For open shells the
     spin terms are the longitudinal response of the M_S = S determinant.
     Equilibrium C-PCM includes the charge response to the spin perturbation.
+    Use conventional, RI-J or RI-JK SCF and a point or fixed Gaussian
+    magnetic moment at each site. magnetization follows shielding and
+    applies to all terms. magnetization_exponents lists every atom's
+    chosen exponent in bohr**-2, zero for a point.
     """
     ref = _magnetic_reference(mf, tol, max_cycle, london=False)
     mf, xp, kind, grad = ref.mf, ref.xp, ref.kind, ref.grad
@@ -522,14 +564,7 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
         if not isinstance(n, Integral) or isinstance(n, bool) or n < 1:
             raise ValueError('nquad, block_size and max_rhs must be positive integers')
     mol = mf.mol
-    pairs = _pairs(mol, pairs)
-    g = atom_gyro_list(mol)
-    for a, value in (g_factors or {}).items():
-        if isinstance(value, ni.Isotope):
-            if not ni._integer(a) or not 0 <= a < mol.natm:
-                raise ValueError('expected a zero-based isotope site')
-            value = ni._check_site(mol, a, value).g_N
-        g[a] = value
+    pairs, g, zeta = _coupling_sites(mol, pairs, g_factors, magnetization)
     coords = mol.atom_coords()
     orbitals = _orbitals(mf, xp)
     co, cv, _, restricted, fac = orbitals
@@ -544,12 +579,11 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
 
     def coupling(operators, kernel, odd):
         """Second derivatives [first, a, second, b] of the energy."""
-        h = [vo(operators(mol, coords[a]), not odd) for a in first]
-        if first.keys() == second.keys():
-            h2 = h
-        else:
-            h2 = [vo(operators(mol, coords[a]), not odd) for a in second]
+        ops = {a: vo(operators(a), not odd) for a in first.keys() | second.keys()}
+        h = [ops[a] for a in first]
+        h2 = [ops[a] for a in second]
         h, h2 = ([xp.concatenate([x[s] for x in y]) for s in range(len(co))] for y in (h, h2))
+        del ops
         out = np.empty((len(h[0]), len(h2[0])))
         for i in range(0, out.shape[1], max_rhs):
             u, _, err = _coupled(mf, orbitals, [x[i:i+max_rhs] for x in h2], xp, tol,
@@ -566,24 +600,34 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
         dm = dm if dm.ndim == 2 else dm.sum(axis=0)
         # (m_A x r_A).(m_B x r_B) = m_A.m_B r_A.r_B - (m_A.r_B) (m_B.r_A)
         k = -np.array([np.einsum('xyij,ji->yx', dso_integral(
-            mol, coords[a], coords[b], nquad), dm) for a, b in pairs])
+            mol, coords[a], coords[b], nquad, zetas=(zeta[a], zeta[b])), dm)
+            for a, b in pairs])
         parts['dso'] = k-np.trace(k, axis1=1, axis2=2)[:, None, None]*np.eye(3)
     if 'pso' in terms:
         tau = None
         if kind == 'MGGA':
             from ._london_tau import LondonTau
             tau = LondonTau(mf, xp, block_size)
-        e = coupling(_pso, magnetic_kernel(mf, tau), True)
+
+        def pso(a):
+            with mol.with_rinv_zeta(zeta[a]):
+                return _pso(mol, coords[a])
+
+        e = coupling(pso, magnetic_kernel(mf, tau), True)
         parts['pso'] = np.array([e[first[a], :, second[b]] for a, b in pairs])
     if 'fc' in terms or 'sd' in terms:
         kernel = _spin_kernel(mf, restricted, ref.pcm)
-        operators = (_spin_operators if 'sd' in terms else
-                     lambda mol, r: _spin_operators(mol, r)[:1])
-        e = coupling(operators, kernel, False)
+
+        def spin(a):
+            h = _moment_spin(mol, a, zeta[a])
+            return h if 'sd' in terms else h[:1]
+
+        e = coupling(spin, kernel, False)
         e = np.array([e[first[a], :, second[b]] for a, b in pairs])
         parts.update(_spin_parts(e, terms))
     return dict(pairs=pairs, **_coupling_units(parts, pairs, g),
-                g_factors=g, residual=residual[0], orbital_gradient=grad,
+                g_factors=g, magnetization_exponents=zeta, residual=residual[0],
+                orbital_gradient=grad,
                 backend='cpu' if xp is np else 'gpu')
 
 
