@@ -533,6 +533,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASPT2-K one-electron properties](docs/M5_CASPT2K_RESPONSE.md) | `pt.fixed_reference_properties()` [E] | With fixed orbitals and CAS vector, compare the fitted energy derivative, normalized first-order expectation and reference density. |
 | [CASPT2-K transitions](docs/M5_CASPT2K_TRANSITIONS.md) | `caspt2k_transitions.transition` [E] | Evaluate normalized first-order transition densities and SOC between orthogonal states. |
 | [CASPT2 and NEVPT2 transitions](docs/M5_MRPT2_TRANSITIONS.md) | `mrpt2_transitions.transition` [E] | Spin-resolved transition densities and state interaction with normalized first-order corrections. |
+| [Spin-resolved PT2 transitions](docs/M5_MRPT2_SPIN.md) | `mrpt2_spin.transition`, `somf_block` [E] | CASPT2, CASPT2-K and FIC or strongly contracted NEVPT2 with all spin components, including spin flips. |
 | [Mixed-spin CASPT2 and NEVPT2 roots](docs/M5_MRPT2_SPIN_ROOTS.md) | `pt.nelecas` [E] | Resolve the active electron counts from the selected solver block, including equal-sized CI vectors. |
 | [CASPT2-K with CASCI relaxation](docs/M5_CASPT2K_CASCI.md) | `pt.casci_properties()` [E] | Differentiate a selected CI eigenstate and the contracted problem at fixed orbitals. |
 | [CASPT2-K integral derivatives](docs/M5_CASPT2K_ORBITALS.md) | `pt.integral_derivatives(reference)` [E] | One- and two-electron energy derivatives. Analytic forces for RHF and state-specific CASSCF references. |
