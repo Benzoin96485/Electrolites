@@ -40,6 +40,65 @@ double hybrid is not included. The SCF must be converged to an orbital
 gradient below 1e-4. Contact terms need basis functions with tight s
 exponents, such as pcJ-n.
 
+### GPU UHF and UKS class
+
+The GPU class `nmr_uks.NMR` also differentiates RI-J and RI-JK
+references, retaining its `mo10` orbital coefficients, `shielding_nuc`
+selection, `cphf` switch and per-stage timings.
+
+```python
+from electrolites.nmr_uks import NMR
+
+# gpu_mf is a converged molecular UHF or UKS reference on the GPU
+obj = NMR(gpu_mf)
+obj.shielding_nuc = [2, 0]
+sigma = obj.kernel()
+```
+
+The class uses `host_2e` for explicit conventional two-electron
+derivatives, including direct exchange for RI-J. The fitted terms
+use host auxiliary integrals and device contractions. With `cphf=True`
+a pure meta-GGA still requires a coupled solve because the current
+responds to the field. Both the explicit and induced operators use the
+spin-resolved Dobson correction. Use `nmr.shielding` for finite moments,
+C-PCM or arbitrary probe positions. The class excludes nonlocal
+correlation and Laplacian-dependent functionals.
+
+In the earlier class the explicit London potential used conventional
+J and K on a fitted SCF reference. Its odd response also went through
+[the native fitted J contraction](M3_EPR_RESPONSE.md#fitted-exchange-for-antisymmetric-densities).
+The [diagnostic](../benchmarks/nmr_uks_ri.py) uses the same orbitals
+in all comparisons. It switches independently between conventional
+and fitted explicit fields and between the native GPU response and
+the antisymmetric exchange kernel. On an A100 with GPU4PySCF 1.8.1
+the largest differences from CPU `nmr.shielding` for NH₂/STO-3G
+with `weigend`, across all nuclear tensors, were
+
+| Reference | Earlier RI-J (ppm) | Earlier RI-JK (ppm) | Corrected maximum (ppm) |
+|---|---:|---:|---:|
+| UHF | 0.01347 | 375.03442 | 2.43e-9 |
+| PBE | 0.01420 | 0.01420 | 6.26e-13 |
+| CAM-B3LYP | 0.01399 | 468.94829 | 2.87e-9 |
+
+The large discrepancies arise for fitted exchange with a nonzero
+fraction of exact exchange. PBE has no exchange coupling between
+the perturbed orbitals and exhibits only the explicit-field error.
+For RI-JK UHF the native response with a corrected explicit source
+still differs by 375.03081 ppm. Changing only the response leaves
+0.03800 ppm. The analogous CAM-B3LYP values are 468.94774 and
+0.01881 ppm.
+
+Independent complex UHF energies with a Cartesian expansion of the
+London orbitals verify projected shieldings of N and one H with both
+fits. The largest discrepancy at steps 0.001 and 0.0005 a.u. is
+4.46e-6 ppm. At twice these steps the N error reaches 2.56e-5 ppm.
+
+```sh
+python -m benchmarks.nmr_uks_ri --diagnostic
+python -m benchmarks.nmr_uks_ri --atom 0
+python -m pytest -q tests/test_nmr_uks_ri.py
+```
+
 ### One-electron references
 
 PySCF's `scf.UHF(mol)` with one electron uses `HF1e`. This solver

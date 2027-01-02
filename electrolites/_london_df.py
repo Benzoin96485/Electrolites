@@ -76,7 +76,7 @@ def _jk(mol, aux, dm, xp, with_j, with_k):
     return j, k
 
 
-def potential(mf, dm, rsh, xp):
+def potential(mf, dm, rsh, xp, *, host_2e=None):
     """Full explicit London potential of a fitted reference, including LR exchange."""
     from . import nmr
 
@@ -95,11 +95,11 @@ def potential(mf, dm, rsh, xp):
     out = xp.broadcast_to(j.sum(axis=0), j.shape).copy()
     if hyb:
         if direct_k:
-            k = nmr.long_range_k(mol, dm, 0., xp)
+            k = nmr.long_range_k(mol, dm, 0., xp, host_2e=host_2e)
         out -= fac*hyb*k
     if omega and alpha != hyb:
         if direct_k:
-            k = nmr.long_range_k(mol, dm, omega, xp)
+            k = nmr.long_range_k(mol, dm, omega, xp, host_2e=host_2e)
         else:
             with mol.with_range_coulomb(omega), aux.with_range_coulomb(omega):
                 k = _jk(mol, aux, dm, xp, False, True)[1]

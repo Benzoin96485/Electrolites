@@ -100,11 +100,15 @@ def _dso_mixed(mol, orig1, orig2, a, w, zeta):
     return mat
 
 
-def long_range_k(mol, dm, omega, xp):
-    """London derivative of the erf(omega r)/r exchange matrices, [set, B, i, j]."""
+def long_range_k(mol, dm, omega, xp, *, host_2e=None):
+    """London derivative of erf(omega r)/r exchange, [set, B, i, j].
+
+    At omega=0 use Coulomb exchange. A device caller can force explicit
+    host or device integrals through host_2e.
+    """
     if xp is not np:
         from . import giao_jk
-        if giao_jk.use_gpu(mol):
+        if host_2e is False or (host_2e is None and giao_jk.use_gpu(mol)):
             return giao_jk.get_jk(mol, dm, with_j=False, omega=omega)[1]
     from pyscf.scf import _vhf
     with mol.with_range_coulomb(omega):
