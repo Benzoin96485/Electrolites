@@ -6,11 +6,8 @@ from numbers import Real
 
 import numpy as np
 
-from . import gs_rocis, ops, qdpt, rocis, rocis_soc
-from ._population import array_module, host
-from ._rocis_soc import momenta
+from . import gs_rocis, ops, rocis, rocis_soc
 from .ecd import gauge_origin
-from .soc_magnetism import MagneticMultiplets
 
 __all__ = ['analyze', 'l_edge', 'group_lines', 'spectrum']
 spectrum = ops.spectrum
@@ -37,34 +34,6 @@ def _initial(sectors):
     return int(2*roots[0][1]+1)
 
 
-def _magnetic(mol, c, sectors, result):
-    """Orbital and spin Zeeman operators of all sublevels, as in soc_magnetism."""
-    xp = array_module(c)
-    origin = np.average(mol.atom_coords(), weights=mol.atom_charges(), axis=0)
-    # L = -i r x grad and p = -i grad. The integral ipovlp differentiates the bra.
-    with mol.with_common_orig(origin):
-        ang = mol.intor('int1e_cg_irxp', comp=3, hermi=2)
-    mom = mol.intor('int1e_ipovlp', comp=3, hermi=2)
-    op = host(momenta(sectors, c.T @ xp.asarray(np.concatenate((-ang, mom))) @ c))
-    labels, u = result['labels'], result['vectors']
-    spin = np.zeros((3, len(labels), len(labels)), dtype=complex)
-    for i, (_, s, m) in enumerate(labels):
-        if s == m:
-            k = slice(i, i+int(2*s+1))
-            spin[:, k, k] = qdpt._spin(s)
-    roots = tuple((change, k) for change, sec in sectors.items() for k in range(len(sec['energy'])))
-    s = np.array([sectors[change]['spin'] for change, _ in roots])
-    one = np.eye(len(roots))
-    return MagneticMultiplets(
-        roots=roots, labels=labels, s2=s*(s+1), spin_free=result['spin_free'], soc=result['soc'],
-        energies=result['energies'], vectors=u, dipoles=result['dipoles'],
-        unmixed_dipoles=u @ result['dipoles'] @ u.conj().T, input_roots=roots,
-        input_energy=result['root_energy'], input_s2=s*(s+1), gram=one, transform=one,
-        projected_h=None, origin=origin, spin=spin, orbital=1j*op[:3], momentum=1j*op[3:],
-        metadata=dict(backend=result['backend'], reference_spin=sectors[0]['spin'],
-                      degeneracy_tol=1.e-9, reference_model='gs_rocis'))
-
-
 def analyze(mf, reference, nroots=None, *, higher=0, lower=0, space='published', orbwin=None,
             classes=None, method='exact', somf_device='auto', auxbasis='def2-universal-jfit',
             soc_scale=1., temperature=10., initial=None, origin='charge', shifts=(0., 0.),
@@ -81,7 +50,8 @@ def analyze(mf, reference, nroots=None, *, higher=0, lower=0, space='published',
     the multiplicity of the lowest spin-free root of any spin.
     shifts adds constants (Hartree) to the S+1 and S-1 roots before mixing.
     magnetic=True adds ``magnetic``, a soc_magnetism.MagneticMultiplets with
-    kramers_g, spin_hamiltonian, zfs, field_scan and powder_response.
+    kramers_g, spin_hamiltonian, zfs, field_scan and powder_response.  It is
+    also needed for circular dichroism in a field with ``mcd.from_rocis``.
     Energies are relative to the lowest root of spin S, in Hartree except
     energy_ev and levels_cm.
     """
@@ -111,7 +81,7 @@ def analyze(mf, reference, nroots=None, *, higher=0, lower=0, space='published',
                                  auxbasis=auxbasis, soc_scale=soc_scale,
                                  resolve_core=resolve_core, core_shell=core_shell)
     if magnetic:
-        result['magnetic'] = _magnetic(mf.mol, c, sectors, result)
+        result['magnetic'] = rocis_soc._magnetic(mf.mol, c, sectors, result, 'gs_rocis')
     rocis_soc._sticks(result, _initial(sectors) if initial is None else initial, temperature)
     k = specs[0]['couplings'].index(gs_rocis._reference_pattern(specs[0], checks['csf']))
     root = checks['high_spin_energy']+result['ground_shift']

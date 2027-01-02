@@ -3,7 +3,7 @@
 Use soc_response.projected_multiplets(..., magnetic=True) or
 space.project(..., magnetic=True). See docs/M3_SOC_PROJECTED_MAGNETISM.md.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Integral
 
 import numpy as np
@@ -243,6 +243,8 @@ class MagneticMultiplets(ProjectedMultiplets):
     spin: np.ndarray
     orbital: np.ndarray
     momentum: np.ndarray
+    # Molecule and transition densities of the spin-free basis, for mcd.from_rocis.
+    _plane_wave: tuple | None = field(default=None, repr=False, kw_only=True)
 
     @property
     def weights(self):
