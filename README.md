@@ -550,7 +550,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
-| [Multistate ligand field](docs/M4_AILFT_MULTISTATE.md) | `ailft_multistate.multistate` [E] | One d or f shell from QD-NEVPT2 (CPU, GPU) or DCD-CAS(2) (CPU), complete roots, exact integrals |
+| [Multistate ligand field](docs/M4_AILFT_MULTISTATE.md) | `ailft_multistate.multistate` [E] | Coupled QD-NEVPT2 or DCD-CAS(2) in one to three shells with complete roots, optional DF and spin-free X2C |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
 | [Three-shell spin-orbit coupling](docs/M4_AILFT_THREE_SOC.md) | `ailft_three_soc.spectrum`, `fit`, `fit_matrices` [E] | Mixed s, p and d levels, orbital and many-electron fits |
 | [Three-shell absorption](docs/M4_AILFT_INTENSITIES.md) | `ailft_intensities.absorption`, `molecular` [E] | Electric dipole and quadrupole lines, multiplet sums, populations and polarization with optional spin-orbit mixing. One coupled block and a specified origin |
@@ -568,6 +568,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling and vertical excitations, plus [equilibrium C-PCM with point groups](docs/M3_CAS_CPCM_SYMMETRY.md) |
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, [fixed-reference properties](docs/M5_FIC_NEVPT_PROPERTIES.md), [relaxed densities and integral derivatives](docs/M5_FIC_NEVPT_RELAX.md) and [analytic gradients](docs/M5_FIC_NEVPT_NUCLEAR.md) for isolated roots in small active spaces |
 | [RI-FIC-NEVPT](docs/M5_FIC_NEVPT_RI.md) | `fic_nevpt(mc, density_fit=mc.with_df)` [E] | Use the same fit for the CAS, high-order energies and relaxed properties, including auxiliary motion. |
+| [Shared pseudocanonical orbitals](docs/M5_FIC_NEVPT_SHARED.md) | `fic_nevpt(mc, external_fock="shared-diagonal")` [E] | Keep common orbitals and take state-specific diagonals, with a check for near-degenerate external spaces. |
 | [FIC-NEVPT on state-averaged orbitals](docs/M5_FIC_NEVPT_STATE_AVERAGE.md) | `result.properties().relaxed("sa-casscf", mc=mc)` [E] | Fixed-weight, selected-root dipoles and gradients by order through seventh order in the tests |
 | [FIC-DDCI3](docs/M5_FIC_DDCI3.md) | `fic_mrci.fic_ddci3` [E] | CPU and GPU energies, unrelaxed 1-RDM and state selection by reference weight or lowest Ritz energy. |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals. [HF and N₂ curves](docs/M5_FIC_MRCI.md#hf-and-n₂-spectroscopic-constants) |
@@ -719,6 +720,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Analytic MP2 Raman](docs/M3_MP2_RAMAN.md) | `mp2_raman.kernel` [E] | Differentiate the MP2 energy three times for polarizability derivatives and static first hyperpolarizability. |
 | [Static MP2 hyper-Raman](docs/M3_MP2_HYPER_RAMAN.md) | `mp2_hyper_raman.kernel` [E] | Compute the second hyperpolarizability, nuclear derivatives of beta and polarized harmonic bands. |
 | [Fitted and spin-scaled MP2 spectra](docs/M3_MP2_RI_RAMAN.md) | `mp2_raman` and `mp2_hyper_raman` [E] | Project full tensors with independent SCF and correlation fits and optional SCS or SOS weights onto normal modes. |
+| [Scalar ECP MP2 Raman](docs/M3_MP2_ECP_RAMAN.md) | `mp2_raman` and `mp2_hyper_raman` [E] | Valence-only force constants, IR, Raman and hyper-Raman with conventional or fitted, optionally spin-scaled correlation. |
 | [Analytic MP2 force constants](docs/M3_MP2_RI_HESSIAN.md) | `mp2_hessian.gradient` and `mp2_hessian.kernel` [E] | RHF with optional frozen core, separate SCF and correlation fits, and spin weights. |
 | [Harmonic MP2 infrared spectra](docs/M3_MP2_IR.md) | `mp2_ir.kernel` [E] | Relaxed dipole derivatives with optional fitting and spin scaling. Reuse the Cartesian tensors for isotope changes. |
 | [Relaxed MP2 charge transport](docs/M3_MP2_DENSITY_MOTION.md) | `mp2_density_motion.kernel` [E] | Resolve the nuclear derivative and the first three field derivatives into total or correlation-only charge profiles. |
