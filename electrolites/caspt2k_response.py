@@ -111,8 +111,8 @@ def _fit_response(pt, sectors, *, relax=False):
     return u @ _sym(out+axes) @ u.T, (gradients, torque, _sym(axes))
 
 
-def _amplitudes(pt):
-    """Return refined first-order amplitudes and the level-shift adjoint."""
+def _amplitudes(pt, *, adjoint=True):
+    """Return refined first-order amplitudes and optionally the level-shift adjoint."""
     work = copy.copy(pt)
     work.conv_tol = 1.e-11
     subs = pt._subs
@@ -131,7 +131,7 @@ def _amplitudes(pt):
     if pt.coupled and pt.pcg_tol() > work.conv_tol:
         x = solve(pt._vt, [v.copy() for v in x])
     adj = None
-    if pt.shift or pt.imag_shift:
+    if adjoint and (pt.shift or pt.imag_shift):
         rhs = [-(d-s.D)*a for d, s, a in zip(den, subs, x)]
         adj = solve(rhs, [-r/d for r, d in zip(rhs, den)])
     return x, adj, gaps

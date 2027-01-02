@@ -275,6 +275,8 @@ python -m benchmarks.caspt2k_reference --extract "$work"
   CASSCF](M5_CASPT2K_STATE_AVERAGE.md) orbital response on small systems
   with exact integrals or a [common Coulomb density fit](M5_CASPT2K_RI.md).
   The IPEA shift remains unsupported.
+- [Normalized transitions and SOC](M5_CASPT2K_TRANSITIONS.md) use the
+  reference plus first-order wavefunction, including level shifts.
 
 ## Sources
 
