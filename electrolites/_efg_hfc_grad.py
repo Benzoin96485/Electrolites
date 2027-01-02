@@ -6,6 +6,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
+from ._hf1e import core_only, zero_response
 from ._mgga_h1 import make_h1
 from ._nuclear_response import _coupled, _forces, _nuclear, _origin
 from ._polar_response import _orbitals
@@ -272,13 +273,34 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=No
                 response = xp.tensordot(xp.asarray(axes), response, axes=([1, 2], [0, 1]))
             mo1.append(response)
         return orbitals, c, mo1, 0.
-    driver = mf.Hessian()
-    if kind != 'HF':
-        # GPU4PySCF has its own analytic moving-grid implementation.
-        driver.grid_response = moving and xp is not np
-    # With PCM this includes dV_solv/dR at fixed AO density. The induced
-    # field B[dD_alpha+dD_beta] enters separately in mf.gen_response.
-    h1 = make_h1(driver, mf)
+    rij = getattr(mf, 'only_dfj', False)
+    if core_only(mf) and replace_core is None:
+        if xp is not np:
+            raise NotImplementedError('HF1e nuclear response needs a CPU reference')
+        direct = mf.undo_df() if getattr(mf, 'with_df', None) is not None else mf
+        grad = direct.nuc_grad_method().hcore_generator(mf.mol)
+        h = np.array([grad(a) for a in range(mf.mol.natm)])
+        h1, kernel = (h, h.copy()), zero_response
+    else:
+        direct = mf
+        if rij:
+            # The private equilibrium surface goes on top of the direct
+            # driver. Only the vacuum Coulomb derivative changes.
+            pcm = getattr(mf, 'with_solvent', None)
+            bare = mf if pcm is None else mf.undo_solvent()
+            direct = bare.undo_df()
+            if pcm is not None:
+                direct = direct.PCM(pcm)
+        driver = direct.Hessian()
+        if kind != 'HF':
+            # GPU4PySCF has its own analytic moving-grid implementation.
+            driver.grid_response = moving and xp is not np
+        # With PCM this includes dV_solv/dR at fixed AO density. The induced
+        # field B[dD_alpha+dD_beta] enters separately in mf.gen_response.
+        h1 = make_h1(driver, direct)
+        if rij:
+            from ._rij_hessian import replace_coulomb
+            replace_coulomb(bare, driver, h1, xp, False)
     if orbitals[3]:
         h1 = [h1]
     if replace_core is not None:
@@ -303,9 +325,10 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
     bare = mf if pcm is None else mf.undo_solvent()
     xp = _reference(bare, tol, max_cycle)
     mol = mf.mol
-    if (hasattr(mf, 'field_components') or np.any(mol._atm[:, NUC_MOD_OF] != NUC_POINT)
-            or getattr(mf, 'only_dfj', False)):
-        raise NotImplementedError('requires point nuclei, no applied field and consistent J/K')
+    if hasattr(mf, 'field_components') or np.any(mol._atm[:, NUC_MOD_OF] != NUC_POINT):
+        raise NotImplementedError('requires point nuclei and no applied field')
+    if getattr(mf, 'only_dfj', False) and getattr(mf, 'with_df', None) is None:
+        raise NotImplementedError('RI-J requires a fitted SCF reference')
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     axes, weights = _directions(directions, mol.natm)
@@ -325,6 +348,9 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
         return []
     mf = mf.copy() if pcm is None else _equilibrium_pcm(mf, bare, xp)
     mf.chkfile = None
+    if getattr(mf, 'with_df', None) is not None:
+        from ._rij_hessian import copy_fit
+        copy_fit(mf, xp)
     dm = host(mf.make_rdm1()).reshape(-1, mol.nao, mol.nao)
     moving = bool(grid_response and kind != 'HF')
     residual = 0.
