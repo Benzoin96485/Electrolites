@@ -6,6 +6,8 @@ CASCI or CASSCF reference. The default still requires exact integrals.
 The fit defines a single approximate electronic Hamiltonian for the
 reference and all coefficients of the [FIC-NEVPT series](M5_FIC_NEVPT.md).
 The change to the integrals applies to either choice of `renormalize`.
+The [shared-diagonal energy](M5_FIC_NEVPT_SHARED.md) on state averages
+uses this same fit in the target and ensemble Fock matrices.
 
 The definition of the projected SD energy and the [source and
 contraction conventions](M5_FIC_NEVPT.md#checks-against-the-original-definitions)

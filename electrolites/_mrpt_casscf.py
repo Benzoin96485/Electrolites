@@ -52,13 +52,20 @@ def _resolvent(h, g, ci, nelec, gap_tol):
 def weights(mc):
     """Require an ordinary unconstrained SA or mixed-solver PySCF CASSCF."""
     frozen = getattr(mc, 'frozen', None)
-    if (not isinstance(mc, CASSCF) or not np.all(mc.converged)
-            or not isinstance(mc.fcisolver, (addons.StateAverageFCISolver,
-                                             addons.StateAverageMixFCISolver))
-            or not isinstance(mc.ci, (list, tuple)) or len(mc.ci) < 2
+    if (not isinstance(mc, CASSCF)
             or (frozen is not None and (not np.isscalar(frozen) or frozen != 0))
             or getattr(mc, 'internal_rotation', False)):
         raise ValueError('use a converged state-averaged CASSCF without constrained orbitals')
+    return ensemble_weights(mc)
+
+
+def ensemble_weights(mc):
+    """Validate a converged state-averaged CASCI or CASSCF reference."""
+    if (not isinstance(getattr(mc, 'fcisolver', None), (addons.StateAverageFCISolver,
+                                                        addons.StateAverageMixFCISolver))
+            or not np.all(mc.converged)
+            or not isinstance(mc.ci, (list, tuple)) or len(mc.ci) < 2):
+        raise ValueError('use a converged state-averaged CASCI or CASSCF')
     w = np.asarray(mc.weights)
     if (w.shape != (len(mc.ci),) or np.iscomplexobj(w) or not np.all(np.isfinite(w))
             or np.min(w) < 0. or abs(w.sum()-1.) > 1.e-10):

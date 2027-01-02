@@ -39,9 +39,9 @@ class Control(Fields):
         return coefficients(m, g, r, self.options.get('root', 0))
 
 
-def coefficients(m, g, r, root=0):
+def coefficients(m, g, r, root=0, *, external=None):
     """Extract each energy coefficient from an independent finite-coupling solve."""
-    e0, h, d = _determinant_blocks(m, g, r, root)
+    e0, h, d = _determinant_blocks(m, g, r, root, external=external)
     radius = .4
     samples = []
     for z in radius*np.exp(2j*np.pi*np.arange(32)/32):
