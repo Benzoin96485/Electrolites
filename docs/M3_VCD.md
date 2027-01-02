@@ -4,7 +4,7 @@ The [I13 roadmap](Electrolites_Next_Development_Plan.md) implementation gives
 harmonic VCD and IR sticks from one real, converged RHF/RKS or UHF/UKS
 reference. It supports integer occupations, all-electron molecular bases,
 HF, LDA, GGA, kinetic-energy meta-GGA, global and range-separated hybrids
-in vacuum or equilibrium C-PCM. See the [response extension](M3_VCD_RESPONSE.md)
+in vacuum or equilibrium C-PCM, COSMO, IEF-PCM and SS(V)PE. See the [response extension](M3_VCD_RESPONSE.md)
 for kinetic-energy prescriptions and the solvent convention. For
 [molecular scalar ECPs](M3_VCD_ECP.md), specify the magnetic coupling
 with `ecp_path='center'` or `'straight'`. For all-electron SCF the

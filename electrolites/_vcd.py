@@ -282,15 +282,19 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, e
         field, f1 = None, None
         if pcm is not None:
             from ._magnetic_pcm import response as field_response
-            from ._tda_cpcm import ground_field
             # A scalar ESP has zero first magnetic derivative. The
             # existing surface charges contribute through the AO phases.
             f1, _ = field_response(*pcm, order=1)
-            field = ground_field(mf, second=native)
             dm = obj.make_rdm1()
             d = dm if dm.ndim == 2 else dm.sum(axis=0)
-            zero = xp.zeros_like(d)
-            field.first(d, zero, zero)
+            if mf.with_solvent.method.upper() in ('C-PCM', 'CPCM'):
+                from ._tda_cpcm import ground_field
+                field = ground_field(mf, second=native)
+                zero = xp.zeros_like(d)
+                field.first(d, zero, zero)
+            else:
+                from ._vcd_pcm import GaussianField
+                field = GaussianField(mf.with_solvent, d, xp)
         if ecp_path is not None:
             # AATs contain an overlap of first derivatives of the
             # determinant. Only the first magnetic derivative is needed.

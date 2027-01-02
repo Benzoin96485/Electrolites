@@ -9,7 +9,7 @@ from electrolites import td_point_potential as point, vibrations as vib
 from test_magnetizability import Field, H3, H4, N
 
 
-def _solve(m, xc, surface, *, ref=None, grad_tol=5.e-11, moving=False):
+def _solve(m, xc, surface, *, ref=None, grad_tol=5.e-11, moving=False, model='C-PCM'):
     if xc:
         mf = (dft.UKS if m.spin else dft.RKS)(m, xc=xc)
         mf.grids.atom_grid = (25, 50)
@@ -21,7 +21,8 @@ def _solve(m, xc, surface, *, ref=None, grad_tol=5.e-11, moving=False):
         mf = point.attach(mf, eps=12., lebedev_order=9, surface_discretization_method='ISWIG')
     elif surface:
         mf = mf.PCM()
-        mf.with_solvent.set(eps=12., lebedev_order=9, surface_discretization_method=surface)
+        mf.with_solvent.set(method=model, eps=12., lebedev_order=9,
+                            surface_discretization_method=surface)
     # Compare with the default fixed-grid AO derivative. Set the grid
     # after attaching the driver since attachment can reset its grids.
     if xc and ref is not None and not moving:
@@ -91,10 +92,10 @@ class _KineticField(Field):
         return (e*(parts[0][0]+parts[1][0])) @ self.w, np.array(out)
 
 
-def _probe(xc, spin, surface, step=1.2e-3, tau='dobson', moving=False):
+def _probe(xc, spin, surface, step=1.2e-3, tau='dobson', moving=False, model='C-PCM'):
     mol = gto.M(atom=H3 if spin else H4, basis={'H': [[0, [1.41, 1.]], [0, [.35, 1.]]]},
                 spin=spin, verbose=0)
-    mf = _solve(mol, xc, surface)
+    mf = _solve(mol, xc, surface, model=model)
     t = vib.vcd_tensors(mf, tau=tau, grid_response=moving)
     direction = np.random.default_rng(8162).normal(size=(mol.natm, 3))
     direction /= np.linalg.norm(direction)
@@ -112,7 +113,7 @@ def _probe(xc, spin, surface, step=1.2e-3, tau='dobson', moving=False):
     dipoles, det = [], []
     for sign in (1, -1):
         m = mol.set_geom_(mol.atom_coords()+sign*step*direction, unit='Bohr', inplace=False)
-        dm = _solve(m, xc, surface, ref=mf, moving=moving).make_rdm1()
+        dm = _solve(m, xc, surface, ref=mf, moving=moving, model=model).make_rdm1()
         bra = _occupied([dm*.5]*2 if dm.ndim == 2 else dm, mol.nelec)
         dipoles.append(scf.hf.dip_moment(m, dm, unit='AU', verbose=0))
         for b, ket in zip(fields, kets):

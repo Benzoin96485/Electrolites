@@ -10,6 +10,10 @@ and reaction field for the following properties.
   derivatives of the electrostatic potential in the London basis.
 * [Spin-rotation and rotational g tensors](M3_SPINROT_PCM.md) use a
   co-rotating cavity. Masses and magnetic currents belong to the solute.
+* [EPR g and hyperfine response](M3_EPR_RESPONSE.md#solution-orbitals-and-london-phases)
+  use the scalar PCM reaction field and solute spin-orbit operators.
+* [Harmonic VCD](M3_VCD_RESPONSE.md#moving-gaussian-continua) adds
+  the nuclear derivatives of the cavity and its dielectric matrices.
 
 ```python
 from pyscf import gto, scf
@@ -32,9 +36,8 @@ Build the solvent after fitting and converge on the chosen backend.
 The surface potential uses Gaussian sampling. The point-solute option
 requires C-PCM with direct SCF. A change of geometry, density, surface,
 model or dielectric calls for a new solution. Frozen charges, low-memory
-GPU PCM and nonequilibrium solvent response are excluded. The three
-extensions beyond C-PCM cover fixed geometry. VCD requires additional
-derivatives of the moving cavity and retains its C-PCM restriction.
+GPU PCM and nonequilibrium solvent response are excluded. VCD
+requires a differentiable cavity with a stable set of surface points.
 
 ## Stationary charges
 
