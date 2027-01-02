@@ -135,7 +135,7 @@ The host grid must be reconstructible from the actual PySCF atomic quadratures.
 
 **Polarizability.** In the existing `mp.polarizability(step=...)` interface
 the reference part is analytic. The correlation part uses a central difference
-of analytic relaxed dipoles, two fields per axis. For UHF,
+of analytic relaxed dipoles, two fields per axis. For UHF and UKS,
 [analytic field derivatives](#analytic-field-derivatives) also give a
 step-independent response on the same selected branch.
 
@@ -472,9 +472,10 @@ They show how uncertain the large cases are: a factor of two or more.
 - The half-transformed integrals $(Q|i\mu)$ of both spins are stored densely
   in memory, $16\,N_{occ}N_{aux}N_{ao}$ bytes in total for equal spins, and
   the PNO overlaps are stored as well. The code is not linear scaling.
-- Energies need no special reference, but the adjoint gradient and density
-  refuse effective core potentials, X2C and point charges. Mixed DF-J/exact
-  exchange is available for UHF. The adjoint still excludes this option on UKS. Solvent
+- The relaxed density and static electric derivatives support scalar
+  molecular ECPs and mixed DF-J/exact exchange on UHF and UKS references.
+  UKS nuclear gradients exclude both options. The adjoint excludes X2C
+  and point charges. Solvent
   models, nonlocal correlation functionals, periodic systems, complex orbitals
   and singly occupied ROHF are refused for energies too.
 - UKS moving grids support LDA, GGA and kinetic-energy-density meta-GGA
@@ -586,7 +587,7 @@ or an array of shape (probes, 2, AO, AO) for spin-specific perturbations.
 Keys such as `ab.pairs`, `aa.pno_trunc` and `bb.dipole` include the user's
 spin scaling. The reference appears once under `reference`.
 
-The calculation differentiates the UHF equations and stationary Boys
+The calculation differentiates the spin orbital equations and stationary Boys
 equations twice. Occupied blocks localized separately can rotate relative
 to each other. Only the internal gauge of each block is arbitrary.
 For each fixed PAO domain the code forms a QR basis in the AO metric and
@@ -604,13 +605,14 @@ opposite-spin pair contributes once with weight one. The converged
 energy in each unscaled component must reproduce the original calculation
 within `energy_tolerance`. Mixed entries use sums of analytic directions.
 
-Use a canonical, real UHF reference, including RI-J or RI-JK. Host UCPHF,
+Use a canonical, real UHF or UKS reference, including RI-J or RI-JK. Host orbital response,
 localization and Krylov control are combined with NumPy or CuPy pair
 algebra. A dense three-centre tensor and all linked overlaps are kept.
 The preliminary memory check covers the dense integral workspace.
 The energy driver alone can accommodate larger systems. HF1e uses
-the bare core Hamiltonian even with density fitting. UKS field derivatives
-through this interface, X2C and point charges are outside this calculation.
+the bare core Hamiltonian even with density fitting. X2C and point charges
+are outside this calculation. See [the UKS checks](DLPNO_UKS_SECOND.md)
+for the spin-coupled third XC derivative, grid requirements and field scans.
 
 ### Numerical controls
 

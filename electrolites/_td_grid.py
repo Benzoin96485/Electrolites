@@ -110,12 +110,17 @@ def source(mf, kind, d0, plus, xp, size, singlet):
     return ft, kt
 
 
-def _unrestricted_xc(mf, kind, ao, ground, plus, xp):
+def _unrestricted_xc(mf, kind, ao, ground, plus, xp, *, finite_tail=False):
     """Spin-polarized XC derivatives through third order on one grid block."""
     rho = xp.stack([_density(ao, d, kind, xp) for d in ground])
     p = xp.stack([_density(ao, d, kind, xp) for d in plus])
     raw = rho[:, 0] if kind == 'LDA' else rho
     ex, v, f, k = mf._numint.eval_xc_eff(mf.xc, raw, deriv=3, xctype=kind, spin=1)[:4]
+    if finite_tail:
+        # Match multipole._kxc_term for r2SCAN. Retain all finite
+        # coefficients, including those in the low-density tail.
+        total = rho[:, 0].sum(axis=0)
+        k = xp.where(xp.isfinite(k) | (total > 1.e-12), k, 0.)
     # Combine spin and density component, retaining the grid axis.
     p = p.reshape(-1, rho.shape[-1])
     k = k.reshape((len(p),)*3 + (rho.shape[-1],))
@@ -124,7 +129,7 @@ def _unrestricted_xc(mf, kind, ao, ground, plus, xp):
     return rho, ex, v, f, p, h
 
 
-def unrestricted_kxc(mf, kind, ground, plus, xp, size):
+def unrestricted_kxc(mf, kind, ground, plus, xp, size, *, finite_tail=False):
     """Contract the third XC derivative with both spin transition densities.
 
     Keep the two spin indices distinct until each contraction. The leading
@@ -133,7 +138,7 @@ def unrestricted_kxc(mf, kind, ground, plus, xp, size):
     out = xp.zeros_like(ground)
     for coords, w, _, _ in _blocks(mf, xp, size, False):
         ao = _ao(mf, coords, int(kind != 'LDA'), xp)
-        h = _unrestricted_xc(mf, kind, ao, ground, plus, xp)[-1]
+        h = _unrestricted_xc(mf, kind, ao, ground, plus, xp, finite_tail=finite_tail)[-1]
         for s in (0, 1):
             out[s] += _matrix(ao, w*h[s], xp)
     return out

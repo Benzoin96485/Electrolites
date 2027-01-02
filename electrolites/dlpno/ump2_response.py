@@ -90,12 +90,9 @@ class Response:
         self.base, self.mol, self.diagnostics = base, base.mol, {}
         mf = base.mf
         if (self.mol.has_ecp_soc() or getattr(self.mol, 'pseudo', None)
-                or (self.mol.has_ecp() and hasattr(mf, 'xc'))
                 or getattr(mf, 'with_x2c', None) is not None or getattr(mf, 'mm_mol', None) is not None):
-            raise NotImplementedError('DLPNO-UMP2 requires all-electron UKS or HF with at most scalar ECPs')
+            raise NotImplementedError('DLPNO-UMP2 response requires at most scalar molecular ECPs')
         self.only_j = getattr(mf, 'with_df', None) is not None and getattr(mf, 'only_dfj', False)
-        if self.only_j and hasattr(mf, 'xc'):
-            raise NotImplementedError('mixed DF-J and exact exchange is not supported')
         if base.reference_on_gpu:
             # The converted PySCF reference supplies make_h1 and CPHF.
             # Check it at the original density, including any XC grid,
@@ -317,6 +314,8 @@ class Response:
     def gradient(self, atoms, grid_response=True):
         """Total nuclear gradient for the requested atoms."""
         mol, mf = self.mol, self.base.mf
+        if hasattr(mf, 'xc') and (self.only_j or mol.has_ecp()):
+            raise NotImplementedError('UKS nuclear gradients exclude scalar ECPs and mixed DF-J')
         natm = mol.natm
         if (not atoms or any(not isinstance(a, (int, np.integer)) or isinstance(a, bool)
                              or not 0 <= a < natm for a in atoms) or len(set(atoms)) != len(atoms)):

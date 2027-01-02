@@ -14,9 +14,16 @@ DIMER = RADICAL+'; H .1 .2 6.1; H .3 .8 6.5'
 
 
 def solve(atom=RADICAL, *, fit=None, full=False, frozen=True, scaled=False, spin=1,
-          cutoff=1.e-5, basis='6-31g', backend='cpu'):
+          cutoff=1.e-5, basis='6-31g', backend='cpu', xc=None, grid=1):
     mol = gto.M(atom=atom, basis=basis, spin=spin, verbose=0)
-    mf = scf.UHF(mol)
+    if xc is None:
+        mf = scf.UHF(mol)
+    else:
+        from pyscf import dft
+        mf = dft.UKS(mol, xc=xc)
+        mf.grids.level = grid
+        mf.small_rho_cutoff = 0.
+        mf.direct_scf_tol = 1.e-15
     if fit:
         mf = mf.density_fit(auxbasis='weigend', only_dfj=fit == 'J')
     mf.run(conv_tol=1.e-11, max_cycle=200)

@@ -66,7 +66,7 @@ def test_no_pairs_and_guards():
     with pytest.raises(ValueError, match='tolerance'):
         mp.field_hessian(energy_tolerance=-1.)
     with pytest.raises(NotImplementedError, match='UHF'):
-        DLPNO_UMP2(mp.mf.to_uks().run()).field_hessian()
+        DLPNO_UMP2(mp.mf.to_uks().run()).hessian()
 
 
 @pytest.mark.parametrize('case', ['distant', 'device'])
