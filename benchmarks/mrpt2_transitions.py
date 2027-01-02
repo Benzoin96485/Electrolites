@@ -1,6 +1,6 @@
 """Independent determinant moments and SOC for three single-state PT2 models.
 
-Run python -m benchmarks.mrpt2_transitions [--case beh2] [--fit] [--gpu] [--probe].
+Run python -m benchmarks.mrpt2_transitions [--case beh2] [--fit] [--mixed] [--gpu] [--probe].
 """
 import argparse
 from copy import copy
@@ -14,6 +14,7 @@ from scipy.linalg import block_diag
 from benchmarks import fic_mrci_transitions as ci
 from benchmarks.caspt2k_orbitals import reference
 from benchmarks.caspt2k_transitions import _explicit
+from benchmarks.fic_nevpt_transitions import references
 from electrolites import mrpt2_ref as det
 from electrolites import somf
 from electrolites.caspt2_gpu import CASPT2
@@ -169,9 +170,11 @@ def _state(control, model, options):
     return _explicit(mc, f, e, rank, r, psi)
 
 
-def solve(control, model, options, backend='cpu'):
+def solve(control, model, options, backend='cpu', *, mc=None, root=None):
     cls = CASPT2 if model == 'caspt2' else FICNEVPT2
-    pt = cls(control.mc, nfrozen=control.options['nfrozen'], root=control.options['root'])
+    mc = control.mc if mc is None else mc
+    root = control.options['root'] if root is None else root
+    pt = cls(mc, nfrozen=control.options['nfrozen'], root=root)
     pt.backend, pt.h_class, pt.conv_tol = backend, 'store', 1.e-11
     for key, value in options.items():
         setattr(pt, key, value)
@@ -181,12 +184,14 @@ def solve(control, model, options, backend='cpu'):
     return pt
 
 
-def check(name, fitted, model, options, backend='cpu', probe=False):
+def check(name, fitted, model, options, backend='cpu', probe=False, *, mixed=False):
     kind = 'sc' if model == 'sc' else 'fic'
-    controls = ci.references(name, fitted)
+    inputs = references(name, fitted, mixed)
     roots, refs, errors = [], [], []
-    for control in controls:
-        pt = solve(control, model, options, backend)
+    for control, mc, root, _ in inputs:
+        pt = solve(control, model, options, backend, mc=mc, root=root)
+        if mixed:
+            control.mc.e_tot = mc.e_states[root]
         ref = _state(control, model, options)
         if model == 'sc':
             weight = density(pt, 'sc').reference_weight
@@ -199,7 +204,7 @@ def check(name, fitted, model, options, backend='cpu', probe=False):
         roots.append(pt)
         refs.append(ref)
         errors.append([abs(energy-ref.energy), abs(weight-ref.weight)])
-    mf = controls[0].mc._scf
+    mf = inputs[0][0].mc._scf
     c = mf.mo_coeff
     pairs = []
     for i in range(3):
@@ -222,6 +227,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case', choices=MODELS, action='append')
     parser.add_argument('--fit', action='store_true')
+    parser.add_argument('--mixed', action='store_true')
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--gpu', action='store_true')
     args = parser.parse_args()
@@ -229,7 +235,8 @@ if __name__ == '__main__':
         models = [('caspt2', k) for k in MODELS[case]]+[('fic', {}), ('sc', {})]
         for model, options in models:
             roots, refs, _, _, errors = check(case, args.fit, model, options,
-                                              'gpu' if args.gpu else 'cpu', args.probe)
+                                              'gpu' if args.gpu else 'cpu', args.probe,
+                                              mixed=args.mixed)
             kind = 'sc' if model == 'sc' else 'fic'
             ov = roots[0].transition(roots[1], kind=kind).overlap
             sep = max(abs(r.energy-r.rayleigh) for r in refs)

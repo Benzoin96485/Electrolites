@@ -129,18 +129,6 @@ class CASPT2K(C.CASPT2):
         self.min_denominator = None
         self.class_a_lower_bound = None
 
-    @property
-    def nelecas(self):
-        """Select the correct determinant sector for state_average_mix_."""
-        from pyscf.mcscf.addons import StateAverageMixFCISolver
-
-        if isinstance(getattr(self.mc, 'fcisolver', None), StateAverageMixFCISolver):
-            from electrolites._nevpt2_states import root_vector
-            if not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool):
-                raise ValueError('root is outside the supplied CI vectors')
-            return root_vector(self.mc, self.root)[1]
-        return super().nelecas
-
     def _strings(self, ci, n, nelec):
         if self.active_basis not in ('natural', 'canonical', 'reference'):
             raise ValueError("active_basis must be 'natural', 'canonical' or 'reference'")
