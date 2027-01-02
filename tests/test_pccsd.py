@@ -402,7 +402,7 @@ def test_bccd_triples_frame_invariance():
 def test_unsupported_input():
     mf = reference('water')
     for args in (('ccsd',), ('pccsd',), ('pccsd/1a', (1, 1)), ('pccsd', (1, np.nan)),
-                 ('pccsd', (1,)), ('pccsd', '123'), ('pccsd', 1), ('ooccd(t)',)):
+                 ('pccsd', (1,)), ('pccsd', '123'), ('pccsd', 1), ('pccsd(t)',)):
         with pytest.raises(ValueError):
             pccsd.kernel(mf, args[0], parameters=args[1] if len(args) > 1 else None)
     with pytest.raises(ValueError):

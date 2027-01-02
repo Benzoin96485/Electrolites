@@ -15,7 +15,7 @@ pCCSD and orbitals rotated by exp(K) for the CCD variants.
     from electrolites import pccsd
     r = pccsd.kernel(mf, 'pccsd/1a', frozen=1)
     r = pccsd.kernel(mf, 'pccsd', parameters=(-1, 1.25), auxbasis='cc-pvdz-ri')
-    r = pccsd.kernel(mf, 'bccd(t)')             # or 'bccd', 'ooccd'
+    r = pccsd.kernel(mf, 'bccd(t)')             # or 'bccd', 'ooccd', 'ooccd(t)', 'ooccd(at)'
 """
 from types import SimpleNamespace
 
@@ -146,11 +146,11 @@ class _Brueckner:
         self.orbitals(kappa)
         return self.e_ref-self.mf.e_tot+self.eng.energy(t2)
 
-    def semicanonical(self, t2):
-        """Integrals, orbital energies and doubles in the orbitals that
-        diagonalize f_ij and f_ab, for the triples."""
+    def semicanonical(self, *doubles):
+        """Integrals, orbital energies, f_ia and the sets of doubles in the
+        orbitals that diagonalize f_ij and f_ab, for the triples."""
         eng, xp = self.eng, self.eng.xp
-        eps, b, us = [], [], []
+        eps, b, us, fov = [], [], [], []
         for s in eng.spins():
             n, f, u = eng.nocc[s], eng.fock[s], xp.zeros_like(eng.fock[s])
             eo, u[:n, :n] = xp.linalg.eigh(f[:n, :n])
@@ -158,16 +158,20 @@ class _Brueckner:
             eps.append(xp.concatenate((eo, ev)))
             b.append(eng.ein('prP,rq->pqP', eng.ein('rsP,rp->psP', eng.ints.b[s], u), u))
             us.append((u[:n, :n], u[n:, n:]))
+            fov.append(u[:n, :n].T @ f[:n, n:] @ u[n:, n:])
         two = 3-len(us)
         eps, us = eps*two, us*two
         rotated = cf._Engine(cf._Factored(xp, b*two, eng.nocc), eps, eng.restricted, xp)
-        out = {}
-        for s, w in eng.pairs():
-            x = eng.ein('ijab,ik->kjab', t2[s, w], us[s][0])
-            x = eng.ein('kjab,jl->klab', x, us[w][0])
-            x = eng.ein('klab,ac->klcb', x, us[s][1])
-            out[s, w] = xp.ascontiguousarray(eng.ein('klcb,bd->klcd', x, us[w][1]))
-        return rotated, eps, eng.pack2(out)
+        out = []
+        for t2 in doubles:
+            y = {}
+            for s, w in eng.pairs():
+                x = eng.ein('ijab,ik->kjab', t2[s, w], us[s][0])
+                x = eng.ein('kjab,jl->klab', x, us[w][0])
+                x = eng.ein('klab,ac->klcb', x, us[s][1])
+                y[s, w] = xp.ascontiguousarray(eng.ein('klcb,bd->klcd', x, us[w][1]))
+            out.append(eng.pack2(y))
+        return rotated, eps, fov*two, out
 
 
 class _Joint:
@@ -231,17 +235,127 @@ class _Optimized(_Brueckner):
         return super().energy(kappa, x[0])
 
 
+class _Asymmetric:
+    """Triples energy 1/36 sum (W[l] + f l) W[t]/D with two sets of doubles.
+
+    W[x] = A[sum_e x_jk^ae <bc||ei> - sum_m x_im^bc <ma||jk>] and f l =
+    A[f_ia l_jk^bc]. One occupied triple at a time. Each label of the first, second
+    or third position has the spin of that position, (s, s, s) or (s, s, u)."""
+
+    def __init__(self, eng, eps, fov):
+        self.eng, self.xp, self.fov, self.nocc = eng, eng.xp, fov, eng.nocc
+        self.eo = [e[:n] for e, n in zip(eps, eng.nocc)]
+        self.ev = [e[n:] for e, n in zip(eps, eng.nocc)]
+        self.cache = {}
+
+    def integral(self, kind, s, u):
+        """(be|ic) as [i, b, c, e] or (jm|ka) as [j, k, a, m], s the spin of the
+        first pair."""
+        if self.eng.restricted:
+            s = u = 0
+        key = kind, s, u
+        if key not in self.cache:
+            b = self.eng.ints.b
+            n, m = self.nocc[s], self.nocc[u]
+            if kind == 'v':
+                x = self.eng.ein('beP,icP->ibce', b[s][n:, n:], b[u][:m, m:])
+            else:
+                x = self.eng.ein('jmP,kaP->jkam', b[s][:n, :n], b[u][:m, m:])
+            self.cache[key] = self.xp.ascontiguousarray(x)
+        return self.cache[key]
+
+    def connected(self, x, occ, spin):
+        """W[a, b, c] for the occupied orbitals ``occ`` with spins ``spin``."""
+        xp, out = self.xp, 0.
+        cyclic = (0, 1, 2), (1, 2, 0), (2, 0, 1)
+        for p, q, r in cyclic:                  # i, and j k in cyclic order
+            i, j, k = occ[p], occ[q], occ[r]
+            si, sj, sk = spin[p], spin[q], spin[r]
+            for a, b, c in cyclic:
+                sa, sb, sc = spin[a], spin[b], spin[c]
+                y = 0.
+                # <bc||ei> = (be|ci) - (ce|bi)
+                for s1, s2, flip in ((sb, sc, False), (sc, sb, True)):
+                    if s2 != si:
+                        continue                # e has the spin s1
+                    t = _amplitude(x, j, k, (sj, sk), (sa, s1))
+                    if t is not None:
+                        z = xp.tensordot(t, self.integral('v', s1, s2)[i], (1, 2))
+                        y = y-z.transpose(0, 2, 1) if flip else y+z
+                # <ma||jk> = (mj|ak) - (mk|aj), m has the spin of j or k
+                for j1, k1, s1, s2, sign in ((j, k, sj, sk, -1), (k, j, sk, sj, 1)):
+                    if s2 != sa:
+                        continue
+                    t = _holes(x, i, (si, s1), (sb, sc))
+                    if t is not None:
+                        y = y+sign*xp.tensordot(self.integral('o', s1, s2)[j1, k1], t, (1, 0))
+                if not isinstance(y, float):
+                    out = out+y.transpose(np.argsort((a, b, c)))
+        return out
+
+    def disconnected(self, x, occ, spin):
+        out, cyclic = 0., ((0, 1, 2), (1, 2, 0), (2, 0, 1))
+        for p, q, r in cyclic:
+            for a, b, c in cyclic:
+                if spin[p] != spin[a]:
+                    continue
+                t = _amplitude(x, occ[q], occ[r], (spin[q], spin[r]), (spin[b], spin[c]))
+                if t is not None:
+                    y = self.fov[spin[p]][occ[p]][:, None, None]*t
+                    out = out+y.transpose(np.argsort((a, b, c)))
+        return out
+
+    def energy(self, left, right):
+        total = 0.
+        for s in self.eng.spins():
+            for u in (s, 1-s):
+                spin, n = (s, s, u), self.nocc[s]
+                ea, eb, ec = (self.ev[k] for k in spin)
+                gap = ea[:, None, None]+eb[:, None]+ec
+                for i in range(n):
+                    for j in range(i+1, n):
+                        for k in range(j+1 if u == s else 0, self.nocc[u]):
+                            occ = i, j, k
+                            w = self.connected(right, occ, spin)
+                            y = self.connected(left, occ, spin)+self.disconnected(left, occ, spin)
+                            d = self.eo[s][i]+self.eo[s][j]+self.eo[u][k]-gap
+                            total += float((y*w/d).sum())/(6 if s == u else 2)
+        return total*(2 if self.eng.restricted else 1)
+
+
+def _amplitude(x, i, j, occ, vir):
+    """x[a, b] of x_ij^ab for the spins ``occ`` of i, j and ``vir`` of a, b, or None."""
+    if sorted(occ) != sorted(vir):
+        return None
+    if occ == (1, 0):
+        t = x[0, 1][j, i].T                     # x_ij^ab = x_ji^ba
+    else:
+        t = x[occ][i, j]
+    return t if occ == vir else -t.T
+
+
+def _holes(x, i, occ, vir):
+    """x[m, b, c] of x_im^bc."""
+    if sorted(occ) != sorted(vir):
+        return None
+    t = x[0, 1][:, i].transpose(0, 2, 1) if occ == (1, 0) else x[occ][i]
+    return t if occ == vir else -t.transpose(0, 2, 1)
+
+
 def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, conv_tol=1e-9,
            conv_tol_normt=1e-7, max_cycle=100, diis_space=10, cd_tol=1e-11, max_memory=None,
            verbose=None):
     """pCCSD, Brueckner or orbital-optimized CCD energy of a converged RHF or UHF.
 
     ``method``: 'pccsd/1a', '/1b', '/2a', '/2b', 'pccsd' with ``parameters`` =
-    (alpha, beta) or (alpha, beta, gamma), 'bccd', 'bccd(t)' or 'ooccd'. The other arguments and the returned ``Result`` are
-    those of ``cc_family.kernel``. Exact integrals enter through Cholesky
+    (alpha, beta) or (alpha, beta, gamma), 'bccd', 'bccd(t)', 'ooccd', 'ooccd(t)' or
+    'ooccd(at)', the last with the multipliers in the triples. The other arguments and
+    the returned ``Result`` are those of ``cc_family.kernel``. Exact integrals enter through Cholesky
     factors with the threshold ``cd_tol``. For the
     rotated orbitals the attribute ``mo_coeff`` holds the final active orbitals of
-    each spin, ``t2`` refers to them, and ``t1`` is the rotation K_ia."""
+    each spin, ``t2`` refers to them, and ``t1`` is the rotation K_ia. For optimized
+    orbitals ``l2`` holds the multipliers of ``t2`` and ``gradient`` is the largest
+    dE/dK_ia."""
     name = str(method).lower().replace(' ', '')
     if name not in ('pccsd', *PARAMETERS, *_ROTATED):
         raise ValueError(f'unknown method {method!r}: '
@@ -270,10 +384,11 @@ def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, c
     eng = _Engine(cf._Factored(xp, b*2 if restricted else b, nocc), eps, restricted, xp)
     eng.alpha, eng.beta, eng.gamma = (*scale, 1.)[:3]
     t2, vector = eng.start(), eng
+    optimized = name.startswith('ooccd')
     if name in _ROTATED:
         core = _core_density(mf, xp, c, nocc, spins)
         problem = _ROTATED[name](eng, factors, mf, c, core)
-        if name == 'ooccd':
+        if optimized:
             t2, vector = (t2, t2), _Joint(eng)
     else:
         problem = _Clusters(eng, factors)
@@ -281,19 +396,27 @@ def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, c
     e, conv, cycle, norm, t1, t2 = cf._solve(
         vector, problem.step, problem.energy, t1, t2, conv_tol, conv_tol_normt, max_cycle,
         diis_space, log, name)
-    t2 = t2[0] if name == 'ooccd' else t2
+    t2, l2 = t2 if optimized else (t2, None)
     parts = {'sd': e}
-    if name == 'bccd(t)' and conv:
-        rotated, levels, x = problem.semicanonical(t2)
-        parts['t'] = float(cf._triples(rotated, levels, None, x, max_memory, log.verbose))
+    if name == 'ooccd(at)' and conv:
+        rotated, levels, fov, x = problem.semicanonical(t2, l2)
+        parts['t'] = _Asymmetric(rotated, levels, fov).energy(x[1], x[0])
+    elif name.endswith('(t)') and conv:
+        rotated, levels, fov, x = problem.semicanonical(t2)
+        parts['t'] = float(cf._triples(rotated, levels, None, x[0], max_memory, log.verbose,
+                                       fov if optimized else None))
     out = cf.Result(name, float(mf.e_tot), sum(parts.values()), parts, conv, cycle, norm, tuple(t1),
                     tuple(t2[p] for p in cf._PAIRS))
+    if optimized:
+        out.l2 = tuple(l2[p] for p in cf._PAIRS)
+        out.gradient = max(2*float(abs(x).max()) for x in problem.gradient(t2, l2) if x.size)
     if name in _ROTATED:
         out.mo_coeff = tuple(problem.c*(3-spins))
     return out
 
 
-_ROTATED = {'bccd': _Brueckner, 'bccd(t)': _Brueckner, 'ooccd': _Optimized}
+_ROTATED = {'bccd': _Brueckner, 'bccd(t)': _Brueckner, 'ooccd': _Optimized,
+            'ooccd(t)': _Optimized, 'ooccd(at)': _Optimized}
 
 
 def _core_density(mf, xp, c, nocc, spins):

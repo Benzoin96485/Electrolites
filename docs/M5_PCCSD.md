@@ -10,7 +10,7 @@ fitted integrals and a frozen core, on the CPU or the GPU.
 | `pccsd/2a`, `pccsd/2b` | Hartree-Fock | yes | $(-3/2,1,1)$, $(-3/2,1,-1)$ |
 | `pccsd` | Hartree-Fock | yes | `parameters=(alpha, beta)` or `(alpha, beta, gamma)` |
 | `bccd`, `bccd(t)` | Brueckner | none | CCD |
-| `ooccd` | stationary CCD Lagrangian | none | CCD |
+| `ooccd`, `ooccd(t)`, `ooccd(at)` | stationary CCD Lagrangian | none | CCD |
 
 ## Usage
 
@@ -104,6 +104,7 @@ derivative in the current local rotation frame, using the densities from
 [cc_family_grad](M6_CC_FAMILY_GRAD.md). The fixed-point iteration updates the
 total occupied–virtual rotation, doubles and multipliers together. It tests
 stationarity without asserting a minimum. The module provides energies only.
+The perturbative triples `ooccd(t)` and `ooccd(at)` are described [here](M5_COUPLED_PAIR.md).
 
 Frozen core orbitals are not rotated. $E_\mathrm{ref}$ and the Fock matrix use the Coulomb and
 exchange matrices of the SCF object, `auxbasis` concerns the correlation integrals.
@@ -315,8 +316,7 @@ python -m benchmarks.pccsd_audit --data "$run_dir/results.json"
 ## Limits
 
 - Energies only. No pCCSD gradients or densities.
-- No OOCCD(T) and no (T) for pCCSD. The triples definition for optimized
-  orbitals awaits a check against Bozkaya and Schaefer below.
+- No (T) for pCCSD.
 - Canonical RHF or UHF orbitals of a converged SCF in vacuum. ROHF, Kohn-Sham, GHF, solvent and periodic
   references are refused.
 - The rotated orbitals start from Hartree-Fock. Other stationary points are not searched for.

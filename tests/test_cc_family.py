@@ -158,8 +158,8 @@ def test_residual_is_the_determinant_projection(name, frozen):
     triple = det.t1(t1, d)
     triple = det.ham(triple)-det.e0*triple
     for method, (_, quadratic, kind) in cf.METHODS.items():
-        if method in ('ncepa/2', 'ncepa/3') and not eng.restricted:
-            continue
+        if method in cf.FUNCTIONALS or not eng.restricted and method in ('ncepa/2', 'ncepa/3'):
+            continue                            # in test_coupled_pair.py
         x1, x2 = (t1, t2) if method not in ('ccd', 'cid') else (None, t2)
         r1, r2 = eng.residual(x1, x2, (x1, x2) if quadratic else None)
         eng.shifted(kind, x1, x2, r1, r2)
@@ -253,9 +253,14 @@ def test_pyscf_ucisd():
 @pytest.mark.parametrize('method', [*cf.METHODS, 'mp4'])
 def test_rhf_equals_uhf(method):
     mf = reference('water')
-    if method in ('ncepa/2', 'ncepa/3'):
+    if method in ('cpf/2', 'cpf/3'):
         with pytest.raises(NotImplementedError):
             cf.kernel(mf.to_uhf(), method)
+        return
+    if method[:-1] in ('ncepa/', 'ncpf/') and method[-1] != '1':
+        # the pairs of spatial and of spin orbitals define different shifts
+        a, b = (cf.kernel(x, method, frozen=1).e_corr for x in (mf, mf.to_uhf()))
+        assert abs(a-b) > 1e-5
         return
     a, b = (cf.kernel(x, method, frozen=1, conv_tol_normt=1e-9) for x in (mf, mf.to_uhf()))
     assert a.converged and b.converged
@@ -301,7 +306,7 @@ def test_size_consistency():
 def test_occupied_rotations(name):
     mf = reference(name)
     for method in cf.METHODS:
-        if method == 'qcisd(t)' or name == 'ch2' and method in ('ncepa/2', 'ncepa/3'):
+        if method == 'qcisd(t)' or name == 'ch2' and method in ('cpf/2', 'cpf/3'):
             continue
         a, b = (cf.kernel(mf, method, frozen=1, localize=k, conv_tol_normt=1e-8).e_corr
                 for k in (False, True))
