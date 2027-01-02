@@ -14,9 +14,10 @@ from benchmarks import fic_mrci_transitions as ci
 from benchmarks.fic_mrci_response import Comparison
 from benchmarks.fic_nevpt_field import _coefficients, _point
 from benchmarks.fic_nevpt_shared import axes
+from electrolites import fic_nevpt_spin as spin
+from electrolites import fic_nevpt_transitions as det
 from electrolites import somf
 from electrolites.fic_nevpt import fic_nevpt
-from electrolites.fic_nevpt_transitions import state_interaction
 
 # (energy order, include Rayleigh-Schroedinger terms, use shared axes)
 MODELS = {
@@ -26,9 +27,10 @@ MODELS = {
 }
 
 
-def references(name, fitted, shared):
+def references(name, fitted, shared, *, rotated=True):
     if not shared:
-        return [(c, c.mc, c.options['root'], None) for c in ci.references(name, fitted)]
+        return [(c, c.mc, c.options['root'], None)
+                for c in ci.references(name, fitted, rotated=rotated)]
     atom, na, ne, frozen = ci.CASES[name]
     mol = gto.M(atom=atom, basis='sto-3g', verbose=0)
     mf = scf.RHF(mol)
@@ -47,8 +49,8 @@ def references(name, fitted, shared):
     if not mf.converged or not np.all(mc.converged):
         raise ArithmeticError('unconverged state-averaged reference')
     out = []
-    for i, spin in enumerate((0, 0, 1)):
-        pair = (ne//2+spin, ne//2-spin)
+    for i, total_spin in enumerate((0, 0, 1)):
+        pair = (ne//2+total_spin, ne//2-total_spin)
         child = SimpleNamespace(mol=mol, _scf=mf, ncore=mc.ncore, ncas=na, nelecas=pair,
                                 ci=mc.ci[i], mo_coeff=mc.mo_coeff, get_hcore=mc.get_hcore,
                                 with_df=mc.with_df if fitted else None)
@@ -112,9 +114,10 @@ def _state(control, mean, order, normalized):
     return SimpleNamespace(terms=terms, state=state, c0=y[0]**2, rayleigh=e0+y @ h @ y)
 
 
-def check(name, fitted, model, backend='cpu', probe=False):
+def check(name, fitted, model, backend='cpu', probe=False, *, contracted=False):
     order, norm, shared = model
-    inputs = references(name, fitted, shared)
+    inputs = references(name, fitted, shared, rotated=not contracted)
+    operators = spin if contracted else det
     roots, refs = [], []
     for control, mc, root, mean in inputs:
         r = fic_nevpt(mc, order=order, root=root, nfrozen=control.options['nfrozen'],
@@ -133,7 +136,7 @@ def check(name, fitted, model, backend='cpu', probe=False):
     pairs = []
     for i in range(3):
         for j in range(3):
-            pair = roots[i].transition(roots[j])
+            pair = operators.transition(roots[i], roots[j])
             ov, g = ci.blocks(refs[i].state, refs[j].state, len(c))
             pairs.append([abs(ov-pair.overlap), np.max(abs(c @ g @ c.T-pair.spin_blocks(True)))])
     if probe:
@@ -142,7 +145,7 @@ def check(name, fitted, model, backend='cpu', probe=False):
     else:
         z = somf.somf_integrals(mf.mol, mf.make_rdm1(), method='exact')
     so, soc = ci.soc_test(mf, refs[0].state, refs[2].state, [roots[0], roots[2]], z,
-                          solve=state_interaction)
+                          solve=operators.state_interaction)
     return roots, refs, so, z, np.r_[np.max(errors, axis=0), np.max(pairs, axis=0), soc]
 
 
@@ -152,13 +155,17 @@ if __name__ == '__main__':
     parser.add_argument('--fit', action='store_true')
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--contracted', action='store_true',
+                        help='use contracted spin tensors in a shared orbital partition')
     args = parser.parse_args()
     for case in args.case or MODELS:
         for model in MODELS[case]:
             roots, refs, _, _, errors = check(case, args.fit, model,
-                                              'gpu' if args.gpu else 'cpu', args.probe)
+                                              'gpu' if args.gpu else 'cpu', args.probe,
+                                              contracted=args.contracted)
             sep = max(abs(r.e_tot-a.rayleigh) for r, a in zip(roots, refs))
-            print(case, model, 'singlet overlap', roots[0].transition(roots[1]).overlap,
+            op = spin if args.contracted else det
+            print(case, model, 'singlet overlap', op.transition(*roots[:2]).overlap,
                   'energy vs Rayleigh', sep, 'errors', errors.tolist(), flush=True)
             if np.max(errors) > 1.e-8:
                 raise ArithmeticError('inconsistent FIC-NEVPT transitions')

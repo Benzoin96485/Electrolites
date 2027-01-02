@@ -21,20 +21,20 @@ def _dims(r):
     return dict(c=r.nfrozen+d['c'], a=d['a'], v=d['v'])
 
 
-def _check(roots, max_memory, interaction):
+def _check(roots, max_memory, interaction, validate=ci._validate_ci):
     if not roots:
         raise ValueError('at least one FIC result is required')
     if (isinstance(max_memory, bool) or not isinstance(max_memory, Real)
             or not np.isfinite(max_memory) or max_memory <= 0.):
         raise ValueError('max_memory must be positive and finite')
     first = roots[0]
-    ci._validate_ci(first, None)
+    validate(first, None)
     xp = first._space.data.xp
     dims = _dims(first)
     n, a = sum(dims.values()), dims['a']
     m, nd, size = len(roots), 0, 0
     for r in roots:
-        ci._validate_ci(r, first if interaction else None)
+        validate(r, first if interaction else None)
         data = r._space.data
         if data.xp is not xp:
             raise ValueError('use a common FIC backend')
@@ -85,7 +85,11 @@ def transition(bra, ket, *, max_memory=2000.):
     Use fic_mrci_transitions.transition for small systems with mixed
     orbital partitions. max_memory estimates extra workspace in MB.
     """
-    dims = _check((bra, ket), max_memory, False)
+    return _transition(bra, ket, max_memory, ci._validate_ci)
+
+
+def _transition(bra, ket, max_memory, validate):
+    dims = _check((bra, ket), max_memory, False, validate)
     s = bra._mol.intor_symmetric('int1e_ovlp')
     a = _column(bra, bra, dims, s, False)
     b = a if bra is ket else _column(bra, ket, dims, s, False)
@@ -108,13 +112,19 @@ def state_interaction(results, somf_ao, *, davidson=False, shifts=None, max_memo
         raise ValueError('davidson must be boolean')
     if davidson and first.method != 'mrci':
         raise ValueError('the Davidson correction requires MRCI')
+    label = first.method+('+Q' if davidson else '')
+    energies = [r.e_tot+(r.e_davidson if davidson else 0.) for r in roots]
+    out = _interaction(roots, dims, energies, label, somf_ao, shifts)
+    out.metadata.update(diagonal=label, davidson=bool(davidson))
+    return out
+
+
+def _interaction(roots, dims, energies, label, somf_ao, shifts):
+    first = roots[0]
     s = first._mol.intor_symmetric('int1e_ovlp')
     cols = [_column(first, p, dims, s, True) for p in roots]
     table = _table(cols, dims, first._space.data.xp, 'full')
-    label = first.method+('+Q' if davidson else '')
-    energies = [r.e_tot+(r.e_davidson if davidson else 0.) for r in roots]
     states = _states(energies, [ci._counts(r) for r in roots], label, table)
     out = ci._interaction(states, first.mo_coeff, first._mol, label, somf_ao, shifts)
-    out.metadata.update(all_electron_vectors=False, contracted_spin_tensors=True,
-                        diagonal=label, davidson=bool(davidson))
+    out.metadata.update(all_electron_vectors=False, contracted_spin_tensors=True)
     return out
