@@ -27,9 +27,9 @@ def _rotation(m):
     return np.eye(m.nao) if m.cart else m.cart2sph_coeff(normalized='sp')
 
 
-def _coeff(m, aug, field):
+def _coeff(m, aug, field, origin=0.):
     """Expand exp(-i B·(R×r)/2) to second order about each AO center."""
-    factor = -.5j*np.cross(field, m.atom_coords())
+    factor = -.5j*np.cross(field, m.atom_coords()-origin)
     rotation = _rotation(m)
     loc, n = aug.ao_loc_nr(), m.nbas
     c = np.zeros((aug.nao, loc[n]), dtype=complex)

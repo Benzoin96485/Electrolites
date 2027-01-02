@@ -540,6 +540,13 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
             f1, _ = response(*pcm, order=1)
         first = _first_order(mf, xp, exchange, tol, max_cycle, f1)
         shielding, dia = _shielding(mol, first, atoms)
+    return _spin_rotation(mol, atoms, isotopes, g, mass, center, inverse, constants, shielding, dia,
+                          first.residual, 'cpu' if xp is np else 'gpu')
+
+
+def _spin_rotation(mol, atoms, isotopes, g, mass, center, inverse, constants, shielding, dia,
+                   residual, backend):
+    """Combine moment-first shieldings in atomic units with the rigid rotor."""
     x = mol.atom_coords()
     nuc = []
     for i in atoms:
@@ -556,7 +563,7 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
     return dict(atoms=atoms, isotopes=isotopes, g_factors=g, total=total, electronic=electronic,
                 nuclear=nuclear, isotropic=np.einsum('ixx->i', total)/3, shielding=shielding*1e6,
                 mass=mass, center=center, rotational_constants=constants,
-                magnetic_residual=first.residual, backend='cpu' if xp is np else 'gpu')
+                magnetic_residual=residual, backend=backend)
 
 
 def rotational_g(mf, *, mass=None, tol=1e-10, max_cycle=80):
@@ -569,6 +576,11 @@ def rotational_g(mf, *, mass=None, tol=1e-10, max_cycle=80):
     mol = mf.mol
     mass, center, inverse, constants = _inertia(mol, mass)
     m = magnetizability(mf, origin=center, tol=tol, max_cycle=max_cycle)
+    return _rotational_g(mol, mass, center, inverse, constants, m)
+
+
+def _rotational_g(mol, mass, center, inverse, constants, m):
+    """Convert magnetizability about the center of mass to a rotor g tensor."""
     para = m['paramagnetic']
     x = mol.atom_coords()-center
     t = np.einsum('i,ix,iy->xy', mol.atom_charges(), x, x)

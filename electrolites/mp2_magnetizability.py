@@ -17,11 +17,10 @@ def _langevin(r, d, rr):
     return .25*(y-xp.eye(3)*y.trace())
 
 
-def _common(r, curv, point):
+def _common_first(r, curv, point):
     xp, c, m = r.xp, r.c, r.mol
     with m.with_common_orig(point):
         bare = -.5*xp.asarray(m.intor('int1e_cg_irxp', 3, hermi=2))
-        rr = xp.asarray(m.intor('int1e_rr', comp=9))
     dh = c.T @ bare @ c
     u, density, t = (xp.stack(items) for items in
                      zip(*(r.field(op, True) for op in dh), strict=True))
@@ -34,7 +33,14 @@ def _common(r, curv, point):
         g1 = -_rotate(r.g, x, sign=-1)
         w.append(curv.w(h1, g1))
         del g1
-    mixed = _pair(u, 2*dh @ curv.d) + _pair(xp.stack(w), u)
+    return dh, u, density, t, xp.stack(w)
+
+
+def _common(r, curv, point):
+    dh, u, density, t, w = _common_first(r, curv, point)
+    with r.mol.with_common_orig(point):
+        rr = r.xp.asarray(r.mol.intor('int1e_rr', comp=9))
+    mixed = _pair(u, 2*dh @ curv.d) + _pair(w, u)
     mixed += 2*_pair(r.weight(t), t*r.den)
     dia = _langevin(r, curv.d, rr)
     scf = _langevin(r, r.d0, rr)-_pair(density, dh)

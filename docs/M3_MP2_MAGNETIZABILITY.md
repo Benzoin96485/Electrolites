@@ -38,6 +38,10 @@ and response solves and contractions on the CPU or GPU of the reference.
   reference curvatures. `canonical_residual` and `response_residual`
   report Fock and first-order stationarity errors.
 
+[MP2 rotor tensors](M3_MP2_ROTATION.md) reuse the paramagnetic response
+for the rotational g tensor and extend the magnetic response to nuclear
+spin-rotation.
+
 ## Stationary response
 
 The odd derivative of the coefficient matrix divided by $i$ is $C U_x$

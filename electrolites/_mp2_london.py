@@ -86,8 +86,8 @@ def _response(s, u, w0, bare, full):
     return mixed-su-su.T-_pair(u @ w0, u)
 
 
-def curvature(r, curv):
-    """Return signed explicit and response energies for MP2 and RHF."""
+def first(r, curv):
+    """Field derivatives of the London metric, orbitals, doubles and multipliers."""
     xp, c = r.xp, r.c
     s = -c.T @ xp.asarray(r.mol.intor('int1e_igovlp', comp=3)) @ c
     frames = []
@@ -105,7 +105,12 @@ def curvature(r, curv):
         tx = r.amplitudes(r._pair(dg), f)
         frames.append((u0+z, tx, wbare, curv.w(h1, dg), hfbare, 2*f @ r.d0))
         del dg
-    u, t, bare, full, hfbare, hffull = (xp.stack(v) for v in zip(*frames, strict=True))
+    return (s, *(xp.stack(v) for v in zip(*frames, strict=True)))
+
+
+def curvature(r, curv):
+    """Return signed explicit and response energies for MP2 and RHF."""
+    s, u, t, bare, full, hfbare, hffull = first(r, curv)
     mixed = _response(s, u, curv.w0, bare, full)
     mixed += 2*_pair(r.weight(t), t*r.den)
     scf_w = 2*r.e[:, None]*r.d0
