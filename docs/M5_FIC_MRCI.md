@@ -57,6 +57,8 @@ at fixed orbitals and reference coefficients (unrelaxed). For
 MRCI it is the expectation value. For one- and two-electron derivatives
 including the option of CASCI response, see
 [stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md).
+For relaxed properties and gradients see
+[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md).
 
 ## Usage
 

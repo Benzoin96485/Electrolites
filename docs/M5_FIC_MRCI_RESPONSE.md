@@ -10,6 +10,10 @@ correction has no part in these derivatives.
 |---|---|---|
 | `'fixed'` (default) | Orbitals and CAS vector | Stationary FIC amplitudes |
 | `'casci'` | Orbital subspaces | Also the isolated CAS root and its contracted basis |
+| `'rhf'`, `'casscf'` | Orbital selection rule | Also RHF or CASSCF response and analytic nuclear gradients |
+
+Supply the matching `mc` only for the
+[orbital and nuclear derivatives](M5_FIC_MRCI_ORBITALS.md).
 
 ```python
 from pyscf import gto, mcscf, scf

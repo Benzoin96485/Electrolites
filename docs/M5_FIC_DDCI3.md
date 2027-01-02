@@ -92,8 +92,10 @@ state and restores occupation two in the frozen orbitals. This is also
 the energy derivative with respect to a one-electron perturbation at
 fixed orbitals, fixed CAS vector and fixed contracted span. The separate
 [integral derivative](M5_FIC_MRCI_RESPONSE.md) can include response of
-the CAS vector and contracted span. The energy solver omits multistate
-mixing and a Davidson correction for DDCI3. State-specific contracted eigenvectors for
+the CAS vector and contracted span. See also the [orbital response and
+gradient example](M5_FIC_MRCI_ORBITALS.md). The energy solver omits
+multistate mixing and a Davidson correction for DDCI3. State-specific
+contracted eigenvectors for
 two different references need not be mutually orthogonal. This definition
 covers only the fully contracted model above.
 
