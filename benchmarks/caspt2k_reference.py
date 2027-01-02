@@ -110,6 +110,12 @@ def extract(folder):
             raise ValueError(f'different basis or geometry in {label}')
         stop = (mol.nelectron-c['cas'][0])//2 + c['cas'][1]
         out[key] = dict(name=label, columns=mo[:, :stop].tolist(), spectra=spectra)
+        # The first few reported negative ITUV denominators provide an
+        # independent spectrum check beyond the minimum for the N2 scan.
+        if key.startswith('n2_'):
+            rows = re.findall(r'Denominator is negative for DEpsilon ITUV i=(\d+) '
+                              r'mu=(\d+)\s*:\s*(\S+) < 0', text)
+            out[key]['ituv_warnings'] = [[int(i), int(mu), float(x)] for i, mu, x in rows]
     return out
 
 
@@ -169,6 +175,8 @@ def compare(mc, root, spectra, ref, backend):
     if (not np.isfinite(list(row.values())).all() or abs(row['e0']) > 1.e-8
             or row['eig'] > 1.e-6 or row['rest'] > 1.e-8):
         raise ArithmeticError(f'fixed-orbital control failed for root {root}: {row}')
+    if abs(pt.class_a_lower_bound-row['bound']) > 1.e-10:
+        raise ArithmeticError('string and independent 1-RDM bounds disagree')
     if row['local'] < row['bound']-1.e-6:
         raise ArithmeticError(f'root {root} violates the class A lower bound')
     return row

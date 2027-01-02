@@ -114,6 +114,9 @@ class CASPT2K(C.CASPT2):
     koopmans_minus (canonical active orbitals), min_x (smallest absolute eigenvalue of
     the linear equations) and min_denominator per class (of the unshifted
     diagonal blocks, without the H class if that is not stored).
+    class_a_lower_bound is the minimum ITUV denominator allowed by the
+    full electron-attachment space for this F+ (None without class A).
+    It does not include a real or imaginary level shift.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None, auxbasis=None):
@@ -121,6 +124,7 @@ class CASPT2K(C.CASPT2):
         self.treg = 1e-2
         self.active_basis = 'natural'
         self.min_denominator = None
+        self.class_a_lower_bound = None
 
     def _strings(self, ci, n, nelec):
         if self.active_basis not in ('natural', 'canonical', 'reference'):
@@ -164,6 +168,7 @@ class CASPT2K(C.CASPT2):
         """The correlation energy; also sets e_corr, e_tot and e_class."""
         self.converged = False
         self.min_denominator = None
+        self.class_a_lower_bound = None
         if self.ipea:
             raise ValueError('CASPT2-K has no IPEA shift')
         if self.fock_dm_ao is not None:
@@ -174,6 +179,18 @@ class CASPT2K(C.CASPT2):
             if s.D.size:
                 gaps[s.cls] = min(gaps.get(s.cls, np.inf), float(s.D.min()))
         self.min_denominator = gaps
+        if 'A' in gaps:
+            # A removes one core electron and puts N+1 electrons in the
+            # active space. Contracting that space cannot lower the minimum
+            # Rayleigh quotient. Count each spatial eigenvalue twice.
+            energies = np.repeat(np.linalg.eigvalsh(self.fock_plus), 2)
+            offset = float(self._sector['+'][1]['F',])
+            n = sum(self.mc.nelecas) + 1
+            self.class_a_lower_bound = float(energies[:n].sum() - offset - max(self._eps[0]))
+            if gaps['A'] < self.class_a_lower_bound - 1.e-6:
+                C.logger.warn(self, 'CASPT2-K: class A minimum %.9g Eh below the F+ bound '
+                              '%.9g Eh. Inspect the active-space metric.',
+                              gaps['A'], self.class_a_lower_bound)
         if gaps and min(gaps.values()) < .1:
             cls = min(gaps, key=gaps.get)
             C.logger.warn(self, 'CASPT2-K: denominator %.3f Eh in class %s, possible intruder '
