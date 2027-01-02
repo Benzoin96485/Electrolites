@@ -26,6 +26,27 @@ def projected(mc, options, h, g, basis=None):
     return x @ hx.reshape(x.shape).T, dims
 
 
+def energies(point, methods, expected, factors):
+    """Dense stationary energies with a freshly normalized Davidson weight."""
+    matrix, dims = point
+    if dims != expected:
+        raise ArithmeticError('contracted rank changed at perturbed field')
+    out = []
+    for method in methods:
+        if method == 'mrci+q':
+            # Recompute the normalized reference weight independently
+            # at every point, directly on the unshifted Hamiltonian.
+            energy, vectors = np.linalg.eigh(matrix)
+            weights = vectors[0]**2
+            k = int(np.argmax(weights))
+            out.append(energy[k]+(1.-weights[k])*(energy[k]-matrix[0, 0]))
+            continue
+        n = len(matrix)-(dims['H'] if method == 'ddci3' else 0)
+        corr, _ = _solve(matrix[:n, :n], factors[method], 'reference')
+        out.append(matrix[0, 0]+corr)
+    return np.array(out)
+
+
 class Comparison:
     @classmethod
     def example(cls, name, fitted=False, *, thresh=1.e-6):
@@ -60,23 +81,7 @@ class Comparison:
         return r
 
     def energies(self, point, methods):
-        matrix, dims = point
-        if dims != self.basis[2]:
-            raise ArithmeticError('contracted rank changed at perturbed field')
-        out = []
-        for method in methods:
-            if method == 'mrci+q':
-                # Recompute the normalized reference weight independently
-                # at every point, directly on the unshifted Hamiltonian.
-                energy, vectors = np.linalg.eigh(matrix)
-                weights = vectors[0]**2
-                k = int(np.argmax(weights))
-                out.append(energy[k]+(1.-weights[k])*(energy[k]-matrix[0, 0]))
-                continue
-            n = len(matrix)-(dims['H'] if method == 'ddci3' else 0)
-            corr, _ = _solve(matrix[:n, :n], self.factors[method], 'reference')
-            out.append(matrix[0, 0]+corr)
-        return np.array(out)
+        return energies(point, methods, self.basis[2], self.factors)
 
     def directions(self):
         yield 'one', one.external_operator(self.mc), .0002

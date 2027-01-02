@@ -4,16 +4,13 @@ Perturbation series with Dyall's zeroth-order Hamiltonian in the space of
 |0> and E_pq E_rs |0>. The basis, metric and <P|H|Q> are those of
 ``fic_mrci``. Energies are in hartree. See docs/M5_FIC_NEVPT.md.
 """
-from copy import copy
 from dataclasses import dataclass, field
 from numbers import Integral
 
 import numpy as np
 from pyscf.lib import logger
-from pyscf.mcscf.addons import StateAverageMixFCISolver
 
 from electrolites import fic_mrci as F
-from electrolites._nevpt2_states import root_vector
 from electrolites._population import host
 
 __all__ = ['fic_nevpt', 'NEVPTResult']
@@ -116,15 +113,8 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
     nroots = len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1
     if not isinstance(root, Integral) or isinstance(root, bool) or not 0 <= root < nroots:
         raise ValueError('root is outside the supplied CASCI vectors')
-    reference = mc
-    if isinstance(getattr(mc, 'fcisolver', None), StateAverageMixFCISolver):
-        # Resolve the global root before selecting its determinant sector.
-        # Keep the shared CASSCF object's electron counts unchanged.
-        _, counts = root_vector(mc, root)
-        reference = copy(mc)
-        reference.nelecas = counts
     data, mo, (ec, ev), dm0, e0, e_ref, _ = F._setup(
-        reference, root, nfrozen, xp, density_fit=density_fit)
+        mc, root, nfrozen, xp, density_fit=density_fit)
     space = F._Space(data, thresh, ec, ev)
     e, x, gap = np.zeros(order + 1), xp.zeros(0), np.inf
     if space.size:

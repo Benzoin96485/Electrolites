@@ -26,9 +26,10 @@ print(p.dipole(), p.nuclear_gradient())
 
 The option is restricted to `method='mrci'`. Both conventional and
 [common-fit](M5_FIC_MRCI_RI.md) calculations support `'fixed'`,
-`'casci'`, `'rhf'` and `'casscf'`. In all cases the MRCI amplitudes
+`'casci'`, `'rhf'`, `'casscf'` and [fixed-weight `'sa-casscf'`](M5_FIC_MRCI_STATE_AVERAGE.md).
+In all cases the MRCI amplitudes
 respond. `'fixed'` keeps the CAS coefficients and orbitals fixed.
-Only the two orbital modes include nuclear gradients.
+The three orbital modes include nuclear gradients.
 
 ## Definition and derivation
 

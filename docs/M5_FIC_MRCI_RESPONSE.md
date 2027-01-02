@@ -11,6 +11,7 @@ to include the separate MRCI correction and its weight derivative.
 | `'fixed'` (default) | Orbitals and CAS vector | Stationary FIC amplitudes |
 | `'casci'` | Orbital subspaces | Also the isolated CAS root and its contracted basis |
 | `'rhf'`, `'casscf'` | Orbital selection rule | Also RHF or CASSCF response and analytic nuclear gradients |
+| `'sa-casscf'` | Ensemble weights | Also [shared orbital response and nuclear gradients](M5_FIC_MRCI_STATE_AVERAGE.md) for one target |
 
 Supply the matching `mc` only for the
 [orbital and nuclear derivatives](M5_FIC_MRCI_ORBITALS.md).

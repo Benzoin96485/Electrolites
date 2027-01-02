@@ -60,7 +60,8 @@ MRCI it is the expectation value. For one- and two-electron derivatives
 including the option of CASCI response, see
 [stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md).
 For relaxed properties and gradients see
-[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md).
+[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md) and the
+[fixed-weight state-average extension](M5_FIC_MRCI_STATE_AVERAGE.md).
 
 ## Usage
 
