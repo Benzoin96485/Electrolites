@@ -29,7 +29,7 @@ def _solved(spin, xc, method, dx=0., *, eps=34., gpu=False, surface='ISWIG'):
         mf.with_solvent.set(method=method, eps=eps, lebedev_order=11, surface_discretization_method=surface)
     # The much smaller CPU displacement differences need tighter SCF
     # convergence. Independently check the GPU Fock residual below.
-    mf.run(conv_tol=1.e-12 if gpu else 1.e-13, conv_tol_grad=5.e-8 if gpu else 8.e-9, max_cycle=120)
+    mf.run(conv_tol=1.e-12 if gpu else 1.e-13, conv_tol_grad=5.e-8 if gpu else 1.e-10, max_cycle=120)
     assert mf.converged
     return mf
 
