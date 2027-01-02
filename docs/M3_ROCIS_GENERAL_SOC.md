@@ -48,6 +48,8 @@ the roots of each spin. Also:
   $S\ge1$), `zfs`, `field_scan` and `powder_response`. It is also the input for
   [MCD and XMCD spectra](M3_ROCIS_MCD.md).
 
+For resonant inelastic scattering use [`gs_rocis_rixs`](M3_ROCIS_GENERAL_RIXS.md).
+
 ## Equations
 
 The three blocks are solved separately. In the basis $|\Psi_I^{S}M\rangle$ of all roots and
@@ -177,7 +179,7 @@ ORCA g values for these references were not compared.
 ## What is not included
 
 - Spin–spin coupling, which [1] also leaves out. Zero-field splittings contain the SOC part only.
-- RIXS, core PNOs and DFT/ROCIS for these references, and the restrictions of [`gs_rocis`](M3_ROCIS_GENERAL.md#what-is-not-included).
+- Core PNOs and DFT/ROCIS for these references, and the restrictions of [`gs_rocis`](M3_ROCIS_GENERAL.md#what-is-not-included).
 - No spectrum of a transition-metal dimer from [1] was repeated, and nothing was compared with experiment.
 
 ## Sources

@@ -5,9 +5,8 @@ from itertools import combinations, product
 import numpy as np
 from pyscf.fci import cistring
 
-from ._rocis_space import parity
+from ._rocis_space import donor_mask, parity
 from .csf_rohf import ci_vector
-from .rohf_cis import _window
 
 CLASSES = ('is', 'sa', 'ia', 'ista')
 SPACES = ('published', 'couplings', 'complete')
@@ -143,13 +142,13 @@ def space(signs, closed, nmo, orbwin, classes, change, limit, kind):
     signs = tuple(signs)
     s = len(signs)
     occ = np.array([2]*closed+[1]*s+[0]*(nmo-closed-s))
-    lo, hi, start, stop = _window(occ, orbwin)
+    donor, start, stop = donor_mask(occ, orbwin)
     idx = np.arange(nmo)
-    active = np.concatenate((idx[(occ == 2) & (idx >= lo) & (idx <= hi)], idx[occ == 1],
+    active = np.concatenate((idx[(occ == 2) & donor], idx[occ == 1],
                              idx[(occ == 0) & (idx >= start) & (idx <= stop)]))
     d = int(np.sum(occ[active] == 2))
     v = len(active)-d-s
-    donors = [k for k in range(d, d+s) if lo <= active[k] <= hi]
+    donors = [k for k in range(d, d+s) if donor[active[k]]]
     acceptors = [k for k in range(d, d+s) if start <= active[k] <= stop]
     if kind not in SPACES:
         raise ValueError(f'space must be one of {SPACES}')

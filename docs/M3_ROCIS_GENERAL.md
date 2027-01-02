@@ -169,8 +169,8 @@ references](ORCA7_DISCREPANCIES.md#absorption-from-the-mixed-ground-state). The 
   diagonals for $i\to t$, $t\to a$ and $i\to a$. All three are in [`rocis`](M3_ROCIS_LOWER.md#open-shell-donors)
   (`lower_space='contracted_external'`). It has none for $t\to u$, and the
   wave function of [3] does not contain them.
-- RIXS, core PNOs and derivatives for these references. For spin–orbit coupling see
-  [spin–orbit ROCIS on these references](M3_ROCIS_GENERAL_SOC.md).
+- Core PNOs and derivatives for these references. For spin–orbit coupling see
+  [spin–orbit ROCIS on these references](M3_ROCIS_GENERAL_SOC.md), for RIXS [this page](M3_ROCIS_GENERAL_RIXS.md).
 - ECPs, scalar relativity, solvents and point charges raise an error.
 - No transition-metal dimer of [1, 2] was repeated, and nothing was compared with experiment.
 

@@ -4,6 +4,7 @@
 The same eigenvectors enter absorption and emission. This preserves the
 relative phases required for interference. Both legs are electric dipole
 transitions in the length representation. [SOC](M3_ROCIS_SOC.md) is optional.
+For references with other spin couplings see [general CSF references](M3_ROCIS_GENERAL_RIXS.md).
 
 ## NH₂ example
 

@@ -1,9 +1,10 @@
 """Near-resonant electric dipole RIXS from a common high-spin ROCIS basis."""
+from functools import partial
+from numbers import Real
+
 import numpy as np
 from pyscf.data.nist import ALPHA, HARTREE2EV
 from scipy.sparse.csgraph import connected_components
-
-from numbers import Real
 
 from . import _core_levels, rocis_soc, rohf_cis
 from ._population import host
@@ -85,17 +86,28 @@ def analyze(mf, orbwin, nroots=None, *, soc_scale=0., **options):
     """
     if not mf.converged:
         raise ValueError('converge the ROHF or ROKS reference first')
-    win = donor_windows(host(mf.mo_occ), orbwin)
+    result = _joint(mf, orbwin, partial(rocis_soc.analyze, mf, nroots), soc_scale, options)
+    result['mo_energy'] = host(mf.mo_energy)
+    return result
+
+
+def _joint(ref, orbwin, solve, soc_scale, options):
+    """Solve both donor windows with solve(orbwin=...) and assign the levels.
+
+    ref has mol, mo_coeff and mo_occ. solve is rocis_soc.analyze or a function
+    with the same options and results.
+    """
+    occ = host(ref.mo_occ)
+    win = donor_windows(occ, orbwin)
     for key in ('resolve_core', 'core_shell'):
         if key in options:
             raise ValueError(f'{key} is set by the RIXS core window')
     try:
-        shell = _core_levels.identify(mf, *win[:2])
+        shell = _core_levels.identify(ref, *win[:2])
     except ValueError as err:
         shell = dict(error=str(err))
     core = None if 'error' in shell else (win[1]-win[0]+1, shell['l'])
-    result = rocis_soc.analyze(mf, nroots, orbwin=win, soc_scale=soc_scale, core_shell=core,
-                               **options)
+    result = solve(orbwin=win, soc_scale=soc_scale, core_shell=core, **options)
     _partition(result, win[:2])
     if core is not None:
         v = result['vectors']
@@ -105,8 +117,7 @@ def analyze(mf, orbwin, nroots=None, *, soc_scale=0., **options):
         if abs(holes.sum(axis=0)-result['core_hole']).max() > 1.e-8 or holes.min() < -1.e-8:
             raise RuntimeError('inconsistent core-level hole counts')
         result['level_holes'] = holes
-    result.update(orbwin=win, core_level=shell, mo_occ=host(mf.mo_occ).astype(int),
-                  mo_energy=host(mf.mo_energy))
+    result.update(orbwin=win, core_level=shell, mo_occ=occ.astype(int))
     return result
 
 
