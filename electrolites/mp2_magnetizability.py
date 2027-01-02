@@ -1,18 +1,13 @@
 """Analytic orbital magnetizability of closed-shell MP2 and RI-MP2 (D04, I04)."""
 import numpy as np
 
-from ._mp2_raman import _fit
 from ._mp2_vcd import _Response, _rotate
-from ._mp2_vcd_hessian import Curvature
+from ._mp2_vcd_hessian import Curvature, pair_matrix as _pair
 from ._nuclear_response import _origin
 from ._population import host, real_array
 from .magnetizability import AU2SI, _masses
 
 __all__ = ['kernel']
-
-
-def _pair(a, b):
-    return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
 
 
 def _langevin(r, d, rr):
@@ -46,8 +41,8 @@ def _common(r, curv, point):
     return dia, -mixed, scf
 
 
-def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1.):
-    """Return the common-origin magnetizability -d²E/dB² in atomic units.
+def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1., gauge='common'):
+    """Return the orbital magnetizability -d²E/dB² in atomic units.
 
     Specify canonical, closed-shell RHF orbitals and optionally freeze
     leading occupied orbitals. For RI-MP2 give a correlation auxiliary
@@ -55,13 +50,19 @@ def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1.):
     c_os and c_ss are fixed weights on the two MP2 energy components.
 
     The magnetic origin is a point in bohr, the center of mass by default.
-    In a finite basis changing this point can change the total tensor.
+    The default common gauge retains an origin dependence in a finite
+    basis. For gauge='london' this point only defines the diamagnetic
+    term and its complement. The total tensor is origin independent.
+    The signed explicit and response terms separate bare integral and
+    metric derivatives from first-order orbital and amplitude changes.
     The result includes SCF and correlation terms, the diamagnetic
     and paramagnetic parts, ascending principal values and isotropic_si
     in 10^-30 J/T². AO integrals are on the host. MO contractions and
     response solves use the SCF array backend. Results are on the host.
     """
     m = mf.mol
+    if gauge not in ('common', 'london'):
+        raise ValueError("gauge must be 'common' or 'london'")
     if origin is None:
         mass = _masses(m, None)
         xyz = m.atom_coords()
@@ -70,18 +71,32 @@ def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1.):
     if point.shape != (3,):
         raise ValueError('origin must be three Cartesian coordinates in bohr')
     with _origin(m):
-        fit = _fit(mf, auxbasis, False)
-        r = _Response(mf, frozen, interactions=fit, c_os=c_os, c_ss=c_ss)
+        london = gauge == 'london'
+        fit = None
+        if auxbasis is not None:
+            from ._mp2_ri_response import Interactions
+            fit = Interactions(mf, auxbasis, False, magnetic=london)
+        r = _Response(mf, frozen, interactions=fit, c_os=c_os, c_ss=c_ss,
+                      work_arrays=24 if london else 13)
         curv = Curvature(r, complex_pairs=True)
-        dia, para, scf = map(host, _common(r, curv, point))
-    total = dia+para
-    asymmetry = max(float(abs(t-t.T).max()) for t in (total, scf))
+        if london:
+            from ._mp2_london import curvature
+            explicit, response, scf = map(host, curvature(r, curv))
+            with m.with_common_orig(point):
+                rr = r.xp.asarray(m.intor('int1e_rr', comp=9))
+            dia = host(_langevin(r, curv.d, rr))
+        else:
+            explicit, response, scf = map(host, _common(r, curv, point))
+            dia = explicit
+    total = explicit+response
+    asymmetry = float(np.max([abs(t-t.T).max() for t in (total, scf, dia)]))
     if not np.isfinite(asymmetry) or asymmetry > 1.e-7:
         raise RuntimeError(f'asymmetric MP2 magnetic curvature ({asymmetry:.3g})')
     total, scf, dia = [.5*(x+x.T) for x in (total, scf, dia)]
     iso = float(total.trace()/3)
     return dict(total=total, diamagnetic=dia, paramagnetic=total-dia,
-                scf=scf, corr=total-scf, origin=point.copy(), gauge='common',
+                explicit=explicit, response=response, scf=scf, corr=total-scf,
+                origin=point.copy(), gauge=gauge,
                 principal=np.linalg.eigvalsh(total), isotropic=iso, isotropic_si=iso*AU2SI,
                 asymmetry=asymmetry, e_corr=r.emp2, frozen=r.frozen, c_os=r.c_os, c_ss=r.c_ss,
                 response_residual=r.residual, canonical_residual=r.canonical,

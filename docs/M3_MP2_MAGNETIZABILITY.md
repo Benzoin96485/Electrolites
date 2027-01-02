@@ -2,9 +2,10 @@
 
 [`mp2_magnetizability.kernel`](../electrolites/mp2_magnetizability.py)
 evaluates the static tensor $-\partial^2 E/\partial B_i\partial B_j$
-of conventional or fitted MP2 in a common gauge. The origin is in bohr,
-at the center of mass by default. Finite orbital bases leave a dependence
-on this point. Keep the same origin when comparing methods.
+of conventional or fitted MP2. The origin is in bohr, at the center
+of mass by default. With the default common gauge finite orbital bases
+leave a dependence on this point. Keep the same origin when comparing
+methods. For an origin-independent total, use [London orbitals](M3_MP2_LONDON_MAGNETIZABILITY.md).
 
 ```python
 from pyscf import gto, scf
