@@ -33,8 +33,9 @@ Ground-to-excited lines and excited pairs each record their own
   through second order. `velocity_ecp` reports its dipole contribution.
 - `'canonical'` selects the uncorrected momentum as a diagnostic.
   All three choices use identical energies and length operators.
-- With scalar ECPs an omitted path, a spin–orbit channel or a full
-  plane wave is rejected. Conventional spherical molecular vacuum
+- [Plane-wave absorption](M3_ECP_WAVE.md) uses `semiclassical=True`.
+  An omitted path or spin–orbit channel is rejected for scalar ECP
+  calculations. Conventional spherical molecular vacuum
   references are required. Tests include RHF and UHF on CPU and GPU.
   On a small UHF model the GPU4PySCF 1.8.1 iterative full response did
   not return two converged roots. The GPU test diagonalizes the full

@@ -29,8 +29,9 @@ The two prescriptions agree for the velocity dipole and the symmetric
 velocity quadrupole. They can differ for the magnetic dipole, ECD and
 the second-order intensity. Length dipoles and excitation energies are
 unchanged. This implementation covers the expansion through second order
-in photon wave vector. It excludes the full plane wave, spin–orbit ECPs,
-core reconstruction and periodic potentials. See [core windows and
+in photon wave vector. [Full plane waves](M3_ECP_WAVE.md) use the same
+current at finite wave vector. Spin–orbit ECPs, core reconstruction
+and periodic potentials remain outside scope. See [core windows and
 transient absorption](M3_ECP_TRANSIENT.md) for the same current on
 excited pairs and the explicit `ecp_path='canonical'` control.
 

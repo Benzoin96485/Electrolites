@@ -57,7 +57,7 @@ def _site(mol, aux, ids, norm, site, path, multipoles):
     return velocity, a, b
 
 
-def moments(mol, origin, path, multipoles=True):
+def moments(mol, origin, path, multipoles=True, *, record=None):
     """Matrices of integral dz, z_i dz and z_i z_j dz from ket to bra.
 
     The path runs via the ECP site or along the straight segment. The
@@ -80,6 +80,8 @@ def moments(mol, origin, path, multipoles=True):
         if multipoles:
             if c is not None:
                 a, b = c.T @ a @ c, c.T @ b @ c
+            if record is not None:
+                record(site, v, a, b)
             shift = mol.atom_coord(site)-origin
             first += a+shift[:, None, None, None]*v
             move = shift[:, None, None, None, None]*a

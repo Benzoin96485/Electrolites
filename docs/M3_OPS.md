@@ -128,6 +128,8 @@ and complex densities. This also affects
 
 For conventional scalar ECP roots, [nonlocal current moments](M3_ECP_CURRENT.md)
 are available through second order with an explicit `ecp_path`.
+[Finite-wavevector absorption](M3_ECP_WAVE.md) adds the full path
+integral with a separate projector grid.
 Both routes support real, all-electron, nonrelativistic RHF/RKS singlets
 and spin-conserving UHF/UKS roots. Use TDA or full X,Y TDHF/TDDFT
 in vacuum with spherical functions and

@@ -69,8 +69,6 @@ def test_guards():
             func(*args)
         with pytest.raises(ValueError, match='ecp_path'):
             func(*args, ecp_path='invalid')
-        with pytest.raises(NotImplementedError, match='plane-wave'):
-            func(*args, ecp_path='canonical', semiclassical=True)
 
 
 @pytest.mark.parametrize('name', ['hio_tda', 'iooh_loc0', 'iooh_loc1', 'teo_tda', 'teo_td'])

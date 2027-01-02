@@ -103,7 +103,7 @@ def compare(key, ref, gpu=False):
     origin = np.asarray(ref['origin'])
     results = {}
     for path in ('canonical', 'center', 'straight'):
-        out = ops.analyze(td, origin=origin, ecp_path=path)
+        out = ops.analyze(td, origin=origin, ecp_path=path, semiclassical=True)
         delta = {k: float(abs(out[k]-ref[k]).max()) for k in ref.keys() & out.keys() if k != 'origin'}
         delta.update(scf=float(abs(td._scf.e_tot-ref['scf'])))
         results[path] = delta
