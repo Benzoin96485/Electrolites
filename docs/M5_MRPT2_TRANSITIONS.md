@@ -21,7 +21,8 @@ The transition retains the product of both first-order corrections.
 The diagonal NEVPT2 density coincides with the [full, exactly normalized
 unrelaxed density](M4_NEVPT2_DENSITY.md). These matrix elements omit
 orbital and reference response. For CASPT2-K see its
-[separate interface](M5_CASPT2K_TRANSITIONS.md).
+[separate interface](M5_CASPT2K_TRANSITIONS.md). For global root
+indices and solver blocks see [mixed-spin roots](M5_MRPT2_SPIN_ROOTS.md).
 
 ## Example
 

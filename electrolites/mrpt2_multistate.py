@@ -159,7 +159,25 @@ class _MultiState(lib.StreamObject):
         self.options = {'conv_tol': MS_CONV_TOL, **options}
         self.spin_project = options.get('spin_project', True)
 
-    def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
+    def _references(self):
+        """Select a common sector before spin projection or CI rotations."""
+        roots, cis, e_cas = _states(self.mc, self.states)
+        self.nelecas = self.mc.nelecas
+        self._rotated_root = 0
+        if C._mixed_reference(self.mc):
+            from electrolites._nevpt2_states import root_sector
+            sectors = {root_sector(self.mc, r) for r in roots}
+            if len(sectors) != 1:
+                raise ValueError('multistate PT2 requires one common alpha/beta sector, '
+                                 'use single-state solves for mixed sectors')
+            self.nelecas = sectors.pop()
+            # A rotated vector still needs the right solver block.
+            self._rotated_root = roots[0]
+        return roots, self._project(cis), e_cas
+
+    def _single(self, cls, root=None, ci=None, fock_dm_ao=None):
+        if root is None:
+            root = self._rotated_root
         pt = cls(self.mc, nfrozen=self.nfrozen, root=root)
         pt.verbose = self.verbose
         pt.stdout = self.stdout
@@ -173,7 +191,7 @@ class _MultiState(lib.StreamObject):
         if not self.spin_project:
             return [np.asarray(c) for c in cis]
         mc = self.mc
-        return [C.spin_project(c, mc.ncas, mc.nelecas)[0] for c in cis]
+        return [C.spin_project(c, mc.ncas, self.nelecas)[0] for c in cis]
 
     def _finish(self, heff, log, label):
         self.heff_raw = heff
@@ -289,12 +307,12 @@ class MSCASPT2(_MultiState):
     def _rotate(self, cis, e_cas):
         """XMS: SA active density (AO), rotated CI vectors, <K~|H|L~>."""
         mc = self.mc
-        n, nelec, ncore = mc.ncas, mc.nelecas, mc.ncore
+        n, nelec, ncore = mc.ncas, self.nelecas, mc.ncore
         ca = mc.mo_coeff[:, ncore:ncore + n]
         dm1 = sum(fci.direct_spin1.make_rdm1(c, n, nelec) for c in cis)
         dm1 /= len(cis)
         dm_ao = ca @ dm1 @ ca.T
-        pt = C.CASPT2(mc, nfrozen=self.nfrozen)
+        pt = C.CASPT2(mc, nfrozen=self.nfrozen, root=self._rotated_root)
         pt.backend = self.options.get('backend', 'gpu')
         pt.fock_dm_ao = dm_ao
         f, _ = pt._fock(np.asarray(mc.mo_coeff), cis[0])
@@ -315,8 +333,7 @@ class MSCASPT2(_MultiState):
     def kernel(self):
         self.converged = False
         log = logger.new_logger(self)
-        roots, cis, e_cas = _states(self.mc, self.states)
-        cis = self._project(cis)
+        roots, cis, e_cas = self._references()
         m = len(roots)
         if self.h0 == 'koopmans' and (self.xms or self.msmr or
                                       self.zeta is not None):
@@ -329,7 +346,7 @@ class MSCASPT2(_MultiState):
                 raise ValueError('the MS-MR contraction is for XMS-CASPT2 '
                                  '(xms=True, no zeta)')
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
-            pt = _MSMR(self.mc, nfrozen=self.nfrozen)
+            pt = _MSMR(self.mc, nfrozen=self.nfrozen, root=self._rotated_root)
             pt.verbose = self.verbose
             pt.stdout = self.stdout
             for k, v in self.options.items():
@@ -343,7 +360,7 @@ class MSCASPT2(_MultiState):
             _, cis, h0 = self._rotate(cis, e_cas)
             w = self.xdw_weights = xdw_weights(np.diag(h0), self.zeta)
             mc = self.mc
-            n, nelec, ncore = mc.ncas, mc.nelecas, mc.ncore
+            n, nelec, ncore = mc.ncas, self.nelecas, mc.ncore
             ca = np.asarray(mc.mo_coeff)[:, ncore:ncore + n]
             dms = [ca @ fci.direct_spin1.make_rdm1(c, n, nelec) @ ca.T
                    for c in cis]
@@ -440,7 +457,7 @@ class _MSMR(C.CASPT2):
         t0 = time.perf_counter()
         tm = self.timing
         mc = self.mc
-        n, nelec = mc.ncas, mc.nelecas
+        n, nelec = mc.ncas, self.nelecas
         m = self._nstates = len(cis)
         self._prepare(None, np.asarray(cis[0]), log)
         cs = [self.ci] + [
@@ -866,8 +883,7 @@ class QDNEVPT2(_MultiState):
     def kernel(self):
         self.converged = False
         log = logger.new_logger(self)
-        roots, cis, e_cas = _states(self.mc, self.states)
-        cis = self._project(cis)
+        roots, cis, e_cas = self._references()
         m = len(roots)
         sc = self.contraction == 'sc'
         if self.contraction not in ('sc', 'fic'):

@@ -385,10 +385,13 @@ def density(pt, kind='fic', order='full', normalization='exact'):
     if pt.e_corr is None:
         pt.h_class = 'store'
         pt.kernel()
+    if not pt.converged or (hasattr(pt, '_transition_input')
+                            and pt._transition_input != pt._transition_settings()):
+        raise ValueError('run and converge kernel() with the current settings first')
     amp = amplitudes(pt, kind)
     mc, nf = pt.mc, pt.nfrozen
     nmo = pt.mo_coeff.shape[1]
-    d, nn = unrelaxed_rdm1s(pt.ci, mc.ncas, mc.nelecas, amp, mc.ncore - nf,
+    d, nn = unrelaxed_rdm1s(pt.ci, mc.ncas, pt.nelecas, amp, mc.ncore - nf,
                             nmo - mc.ncore - mc.ncas, order, normalization)
     dm = np.zeros((2, nmo, nmo))
     dm[:, range(nf), range(nf)] = 1.
