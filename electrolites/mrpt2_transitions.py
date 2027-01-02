@@ -32,14 +32,16 @@ def _model(pt, sc):
     return pt.core_orbitals, pt.sc_thresh if sc else pt._lindep()
 
 
-def _validate(pt, first, sc):
+def _validate(pt, first, sc, *, ensemble_fock=False):
     if type(pt) not in (C.CASPT2, FICNEVPT2):
         raise ValueError('use single-state CASPT2 or FICNEVPT2 results with full CAS vectors')
     if sc and type(pt) is not FICNEVPT2:
         raise ValueError("kind='sc' requires FICNEVPT2 results")
     if not pt.converged or pt._transition_settings() != getattr(pt, '_transition_input', None):
         raise ValueError('run and converge kernel() with the current settings first')
-    if pt.fock_dm_ao is not None:
+    if (pt.fock_dm_ao is not None) != ensemble_fock:
+        if ensemble_fock:
+            raise ValueError('expected rotated multistate Fock density')
         raise ValueError('transitions require the state-specific Fock density')
     if type(pt) is FICNEVPT2 and pt.coupled:
         raise ValueError('NEVPT2 has no interclass coupling, use coupled=False')

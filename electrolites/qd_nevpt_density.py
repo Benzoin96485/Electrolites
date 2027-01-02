@@ -18,6 +18,13 @@ def state_densities(qd, order='reference', *, max_memory=2000.):
     states before QD rotation. The latter three require stored H amplitudes.
     max_memory bounds an estimate of additional working storage in MB.
     """
+    roots, valid = _inputs(qd)
+    return assemble(qd, order, max_memory, roots, valid,
+                    lambda p: N._raw_amplitudes(p, qd.contraction))
+
+
+def _inputs(qd):
+    """Check the same QD model and roots for scalar and spin densities."""
     if not isinstance(qd, QDNEVPT2) or qd._single_state is not FICNEVPT2:
         raise TypeError('QDNEVPT2 with full CAS vectors is required')
     if not qd.converged:
@@ -30,5 +37,4 @@ def state_densities(qd, order='reference', *, max_memory=2000.):
         return (type(p) is FICNEVPT2 and p.core_orbitals == qd.core_orbitals
                 and p._transition_input == p._transition_settings())
 
-    return assemble(qd, order, max_memory, roots, valid,
-                    lambda p: N._raw_amplitudes(p, qd.contraction))
+    return roots, valid

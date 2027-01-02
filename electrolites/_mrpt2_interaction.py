@@ -154,13 +154,16 @@ def _states(energies, spins, label, table):
     return states
 
 
-def _table(cols, dims, xp, order):
+def _table(cols, dims, xp, order, *, raw=False):
     n, m = sum(dims.values()), len(cols)
     out = _Table(np.empty((m, m)), np.zeros((m, m, 2, 2, n, n)))
+    # Multistate mixing needs the full unnormalized numerator and metric.
+    if raw:
+        order = 'raw'
     for i, a in enumerate(cols):
         for j in range(i+1):
             ov, g = spin._checked_pair(dims, xp, a, cols[j], order)
-            if abs(ov-float(i == j)) > _TOL:
+            if not raw and abs(ov-float(i == j)) > _TOL:
                 raise ValueError('state interaction requires orthogonal normalized PT2 columns')
             out.overlaps[i, j] = out.overlaps[j, i] = ov
             out.blocks[i, j] = g

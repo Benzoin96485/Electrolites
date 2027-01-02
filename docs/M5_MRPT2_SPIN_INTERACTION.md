@@ -28,6 +28,9 @@ response = so.magnetic_response(298., field=(.4, -.27, .35))
 print(response.susceptibility_cm3_mol)
 ```
 
+For an effective Hamiltonian with multiple roots per spin, see
+[Hermitian multistate spin tensors](M5_MULTISTATE_PT2_SPIN.md).
+
 ## Definitions and checks
 
 * Pass one or more converged CASPT2, CASPT2-K or FICNEVPT2 results

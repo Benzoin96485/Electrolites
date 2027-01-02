@@ -63,10 +63,16 @@ def _column(child, nf, eri, dm, model, options):
         d[a, a] = dm
         f = r.h1+np.einsum('pqrs,rs->pq', r.eri, d)-.5*np.einsum('prsq,rs->pq', r.eri, d)
         r.fock, r.e0_fock = f, np.vdot(r.dm1, f)
-        if options.get('ipea'):
-            if options.get('ipea_density') == 'fock':
+        # Omitting duplicate B/F pairs gives a nonorthogonal raw
+        # transformation under orbital rotations. With a nonzero metric
+        # cutoff even unshifted SVD projections can therefore depend on
+        # the axes used before truncation.
+        if options.get('ipea') or options.get('canonical_active', True):
+            if options.get('ipea') and options.get('ipea_density') == 'fock':
                 r.dm1 = d
             v = _axes(r, child, options)
+            if not options.get('ipea'):
+                v[a, a] = np.linalg.eigh(f[a, a])[1]
             u = block_diag(np.eye(nf), v)
             rot = copy(child)
             rot.mo_coeff = child.mo_coeff @ u
@@ -81,7 +87,7 @@ def _column(child, nf, eri, dm, model, options):
     return total, _embed(t, u, tuple(k+nf for k in r.nelec), nf)
 
 
-def _solve(pt, model, options):
+def _vectors(pt, model, options):
     mc = pt.mc
     eri = native._integrals(mc)
     refs = [reference(mc, dict(root=j, nfrozen=0), eri)[0] for j in range(len(mc.ci))]
@@ -107,7 +113,12 @@ def _solve(pt, model, options):
     if np.min(np.diff(e)) < 1.e-7:
         raise ArithmeticError('control requires isolated mixed roots')
     v *= np.sign(np.einsum('ij,ij->j', v, pt.si))
-    return h, e, y @ y.T, _all_orders(z, y, v, mc.mo_coeff, refs[0].nelec)
+    return h, z, y, e, v, refs[0].nelec
+
+
+def _solve(pt, model, options):
+    h, z, y, e, v, ne = _vectors(pt, model, options)
+    return h, e, y @ y.T, _all_orders(z, y, v, pt.mc.mo_coeff, ne)
 
 
 def check(name, model, options, *, fitted=False, backend='cpu'):
