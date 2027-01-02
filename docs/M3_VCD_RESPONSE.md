@@ -3,9 +3,11 @@
 The [VCD driver](M3_VCD.md) accepts a real, converged, conventional RHF/RKS
 or UHF/UKS molecular reference. The same interface handles a long-range
 hybrid, a kinetic-energy meta-GGA and an equilibrium C-PCM surface. Use a
-field-free all-electron Hamiltonian without density fitting, a density
-Laplacian or nonlocal correlation. The magnetic and vibrational calculations
-use the same reference orbitals.
+field-free Hamiltonian without density fitting, a density Laplacian or
+nonlocal correlation. The magnetic and vibrational calculations use the
+same reference orbitals. [Valence VCD with scalar ECPs](M3_VCD_ECP.md)
+requires an explicit magnetic path. The point-potential surface remains
+restricted to all-electron systems.
 
 ```python
 from pyscf import dft, gto

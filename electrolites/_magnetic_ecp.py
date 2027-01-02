@@ -92,16 +92,20 @@ def _phase(origins, center):
 
 
 def derivatives(mol, dm, path):
-    """Return the imaginary coefficient of V' and the real trace Tr[D V'']."""
+    """Return the imaginary coefficient of V' and the real trace Tr[D V''].
+
+    For a first-order response pass dm=None to skip the curvature and
+    the extra set of twice-raised shells. The second result is then None.
+    """
     check(mol, path)
-    aux, ids, norm = _raised(mol)
+    aux, ids, norm = _raised(mol, 1 if dm is None else 2)
     c = None if mol.cart else mol.cart2sph_coeff()
-    if c is not None:
+    if c is not None and dm is not None:
         dm = c @ dm @ c.T
     ao = mol.ao_loc_nr(cart=True)
     origins = np.repeat(np.array([mol.bas_coord(i) for i in range(mol.nbas)]),
                         np.diff(ao), axis=0)
-    first = np.zeros((3, *dm.shape))
+    first = np.zeros((3, ao[-1], ao[-1]))
     second = np.zeros((3, 3))
     atoms = mol._ecpbas[:, gto.ATOM_OF]
     for site in ([None] if path == 'straight' else np.unique(atoms)):
@@ -118,10 +122,13 @@ def derivatives(mol, dm, path):
         for x, terms in enumerate(phase):
             for p, q, factor in terms:
                 first[x] += .5*factor*moment(p, q)
+                if dm is None:
+                    continue
                 density = dm.T*factor
                 for y in range(x+1):
                     for i, j, coefficient in phase[y]:
                         second[x, y] -= .25*np.sum(density*coefficient*moment(p+i, q+j))
     if c is not None:
         first = c.T @ first @ c
-    return .5*(first-first.swapaxes(1, 2)), second+np.tril(second, -1).T
+    curvature = None if dm is None else second+np.tril(second, -1).T
+    return .5*(first-first.swapaxes(1, 2)), curvature
