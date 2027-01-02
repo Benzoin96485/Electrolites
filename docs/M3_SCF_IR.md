@@ -115,3 +115,61 @@ On the A100 NH₂ case, tightening that legacy setting from $10^{-6}$ to
 $10^{-10}$ reduced the APT difference from $8.52\times10^{-6}$ to
 $4.23\times10^{-9}\,e$ and the intensity difference from 0.00128 to
 $2.23\times10^{-6}$ km/mol. The legacy defaults are unchanged.
+
+## Scalar ECPs and partial isotope substitution
+
+`ir` and `ir_tensors` also accept direct scalar molecular ECP references
+in vacuum and equilibrium Gaussian C-PCM. They differentiate the same
+contracted potential in the first and second nuclear orders as
+[VCD](M3_VCD.md). The APT and dipole use the **effective ionic charges**
+and the valence density. Both magnetic paths give the same APT within
+the response tolerance. IR takes no `ecp_path`, does no London integral
+work and makes no assumption about a nonlocal operator in a magnetic field.
+The device route uses host ECP integral derivatives, including in fixed-grid
+meta-GGA RKS. Use orbital angular momentum through g and ECP channels
+through h. Spin-orbit channels, other solvent models, density fitting and
+pseudopotentials outside this scalar ECP model are excluded.
+
+```sh
+python -m benchmarks.scf_ir_ecp
+python -m benchmarks.scf_ir_ecp --orca teoh mirror ion iooh tete
+```
+
+The first command includes a local-only potential and full LANL2DZ Na
+with H or HF ligands. It compares the projected APT to reconverged
+dipoles and the Hessian curvature to total energies at ±0.002 and
+±0.001 bohr. The largest deviations over nine cases were
+$4.01\times10^{-8}\,e$ and $7.97\times10^{-8}\,E_h/a_0^2$ on the CPU.
+The coarse 25 × 74 PBE grid gave a rotational residual of 0.184 a.u.
+Use converged grids for spectroscopy. The second command uses the five
+archived Te and I RHF/UHF def2-SVP controls from ORCA 7.0.0 with a
+28-electron core. The APT errors stayed below $1.26\times10^{-7}\,e$.
+With the archived and analytic Hessians the respective frequency errors
+were below 0.000211 and 0.000214 cm⁻¹ and the intensity errors below
+0.000021 and 0.000362 km/mol.
+
+**Mass lookup.** Vibrational masses always refer to the nucleus of
+the original element. In PySCF 2.13 `mol.atom_mass_list(isotope_avg=True)`
+with any `mol.nucprop` entries uses the effective charge as a table index
+for unspecified sites. With empty `nucprop` it instead uses element names.
+The legacy `ir_uks` projector used the charge index even when `nucprop`
+was empty.
+
+The first row of `benchmarks.scf_ir_ecp` reproduces this with NaH₂⁺,
+RHF, LANL2DZ on Na (10-electron core), 6-31G on H and
+`mol.nucprop = {2: {"mass": 2.0141}}`. The coordinates in Å are
+Na (0.14, −0.19, 0.11), H (−0.30, 0.12, 2.00), H (0.40, −0.20, 2.10).
+The raw table then assigns 1.008 amu to sodium instead of 22.98976928.
+Holding the Cartesian Hessian and APT fixed, that changes the largest
+absolute frequency and intensity differences to 404.18 cm⁻¹ and
+604.12 km/mol. This is a diagnostic geometry, not a predicted spectrum.
+
+Both the `vibrations` mode projector and `ir_uks._modes` now use an
+element-based ECP lookup on a private copy. The resulting frequencies
+and intensities match explicitly supplied masses [22.98976928, 2.0141,
+1.008] exactly in this test. An explicit `mass` vector still takes
+precedence. Site and symbol isotope overrides retain PySCF precedence,
+ghost sites retain their mass semantics, and `vibrations` still requires
+positive masses. The correction is local to callers of
+`electrolites._nuclear_mass.atom_mass_list`. It leaves the original
+molecule, electronic charges and upstream routines unchanged.

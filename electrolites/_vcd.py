@@ -210,7 +210,21 @@ def _perturbations(driver, mf, exchange, xp, native, moving):
             raise NotImplementedError('GPU backend lacks grid response')
         driver.grid_response = True
     if (xp is not np and kind == 'MGGA' and mf.mo_occ.ndim == 1 and not moving):
-        from ._mgga_h1 import make_h1
+        from ._mgga_h1 import fixed_grid, make_h1
+        if len(mf.mol._ecpbas):
+            # fixed_grid builds the core directly, bypassing the Hessian
+            # mixin. Keep the contracted scalar derivative in this branch.
+            from pyscf import lib
+            from ._scalar_ecp import _without_ecp, ecp_derivative_generator
+            bare = lib.view(mf, type(mf))
+            bare.mol = _without_ecp(mf.mol)
+            h1 = fixed_grid(bare, exchange)
+            ecp = ecp_derivative_generator(mf.mol)
+            c = mf.mo_coeff
+            o = c[:, mf.mo_occ > 0]
+            for i in range(mf.mol.natm):
+                h1[i] += c.T @ xp.asarray(ecp(i)) @ o
+            return h1, None
         return make_h1(driver, mf, exchange), None
     h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
     if not moving or xp is not np:
@@ -276,12 +290,14 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
 
     bare, pcm = _solvent_reference(mf)
     vcd = task == 'vcd'
-    if ecp_path is None and len(bare.mol._ecpbas):
-        if not vcd:
+    ecp = bool(len(bare.mol._ecpbas))
+    if ecp:
+        if vcd and ecp_path is None:
+            raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
+        if task == 'hessian':
             raise NotImplementedError('requires an all-electron reference')
-        raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
     xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path,
-                              allow_df=ecp_path is None)
+                              allow_df=not ecp, scalar_ecp=ecp and not vcd)
     if tau not in ('dobson', 'ms', 'gi'):
         raise ValueError('tau must be dobson, ms or gi')
     if tau != 'dobson' and exchange[-1] != 'MGGA':
@@ -303,7 +319,7 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
     rij = fitted and (getattr(obj, 'only_dfj', False) or pure_uks)
     core = core_only(obj)
     direct = obj.undo_df() if fitted and (rij or core) else obj
-    driver = direct.Hessian() if ecp_path is None else _ecp_driver(obj, xp)
+    driver = _ecp_driver(obj, xp) if ecp else direct.Hessian()
     with _origin(obj.mol):
         if core:
             if xp is not np:

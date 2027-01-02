@@ -42,7 +42,8 @@ def _inputs(mol, hessian, mass):
     if asymmetry > max(1e-7, 1e-4*abs(h).max()):
         raise ValueError(f'Hessian must be symmetric (max difference {asymmetry:.3g})')
     if mass is None:
-        mass = mol.atom_mass_list(isotope_avg=True)
+        from ._nuclear_mass import atom_mass_list
+        mass = atom_mass_list(mol)
     mass = _real(mass, 'mass')
     if mass.shape != (n,) or np.any(mass <= 0):
         raise ValueError('expected one positive mass per atom')
@@ -161,9 +162,11 @@ def ir(mf, hessian=None, *, mass=None, cutoff=0., tol=1.e-10, max_cycle=80,
 
     Direct, RI-J and RI-JK SCF support vacuum and equilibrium Gaussian
     C-PCM, COSMO, IEF-PCM or SS(V)PE. Point-solute C-PCM requires direct
-    SCF. Use all-electron molecules and set small_rho_cutoff=0 before
-    GPU KS calculations with moving grids. Set grid_response=False to
-    keep the DFT quadrature fixed. Induced surface dipoles are excluded.
+    SCF. Scalar molecular ECPs require direct vacuum or Gaussian C-PCM.
+    Their dipoles and derivatives use effective ionic charges and valence
+    electrons. Set small_rho_cutoff=0 before GPU KS calculations with
+    moving grids. Set grid_response=False to keep the DFT quadrature
+    fixed. Induced surface dipoles are excluded.
 
     By default the relaxed nuclear response gives both apt and hessian.
     Supply a compatible Hessian for an electric-adjoint calculation with
