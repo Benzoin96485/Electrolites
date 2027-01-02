@@ -173,3 +173,67 @@ ghost sites retain their mass semantics, and `vibrations` still requires
 positive masses. The correction is local to callers of
 `electrolites._nuclear_mass.atom_mass_list`. It leaves the original
 molecule, electronic charges and upstream routines unchanged.
+
+## Two-electron meta-GGA response
+
+An RKS determinant with one real occupied spatial orbital has
+$\tau=|\nabla\rho|^2/(8\rho)$ where the density is positive. At that
+boundary the virtual block of the last SCF Fock matrix can differ from
+a fresh build at the returned orbitals, even when the density and
+occupied gradient have converged. This was observed for TPSS correlation,
+including TPSSh. The response kernel is built at the returned orbitals.
+Combining that kernel with the previous virtual energies can affect
+both electric and nuclear derivatives.
+
+For an integer two-electron RKS meta-GGA only, the shared SCF IR,
+VCD and nuclear Hessian driver checks
+
+$$
+  \delta=\max\left| C_v^T F[D] C_v -
+    \mathrm{diag}(\epsilon_v)\right|.
+$$
+
+It uses the converged density and the same solved PCM potential when
+present. If $\delta>10^{-10}$ hartree, it diagonalizes the symmetric
+virtual block on a private copy before building the perturbations.
+This leaves the occupied state, its density and the caller's orbital
+arrays unchanged. There is no division by gaps between virtual levels.
+Both the input and updated occupied-to-virtual gaps must be positive
+and finite. Other electronic references incur no Fock rebuild here.
+This check applies to the three vibrational routes above. It does not
+modify the SCF solver or the global XC implementation.
+
+```sh
+python -m benchmarks.two_electron_tpss
+python -m benchmarks.two_electron_tpss --case na --axes
+python -m benchmarks.two_electron_tpss --case na --dense
+python -m benchmarks.two_electron_tpss --case na --step .001
+python -m benchmarks.two_electron_tpss --case na --gpu
+```
+
+The control bypasses just the virtual-block update. Both spectra
+use the same converged determinant. The reference consists of four
+independent SCF energies and dipoles for each displacement direction,
+without response equations. Selected maximum absolute errors at steps
+±0.002 and ±0.001 bohr, 25 × 74 grid, are
+
+| System | δ, hartree | Original Δ APT, e | Updated Δ APT, e | Original Δ curvature, hartree/bohr² | Updated Δ curvature |
+|---|---:|---:|---:|---:|---:|
+| NaH₂⁺ TPSSh, C-PCM | 0.01077 | 7.67e−5 | 5.32e−10 | 6.12e−6 | 4.39e−9 |
+| Same, all nine coordinate directions | 0.01077 | 3.65e−4 | 5.06e−10 | 2.01e−5 | 4.49e−9 |
+| Same, A100 directional check | 0.00412 | 2.79e−5 | 5.43e−10 | 1.72e−6 | 4.38e−9 |
+| H₃⁺ TPSSh, C-PCM | 0.00373 | 6.98e−5 | 1.18e−10 | 8.94e−6 | 3.86e−10 |
+| H₃⁺ TPSSh, RI-J vacuum | 0.00844 | 2.59e−4 | 9.58e−11 | 7.43e−7 | 1.37e−9 |
+| H₃⁺ TPSSh, RI-JK IEF-PCM | 0.00241 | 4.70e−5 | 1.69e−10 | 3.99e−6 | 1.78e−9 |
+| NaH₂⁺ TPSS correlation alone, C-PCM | 0.00193 | 2.05e−5 | 2.11e−10 | 3.96e−7 | 5.20e−11 |
+
+For the first row the original signed dipole derivative errors along
+x, y and z were $(7.67,-3.09,0.125)\times10^{-5}\,e$. Halving the
+step left the maximum at $7.67\times10^{-5}\,e$. On a 60 × 302 grid
+the error changed from $2.26\times10^{-5}$ to $2.73\times10^{-11}\,e$
+upon updating the block. TPSS exchange alone, r²SCAN, PBE0 and a
+four-electron NaH₂⁻ TPSSh control all agreed within
+$6\times10^{-9}\,e$ already. The all-electron H₃⁺ case and the
+vacuum calculation rule out the ECP and the dielectric as necessary
+conditions. These tests measure consistency with the chosen discrete
+energy and dipole. They do not establish convergence in basis or grid.
