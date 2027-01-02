@@ -73,7 +73,8 @@ class LocalDLPNO(RefDLPNO):
 
     def setup(self):
         t = time.perf_counter()
-        mf = validate_reference(self)
+        # A field inside the core Hamiltonian (solvent_corr.in_field) is fine for the energy.
+        mf = validate_reference(self, solvent=getattr(self.mf, 'with_solvent', None) is None)
         mol, opt = self.mol, self.opt
         s = np.asarray(mf.get_ovlp())
         c, occ = np.asarray(mf.mo_coeff), np.asarray(mf.mo_occ)

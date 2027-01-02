@@ -4,6 +4,7 @@ from copy import copy
 import numpy as np
 
 from .open_adjoint import FixedPNOAdjoint, OpenAdjoint
+from .orbital_response import has_reaction_field
 from .reference_cpu import stationary_boys
 from .setup import asnumpy
 
@@ -12,8 +13,9 @@ def _validate(mf, localizer):
     mol = mf.mol
     if not mf.converged:
         raise RuntimeError('A converged ROHF or UHF reference is required')
-    if (hasattr(mf, 'xc') or mol.ecp or getattr(mf, 'with_x2c', None)
-            or getattr(mf, 'with_solvent', None) or hasattr(mol, 'pbc_intor')):
+    if has_reaction_field(mf):
+        raise NotImplementedError('Open-shell response has no solvent terms')
+    if (hasattr(mf, 'xc') or mol.ecp or getattr(mf, 'with_x2c', None) or hasattr(mol, 'pbc_intor')):
         raise NotImplementedError('Open-shell response requires nonrelativistic '
                                   'all-electron molecular HF in vacuum')
     if localizer.lower() not in ('boys', 'fb', 'boys_checked'):

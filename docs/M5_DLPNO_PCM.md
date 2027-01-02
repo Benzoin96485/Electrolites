@@ -80,7 +80,8 @@ subject (see Sources) and do not claim that it makes the same choice.
 | CPU and GPU, open shell | $h+V[D_0]$ of the same object and new $J$, $K$ |
 
 `mf.DLPNO_CCSD_T` of a solvated RHF is the `pte` scheme. For a solvated ROHF or UHF it raises an
-error, because the open-shell drivers rebuild the Fock matrices without the field.
+error, because the open-shell drivers rebuild the Fock matrices without the field. The gas-phase
+gradient methods of all these objects raise an error for a solvated reference.
 
 The host object is built anew, because converting a GPU4PySCF solvent object can lose the field.
 
@@ -150,7 +151,8 @@ singles terms in µEh, this work / ORCA:
 
 ## Limits
 
-* Energies only: no densities or gradients. Local STEOM and EOM use these amplitudes in
+* Densities, dipole moments and gradients of closed shells are in
+  [M5_DLPNO_PCM_GRAD](M5_DLPNO_PCM_GRAD.md). Open shells have energies only. Local STEOM and EOM use these amplitudes in
   [M3_LOCAL_EXCITED_PCM](M3_LOCAL_EXCITED_PCM.md). `pted` raises an error.
 * References: converged molecular RHF, high-spin ROHF or UHF with real orbitals and integer occupations.
   KS, GHF, X2C, QM/MM, periodic systems, fragments and frozen solvent fields are refused.

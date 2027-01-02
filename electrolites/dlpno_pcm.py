@@ -65,6 +65,7 @@ def _reference(mf):
     new.verbose, new.stdout, new.max_memory = mf.verbose, mf.stdout, mf.max_memory
     new.get_hcore = lambda *args: h
     new.energy_nuc = lambda *args: e_nuc
+    new.reaction_field = field           # the gas-phase response code refuses this object
     return new, field, constant
 
 
@@ -159,29 +160,37 @@ class _Closed(rc.CPUDLPNO):
         vars(rc._setup), Orbitals=partial(rc.orbitals, ensure_minimum=True))))
 
 
+def add_potential(solver, w, v):
+    """Add the T1-dressed potential v = w.blocks(T1) to the dressed Fock blocks.
+
+    Also used on the graph of the adjoint (dlpno_pcm_grad.py), where the arrays
+    are differentiable and the occupied block can be sparse.
+    """
+    pl = solver.pl
+    solver.Fkj = (solver.Fkj.plus(v[0]) if hasattr(solver.Fkj, 'plus') else solver.Fkj+v[0])
+    for p, (i, j) in enumerate(pl.pairs):
+        solver.Fkc[p] = solver.Fkc[p]+w.virtual(v, p, 0, [i])[0][0]
+        if i > j or not solver.strong[p]:
+            continue
+        lm, tn = solver.lmos[p], solver.T_n[p]
+        ov, vv = w.virtual(v, p, 0, lm)
+        dressed = vv-tn.T @ ov
+        solver.Fab[p] = solver.Fab[p]+dressed
+        if i == j:
+            t = solver.T1[i]
+            solver.Fai[i] = (solver.Fai[i]+ov[solver.lmo_pos[p][i]]+dressed @ t
+                             - tn.T @ v[0][lm, i])
+            for k in lm:
+                solver.Fkj[k, i] += ov[solver.lmo_pos[p][k]] @ t
+
+
 class HostClosed(_Solvated, _Closed):
 
     def _t1_fock(self):
         """Add the T1-dressed singles potential to every dressed Fock block."""
         super()._t1_fock()
-        if not self.coupling.scale:
-            return
-        pl, w = self.pl, self.coupling
-        v = w.blocks(self.T1)
-        self.Fkj += v[0]
-        for p, (i, j) in enumerate(pl.pairs):
-            self.Fkc[p] += w.virtual(v, p, 0, [i])[0][0]
-            if i > j or not self.strong[p]:
-                continue
-            lm, tn = self.lmos[p], self.T_n[p]
-            ov, vv = w.virtual(v, p, 0, lm)
-            dressed = vv-tn.T @ ov
-            self.Fab[p] += dressed
-            if i == j:
-                t = self.T1[i]
-                self.Fai[i] += ov[self.lmo_pos[p][i]]+dressed @ t-tn.T @ v[0][lm, i]
-                for k in lm:
-                    self.Fkj[k, i] += ov[self.lmo_pos[p][k]] @ t
+        if self.coupling.scale:
+            add_potential(self, self.coupling, self.coupling.blocks(self.T1))
 
 
 class HostOpen(_Solvated, rc.CPUUDLPNO):
