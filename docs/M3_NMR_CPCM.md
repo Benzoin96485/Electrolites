@@ -1,4 +1,4 @@
-# NMR at equilibrium in C-PCM
+# NMR at equilibrium in PCM
 
 Use the same `nmr` functions as in [vacuum](M3_NMR.md). Converge the
 solvent SCF first. All quantities refer to the chosen cavity, geometry and
@@ -23,7 +23,11 @@ j = nmr.spin_spin(mf, [(0, 1)])
 ```
 
 For Gaussian surface charges use `mf = base.PCM()` and
-`mf.with_solvent.set(lebedev_order=17, eps=80.151)` before `run`.
+`mf.with_solvent.set(method="IEF-PCM", lebedev_order=17, eps=80.151)`
+before `run`. Gaussian sampling supports C-PCM, COSMO, IEF-PCM and
+SS(V)PE on CPU or GPU. Choose C-PCM for the point-solute option. See
+[magnetic response in Gaussian PCM](M3_MAGNETIC_DIELECTRICS.md)
+for the symmetrized dielectric operator and finite-field checks.
 Both discretizations use the stationary ground-state charges.
 [RI-J and RI-JK shielding](M3_NMR.md#fitted-and-finite-moment-shieldings)
 and its orbital decompositions support Gaussian surface charges.

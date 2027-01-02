@@ -430,7 +430,8 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
     a projected electric dipole derivative including point charges. The
     optional PCM response describes the polarization of the solute. It
     does not add surface charges to the electron profile. In vacuum, scalar
-    ECPs give valence profiles with effective ionic charges.
+    ECPs give valence profiles with effective ionic charges. Fitted
+    references retain their choice of RI-J or RI-JK derivatives.
     """
     mol = mf.mol
     v = _modes(mol, directions)
@@ -446,22 +447,23 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
 
     from . import _efg_hfc_grad as nuclear
     from ._nuclear_response import _origin
-    from ._polar_response import _one_electron
+    from ._polar_response import _bare_hf_response
 
     pcm = getattr(mf, 'with_solvent', None)
     if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
         raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
     bare = mf if pcm is None else mf.undo_solvent()
-    single = pcm is None and _one_electron(bare)
+    rij = getattr(bare, 'only_dfj', False)
+    if rij and getattr(bare, 'with_df', None) is None:
+        raise NotImplementedError('RI-J requires a fitted SCF reference')
+    single = _bare_hf_response(mf)
     xp = nuclear._reference(bare, tol, max_cycle, allow_single=single, allow_ecp=True)
     mol = mf.mol
     if mol.has_ecp_soc() or (pcm is not None and mol.has_ecp()):
         raise NotImplementedError('ECP displacement requires a scalar potential in vacuum')
     if (hasattr(mf, 'field_components')
-            or not np.isin(mol._atm[:, NUC_MOD_OF], (NUC_POINT, NUC_ECP)).all()
-            or getattr(mf, 'only_dfj', False)):
-        raise NotImplementedError('requires point nuclei or scalar ECPs, no applied field '
-                                  'and consistent J/K')
+            or not np.isin(mol._atm[:, NUC_MOD_OF], (NUC_POINT, NUC_ECP)).all()):
+        raise NotImplementedError('requires point nuclei or scalar ECPs and no applied field')
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
     if kind not in ('HF', 'LDA', 'GGA', 'MGGA'):
         raise NotImplementedError('unsupported exchange-correlation functional')
@@ -472,6 +474,9 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
     axes, weights = nuclear._directions(v, mol.natm)
     obj = mf.copy() if pcm is None else nuclear._equilibrium_pcm(mf, bare, xp)
     obj.chkfile = None
+    if getattr(obj, 'with_df', None) is not None:
+        from ._rij_hessian import copy_fit
+        copy_fit(obj, xp)
     dm = xp.asarray(obj.make_rdm1()).reshape(-1, mol.nao, mol.nao)
     factors = ({'total': (1.,), 'alpha': (.5,), 'beta': (.5,), 'spin': (0.,)}
                if len(dm) == 1 else

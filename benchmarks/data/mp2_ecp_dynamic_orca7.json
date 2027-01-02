@@ -1,0 +1,308 @@
+{
+  "program": "ORCA 7.0.0",
+  "runs": {
+    "hi-hf0": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "alpha_au": [
+        [
+          16.904743954,
+          -0.041686688,
+          0.74545607
+        ],
+        [
+          -0.041686688,
+          16.886995,
+          -0.603464437
+        ],
+        [
+          0.74545607,
+          -0.603464437,
+          27.644612688
+        ]
+      ],
+      "energy": -297.231482599156,
+      "nelectron": 26
+    },
+    "hi-hfr": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "alpha_au": [
+        [
+          17.141634811,
+          -0.043802078,
+          0.783284218
+        ],
+        [
+          -0.043802078,
+          17.122985187,
+          -0.634087224
+        ],
+        [
+          0.783284218,
+          -0.634087224,
+          28.426497901
+        ]
+      ],
+      "energy": -297.231482599156,
+      "nelectron": 26
+    },
+    "hi-hfi": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "alpha_au": [
+        [
+          16.676732013,
+          -0.039737431,
+          0.710598761
+        ],
+        [
+          -0.039737431,
+          16.659812995,
+          -0.575246616
+        ],
+        [
+          0.710598761,
+          -0.575246616,
+          26.914407609
+        ]
+      ],
+      "energy": -297.231482599156,
+      "nelectron": 26
+    },
+    "hi-mp0": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "alpha_au": [
+        [
+          16.497966313,
+          -0.040457012,
+          0.723466564
+        ],
+        [
+          -0.040457012,
+          16.480740918,
+          -0.585663409
+        ],
+        [
+          0.723466564,
+          -0.585663409,
+          26.921029781
+        ]
+      ],
+      "energy": -297.37489824343,
+      "nelectron": 26,
+      "dipole": [
+        0.01867081019533043,
+        -0.015114465399023919,
+        0.2702822046506066
+      ]
+    },
+    "hi-mpr": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "hi-mpi": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "rbh-hf0": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          37.751697334,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          37.751697334,
+          -0.0
+        ],
+        [
+          0.0,
+          -0.0,
+          57.745682576
+        ]
+      ],
+      "energy": -24.326647752849,
+      "nelectron": 10
+    },
+    "rbh-hfr": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          48.524927335,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          48.524927335,
+          -0.0
+        ],
+        [
+          0.0,
+          -0.0,
+          81.879431389
+        ]
+      ],
+      "energy": -24.326647752849,
+      "nelectron": 10
+    },
+    "rbh-hfi": {
+      "input": "! RHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          31.678103502,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          31.678103502,
+          -0.0
+        ],
+        [
+          0.0,
+          -0.0,
+          46.7860122
+        ]
+      ],
+      "energy": -24.326647752849,
+      "nelectron": 10
+    },
+    "rbh-mp0": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          46.259940543,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          46.259940543,
+          -0.0
+        ],
+        [
+          0.0,
+          -0.0,
+          81.38385778
+        ]
+      ],
+      "energy": -24.397196732337,
+      "nelectron": 10,
+      "dipole": [
+        0.0,
+        0.0,
+        -3.379571385838167
+      ]
+    },
+    "rbh-mpr": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "rbh-mpi": {
+      "input": "! RHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "rbh_cat-hf0": {
+      "input": "! UHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          9.30105348,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          9.30105348,
+          0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          11.820376126
+        ]
+      ],
+      "energy": -24.150896132671,
+      "nelectron": 9
+    },
+    "rbh_cat-hfr": {
+      "input": "! UHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          9.383859972,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          9.383859972,
+          0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          11.96279839
+        ]
+      ],
+      "energy": -24.150896132671,
+      "nelectron": 9
+    },
+    "rbh_cat-hfi": {
+      "input": "! UHF def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          9.220361237,
+          -0.0,
+          -0.0
+        ],
+        [
+          -0.0,
+          9.220361237,
+          0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          11.682719079
+        ]
+      ],
+      "energy": -24.150896132671,
+      "nelectron": 9
+    },
+    "rbh_cat-mp0": {
+      "input": "! UHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "alpha_au": [
+        [
+          9.648796167,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          9.648796167,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          12.315657463
+        ]
+      ],
+      "energy": -24.197160897857,
+      "nelectron": 9,
+      "dipole": [
+        0.0,
+        0.0,
+        0.06327006980142436
+      ]
+    },
+    "rbh_cat-mpr": {
+      "input": "! UHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_r 0.08 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "rbh_cat-mpi": {
+      "input": "! UHF RI-MP2 NoFrozenCore def2-SVP/C def2-SVP NoRI NoCOSX ExtremeSCF NoSOSCF NoSym NoAutoStart Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n%elprop Polar true Origin 0,0,0 Tol 1e-10 Freq_i 0.08 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    }
+  }
+}

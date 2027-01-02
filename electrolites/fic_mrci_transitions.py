@@ -18,11 +18,16 @@ from electrolites.nonorthogonal import _same_basis
 __all__ = ['Transition', 'transition', 'state_interaction']
 
 
-def _counts(r):
+def _validate_ci(r, first):
     if not isinstance(r, FICResult) or r.method not in ('mrci', 'ddci3'):
         raise ValueError('use FIC-MRCI or FIC-DDCI3 results')
     if not r.converged or not r.residual <= 1.e-6:
         raise ValueError('converge the FIC amplitudes to a residual of 1.e-6 or smaller')
+    if first is not None and r.method != first.method:
+        raise ValueError('state interaction requires one CI method')
+
+
+def _counts(r):
     data = r._space.data
     nc = r.nfrozen+data.dims['c']
     return tuple(int(ne)+nc for ne in data.string.sp.nelec)
@@ -49,6 +54,11 @@ def _vector(r, ne, u):
     rows = xp.stack((xp.zeros_like(r._x), r._x))
     psi = det._determinants(r, rows, None)[0]
     ci = np.sqrt(r.c0)*psi.sum(0)
+    return _restore(xp, ci, ne, f, u)
+
+
+def _restore(xp, ci, ne, f, u):
+    """Embed frozen pairs and rotate a normalized correlated determinant vector."""
     n = len(u)
     shape = tuple(comb(n-f, k-f) for k in ne)
     if f:
@@ -69,45 +79,70 @@ def _vector(r, ne, u):
 
 
 def _common_hamiltonian(a, b, u):
-    """The supplied SOC joins eigenstates of a common spin-free model."""
+    """The supplied SOC joins states computed for a common spin-free Hamiltonian."""
     f = a.nfrozen
-    if a.method != b.method or b.nfrozen != f or np.max(abs(u[:f, f:]), initial=0.) > 1.e-9:
-        raise ValueError('state interaction requires one CI method and a common frozen subspace')
+    if b.nfrozen != f or np.max(abs(u[:f, f:]), initial=0.) > 1.e-9:
+        raise ValueError('state interaction requires a common frozen subspace')
     v = u[f:, f:]
     da, db = a._space.data, b._space.data
-    h = v @ host(db.tensors['h1']) @ v.T
-    g = np.einsum('ip,jq,kr,ls,pqrs->ijkl', v, v, v, v, host(db.eri), optimize=True)
-    if (not np.allclose(h, host(da.tensors['h1']), atol=1.e-8, rtol=0.)
-            or not np.allclose(g, host(da.eri), atol=1.e-8, rtol=0.)
-            or abs((a.e_ref-a._projected_ref)-(b.e_ref-b._projected_ref)) > 1.e-8):
+    _check_integrals(v, (da.tensors['h1'], da.eri, a.e_ref-a._projected_ref),
+                     (db.tensors['h1'], db.eri, b.e_ref-b._projected_ref))
+
+
+def _check_integrals(v, bra, ket):
+    """Compare frozen-dressed Hamiltonians, including the constant term."""
+    ha, ga, ea = bra
+    hb, gb, eb = ket
+    h = v @ host(hb) @ v.T
+    g = np.einsum('ip,jq,kr,ls,pqrs->ijkl', v, v, v, v, host(gb), optimize=True)
+    if (not np.allclose(h, host(ha), atol=1.e-8, rtol=0.)
+            or not np.allclose(g, host(ga), atol=1.e-8, rtol=0.)
+            or not abs(ea-eb) <= 1.e-8):
         raise ValueError('state interaction requires a common spin-free Hamiltonian')
 
 
-def _vectors(results, max_memory, *, interaction=False):
+def _vectors(results, max_memory, *, interaction=False, validate=_validate_ci):
     """Return the states in the first MO frame, with the energy array backend."""
     if not results:
         raise ValueError('at least one FIC result is required')
     if not np.isfinite(max_memory) or max_memory <= 0.:
         raise ValueError('max_memory must be positive and finite')
-    numbers = [_counts(r) for r in results]
     first = results[0]
-    mol, c = first._mol, first.mo_coeff
-    xp, n = first._space.data.xp, c.shape[1]
+    for r in results:
+        validate(r, first if interaction else None)
+    numbers = [_counts(r) for r in results]
+    orbitals = [(r._mol, r.mo_coeff, r._space.data.xp) for r in results]
+    rotations, available = _frames(orbitals, numbers, max_memory, interaction)
+    for r in results:
+        det._check_size(r, available, pairs=False, nstates=2)
+    states = []
+    for r, ne, u in zip(results, numbers, rotations):
+        if interaction and r is not first:
+            _common_hamiltonian(first, r, u)
+        ci = states[0][0] if states and r is first else _vector(r, ne, u)
+        states.append((ci, ne))
+    return states
+
+
+def _frames(orbitals, numbers, max_memory, interaction):
+    """Common MO frame and remaining memory after exterior-power workspaces."""
+    mol, c, xp = orbitals[0]
+    n = c.shape[1]
     if n >= 64:
         raise NotImplementedError('FIC transitions require fewer than 64 orbitals')
     s = mol.intor_symmetric('int1e_ovlp')
     eye = np.eye(n)
     words = 0
     rotations = []
-    for r, ne in zip(results, numbers):
-        if sum(ne) != mol.nelectron or not _same_basis(mol, r._mol):
+    for (m, coeff, backend), ne in zip(orbitals, numbers):
+        if sum(ne) != mol.nelectron or not _same_basis(mol, m):
             raise ValueError('the electron count, geometry and AO basis must match')
-        if r._space.data.xp is not xp:
+        if backend is not xp:
             raise ValueError('the FIC states must use a common backend')
-        if r.mo_coeff.shape != c.shape:
+        if coeff.shape != c.shape:
             raise ValueError('the MO dimensions must match')
-        u = c.T @ s @ r.mo_coeff
-        if (not np.allclose(r.mo_coeff.T @ s @ r.mo_coeff, eye, atol=1.e-9, rtol=0.)
+        u = c.T @ s @ coeff
+        if (not np.allclose(coeff.T @ s @ coeff, eye, atol=1.e-9, rtol=0.)
                 or not np.allclose(u.T @ u, eye, atol=1.e-9, rtol=0.)):
             raise ValueError('the MO frames must span the same orthonormal space')
         rotations.append(u)
@@ -125,19 +160,11 @@ def _vectors(results, max_memory, *, interaction=False):
                 words += 3*min(size*row, max(262144, row))
     if interaction:
         size = sum(abs(a-b)+1 for a, b in numbers)
-        words += 32*size*size + 4*len(results)**2*n*n
+        words += 32*size*size + 4*len(numbers)**2*n*n
     extra = words*8.e-6
     if extra >= max_memory:
         raise MemoryError('all-electron FIC transition vectors exceed max_memory')
-    for r in results:
-        det._check_size(r, max_memory-extra, pairs=False, nstates=2)
-    states = []
-    for r, ne, u in zip(results, numbers, rotations):
-        if interaction and r is not first:
-            _common_hamiltonian(first, r, u)
-        ci = states[0][0] if states and r is first else _vector(r, ne, u)
-        states.append((ci, ne))
-    return states
+    return rotations, max_memory-extra
 
 
 def _annihilated(xp, ci, ne, n, spin):

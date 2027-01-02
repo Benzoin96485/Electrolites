@@ -125,7 +125,8 @@ class Field:
             # Use the same cavity operator, recomputing the reaction field
             # from the complex density at *every* magnetic SCF iteration.
             data = self.solvent._intermediates
-            self.solvent_kernel = np.linalg.solve(data['K'], data['R'])
+            m = np.linalg.solve(data['K'], data['R'])
+            self.solvent_kernel = .5*(m+m.T)
         if giao:
             if self.solvent is None:
                 self.s, self.h, self.g = _london(mol, field)

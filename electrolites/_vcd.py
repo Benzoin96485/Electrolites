@@ -97,24 +97,16 @@ def _london(r, centers, xp):
                         for i in range(3)], axis=-3)
 
 
-def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1=None):
-    """With a supplied Hessian solve six adjoint equations. With a native
-    Hessian reuse the relaxed nuclear response for both tensors.
-    """
+def _equations(mf, h1, xp, field):
+    """Build the real nuclear perturbations shared by the vibrational drivers."""
     mol = mf.mol
     orbitals = _orbitals(mf, xp)
-    co, cv, _, restricted, fac = orbitals
+    co, _, _, restricted, _ = orbitals
     coeff, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
     if restricted:
         coeff = coeff[None]
         occ, energy, h1 = occ[None], energy[None], [h1]
     ei = [e[w > 0] for e, w in zip(energy, occ)]
-    slices = mol.aoslice_by_atom()[:, 2:]
-    positions = mol.atom_coords()
-    centers = np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0)
-    from .magnetizability import _first_order
-    ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
-                                         virtual_only=True, tau=tau)
     kernel = zero_response if core_only(mf) else None
     if field is not None:
         # Both spins see the field from the total density. This static
@@ -128,6 +120,34 @@ def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1
         for f, c, o in zip(h1, coeff, co):
             for a, matrix in enumerate(dv):
                 f[a] += matrix if xp is np else c.T @ matrix @ o
+    ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
+    return orbitals, coeff, occ, ei, ds, h1, kernel
+
+
+def _relax(mf, equations, xp, tol, max_cycle):
+    """Nuclear orbital response and contractions needed by the Hessian."""
+    orbitals, coeff, occ, ei, ds, h1, kernel = equations
+    restricted = orbitals[3]
+    mo1, e1, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol,
+                                 max_cycle, kernel=kernel)
+    args = dict(mo1=mo1[0] if restricted else mo1, mo_e1=e1[0] if restricted else e1)
+    return args, mo1, residual
+
+
+def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1=None):
+    """With a supplied Hessian solve six adjoint equations. With a native
+    Hessian reuse the relaxed nuclear response for both tensors.
+    """
+    mol = mf.mol
+    slices = mol.aoslice_by_atom()[:, 2:]
+    positions = mol.atom_coords()
+    centers = np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0)
+    from .magnetizability import _first_order
+    ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
+                                         virtual_only=True, tau=tau)
+    equations = _equations(mf, h1, xp, field)
+    orbitals, coeff, occ, ei, ds, h1, kernel = equations
+    co, cv, _, restricted, fac = orbitals
     centers = xp.asarray(centers)
     s = xp.asarray(mf.get_ovlp())
     r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
@@ -136,16 +156,12 @@ def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1
     # the derivative of the basis. The arbitrary occupied rotation cancels.
     cb = [v @ u - o @ (o.T @ london @ o) for o, v, u in zip(co, cv, ub)]
     t = [xp.concatenate([r @ o, s @ b + london @ o]) for o, b in zip(co, cb)]
-    ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
     dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, mol.nao, mol.nao)
     dr = dr.transpose(1, 0, 3, 2)
     el = xp.zeros((mol.natm, 3, 6))
     hessian_args = {}
     if native:
-        mo1, e1, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol,
-                                     max_cycle, kernel=kernel)
-        hessian_args = dict(mo1=mo1[0] if restricted else mo1,
-                            mo_e1=e1[0] if restricted else e1)
+        hessian_args, mo1, residual = _relax(mf, equations, xp, tol, max_cycle)
     else:
         rhs = [v.T @ m for v, m in zip(cv, t)]
         z, vz, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, kernel=kernel)
@@ -236,6 +252,15 @@ def _ecp_driver(obj, xp):
 
 
 def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, ecp_path=None):
+    return _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, vcd=True)
+
+
+def nuclear_hessian(mf):
+    """Ground-state force constants with moving grids and no magnetic solve."""
+    return _compute(mf, True, 1.e-10, 80, 'dobson', True, None, vcd=False)[1]
+
+
+def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, vcd):
     from .magnetizability import _reference, _solvent_reference
 
     bare, pcm = _solvent_reference(mf)
@@ -282,27 +307,36 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, e
         field, f1 = None, None
         if pcm is not None:
             from ._magnetic_pcm import response as field_response
-            from ._tda_cpcm import ground_field
             # A scalar ESP has zero first magnetic derivative. The
             # existing surface charges contribute through the AO phases.
-            f1, _ = field_response(*pcm, order=1)
-            field = ground_field(mf, second=native)
+            f1, _ = field_response(*pcm, order=int(vcd))
             dm = obj.make_rdm1()
             d = dm if dm.ndim == 2 else dm.sum(axis=0)
-            zero = xp.zeros_like(d)
-            field.first(d, zero, zero)
+            if mf.with_solvent.method.upper() in ('C-PCM', 'CPCM'):
+                from ._tda_cpcm import ground_field
+                field = ground_field(mf, second=native)
+                zero = xp.zeros_like(d)
+                field.first(d, zero, zero)
+            else:
+                from ._vcd_pcm import GaussianField
+                field = GaussianField(mf.with_solvent, d, xp)
         if ecp_path is not None:
             # AATs contain an overlap of first derivatives of the
             # determinant. Only the first magnetic derivative is needed.
             from ._magnetic_ecp import derivatives
             potential, _ = derivatives(obj.mol, None, ecp_path)
             f1 = potential if f1 is None else f1+potential
-        result, relaxed = tensors(obj, h1, exchange, xp, tol, max_cycle, native,
-                                  tau=tau, field=field, f1=f1)
-        result['backend'] = 'cpu' if xp is np else 'gpu'
-        result['grid_response'] = moving
-        if ecp_path is not None:
-            result['ecp_path'] = ecp_path
+        if vcd:
+            result, relaxed = tensors(obj, h1, exchange, xp, tol, max_cycle, native,
+                                      tau=tau, field=field, f1=f1)
+            result['backend'] = 'cpu' if xp is np else 'gpu'
+            result['grid_response'] = moving
+            if ecp_path is not None:
+                result['ecp_path'] = ecp_path
+        else:
+            equations = _equations(obj, h1, xp, field)
+            relaxed = _relax(obj, equations, xp, tol, max_cycle)[0]
+            result = None
         h = None
         if native:
             # Share the force terms with the analytic Hessian. PySCF stores

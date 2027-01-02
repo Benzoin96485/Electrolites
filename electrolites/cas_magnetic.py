@@ -169,8 +169,8 @@ def _multistate(mc, model, options):
         common = options.pop('fock_dm_ao')
 
         class CommonFock(driver):
-            def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
-                return super()._single(cls, root, ci, common)
+            def _single(self, cls, root=0, ci=None, fock_dm_ao=None, *, reference_energy=None):
+                return super()._single(cls, root, ci, common, reference_energy=reference_energy)
 
         driver = CommonFock
     if model == 'xms-caspt2':

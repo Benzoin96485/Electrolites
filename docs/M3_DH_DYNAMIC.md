@@ -178,10 +178,12 @@ terms as well.
 ### Bounds and failure modes
 
 - The reference has real canonical orbitals, integral occupations and
-  positive occupied–virtual gaps. Use vacuum, all-electron molecular
-  RKS or UKS. Exact and fitted SCF can each be combined with a separate
-  RI fit for correlation. ROHF/ROKS, frozen virtuals, ECPs, relativistic
-  Hamiltonians, solvent response and periodic systems are excluded.
+  positive occupied–virtual gaps. Use molecular RKS or UKS in vacuum.
+  All-electron and [valence scalar ECPs](M3_DH_ECP_DYNAMIC.md) are
+  supported. The latter page documents a strongly grid-sensitive
+  B2PLYP example. Exact and fitted SCF can each be combined with a
+  separate RI fit for correlation. ROHF/ROKS, frozen virtuals,
+  spin–orbit ECPs, X2C, solvent response and periodic systems are excluded.
 - The XC model must supply Libxc derivatives through order three.
   LDA, GGA and τ meta-GGA parents with optional short- or long-range
   exchange are supported. Laplacian, nonlocal correlation, memory

@@ -10,7 +10,7 @@ import numpy as np
 
 from ._efg_hfc_grad import _directions, _equilibrium_pcm, _response
 from ._nuclear_response import _origin
-from ._polar_response import _one_electron, _orbitals
+from ._polar_response import _bare_hf_response, _orbitals
 from ._population import host
 from .efg_hfc import _hyperfine_site
 from .magnetic_pc import _picture_order, _zeta
@@ -335,9 +335,10 @@ def _validate(mf, helper, tol, max_cycle):
         raise NotImplementedError('use scalar_rel.scalar_relativistic for scalar property derivatives')
     if not mf.converged:
         raise ValueError('converge the SCF reference first')
-    if (helper.external is not None or hasattr(mf, 'field_components')
-            or getattr(mf, 'only_dfj', False)):
-        raise NotImplementedError('requires no applied fields and consistent J/K')
+    if helper.external is not None or hasattr(mf, 'field_components'):
+        raise NotImplementedError('requires no applied fields')
+    if getattr(mf, 'only_dfj', False) and getattr(mf, 'with_df', None) is None:
+        raise NotImplementedError('RI-J requires a fitted SCF reference')
     if helper._built_settings is not None and helper._built_settings != helper.settings():
         raise ValueError('scalar settings changed since building the Hamiltonian, reset and rerun')
     if helper.method == 'zora' and (mf._zora_reference is not helper._zora_settings
@@ -361,7 +362,14 @@ def _validate(mf, helper, tol, max_cycle):
     xp = _reference(bare, tol, max_cycle, allow_single=True)
     if xp is not helper.xp:
         raise ValueError('orbital and scalar helper backends differ')
-    single = _one_electron(mf) and pcm is None
+    single = _bare_hf_response(mf)
+    if getattr(bare, 'with_df', None) is not None:
+        from ._rij_hessian import copy_fit
+        copy_fit(bare, xp)
+        if xp is not np and not getattr(bare, 'only_dfj', False):
+            # A CPU RSH conversion may carry direct_scf=True. GPU4PySCF
+            # requires the full fitted potential for the canonical check.
+            bare.direct_scf = False
     c = xp.asarray(mf.mo_coeff)
     if c.ndim == 2 and mf.mol.spin and not single:
         raise NotImplementedError('use UHF or UKS for an open shell')
@@ -453,7 +461,7 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
     constant = mol.natm == 1 or (axes is not None and not len(axes))
     if not constant:
         with _origin(mol), _origin(helper._build()[0]):
-            if _one_electron(mf) and pcm is None:
+            if _bare_hf_response(mf):
                 single, residual = _single_response(mf, helper, axes)
                 dd = single[None]
             else:

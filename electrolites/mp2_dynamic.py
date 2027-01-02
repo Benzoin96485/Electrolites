@@ -312,6 +312,7 @@ def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=N
     real or purely imaginary scalar or a list (hartree). A list introduces a
     leading frequency axis on response tensors. The ground-state quantities
     are shared. Both resonant and antiresonant components are retained.
+    Scalar molecular ECPs give a length-gauge valence response.
 
     Use off-resonance frequencies. The undamped response has TDHF poles
     (also second order) and zeroth-order doubles poles. A frozen-active
@@ -319,7 +320,7 @@ def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=N
     """
     freqs, scalar = _frequencies(freq)
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
-    st = static._setup(mf, options, 3, tol, max_cycle)
+    st = static._setup(mf, options, 3, tol, max_cycle, electric_dipole=True)
     if st.kind != 'HF' or hasattr(st.mf, 'xc'):
         raise NotImplementedError('dynamic MP2 requires an HF reference')
     return _calculate(st, freqs, scalar)

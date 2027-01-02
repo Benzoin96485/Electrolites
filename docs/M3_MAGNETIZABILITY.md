@@ -101,8 +101,9 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 | RHF, UHF; LDA, GGA, global and long-range or screened hybrids | CPU and GPU |
 | Meta-GGA and meta-GGA hybrids (Dobson) | CPU and GPU |
 | Self-consistent C-PCM, including the point solute potential | Magnetizability and [rigid-rotor tensors](M3_SPINROT_PCM.md), CPU and GPU |
+| [Gaussian COSMO, IEF-PCM and SS(V)PE](M3_MAGNETIC_DIELECTRICS.md) | All three tensors, all-electron references on CPU and GPU |
 | [Scalar molecular ECP](M3_MAGNETIC_ECP.md) | Valence magnetizability only, explicit `ecp_path="center"` or `"straight"` |
-| Molecular RI-J or RI-JK | All three tensors in vacuum or Gaussian C-PCM, all-electron references |
+| Molecular RI-J or RI-JK | All three tensors in vacuum or Gaussian PCM, all-electron references |
 | Other solvents, spin–orbit ECPs, X2C, QM/MM, external fields | Rejected |
 | Nonlocal correlation (VV10), density-Laplacian functionals, ROHF, fractional occupations | Rejected |
 

@@ -2,7 +2,7 @@
 
 The [VCD driver](M3_VCD.md) accepts a real, converged RHF/RKS
 or UHF/UKS molecular reference. The same interface handles a long-range
-hybrid, a kinetic-energy meta-GGA and an equilibrium C-PCM surface. Use a
+hybrid, a kinetic-energy meta-GGA and an equilibrium PCM surface. Use a
 field-free Hamiltonian without a density Laplacian or nonlocal correlation. The magnetic and vibrational calculations use the
 same reference orbitals. [Valence VCD with scalar ECPs](M3_VCD_ECP.md)
 requires an explicit magnetic path. The point-potential surface remains
@@ -33,8 +33,9 @@ Use the ordinary `mf.PCM()` surface for Gaussian solute potentials.
 ## Fitted SCF
 
 All-electron molecular RI-J and RI-JK work with both routes on CPU and
-GPU, in vacuum or with Gaussian C-PCM. Scalar ECPs and point-solute
-C-PCM still require conventional integrals. For example,
+GPU, in vacuum or with Gaussian C-PCM, COSMO, IEF-PCM and SS(V)PE.
+Solvated scalar ECPs and point-solute sampling require C-PCM with
+conventional integrals. For example,
 
 ```python
 mf = dft.RKS(mol, xc="tpssh").density_fit(auxbasis="weigend", only_dfj=True)
@@ -109,11 +110,11 @@ one-electron driver. Ordinary UHF and UKS retain their SCF interactions.
   charges. The scalar potential has zero first magnetic variation.
   Nuclear displacements change both the surface geometry and the charges.
   The even kernel couples the surface to the total density including both
-  spin responses. The explicit Hessian contains the stationary charge term
+  spin responses. In C-PCM the explicit Hessian contains the stationary charge term
   −f b′ᵀ K⁻¹ b′, with b′ the differentiated right side minus the derivative
-  of the surface matrix times the solution. The supported surfaces are
-  unfrozen C-PCM with SWIG or ISWIG weights. A stable set of surface points
-  is needed for displacement derivatives.
+  of the surface matrix times the solution. Other [Gaussian models](#moving-gaussian-continua)
+  use the full dielectric matrices. Use an unfrozen cavity with SWIG
+  or ISWIG weights and a stable set of surface points.
 * `grid_response=True` differentiates atomic grid coordinates and their
   partition weights. In PySCF 2.13 this adds the same moving-grid terms as
   the pressure Hessian. The six adjoint equations use only first derivatives.
@@ -129,6 +130,60 @@ one-electron driver. Ordinary UHF and UKS retain their SCF interactions.
   1 and 3, GI and Dobson, gas and ISWIG gave a maximum direct versus
   adjoint difference below 4.32×10⁻¹³ after separating the buffers.
   This code does not install a global patch.
+
+## Moving Gaussian continua
+
+Apply `mf = base.PCM()` to the desired SCF reference, after fitting
+when applicable. Use `mf.with_solvent.set(method="IEF-PCM", eps=5.,
+lebedev_order=11)` before SCF. The same procedure applies to COSMO and
+SS(V)PE. These extensions require real atoms, all-electron orbitals and
+stored PCM matrices. A supplied Hessian must be consistent with the
+chosen reference, grid and solvent.
+
+For $M=K^{-1}R$, $Q=(M+M^T)/2$ and surface potential $v$, the charge
+in the Fock matrix is $Qv$. The first derivative of the AO potential
+$V^T Q v$ contains $dV^T Q v+V^T (dQ)v+V^T Q\,dv$, including both
+matrix derivatives through $dM=K^{-1}(dR-dK\,M)$. Here $V$ maps the
+density to the electronic potential on the surface. The same $Q$ acts
+on the change of density during orbital relaxation. A magnetic
+perturbation has zero first electrostatic variation, so it needs the
+[London derivative](M3_MAGNETIC_DIELECTRICS.md) evaluated with $Qv$.
+
+The [nuclear terms](../electrolites/_vcd_pcm.py) use a private copy of
+the equilibrium PCM cache. The fixed-density potential derivatives
+enter both the six adjoints with an external Hessian and the direct
+nuclear equations with an internal Hessian. The latter also adds the
+nuclear, electronic and dielectric-solver parts of the fixed-density
+PCM Hessian. The solute Hessian contractions already include the
+relaxed orbitals and the first derivative of the reaction potential.
+
+```sh
+python -m benchmarks.vcd_pcm
+python -m benchmarks.vcd_pcm --step .0002
+python -m pytest -q tests/test_vcd_pcm{,_gpu}.py
+```
+
+The [displacement checks](../benchmarks/vcd_pcm.py) combine three
+solvents with direct, RI-J and RI-JK HF plus three KS references.
+The systems are water and NH₂ in STO-3G at $\epsilon=5$ and Lebedev
+order 11. PBE and TPSSh use moving XC grids and CAM-B3LYP uses a
+fixed grid. The HF checks use complex Cartesian London determinants
+with the reaction field recomputed at each iteration. The real and
+complex SCF convergence thresholds are 1e−12 and 5e−14, respectively.
+
+| Maximum absolute projected error (a.u.) | Step 0.0004 | Step 0.0002 |
+|---|---:|---:|
+| APT against dipole changes | 3.25e−8 | 8.10e−9 |
+| AAT against mixed determinant overlaps (HF) | 2.11e−7 | 6.05e−8 |
+| Hessian against gradient changes | 3.53e−7 | 8.81e−8 |
+| Directional second energy difference | 1.37e−6 | 3.86e−6 |
+
+The steps are in bohr for the displacement and atomic units for the
+magnetic field. Direct and adjoint APT/AAT components agree within
+4.09e−11. The [primitive Gaussian controls](../tests/test_vcd_pcm.py)
+add complex-field checks for three KS functionals. A nonplanar H₄
+control verifies the sign reversal of rotatory strengths under
+inversion with fixed IR intensities and frequencies.
 
 ## Independent controls
 

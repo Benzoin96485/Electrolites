@@ -55,7 +55,8 @@ np.testing.assert_allclose(fixed.dipole, ir['polar'][:, 2], atol=1.e-8)
 - `motion.kernel` uses relaxed RHF/RKS and UHF/UKS densities. Select
   `channel='total'`, `'alpha'`, `'beta'` or `'spin'`. Only the total
   includes a dipole. The one-electron vacuum HF path differentiates the
-  core eigenproblem even when the virtual orbitals use a UHF Fock matrix.
+  core eigenproblem for HF1e and for equal Coulomb and exchange integral
+  models. Ordinary RI-J UHF retains its two-electron terms.
   For H₂⁺ on GPU use `scf.uhf.UHF(mol).to_gpu()`. With GPU4PySCF 1.8.1
   the automatic HF1e driver rejected `dm0` and calling it without the
   guess failed in `eigh`. The explicit UHF route passed the test against
@@ -63,8 +64,8 @@ np.testing.assert_allclose(fixed.dipole, ir['polar'][:, 2], atol=1.e-8)
   Use a real molecular reference with point nuclei. In vacuum,
   [scalar ECPs](M3_EDA_ECP_MOTION.md) also give valence profiles
   and dipole derivatives with the effective ionic charges.
-  The shared response solver supports consistent J/K fitting, semilocal
-  and hybrid DFT with optional grid motion, and equilibrium PCM solute
+  The shared response solver supports RI-J or RI-JK, semilocal and
+  hybrid DFT with optional grid motion and equilibrium PCM solute
   polarization. PCM surface charges are excluded.
 - `motion.spinor(state, z, directions, ...)` accepts an
   [X2C spinor](M6_SPINOR_DISPLACEMENT.md) result. It returns `total`,
@@ -79,6 +80,35 @@ np.testing.assert_allclose(fixed.dipole, ir['polar'][:, 2], atol=1.e-8)
   and final small profiles are on the host. Direction blocks limit the
   number of simultaneously augmented density matrices to four. The
   response and derivative basis still require dense arrays.
+
+## Fitted Coulomb and direct exchange
+
+Use `mf.density_fit(auxbasis="weigend", only_dfj=True)` before the SCF.
+The response includes nuclear displacement of the three-center integrals
+and the auxiliary metric. Exchange, including its long-range part, stays
+direct through the same [RI-J nuclear perturbation](M3_VCD_RESPONSE.md#fitted-scf)
+used in VCD and [local nuclear probes](M3_EFG_HFC_GRAD.md#fitted-coulomb-with-direct-exchange).
+For RI-JK, leave `only_dfj=False`. The original integral caches remain
+available after a profile calculation.
+
+One-electron RI-J requires special care. PySCF's automatic `HF1e`
+diagonalizes the core Hamiltonian and ignores the two-electron terms.
+Ordinary `scf.uhf.UHF` includes a small residual because it fits the
+Coulomb term and uses direct exchange. On H₃²⁺/6-31G* with weigend this
+changes the energy by 2.25e-5 hartree. Run
+`python -m benchmarks.displacement_rij --label uhf1` to compare
+the analytic derivatives with independently optimized displacements.
+Using the core derivative on these ordinary UHF orbitals changes the
+integrated charge and surface-density derivatives by 4.17e-5 and
+3.87e-5 in atomic units. Keeping the RI-J response gives errors below
+1.4e-12 and 6.6e-12. The `--label core` control checks the automatic
+driver independently.
+
+The [tests](../tests/test_displacement_rij.py) also cover moving bond
+fractions, laboratory planes, spin channels, charge conservation,
+NaH with a scalar ECP, Gaussian PCM, CAM-B3LYP and TPSSh. The LiH
+decomposition checks the adduct and fragment responses with and without
+counterpoise against fully reoptimized Pauli and orbital profiles.
 
 ## Moving incident polarization
 

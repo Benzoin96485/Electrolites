@@ -159,7 +159,7 @@ def test_boundaries():
         vib.raman_derivative(mf)
     mf.with_solvent.frozen = False
     mf.with_solvent.method = 'IEF-PCM'
-    with pytest.raises(NotImplementedError, match='C-PCM'):
+    with pytest.raises(ValueError, match='dielectric'):
         vib.raman_derivative(mf)
 
 

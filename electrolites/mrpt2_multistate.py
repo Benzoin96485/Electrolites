@@ -41,10 +41,10 @@
   all states (m times as many functions) and only E0_N differs per
   state.
 
-* QD-NEVPT2 (Angeli, Borini, Cestari, Cimiraglia 2004), Van Vleck form,
-  on the strongly contracted perturbers of every state (ORCA's
-  ``PTMethod SC_NEVPT2, QDType QD_VanVleck``) or on the FIC first-order
-  wave functions:
+* QD-NEVPT2 on the strongly contracted perturbers of every state or on
+  the FIC first-order wave functions. The original Bloch Hamiltonian of
+  Angeli et al. (2004, Eq. 18) is diag(E_I) + B. The default arithmetic
+  symmetrization (ORCA's ``QDType QD_VanVleck`` for SC) gives
 
       H_eff = diag(E_I) + (B + B^T) / 2,
       B[I, J] = sum_mu <I|H|mu_J><mu_J|H|J> / (E_J^(0) - E_mu_J).
@@ -159,21 +159,42 @@ class _MultiState(lib.StreamObject):
         self.options = {'conv_tol': MS_CONV_TOL, **options}
         self.spin_project = options.get('spin_project', True)
 
-    def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
+    def _references(self):
+        """Select a common sector before spin projection or CI rotations."""
+        roots, cis, e_cas = _states(self.mc, self.states)
+        self.nelecas = self.mc.nelecas
+        self._rotated_root = 0
+        if C._mixed_reference(self.mc):
+            from electrolites._nevpt2_states import root_sector
+            sectors = {root_sector(self.mc, r) for r in roots}
+            if len(sectors) != 1:
+                raise ValueError('multistate PT2 requires one common alpha/beta sector, '
+                                 'use single-state solves for mixed sectors')
+            self.nelecas = sectors.pop()
+            # A rotated vector still needs the right solver block.
+            self._rotated_root = roots[0]
+        return roots, self._project(cis), e_cas
+
+    def _single(self, cls, root=None, ci=None, fock_dm_ao=None, *, reference_energy=None):
+        if root is None:
+            root = self._rotated_root
         pt = cls(self.mc, nfrozen=self.nfrozen, root=root)
         pt.verbose = self.verbose
         pt.stdout = self.stdout
         for k, v in self.options.items():
             setattr(pt, k, v)
         pt.fock_dm_ao = fock_dm_ao
-        pt.kernel(ci=ci)
+        if reference_energy is None:
+            pt.kernel(ci=ci)
+        else:
+            pt.kernel(ci=ci, _reference_energy=reference_energy)
         return pt
 
     def _project(self, cis):
         if not self.spin_project:
             return [np.asarray(c) for c in cis]
         mc = self.mc
-        return [C.spin_project(c, mc.ncas, mc.nelecas)[0] for c in cis]
+        return [C.spin_project(c, mc.ncas, self.nelecas)[0] for c in cis]
 
     def _finish(self, heff, log, label):
         self.heff_raw = heff
@@ -289,12 +310,16 @@ class MSCASPT2(_MultiState):
     def _rotate(self, cis, e_cas):
         """XMS: SA active density (AO), rotated CI vectors, <K~|H|L~>."""
         mc = self.mc
-        n, nelec, ncore = mc.ncas, mc.nelecas, mc.ncore
+        n, nelec, ncore = mc.ncas, self.nelecas, mc.ncore
         ca = mc.mo_coeff[:, ncore:ncore + n]
         dm1 = sum(fci.direct_spin1.make_rdm1(c, n, nelec) for c in cis)
         dm1 /= len(cis)
         dm_ao = ca @ dm1 @ ca.T
-        pt = C.CASPT2(mc, nfrozen=self.nfrozen)
+        # XMS must diagonalize the same state-averaged Fock operator
+        # used to define H0, including explicit integral overrides.
+        pt = C.CASPT2(mc, nfrozen=self.nfrozen, root=self._rotated_root,
+                      density_fit=self.options.get('density_fit'),
+                      auxbasis=self.options.get('auxbasis'))
         pt.backend = self.options.get('backend', 'gpu')
         pt.fock_dm_ao = dm_ao
         f, _ = pt._fock(np.asarray(mc.mo_coeff), cis[0])
@@ -315,8 +340,7 @@ class MSCASPT2(_MultiState):
     def kernel(self):
         self.converged = False
         log = logger.new_logger(self)
-        roots, cis, e_cas = _states(self.mc, self.states)
-        cis = self._project(cis)
+        roots, cis, e_cas = self._references()
         m = len(roots)
         if self.h0 == 'koopmans' and (self.xms or self.msmr or
                                       self.zeta is not None):
@@ -329,7 +353,7 @@ class MSCASPT2(_MultiState):
                 raise ValueError('the MS-MR contraction is for XMS-CASPT2 '
                                  '(xms=True, no zeta)')
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
-            pt = _MSMR(self.mc, nfrozen=self.nfrozen)
+            pt = _MSMR(self.mc, nfrozen=self.nfrozen, root=self._rotated_root)
             pt.verbose = self.verbose
             pt.stdout = self.stdout
             for k, v in self.options.items():
@@ -343,17 +367,17 @@ class MSCASPT2(_MultiState):
             _, cis, h0 = self._rotate(cis, e_cas)
             w = self.xdw_weights = xdw_weights(np.diag(h0), self.zeta)
             mc = self.mc
-            n, nelec, ncore = mc.ncas, mc.nelecas, mc.ncore
+            n, nelec, ncore = mc.ncas, self.nelecas, mc.ncore
             ca = np.asarray(mc.mo_coeff)[:, ncore:ncore + n]
             dms = [ca @ fci.direct_spin1.make_rdm1(c, n, nelec) @ ca.T
                    for c in cis]
-            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=sum(
-                w[k, j] * dms[j] for j in range(m)))
-                for k, c in enumerate(cis)]
+            pts = [self._single(C.CASPT2, ci=c, reference_energy=h0[k, k],
+                                fock_dm_ao=sum(w[k, j] * dms[j] for j in range(m)))
+                   for k, c in enumerate(cis)]
         elif self.xms:
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
-            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=dm_ao)
-                   for c in cis]
+            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=dm_ao, reference_energy=h0[k, k])
+                   for k, c in enumerate(cis)]
         else:
             h0 = np.diag(e_cas)
             cls = C.CASPT2
@@ -440,7 +464,7 @@ class _MSMR(C.CASPT2):
         t0 = time.perf_counter()
         tm = self.timing
         mc = self.mc
-        n, nelec = mc.ncas, mc.nelecas
+        n, nelec = mc.ncas, self.nelecas
         m = self._nstates = len(cis)
         self._prepare(None, np.asarray(cis[0]), log)
         cs = [self.ci] + [
@@ -855,19 +879,58 @@ class _MSMR(C.CASPT2):
 class QDNEVPT2(_MultiState):
     """QD-NEVPT2, Van Vleck form, on SC (``contraction='sc'``, default;
     ORCA's QD-NEVPT2) or FIC first-order functions. Defaults to GPU.
-    Pass backend='cpu' for small active spaces."""
+    Pass backend='cpu' for small active spaces. After kernel(), heff_bloch
+    is the nonsymmetric Bloch matrix. Use bloch() to obtain both sets of
+    eigenvectors separately from the default Hermitian solution.
+
+    core_orbitals='state' selects the frozen orbitals separately for each
+    column, before the perturbative solve. The default 'fixed' uses the
+    first nfrozen input orbitals throughout.
+    """
     _single_state = N.FICNEVPT2
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
-                 **options):
-        _MultiState.__init__(self, mc, states, nfrozen, **options)
+                 *, core_orbitals='fixed', **options):
+        _MultiState.__init__(self, mc, states, nfrozen,
+                             core_orbitals=core_orbitals, **options)
         self.contraction = contraction
+        self.heff_bloch = None
+
+    @property
+    def core_orbitals(self):
+        return self.options['core_orbitals']
+
+    @core_orbitals.setter
+    def core_orbitals(self, value):
+        self.options['core_orbitals'] = value
+
+    def state_densities(self, order='reference', *, max_memory=2000.):
+        """Spin-summed densities and transitions after Hermitian QD mixing.
+
+        Use 'reference', 'first', 'expanded' or 'full'. Requires full CAS
+        vectors. See docs/M5_QD_NEVPT_TRANSITIONS.md.
+        """
+        from electrolites.qd_nevpt_density import state_densities
+        return state_densities(self, order=order, max_memory=max_memory)
+
+    def bloch(self, *, max_condition=1.e8):
+        """Return the non-Hermitian spectrum of Angeli et al. (2004), Eq. 18.
+
+        Preserve complex roots with a warning. An ill-conditioned right
+        eigenbasis raises LinAlgError. See docs/M5_QD_NEVPT_BLOCH.md.
+        """
+        from electrolites.qd_nevpt_bloch import diagonalize
+        if not self.converged or self.heff_bloch is None:
+            raise ValueError('run and converge the QD-NEVPT2 kernel first')
+        return diagonalize(self.heff_bloch, max_condition=max_condition)
 
     def kernel(self):
         self.converged = False
+        self.heff_bloch = None
+        if self.core_orbitals == 'state' and self.options.get('fock_dm_ao') is not None:
+            raise ValueError("core_orbitals='state' requires the state-specific Fock density")
         log = logger.new_logger(self)
-        roots, cis, e_cas = _states(self.mc, self.states)
-        cis = self._project(cis)
+        roots, cis, e_cas = self._references()
         m = len(roots)
         sc = self.contraction == 'sc'
         if self.contraction not in ('sc', 'fic'):
@@ -876,6 +939,10 @@ class QDNEVPT2(_MultiState):
         xp = pts[0].xp
         self.pts = pts
         b = np.zeros((m, m))
+        # Column j lives entirely in the ket's frame. Every CAS bra
+        # doubly occupies the full inactive space, so any orthogonal
+        # change of inactive axes contributes det(U)**2 = 1. No first-
+        # order/first-order overlap enters this effective Hamiltonian.
         for j, pt in enumerate(pts):
             if sc:
                 # -N_e / sum_k D_k v_k^2 per external index set
@@ -901,4 +968,8 @@ class QDNEVPT2(_MultiState):
                     b[i, j] = transition_dot(pt, cis[i])
         self.b = b
         heff = np.diag(e_cas) + .5 * (b + b.T)
-        return self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)
+        energies = self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)
+        if self.converged:
+            self.heff_bloch = np.diag(e_cas) + b
+            self._density_input = self.contraction, tuple(roots)
+        return energies

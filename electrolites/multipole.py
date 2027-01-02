@@ -44,7 +44,10 @@ def _check(mf, *, allow_ecp=False):
             or getattr(mf, 'with_solvent', None) is not None
             or getattr(mf, 'mm_mol', None) is not None
             or getattr(mf, 'electric_field', None) is not None):
-        raise NotImplementedError('requires all-electron molecular HF/KS in vacuum')
+        model = 'all-electron or scalar-ECP' if allow_ecp else 'all-electron'
+        raise NotImplementedError(f'requires {model} molecular HF/KS in vacuum')
+    if mol.has_ecp() and mol.has_ecp_soc():
+        raise NotImplementedError('spin-orbit ECP channels require a spinor treatment')
 
 
 def _operators(mol, origin):
@@ -106,9 +109,10 @@ def with_field(mf, qfield=None, *, efield=None, origin=None):
     Use the backend of mf. The one-electron perturbation is E.r + q.R,
     with r in bohr relative to origin (default zero) and R = (xx, yy, zz,
     xy, xz, yz). Each monomial occurs once. The nuclear term has opposite
-    sign. Call kernel() on the result before using energies or moments.
+    sign and uses effective ion charges for scalar molecular ECPs.
+    Call kernel() on the result before using energies or moments.
     """
-    _check(mf)
+    _check(mf, allow_ecp=True)
     if isinstance(mf, _Field):
         raise ValueError('apply the field once to the original reference')
     field = np.concatenate((_vector(efield, 3, 'efield'), _vector(qfield, 6, 'qfield')))
@@ -126,7 +130,7 @@ def _moment_blocks(m):
 
 def moments(mf, *, origin=None, dm=None):
     """Total dipole and raw and traceless quadrupoles at the selected origin."""
-    _check(mf)
+    _check(mf, allow_ecp=True)
     origin = _origin(mf, origin)
     xp, pair = spin_dm(mf, dm)
     ops = xp.asarray(_operators(mf.mol, origin))
@@ -163,52 +167,106 @@ def _frequency(freq):
     return complex(freq) if freq.imag else float(freq.real)
 
 
-def _current(mf, xp, tau):
-    """One grid cache shared by momentum and electric response solves."""
+def _prepare(mf, xp, tau, *, odd=True):
+    """Select the SCF response and share its grid work across all solves."""
     if not isinstance(tau, str) or tau not in ('canonical', 'dobson'):
         raise ValueError("tau must be 'canonical' or 'dobson'")
-    if tau == 'canonical':
-        return None
+    dobson = tau == 'dobson'
+    paired = mf.mol.nelectron == 2 and getattr(mf.mo_occ, 'ndim', None) == 1
+    if not paired and not dobson:
+        return mf, None
     if not hasattr(mf, 'xc') or mf._numint._xc_type(mf.xc) != 'MGGA':
-        raise ValueError("tau='dobson' requires a meta-GGA")
+        if dobson:
+            raise ValueError("tau='dobson' requires a meta-GGA")
+        return mf, None
     from pyscf.dft import libxc
-    from ._london_tau import LondonTau
 
     if libxc.needs_laplacian(mf.xc):
-        raise NotImplementedError("tau='dobson' requires density, gradient and tau only")
-    return LondonTau(mf, xp)
+        if dobson:
+            raise NotImplementedError("tau='dobson' requires density, gradient and tau only")
+        return mf, None
+    if paired:
+        from ._paired_mgga import Paired
+
+        model = Paired(mf, xp, canonical_current=odd and not dobson)
+        obj = mf.copy()
+        obj.gen_response = model.gen_response
+        obj._pair_mgga = model
+        return obj, None
+
+    from ._london_tau import LondonTau
+
+    if mf.mol.has_ecp() and max(mf.mol.nelec) == 1:
+        import warnings
+        warnings.warn("Unrestricted single-orbital meta-GGA current can be sensitive to "
+                      "roundoff at tau = tau_W. See docs/M3_PAIRED_MGGA.md.",
+                      RuntimeWarning, stacklevel=3)
+    return mf, LondonTau(mf, xp)
 
 
-def _velocity(mf, freq, dipole, xp, tol, max_cycle, current):
-    p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+def _momentum(mf, xp, convention, *, curvature):
+    p = mf.mol.intor('int1e_ipovlp', comp=3)
+    target = mf.mol.nelectron*np.eye(3)
+    if convention == 'nonlocal':
+        from ._ecp_current import uniform
+
+        dm = None
+        if curvature:
+            _, pair = spin_dm(mf, None)
+            dm = host(pair.sum(axis=0))
+        correction, second = uniform(mf.mol, dm)
+        p += correction
+        if curvature:
+            target += second
+    return xp.asarray(p), target
+
+
+def _velocity(mf, freq, dipole, xp, tol, max_cycle, current, convention):
+    p, target = _momentum(mf, xp, convention, curvature=True)
     values = velocity_response(mf, p, xp, tol, max_cycle, freq, dipole, current=current)
     out = {k: host(x) if hasattr(x, 'shape') else x for k, x in values.items()}
-    out['sum_rule_error'] = float(abs(out['velocity_static']-mf.mol.nelectron*np.eye(3)).max())
+    out['sum_rule_error'] = float(abs(out['velocity_static']-target).max())
+    if mf.mol.has_ecp():
+        out.update(velocity_convention=convention, velocity_sum_rule=target)
     return out
 
 
+def _convention(mol, option, enabled=True):
+    if option is None:
+        return 'canonical'
+    if not isinstance(option, str) or option not in ('canonical', 'nonlocal'):
+        raise ValueError("ecp_velocity must be 'canonical' or 'nonlocal'")
+    if not mol.has_ecp() or not enabled:
+        raise ValueError('ecp_velocity requires a scalar ECP and a velocity response')
+    return option
+
+
 def velocity_polarizability(mf, freq=0., *, origin=None, tau='canonical', tol=1e-10,
-                            max_cycle=80):
+                            max_cycle=80, ecp_velocity=None):
     """Momentum response and electric dipole polarizabilities in atomic units.
 
     For a real or purely imaginary frequency z, velocity is K(z), the
     momentum-momentum response. modified_velocity is (K(z)-K(0))/z²,
     evaluated without subtraction even at z=0. length_velocity has the
     length index first. velocity_static gives the finite-basis sum-rule
-    tensor K(0), whose maximum deviation from N times the identity is
-    sum_rule_error. Returns host arrays. For meta-GGAs, tau='dobson'
+    tensor K(0). For scalar ECPs, ecp_velocity='nonlocal' adds the
+    commutator and the corresponding curvature to the sum-rule target.
+    The default is canonical momentum with target N times the identity.
+    sum_rule_error measures the maximum deviation from the selected
+    target. Returns host arrays. For meta-GGAs, tau='dobson'
     includes the spin current in the odd response at all frequencies.
     The default uses canonical kinetic-energy density.
     See docs/M3_VELOCITY_RESPONSE.md.
     """
-    xp = _reference(mf, tol, max_cycle, allow_single=True)
+    xp = _reference(mf, tol, max_cycle, allow_single=True, allow_ecp=True)
     freq = _frequency(freq)
+    convention = _convention(mf.mol, ecp_velocity)
     origin = _origin(mf, origin)
     with mf.mol.with_common_orig(origin):
         dipole = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
-    current = _current(mf, xp, tau)
+    mf, current = _prepare(mf, xp, tau)
     return dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
-                **_velocity(mf, freq, dipole, xp, tol, max_cycle, current))
+                **_velocity(mf, freq, dipole, xp, tol, max_cycle, current, convention))
 
 
 def _response_blocks(a):
@@ -220,38 +278,46 @@ def _response_blocks(a):
 
 
 def polarizability(mf, freq=0., *, origin=None, velocity=None, tau='canonical',
-                   tol=1e-10, max_cycle=80):
+                   tol=1e-10, max_cycle=80, ecp_velocity=None):
     """Return Cartesian dipole and quadrupole response tensors on the host.
 
     freq is real or purely imaginary in atomic units, e.g. 0.08 or 0.08j.
     By default also compute the ORCA momentum response for static fields.
     Set velocity=True to include the full velocity_polarizability result
-    at any frequency, or False to skip all momentum response.
+    at any frequency, or False to skip all momentum response. Scalar
+    ECPs use canonical momentum by default. Set ecp_velocity='nonlocal'
+    to include the nonlocal commutator as in velocity_polarizability.
     For meta-GGAs, tau='dobson' corrects the kinetic-energy density for
     the spin current. This affects momentum terms and dynamic length
     response. The default is canonical kinetic-energy density.
+    In a one-electron system, iterative UHF with fitted J and direct K
+    includes the residual J-K response. HF1e uses the bare core.
     The first tensor index labels the measured moment, the second the field.
     The origin is a fixed point in bohr, by default the applied field origin
     or coordinate zero. Use frequencies away from response poles.
     """
-    xp = _reference(mf, tol, max_cycle, allow_single=True)
+    xp = _reference(mf, tol, max_cycle, allow_single=True, allow_ecp=True)
     freq = _frequency(freq)
     if velocity is not None and not isinstance(velocity, (bool, np.bool_)):
         raise ValueError('velocity must be a boolean or None')
+    static = velocity is None and freq == 0
+    convention = _convention(mf.mol, ecp_velocity, static or velocity)
     origin = _origin(mf, origin)
     ops = xp.asarray(_operators(mf.mol, origin))
-    current = _current(mf, xp, tau)
+    mf, current = _prepare(mf, xp, tau, odd=bool(freq or velocity or static))
     a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq, current=current)
     a = host(a)
     result = dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
                   residual=residual, reciprocity_error=float(abs(a-a.T).max()),
                   **_response_blocks(a))
     if velocity:
-        result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle, current))
-    elif velocity is None and freq == 0:
-        p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+        result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle, current, convention))
+    elif static:
+        p, _ = _momentum(mf, xp, convention, curvature=False)
         v, residual = susceptibility(mf, p, xp, tol, max_cycle, velocity=True, current=current)
         result.update(velocity=host(v), velocity_residual=residual)
+        if mf.mol.has_ecp():
+            result['velocity_convention'] = convention
     return result
 
 
@@ -296,10 +362,11 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
     Uses first-order orbitals and the 2n+1 rule. For KS the functional must
     supply third derivatives in the density, gradient and (for MGGA) tau.
     """
-    xp = _reference(mf, tol, max_cycle, allow_single=True)
+    xp = _reference(mf, tol, max_cycle, allow_single=True, allow_ecp=True)
     kind = _cubic_kind(mf, block_size)
     with mf.mol.with_common_orig(_origin(mf, origin)):
         r = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
+    mf, _ = _prepare(mf, xp, 'canonical', odd=False)
     response = static_response(mf, r, xp, tol, max_cycle)
     return -_third(mf, response, kind, xp, block_size)
 
@@ -335,6 +402,8 @@ def _third(mf, response, kind, xp, block_size):
           + e3.transpose(0, 2, 1) + e3.transpose(1, 0, 2) + e3.transpose(2, 1, 0))
     if hasattr(mf, '_adft_kxc'):
         e3 += mf._adft_kxc(response['dms'])
+    elif hasattr(mf, '_pair_mgga'):
+        e3 += mf._pair_mgga.third(response['dms'][0], block_size)
     elif kind != 'HF':
         e3 += _kxc_term(mf, response, kind, xp, block_size)
     if not bool(xp.isfinite(e3).all()):

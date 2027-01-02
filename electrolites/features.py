@@ -531,6 +531,10 @@ register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
+register('mrpt2_transitions', 'mrpt2_transitions',
+         doc='[H04, H06, I03] Single-state CASPT2 and FIC/SC-NEVPT2 transitions and SOC')
+register('caspt2k_transitions', 'caspt2k_transitions',
+         doc='[H04, I03] Transition densities and spin-orbit matrix elements of normalized CASPT2-K states')
 register('caspt2k', 'caspt2k',
          doc='[H04] Koopmans FIC-CASPT2 energies on CPU and GPU, with '
              'regularization, per-class denominators, convergence checks and '
@@ -598,6 +602,8 @@ register('fic_mrci', 'fic_mrci',
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
+register('fic_nevpt_transitions', 'fic_nevpt_transitions',
+         doc='[H06, I03] Spin-resolved transitions between normalized FIC-NEVPT wave functions')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations, optional common RI, static response and analytic gradients on '
@@ -610,6 +616,10 @@ register('dcdcas_grad', 'dcdcas_grad',
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[H02, H13, R1] FIC- (= PC-) and SC-NEVPT2 on CPU or GPU '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
+register('qd_nevpt_density', 'qd_nevpt_density',
+         doc='[H16] State and transition one-body densities of mixed SC or FIC QD-NEVPT2 roots.')
+register('qd_nevpt_bloch', 'qd_nevpt_bloch',
+         doc='[H14] Bloch QD-NEVPT2 energies and biorthogonal eigenvectors')
 register('mrpt2_multistate', 'mrpt2_multistate',
          doc='[R4] MS-/XMS-/XDW-/RMS-CASPT2, XMS-CASPT2 with the MS-MR '
              'contraction, and QD-NEVPT2 (SC or FIC on CPU or GPU) '

@@ -42,6 +42,7 @@ try:
 except ImportError:
     threadpool_limits = None
 
+from ._hf1e import core_only, stationary_fock
 from ._population import host
 from .dlpno import setup as su
 from .dlpno.options import DEFAULTS
@@ -104,7 +105,7 @@ def _reference(mf):
         raise NotImplementedError('DLPNO-UMP2 has no solvent coupling')
     fock = None
     if hasattr(mf.mo_coeff[0], '__cuda_array_interface__'):
-        fock = host(mf.get_fock(dm=mf.make_rdm1()))
+        fock = host(stationary_fock(mf, dm=mf.make_rdm1()))
         mf = mf.to_cpu()
     occ = np.asarray(mf.mo_occ)
     if occ.ndim not in (1, 2) or (occ.ndim == 2 and len(occ) != 2):
@@ -127,7 +128,7 @@ def _reference(mf):
     if not np.array_equal(occ, np.arange(occ.shape[1])[None] < n[:, None]):
         raise NotImplementedError('expected integer occupations in occupied-first order')
     if fock is None:
-        fock = np.asarray(mf.get_fock(dm=mf.make_rdm1()))
+        fock = stationary_fock(mf, dm=mf.make_rdm1())
     if fock.shape != (2, mol.nao, mol.nao) or np.iscomplexobj(fock) or not np.isfinite(fock).all():
         raise ValueError('expected two finite real AO Fock matrices')
     return mf, fock, tuple(int(x) for x in n)
@@ -145,6 +146,9 @@ def tighten(mf, tol=1e-10, max_cycle=6):
     Derivatives of a correlation energy are linear in the remaining orbital
     gradient, and DIIS can stall above the accuracy they need.
     """
+    if core_only(mf):
+        # HF1e diagonalizes the bare core exactly, even through a DF wrapper.
+        return mf.run() if not mf.converged else mf
     occ, n = np.asarray(mf.mo_occ), np.asarray(mf.mo_occ).astype(int).sum(axis=1)
     for _ in range(max_cycle+1):
         c = np.asarray(mf.mo_coeff)
@@ -831,6 +835,35 @@ class DLPNO_UMP2(lib.StreamObject):
                          backend=self.backend, gpu_memory=self.gpu_memory)
         out.opt, out.nchem = dict(self.opt), self.nchem
         return out
+
+    def field_hessian(self, operators=None, *, backend=None, energy_tolerance=2.e-8):
+        """Static UHF local MP2 field derivatives on the current selection.
+
+        The default uses x, y, z. Supply a real symmetric AO matrix,
+        (n, nao, nao) or (n, 2, nao, nao) for spin-specific potentials.
+        The FieldHessian components include the UHF reference and scaled
+        aa, ab, bb terms. The backend defaults to the energy backend.
+        Select 'numpy' or 'cupy' to override the pair algebra.
+        """
+        from .dlpno._ump2_second import field_hessian
+        return field_hessian(self, operators, backend, energy_tolerance)
+
+    def hessian(self, *, backend=None, energy_tolerance=2.e-8):
+        """Analytic energy curvature (atom, atom, xyz, xyz) for all-electron UHF."""
+        from .dlpno_field import nuclear_hessian
+        h = nuclear_hessian(self, backend=backend, energy_tolerance=energy_tolerance)
+        n = self.mol.natm
+        return h.total.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
+
+    def infrared(self, *, mass=None, cutoff=0., backend=None, energy_tolerance=2.e-8):
+        """Harmonic intensities from joint nuclear and field derivatives (UHF)."""
+        from .dlpno_field import infrared
+        return infrared(self, mass=mass, cutoff=cutoff, backend=backend,
+                        energy_tolerance=energy_tolerance)
+
+    def analytic_polarizability(self, *, backend=None, energy_tolerance=2.e-8):
+        """Analytic static UHF polarizability in a.u. with relaxed local spaces."""
+        return -self.field_hessian(backend=backend, energy_tolerance=energy_tolerance).total
 
     def polarizability(self, step=1e-2):
         """Static polarizability (a.u.).

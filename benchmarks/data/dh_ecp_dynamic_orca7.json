@@ -1,0 +1,605 @@
+{
+  "program": "ORCA 7.0.0",
+  "runs": {
+    "0b20": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          43.935485788,
+          1e-09,
+          1.3e-08
+        ],
+        [
+          1e-09,
+          43.935485808,
+          -1e-09
+        ],
+        [
+          1.3e-08,
+          -1e-09,
+          82.139421575
+        ]
+      ],
+      "polarizability": [
+        [
+          34.486944474,
+          8.6e-08,
+          -1.71e-06
+        ],
+        [
+          8.6e-08,
+          34.486942905,
+          1.402e-06
+        ],
+        [
+          -1.71e-06,
+          1.402e-06,
+          111.071849198
+        ]
+      ],
+      "energy": -24.549299896637,
+      "dipole": [
+        -1.6452824295786892e-11,
+        0.0,
+        -3.16529336149591
+      ]
+    },
+    "0b20a": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          43.919286737,
+          1e-09,
+          -5e-09
+        ],
+        [
+          1e-09,
+          43.919286735,
+          6e-09
+        ],
+        [
+          -5e-09,
+          6e-09,
+          82.056753524
+        ]
+      ],
+      "polarizability": [
+        [
+          49.049776478,
+          -7e-09,
+          -1.5e-08
+        ],
+        [
+          -7e-09,
+          49.049776471,
+          4e-08
+        ],
+        [
+          -1.5e-08,
+          4e-08,
+          101.459048465
+        ]
+      ],
+      "energy": -24.549300343443,
+      "dipole": [
+        -7.194920018703592e-12,
+        1.2853001935155314e-11,
+        -3.1654554627715807
+      ]
+    },
+    "0b20a--2": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        0.0,
+        -3.374281482
+      ],
+      "dipole": [
+        -6.38141435384884e-12,
+        8.301276914464962e-12,
+        -3.214617566436055
+      ],
+      "energy": -24.550895419228
+    },
+    "0b20a--1": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        -3.354178862
+      ],
+      "dipole": [
+        -5.896984319714939e-12,
+        8.51869869856253e-12,
+        -3.1903498119704574
+      ],
+      "energy": -24.550094801137
+    },
+    "0b20a-1": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        0.0,
+        -3.313115749
+      ],
+      "dipole": [
+        1.0410906596303363e-11,
+        -8.483672291855752e-12,
+        -3.140026670131274
+      ],
+      "energy": -24.548512200939
+    },
+    "0b20a-2": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        0.0,
+        -3.292139373
+      ],
+      "dipole": [
+        0.0,
+        -6.419714945895475e-12,
+        -3.1141913869289732
+      ],
+      "energy": -24.547730426611
+    },
+    "0b2r": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_r 0.04 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "0b2i": {
+      "input": "! RKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_i 0.13 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "0pbe0": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          42.291488897,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          42.291488897,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          77.825886701
+        ]
+      ],
+      "polarizability": [
+        [
+          44.538819016,
+          0.0,
+          -0.0
+        ],
+        [
+          0.0,
+          44.538819016,
+          0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          85.710078729
+        ]
+      ],
+      "energy": -24.610114262482,
+      "dipole": [
+        0.0,
+        0.0,
+        -3.291840671854305
+      ]
+    },
+    "0pbe0a": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          42.282264086,
+          -1e-09,
+          2e-09
+        ],
+        [
+          -1e-09,
+          42.282264086,
+          -3e-09
+        ],
+        [
+          2e-09,
+          -3e-09,
+          77.809380601
+        ]
+      ],
+      "polarizability": [
+        [
+          44.524502981,
+          7e-09,
+          -1.8e-08
+        ],
+        [
+          7e-09,
+          44.524502985,
+          2.8e-08
+        ],
+        [
+          -1.8e-08,
+          2.8e-08,
+          85.672826987
+        ]
+      ],
+      "energy": -24.610114295462,
+      "dipole": [
+        1.0616052760806673e-12,
+        -3.574203198472404e-12,
+        -3.291838687966994
+      ]
+    },
+    "0pbe0a--2": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        -3.403397292
+      ],
+      "dipole": [
+        0.0,
+        0.0,
+        -3.3340189468675403
+      ],
+      "energy": -24.611770811484
+    },
+    "0pbe0a--1": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        -3.38433717
+      ],
+      "dipole": [
+        1.6795949036210971e-12,
+        -4.33190445228432e-12,
+        -3.31308245544371
+      ],
+      "energy": -24.610939917487
+    },
+    "0pbe0a-1": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        -3.345427363
+      ],
+      "dipole": [
+        -2.6622115107008134e-12,
+        0.0,
+        -3.2702491569828753
+      ],
+      "energy": -24.609294027638
+    },
+    "0pbe0a-2": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        -3.325554966
+      ],
+      "dipole": [
+        -1.075857556105222e-11,
+        1.3182918222738755e-11,
+        -3.248283474965434
+      ],
+      "energy": -24.608479202137
+    },
+    "0pber": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_r 0.04 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "0pbei": {
+      "input": "! RKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_i 0.13 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1b20": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          9.621359613,
+          0.0,
+          -0.0
+        ],
+        [
+          0.0,
+          9.621359615,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          12.630385686
+        ]
+      ],
+      "polarizability": [
+        [
+          9.770924771,
+          -2.83e-07,
+          3.3e-08
+        ],
+        [
+          -2.83e-07,
+          9.770925466,
+          9e-09
+        ],
+        [
+          3.3e-08,
+          9e-09,
+          12.838326871
+        ]
+      ],
+      "energy": -24.332487651384,
+      "dipole": [
+        -2.2515048323914035e-11,
+        1.0775198918084583e-11,
+        0.07655161123195242
+      ]
+    },
+    "1b20a": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          9.621246612,
+          -0.0,
+          3e-09
+        ],
+        [
+          -0.0,
+          9.621246614,
+          -1e-09
+        ],
+        [
+          3e-09,
+          -1e-09,
+          12.630642013
+        ]
+      ],
+      "polarizability": [
+        [
+          9.736101952,
+          -2.573e-06,
+          1.3705e-05
+        ],
+        [
+          -2.573e-06,
+          9.736115188,
+          6.6e-06
+        ],
+        [
+          1.3705e-05,
+          6.6e-06,
+          12.861084446
+        ]
+      ],
+      "energy": -24.332488353367,
+      "dipole": [
+        -8.328713257408879e-10,
+        -1.176522036442767e-10,
+        0.0765444864524154
+      ]
+    },
+    "1b20a--2": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        0.068420649
+      ],
+      "dipole": [
+        -3.4251076185534416e-10,
+        -3.714030259644948e-10,
+        0.07012796463553705
+      ],
+      "energy": -24.33245168681
+    },
+    "1b20a--1": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        0.071574993
+      ],
+      "dipole": [
+        -6.016443064901101e-11,
+        5.2788132500570975e-09,
+        0.07333092258014773
+      ],
+      "energy": -24.332469619451
+    },
+    "1b20a-1": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        0.07789032
+      ],
+      "dipole": [
+        6.275094929949652e-11,
+        1.1534499996025585e-10,
+        0.07975989298838115
+      ],
+      "energy": -24.332507891125
+    },
+    "1b20a-2": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        0.081051301
+      ],
+      "dipole": [
+        0.0,
+        -7.449819648465153e-11,
+        0.08297572583922364
+      ],
+      "energy": -24.332528232688
+    },
+    "1b2r": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_r 0.04 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1b2i": {
+      "input": "! UKS LibXC(B2PLYP) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_i 0.13 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1pbe0": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          9.639108599,
+          0.0,
+          -0.0
+        ],
+        [
+          0.0,
+          9.639108599,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          12.660028225
+        ]
+      ],
+      "polarizability": [
+        [
+          9.507720141,
+          6e-09,
+          2e-09
+        ],
+        [
+          6e-09,
+          9.507722664,
+          9.93e-07
+        ],
+        [
+          2e-09,
+          9.93e-07,
+          12.699572748
+        ]
+      ],
+      "energy": -24.395371206946,
+      "dipole": [
+        0.0,
+        -3.0670434153848053e-11,
+        0.07698704681153146
+      ]
+    },
+    "1pbe0a": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_polarizability": [
+        [
+          9.639161394,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          9.639161394,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          12.659947893
+        ]
+      ],
+      "polarizability": [
+        [
+          9.685357739,
+          1e-09,
+          2e-09
+        ],
+        [
+          1e-09,
+          9.685357738,
+          1e-09
+        ],
+        [
+          2e-09,
+          1e-09,
+          12.717324369
+        ]
+      ],
+      "energy": -24.395371292074,
+      "dipole": [
+        0.0,
+        0.0,
+        0.07699481424128862
+      ]
+    },
+    "1pbe0a--2": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        0.0,
+        -0.0,
+        0.069754421
+      ],
+      "dipole": [
+        0.0,
+        0.0,
+        0.07061975004195276
+      ],
+      "energy": -24.395334388947
+    },
+    "1pbe0a--1": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,-0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        0.0,
+        0.0,
+        0.072916001
+      ],
+      "dipole": [
+        0.0,
+        0.0,
+        0.07380570481772342
+      ],
+      "energy": -24.395352442101
+    },
+    "1pbe0a-1": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00025000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        -0.0,
+        -0.0,
+        0.079245977
+      ],
+      "dipole": [
+        0.0,
+        -4.1240377200010694e-12,
+        0.08018497023955007
+      ],
+      "energy": -24.395390939432
+    },
+    "1pbe0a-2": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf EField 0,0,0.00050000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method AngularGrid 7 IntAcc 7 GridPruning 0 HGridReduced false Z_GridXC 7 Z_IntAccXC 7 Z_Tol 1e-10 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-10 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "scf_dipole": [
+        0.0,
+        0.0,
+        0.082414433
+      ],
+      "dipole": [
+        1.9121427841398364e-12,
+        0.0,
+        0.08337791732482991
+      ],
+      "energy": -24.395411384792
+    },
+    "1pber": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_r 0.04 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    },
+    "1pbei": {
+      "input": "! UKS LibXC(PBE0-DH) NoFrozenCore Bohrs NoAutoStart NoSym def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-10 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-10 Freq_i 0.13 end\n* xyz 1 2\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+      "error": "ERROR: The requested analytical MP2 frequency-dependent polarizabilities are not available"
+    }
+  }
+}

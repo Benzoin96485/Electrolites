@@ -8,6 +8,8 @@ velocity and mixed length–velocity tensors at all three frequency types.
 For meta-GGAs, [`tau="dobson"`](M3_VELOCITY_RESPONSE.md#optional-meta-gga-current)
 includes spin current in the momentum and dynamic length responses.
 The default `tau="canonical"` retains the original comparisons below.
+With one doubly occupied orbital both conventions use the
+[paired meta-GGA derivatives](M3_PAIRED_MGGA.md).
 
 For isolated singlet and triplet CIS/TDA states, see the
 [excited-state static response](M3_TDA_RESPONSE.md).
@@ -39,8 +41,9 @@ beta = mp.hyperpolarizability(mf, origin=origin)
 ```
 
 Use a converged real RHF/RKS or UHF/UKS reference with integer occupations
-and positive occupied–virtual gaps. The target is all-electron molecular SCF
-in vacuum. Exclusions include ECPs, X2C, embedded and periodic models, nonlocal
+and positive occupied–virtual gaps. Both all-electron and
+[scalar molecular ECP](M3_MULTIPOLE_ECP.md) references in vacuum are supported.
+Exclusions include spin-orbit ECPs, X2C, embedded and periodic models, nonlocal
 correlation response, damped frequencies and nuclear derivatives of the applied
 field. Static beta needs third XC derivatives. The density, gradient and
 kinetic energy density τ are supported, including hybrid and range-separated
@@ -93,8 +96,12 @@ uses only A+B. The static `velocity` block is ORCA's momentum response
 f = 2 for a doubly occupied restricted reference and 1 per unrestricted
 spin or single electron. The default returns this block only at zero.
 Use `velocity=True` to request the complete velocity response at any
-frequency, or `velocity=False` to omit it. The one-electron HF case uses
-the projected core Hamiltonian with no induced two-electron potential.
+frequency, or `velocity=False` to omit it. For a scalar ECP, set
+`ecp_velocity='nonlocal'` to include the nonlocal potential commutator.
+The one-electron HF case uses
+the projected core Hamiltonian for `HF1e`, direct UHF and RI-JK UHF.
+Iterative UHF with fitted J and direct K retains a residual two-electron
+interaction and uses the full SCF response.
 
 The solver bounds small denominators in the preconditioner only, refines
 unresolved perturbations separately and checks the original equations.
@@ -108,6 +115,41 @@ the virtual and occupied blocks with opposite signs. A separate term
 contracts the third XC derivative with three induced densities, retaining
 both spin channels. `block_size` bounds the number of grid points per
 contraction and defaults to 4096.
+
+## One-electron RI-J
+
+Use `scf.uhf.UHF(mol).density_fit(only_dfj=True)` to iterate the
+one-electron RI-J equations. PySCF's `scf.UHF(mol)` selects `HF1e`
+for one electron and solves the core eigenproblem even with a fit
+attached. These two references have different energies and responses.
+The same distinction applies to [atomic response](M3_ATOMIC_RESPONSE.md).
+For GPU checks, `benchmarks.hf1e_rij --gpu` transfers converged UHF
+references and uses PySCF's `scf.RHF(mol)` for the `HF1e` control.
+GPU4PySCF 1.8.1 has an `rohf.HF1e` class and lacks an `uhf.HF1e`
+converter. These tests concern the response on transferred orbitals.
+
+For an independent check, the direct J and K terms cancel on every
+one-electron density $D=oo^T$. Write $L$ for the fitted minus exact
+Coulomb integral tensor. The reduced energy is
+$E=h:D+(D|L|D)/2$. Form $F=h+L:D$ and use the SCF virtual space $V$.
+The odd matrix is $M=V^TFV-(o^TFo)I$. The even matrix adds
+$2(ao|L|ob)$ to $M$ for each pair of virtual orbitals $a,b$.
+The [test program](../benchmarks/hf1e_rij.py) diagonalizes these small
+matrices without SCF virtual energies or the iterative response kernel.
+
+For H₃²⁺/6-31G* with the Weigend fit, the old projected-core shortcut
+on RI-J UHF gave a static $\alpha_{yy}$ of 5.03289878 a.u. The reduced
+functional and the corrected implementation give 5.03324044. `HF1e`,
+direct UHF and RI-JK UHF all give 5.03342281. At 0, 0.10 and 0.12i
+Hartree the maximum error across dipole, quadrupole, mixed and momentum
+blocks is 6.80e−13 a.u. Five-point derivatives of independently
+reoptimized dipoles with field steps of 0.001 a.u. agree within
+6.80e−10 for static $\alpha$ and 4.02e−8 for $\beta_{ijj}$.
+
+```sh
+python -m benchmarks.hf1e_rij
+python -m pytest -q tests/test_hf1e_rij{,_gpu}.py
+```
 
 ## Numerical checks
 

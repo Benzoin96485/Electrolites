@@ -135,6 +135,18 @@ class DLPNO_MP2(DLPNO_CCSD_T):
 
     Gradients = nuc_grad_method
 
+    def hessian(self, *, backend='numpy', energy_tolerance=2.e-8):
+        """Analytic RHF MP2 energy Hessian in Eh/bohr², shape (natm, natm, 3, 3)."""
+        from .dlpno_field import nuclear_hessian
+        z = nuclear_hessian(self, backend=backend, energy_tolerance=energy_tolerance)
+        n = self.mf.mol.natm
+        return z.total.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
+
+    def polarizability(self, *, backend='numpy', energy_tolerance=2.e-8):
+        """Analytic static electric dipole polarizability of standalone RHF MP2 (a.u.)."""
+        from .dlpno_field import hessian
+        return -hessian(self, backend=backend, energy_tolerance=energy_tolerance).total
+
 
 def _dlpno_mp2(self, pno='normal', **kw):
     return DLPNO_MP2(self, pno=pno, **kw)

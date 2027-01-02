@@ -150,8 +150,11 @@ of Angeli et al. and is not symmetric. We use its **symmetrized** form, the
 existing [QDNEVPT2](../electrolites/mrpt2_multistate.py). For perturbers common to
 all roots this is exactly second-order canonical Van Vleck theory, with the
 mean of the two denominators. It is not a des Cloizeaux transformation of
-the Bloch matrix, which would orthonormalize its eigenvectors. Both forms
-agree through second order. The ORCA 7 manual (section 3.18.12) describes its
+the Bloch matrix, which would orthonormalize its eigenvectors. For isolated
+zeroth-order levels the energy shifts agree through second order. At
+degeneracy the symmetrization can change the leading splitting. See the
+[Bloch equation audit and paired tests](M5_QD_NEVPT_BLOCH.md).
+The ORCA 7 manual (section 3.18.12) describes its
 `QD_VanVleck` Hamiltonian as the same symmetrization.
 
 **DCD-CAS(2).** $H_{IJ}$ is the dressed matrix of [M5_DCDCAS.md](M5_DCDCAS.md). With bias
@@ -303,7 +306,8 @@ Largest differences of `replay` from ORCA, in hartree, $V$ without its trace:
 ## Sources
 
 - C. Angeli, S. Borini, M. Cestari, R. Cimiraglia, *J. Chem. Phys.* **121**, 4043 (2004),
-  [DOI 10.1063/1.1778711](https://doi.org/10.1063/1.1778711), QD-NEVPT2. Not read for this work; the equations are those of the existing module.
+  [DOI 10.1063/1.1778711](https://doi.org/10.1063/1.1778711), QD-NEVPT2.
+  Equations (5)–(6) and (15)–(19) checked in the [Bloch audit](M5_QD_NEVPT_BLOCH.md).
 - L. Lang, K. Sivalingam, F. Neese, *J. Chem. Phys.* **152**, 014109 (2020),
   [DOI 10.1063/1.5133746](https://doi.org/10.1063/1.5133746), the Hermitian variant. Cited from the ORCA manual, not read.
 - S. Pathak, L. Lang, F. Neese, *J. Chem. Phys.* **147**, 234109 (2017), DCD-CAS(2).

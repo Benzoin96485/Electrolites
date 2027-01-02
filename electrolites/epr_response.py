@@ -132,6 +132,26 @@ def _reference(mf, min_spin=1, *, allow_mgga=False):
     return xp, (hyb, omega, excess), .5*mol.spin
 
 
+def _orbital_reference(mf, tol, max_cycle, *, london=False):
+    """Keep solution orbitals and energies and remove the time-even PCM kernel."""
+    if getattr(mf, 'with_solvent', None) is None:
+        return mf, *_reference(mf, allow_mgga=True), None
+    from .nmr import _magnetic_reference
+
+    if not mf.istype('UHF'):
+        raise NotImplementedError('EPR response needs a molecular UHF or UKS reference')
+    if mf.mol.spin < 1:
+        raise ValueError('EPR response needs at least one unpaired electron')
+    if mf.mol.has_ecp():
+        raise NotImplementedError('EPR in PCM requires an all-electron reference')
+    # Use the stationary potential for the orbital gradient. Solving
+    # the PCM again here would overwrite the caller's stored charges.
+    state = _magnetic_reference(mf, tol, max_cycle, london=london)
+    omega, alpha, hyb = state.rsh
+    hybrid = hyb, omega, alpha-hyb if omega else 0.
+    return state.mf, state.xp, hybrid, .5*mf.mol.spin, state.f1
+
+
 def _absmax(a):
     return float(abs(a).max()) if a.size else 0.
 
@@ -278,7 +298,7 @@ def _gauge_2e(mol, dm, dms, origin, resolved=False):
     return (coulomb - 1.5*exchange)*somf.BP_PREFACTOR
 
 
-def _london_fock(mf, hyb, omega, excess, xp):
+def _london_fock(mf, hyb, omega, excess, xp, f1_pcm=None):
     """Imaginary first-order Fock and overlap matrices of London orbitals."""
     from .nmr import _london_source
 
@@ -286,7 +306,7 @@ def _london_fock(mf, hyb, omega, excess, xp):
         raise NotImplementedError('London orbitals with a solvent model or VV10')
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
     rsh = omega, hyb+excess, hyb
-    f1, s1, _ = _london_source(mf, xp, kind, rsh, 4096)
+    f1, s1, _ = _london_source(mf, xp, kind, rsh, 4096, f1_pcm)
     return f1, host(s1)
 
 
@@ -338,6 +358,8 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
     Meta-GGAs use the current-corrected kinetic-energy density in both
     the fixed-density London source and the induced field.
     The separate SOMF and gauge operators retain their selected definitions.
+    Equilibrium C-PCM, COSMO, IEF-PCM and SS(V)PE provide the scalar SCF
+    potential and its London phase. Magnetic operators belong to the solute.
 
     origin : 'charge' (centre of the electronic charge), 'spin', 'nuclear',
         three coordinates in bohr, or 'giao' for London orbitals.
@@ -350,7 +372,9 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
     g_factor : free-electron value. All relativistic terms scale with
         g_factor/2. Use 2. for the pure Breit-Pauli prefactors.
     """
-    xp, (hyb, omega, excess), spin = _reference(mf, allow_mgga=True)
+    london = isinstance(origin, str) and origin == 'giao'
+    mf, xp, (hyb, omega, excess), spin, f1_pcm = _orbital_reference(
+        mf, conv_tol, max_cycle, london=london)
     mol = mf.mol
     if mol.has_ecp():
         raise NotImplementedError('the gauge correction of an ECP is not available')
@@ -359,9 +383,9 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
         raise NotImplementedError('g needs the nonrelativistic hcore without external fields')
     dm, dms = _densities(mf)
     sb = None
-    if isinstance(origin, str) and origin == 'giao':
+    if london:
         o = None
-        f1, sb = _london_fock(mf, hyb, omega, excess, xp)
+        f1, sb = _london_fock(mf, hyb, omega, excess, xp, f1_pcm)
     else:
         o = _origin(mol, dm, dms, origin)
         with mol.with_common_orig(o):
@@ -422,7 +446,7 @@ def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
     every nucleus. ``g_factors`` maps an atom index or an element symbol to
     g_N, as in :func:`electrolites.efg_hfc.hfc`. ``soc`` as in :func:`g_tensor`.
     """
-    xp, _, spin = _reference(mf, allow_mgga=True)
+    mf, xp, _, spin, _ = _orbital_reference(mf, conv_tol, max_cycle)
     atoms, isotopes, gn = _nuclei(mf.mol, atoms, g_factors)
     z = _spin_orbit(mf, *_densities(mf), soc)
     d, residual = _response(mf, .5*z, xp, conv_tol, max_cycle)
@@ -509,7 +533,7 @@ def hyperfine_gauge(mf, atoms=None, *, charges=None, gauge_2e=False, soc='exact'
         of its exchange. Meant for nuclei outside the electron density.
     grid : (radial, angular) points per atom.
     """
-    xp, _, spin = _reference(mf, allow_mgga=True)
+    mf, xp, _, spin, _ = _orbital_reference(mf, conv_tol, max_cycle)
     mol = mf.mol
     if mol.has_ecp():
         raise NotImplementedError('the gauge correction of an ECP is not available')

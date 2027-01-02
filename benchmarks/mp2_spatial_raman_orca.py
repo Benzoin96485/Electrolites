@@ -25,9 +25,9 @@ def geometry(key, kind, k):
 OPTIONS = dict(stencil=steps, make_input=geometry)
 
 
-def difference(records, order, scale, correlation_only):
+def difference(records, order, scale, correlation_only, *, spacing=study.H):
     """Seven field strengths at each of four geometries."""
-    w = _weights(3, order)/(2*study.H['field'])**order
+    w = _weights(3, order)/(2*spacing['field'])**order
 
     def induced(i):
         def sample(k):
@@ -38,19 +38,20 @@ def difference(records, order, scale, correlation_only):
         p0 = sample(0)
         return w @ np.array([sample(k)-p0 for k in range(-6, 7, 2)])
 
-    h = scale*study.H['motion']
+    h = scale*spacing['motion']
     return (induced(-2*scale)-8*induced(-scale)+8*induced(scale)-induced(2*scale))/(12*h)
 
 
 def compare(key, records, gpu=False, correlation_only=False, *, make_input=geometry,
-            solver=None, auxbasis=None, c_os=1., c_ss=1.):
+            solver=None, auxbasis=None, c_os=1., c_ss=1., make_system=study.system,
+            spacing=study.H):
     from electrolites import mp2_spatial_raman as mr
 
     from .mp2_vcd import solve
     from .spinor_raman import maximum
 
     study.validate(records, key, stencil=steps, make_input=make_input)
-    mol, frozen, v = study.system(key)
+    mol, frozen, v = make_system(key)
     mf = (solver or solve)(mol)
     if gpu:
         mf = mf.to_gpu()
@@ -62,7 +63,8 @@ def compare(key, records, gpu=False, correlation_only=False, *, make_input=geome
     for degree, name in enumerate(('first', 'second'), 1):
         response = getattr(r, name)
         x = study.project(response.derivative, response.dipole)[0]
-        a, b = [difference(records, degree, scale, correlation_only) for scale in (2, 4)]
+        a, b = [difference(records, degree, scale, correlation_only, spacing=spacing)
+                for scale in (2, 4)]
         stats[name] = dict(small=maximum(x-a), large=maximum(x-b),
                            charge=maximum(x[:3]-b[:3]), density=maximum(x[3:6]-b[3:6]),
                            moment=float(abs(x[6]-b[6])), scale=maximum(x),

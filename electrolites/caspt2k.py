@@ -129,18 +129,6 @@ class CASPT2K(C.CASPT2):
         self.min_denominator = None
         self.class_a_lower_bound = None
 
-    @property
-    def nelecas(self):
-        """Select the correct determinant sector for state_average_mix_."""
-        from pyscf.mcscf.addons import StateAverageMixFCISolver
-
-        if isinstance(getattr(self.mc, 'fcisolver', None), StateAverageMixFCISolver):
-            from electrolites._nevpt2_states import root_vector
-            if not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool):
-                raise ValueError('root is outside the supplied CI vectors')
-            return root_vector(self.mc, self.root)[1]
-        return super().nelecas
-
     def _strings(self, ci, n, nelec):
         if self.active_basis not in ('natural', 'canonical', 'reference'):
             raise ValueError("active_basis must be 'natural', 'canonical' or 'reference'")
@@ -183,6 +171,15 @@ class CASPT2K(C.CASPT2):
         return (self.nfrozen, self.root, tuple(self.nelecas), self.backend, self.coupled, self.shift,
                 self.imag_shift, self.treg, self.active_basis, self.canonical_active,
                 self._lindep(), self.pcg_tol())
+
+    def transition(self, other, *, max_memory=2000.):
+        """Raw transition from the normalized reference plus first-order vector.
+
+        Use after converging both kernels with the H class stored.
+        The current state supplies the bra. See docs/M5_CASPT2K_TRANSITIONS.md.
+        """
+        from electrolites.caspt2k_transitions import transition
+        return transition(self, other, max_memory=max_memory)
 
     def fixed_reference_properties(self, *, fixed_space=False):
         """Analytic one-electron response at fixed input orbitals and CAS vector.

@@ -3,6 +3,9 @@
 `electrolites.nevpt2_density` computes the one-particle density of the
 first-order NEVPT2 wavefunction, its natural orbitals and occupations, and
 the dipole moment, for the fully (FIC) and strongly (SC) contracted method.
+[Transition matrices and SOC](M5_MRPT2_TRANSITIONS.md) use the same
+exactly normalized states. With a [mixed solver](M5_MRPT2_SPIN_ROOTS.md)
+the active alpha and beta counts follow the selected root.
 
 ## Definition
 

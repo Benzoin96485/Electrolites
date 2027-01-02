@@ -102,17 +102,23 @@ def _blocks(mc):
     return tuple(blocks)
 
 
-def root_vector(mc, index):
-    """Resolve the determinant sector for a single global root index."""
+def root_sector(mc, index):
+    """Active alpha/beta pair for a global root, without transferring the CI vector."""
     vectors = _vectors(mc)
     if not 0 <= index < len(vectors) or vectors[index] is None:
         raise ValueError("the requested CASCI root is unavailable")
     offset = 0
     for _, ne, count in _blocks(mc):
         if index < offset + count:
-            return np.asarray(vectors[index]), ne
+            return ne
         offset += count
     raise ValueError("the requested CASCI root is unavailable")
+
+
+def root_vector(mc, index):
+    """Resolve the determinant sector for a single global root index."""
+    ne = root_sector(mc, index)
+    return np.asarray(_vectors(mc)[index]), ne
 
 
 def _indices(values, limit, kind):

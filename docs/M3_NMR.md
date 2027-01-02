@@ -32,7 +32,7 @@ r["iso"], r["zz"]
 | LDA, GGA, global and range-separated hybrids | yes | yes |
 | meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
 | molecular density fitting | RI-J and RI-JK | RI-J and RI-JK |
-| [Equilibrium C-PCM](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
+| [Equilibrium C-PCM, COSMO, IEF-PCM, SS(V)PE](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
 
 ROHF/ROKS, ECPs, X2C, other solvents, QM/MM, nonlocal correlation, Laplacian
 meta-GGAs and fractional occupations are rejected. The perturbative part of a
@@ -155,7 +155,7 @@ SCF auxiliary basis for J and, in RI-JK, for K. `only_dfj=True` retains
 direct exchange including its range-separated term. In RI-JK the
 long-range interaction uses its own erf metric. For GPU4PySCF RI-J
 load the [fastdfj patch](README_fastdfj.md) before SCF. Both fits support
-[Gaussian surface charges in C-PCM](M3_NMR_CPCM.md). The point-surface
+[Gaussian surface charges in PCM](M3_NMR_CPCM.md). The point-surface
 driver still requires conventional SCF.
 
 `magnetization` specifies the magnetic moment's spatial distribution.

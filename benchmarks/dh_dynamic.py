@@ -103,10 +103,10 @@ def decks():
     yield from grid_inputs()
 
 
-def extract(folder):
+def extract(folder, *, cases=decks):
     """Read the static results, finite-field dipoles and rejected dynamic inputs."""
     data = {}
-    for key, deck in decks():
+    for key, deck in cases():
         work = folder/key
         text = (work/'calc.out').read_text()
         if (work/'calc.inp').read_text() != deck or not re.search(r'Program Version 7\.0\.0\s', text):

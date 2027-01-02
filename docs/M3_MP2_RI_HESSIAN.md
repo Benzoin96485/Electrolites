@@ -1,5 +1,6 @@
 # Analytic MP2 and RI-MP2 gradients and force constants
 
+For UHF see the [unrestricted force constants and IR](M3_UMP2_HESSIAN.md).
 See [MP2 infrared spectra](M3_MP2_IR.md) for RI-MP2, spin scaling,
 isotope substitution and signed atomic contributions.
 

@@ -98,7 +98,7 @@ def _roots(n=2, *, df=False, average=False):
 def test_odd_qd_with_fitting(mode, backend):
     if backend == "gpu":
         cp = pytest.importorskip('cupy')
-        if cp.cuda.runtime.getDeviceCount() == 0:
+        if not cp.cuda.is_available():
             pytest.skip('no CUDA device')
     full, mps = _roots(3, df=True)
     opts = dict(contraction=mode, h_class='blocks', h_block_size=1, states=[1, 0])

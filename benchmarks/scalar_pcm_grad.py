@@ -36,7 +36,8 @@ def attach(mf, *, gpu=False, pcm='COSMO', surface='ISWIG', order=11, eps=80.151)
 
 def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
           pcm='COSMO', surface='ISWIG', gpu=False, single=False, outer=False,
-          fixed=None, eps=80.151, atomic=False, prepare=None, direct_scf=False):
+          fixed=None, eps=80.151, atomic=False, prepare=None, direct_scf=False,
+          only_dfj=False):
     """A broad Gaussian and small c make omitted picture change easier to see."""
     symbols = ('O' if closed else 'N', 'H', 'H')
     mol = gto.M(atom=list(zip(symbols, ref.COORDS+h*ref.DIRECTION)),
@@ -55,14 +56,16 @@ def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
         mf = mf.to_gpu()
     mf = scalar_relativistic(mf, method, grid=(120, 194), light_speed=17.,
                               one_centre=atomic)
+    if only_dfj and not fit:
+        raise ValueError('RI-J requires fit=True')
     if fit and not outer:
-        mf = mf.density_fit(auxbasis='def2-universal-jkfit')
+        mf = mf.density_fit(auxbasis='def2-universal-jkfit', only_dfj=only_dfj)
     if prepare is not None:
         mf = prepare(mf)
     elif pcm:
         mf = attach(mf, gpu=gpu, pcm=pcm, surface=surface, eps=eps)
     if fit and outer:
-        mf = mf.density_fit(auxbasis='def2-universal-jkfit')
+        mf = mf.density_fit(auxbasis='def2-universal-jkfit', only_dfj=only_dfj)
     if fixed is not None:
         # Wrapping the reference may reset a previously built quadrature.
         mf.grids.coords = fixed.coords.copy()

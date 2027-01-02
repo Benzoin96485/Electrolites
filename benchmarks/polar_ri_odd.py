@@ -39,7 +39,7 @@ def delta(mf, omega):
         return fitted.reshape((m.nao,)*4)-m.intor('int2e')
 
 
-def modes(mf, *, odd_correction=None, operators=None):
+def modes(mf, *, odd_correction=None, operators=None, momentum=None):
     """Dense Casida modes in occupied-major order for both spin sectors."""
     m = mf.mol
     restricted = mf.mo_occ.ndim == 1
@@ -91,8 +91,9 @@ def modes(mf, *, odd_correction=None, operators=None):
     if operators is None:
         operators = m.intor('int1e_r', comp=3)
     d = project(operators) @ chol @ v
-    momentum = project(m.intor('int1e_ipovlp', comp=3))
-    p = np.linalg.solve(chol, momentum.T).T @ v
+    if momentum is None:
+        momentum = m.intor('int1e_ipovlp', comp=3)
+    p = np.linalg.solve(chol, project(momentum).T).T @ v
     return squared, d, p, 2*f
 
 

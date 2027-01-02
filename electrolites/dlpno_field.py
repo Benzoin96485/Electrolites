@@ -15,7 +15,7 @@ from .dlpno.fragment_response import FragmentObjective, check_terms
 from .dlpno.orbital_adjoint import orbital_densities
 from .dlpno.orbital_response import validate_reference
 
-__all__ = ['FieldResponse', 'kernel']
+__all__ = ['FieldResponse', 'kernel', 'FieldHessian', 'hessian', 'nuclear_hessian', 'infrared']
 
 
 def _real(value, name):
@@ -252,3 +252,111 @@ def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integr
     target = diagnostics['fragments'].get('target', {})
     return FieldResponse(value, dm, spin_dm, target.get('pair'), term, diagnostics,
                          mol.copy(), target.get('triple'))
+
+
+@dataclass
+class FieldHessian:
+    """Static energy derivatives with respect to real one-electron potentials.
+
+    Components have the same meaning as in standalone MP2, with 'reference'
+    denoting RHF or UHF. Nuclear derivatives include the nuclear energy.
+    """
+    gradients: dict
+    components: dict
+    diagnostics: list
+
+    @property
+    def total(self):
+        return sum(self.components.values())
+
+    @property
+    def gradient(self):
+        return sum(self.gradients.values())
+
+
+def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8):
+    """Analytic d²E/dt_i dt_j for h + sum_i t_i V_i, standalone closed-shell MP2.
+
+    Supply real symmetric matrices with shape (n, nao, nao), or one (nao, nao)
+    matrix. The default uses x,y,z in bohr. The negative total Hessian then
+    gives the static electric dipole polarizability in atomic units.
+    Discrete selections are fixed. Each mixed entry uses a response along a
+    sum of two operators, with no numerical field step.
+    """
+    from .dlpno._second_driver import prepare, curvature, from_directions
+
+    base, orbitals = prepare(parent, backend, energy_tolerance)
+    ops = orbitals.r if operators is None else _real(operators, 'AO potentials')
+    if ops.ndim == 2:
+        ops = ops[None]
+    if (ops.ndim != 3 or not len(ops) or ops.shape[1:] != orbitals.s.shape
+            or not np.allclose(ops, ops.swapaxes(-1, -2), atol=1.e-12, rtol=1.e-12)):
+        raise ValueError('expected nonempty real symmetric AO potentials')
+
+    def evaluate(i, j, info):
+        v = ops[i] if i == j else ops[i] + ops[j]
+        direction, hf, details = orbitals.field(v)
+        info.update(details)
+        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info)
+        d['reference'] = 2*float(np.trace(orbitals.co.T @ v @ orbitals.co))
+        h['reference'] = hf
+        return d, h
+
+    return FieldHessian(*from_directions(len(ops), evaluate))
+
+
+def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', energy_tolerance=2.e-8):
+    """Analytic MP2 coordinate Hessian and optional mixed uniform fields.
+
+    directions has shape (n, natm, 3), or (natm, 3) for one direction,
+    in bohr per unit displacement. Default is the 3*natm Cartesian basis.
+    fields assigns a simultaneous uniform electric field (a.u.) to each
+    direction, with shape (n, 3). Use a zero displacement for pure fields.
+    The n by n energy Hessian includes nuclear repulsion and nuclear charges.
+    A nuclear/field block is minus the corresponding dipole derivative.
+    """
+    from .dlpno._second_driver import prepare, nuclear
+
+    n = parent.mf.mol.natm
+    if directions is None:
+        directions = np.eye(3*n).reshape(-1, n, 3)
+    else:
+        directions = _real(directions, 'displacements')
+        if directions.ndim == 2:
+            directions = directions[None]
+        if directions.ndim != 3 or not len(directions) or directions.shape[1:] != (n, 3):
+            raise ValueError('displacements must have shape (n, natm, 3)')
+    if fields is None:
+        fields = np.zeros((len(directions), 3))
+    else:
+        fields = _real(fields, 'electric fields')
+        if fields.shape != (len(directions), 3):
+            raise ValueError('provide one Cartesian electric field per direction')
+    from .dlpno_ump2 import DLPNO_UMP2
+    if isinstance(parent, DLPNO_UMP2):
+        from .dlpno._ump2_second import nuclear_hessian as unrestricted
+        return unrestricted(parent, directions, fields, backend, energy_tolerance)
+    base, orbitals = prepare(parent, backend, energy_tolerance)
+    return FieldHessian(*nuclear(base, orbitals, directions, fields, backend, energy_tolerance))
+
+
+def infrared(parent, *, mass=None, cutoff=0., backend='numpy', energy_tolerance=2.e-8):
+    """Analytic RHF or UHF local MP2 force constants, polar tensors and IR intensities.
+
+    The joint nuclear and uniform-field Hessian includes the nuclear dipole.
+    Use a stationary geometry for a harmonic spectrum. The result also
+    reports the energy gradient, dipole, polarizability and response diagnostics.
+    """
+    from .vibrations import ir_modes
+
+    mol = parent.mf.mol
+    n = 3*mol.natm
+    basis = np.eye(n+3)
+    r = nuclear_hessian(parent, basis[:, :n].reshape(-1, mol.natm, 3), fields=basis[:, n:],
+                        backend=backend, energy_tolerance=energy_tolerance)
+    h = r.total
+    force = h[:n, :n].reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
+    apt = -h[:n, n:].reshape(mol.natm, 3, 3)
+    modes = ir_modes(mol, force, apt, mass=mass, cutoff=cutoff)
+    return dict(hessian=force, apt=apt, gradient=r.gradient[:n].reshape(-1, 3),
+                dipole=-r.gradient[n:], polarizability=-h[n:, n:], response=r, **modes)

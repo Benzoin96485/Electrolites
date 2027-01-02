@@ -93,7 +93,8 @@ class Response:
                 or getattr(mf, 'mm_mol', None) is not None):
             raise NotImplementedError('the DLPNO-UMP2 response requires an all-electron '
                                       'nonrelativistic reference')
-        if getattr(mf, 'with_df', None) is not None and getattr(mf, 'only_dfj', False):
+        self.only_j = getattr(mf, 'with_df', None) is not None and getattr(mf, 'only_dfj', False)
+        if self.only_j and hasattr(mf, 'xc'):
             raise NotImplementedError('mixed DF-J and exact exchange is not supported')
         if base.reference_on_gpu:
             # The converted PySCF reference supplies make_h1 and CPHF.
@@ -331,12 +332,23 @@ class Response:
             grad += _grid_correction(mf, self.density)[atoms]
         if self.empty:
             return grad
-        hess = mf.Hessian()
+        if self.only_j:
+            from .._rij_hessian import copy_fit, replace_coulomb
+            fitted = mf.copy()
+            copy_fit(fitted, np)
+            hess = fitted.undo_df().Hessian()
+        else:
+            hess = mf.Hessian()
         if hasattr(hess, 'grid_response'):
             hess.grid_response = False
         if hasattr(hess, 'auxbasis_response'):
             hess.auxbasis_response = 2
-        ha, hb = hess.make_h1(mf.mo_coeff, mf.mo_occ, atmlst=atoms)
+        if self.only_j:
+            # The Coulomb replacement acts on both spins and every atom.
+            ha, hb = hess.make_h1(mf.mo_coeff, mf.mo_occ)
+            replace_coulomb(fitted, hess, (ha, hb), np, False)
+        else:
+            ha, hb = hess.make_h1(mf.mo_coeff, mf.mo_occ, atmlst=atoms)
         three = self._integral_gradient()
         row = {a: i for i, a in enumerate(atoms)}
         for a in atoms:

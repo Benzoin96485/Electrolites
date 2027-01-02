@@ -1082,6 +1082,15 @@ def _check_pcg(max_cycle, tol):
         raise ValueError('need nonnegative integer max_cycle and positive finite PCG tolerance')
 
 
+def _multiple_vectors(ci):
+    return isinstance(ci, (list, tuple)) or getattr(ci, 'ndim', None) == 3
+
+
+def _mixed_reference(mc):
+    from pyscf.mcscf.addons import StateAverageMixFCISolver
+    return isinstance(getattr(mc, 'fcisolver', None), StateAverageMixFCISolver)
+
+
 class CASPT2(lib.StreamObject):
     """FIC-CASPT2 on a CASSCF/CASCI reference (PySCF or ``casscf_gpu``).
 
@@ -1106,7 +1115,8 @@ class CASPT2(lib.StreamObject):
             operator is built from, ``fock_dm_ao``, e.g. the state
             average in XMS: what the MS-MR contraction uses).
         density_fit : None = as the reference.
-        root : the CAS state (state-averaged references).
+        root : global CAS root in solver order, including state_average_mix_.
+            Single-state solves resolve each block's alpha/beta pair.
         backend : 'gpu' (default) or 'cpu' (NumPy, small active spaces;
             the same equations and conventions).
         metric_backend : 'auto' (large blocks on the GPU when memory permits),
@@ -1181,7 +1191,12 @@ class CASPT2(lib.StreamObject):
 
     @property
     def nelecas(self):
-        """Active alpha and beta counts for this root."""
+        """Active alpha and beta counts for this root, including state_average_mix_."""
+        if _mixed_reference(self.mc):
+            from electrolites._nevpt2_states import root_sector
+            if not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool):
+                raise ValueError('root is outside the supplied CI vectors')
+            return root_sector(self.mc, self.root)
         return self.mc.nelecas
 
     # ---------------------------------------------------- setup
@@ -1189,18 +1204,25 @@ class CASPT2(lib.StreamObject):
         mc = self.mc
         mo = mc.mo_coeff if mo_coeff is None else mo_coeff
         ci = mc.ci if ci is None else ci
-        many = isinstance(ci, (list, tuple))
+        many = _multiple_vectors(ci)
+        # An explicit 2D vector can replace the selected mixed-solver
+        # state. Its block and reference energy still follow the global root.
+        mixed = _mixed_reference(mc)
         count = len(ci) if many else 1
+        if mixed and not many and _multiple_vectors(mc.ci):
+            count = len(mc.ci)
         if (not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool)
                 or not 0 <= self.root < count):
             raise ValueError('root is outside the supplied CI vectors')
         e_ref = mc.e_tot
         if many:
             ci = ci[self.root]
+        if many or mixed:
             energies = getattr(mc, 'e_states', None)
             energies = np.atleast_1d(e_ref if energies is None else energies)
-            if len(energies) != count:
-                raise ValueError('expected an energy for each root')
+            if energies.shape != (count,) or np.iscomplexobj(energies) or not np.isfinite(
+                    energies[self.root]):
+                raise ValueError('expected an energy for each root, finite and real')
             e_ref = energies[self.root]
         mo, ci = np.asarray(host(mo)), np.asarray(host(ci))
         shape = tuple(comb(mc.ncas, n) for n in self.nelecas)
@@ -1211,6 +1233,21 @@ class CASPT2(lib.StreamObject):
                 or abs(np.linalg.norm(ci) - 1.) > 1.e-6):
             raise ValueError('expected a finite real normalized full CAS CI vector')
         return np.asarray(mo, dtype=float), np.asarray(ci, dtype=float, order='C'), e_ref
+
+    def _transition_settings(self):
+        return (self.nfrozen, self.root, tuple(self.nelecas), self.backend, self.coupled,
+                self.shift, self.imag_shift, self.ipea, self.ipea_basis, self.ipea_density,
+                self.canonical_active, self._lindep(), self.pcg_tol(),
+                getattr(self, 'sc_thresh', None), self.fock_dm_ao is not None)
+
+    def transition(self, other, *, kind='fic', max_memory=2000.):
+        """Normalized one-body moments for two single-state PT2 solutions.
+
+        The current result supplies the bra. For FICNEVPT2 use kind='sc'
+        for both strongly contracted states. See docs/M5_MRPT2_TRANSITIONS.md.
+        """
+        from electrolites.mrpt2_transitions import transition
+        return transition(self, other, kind=kind, max_memory=max_memory)
 
     def transition_strings(self, ci_ket):
         """<ci| E..E |ket> (function ``transition_strings``) after ``kernel``;
@@ -1312,6 +1349,10 @@ class CASPT2(lib.StreamObject):
         rotation (kept as ``_uact``: new active orbitals = old @ _uact).
         Returns (mo, ci, f, h): f the Fock matrix, h the frozen-core
         dressed one-electron integrals (MO basis)."""
+        return self._canonicalize(mo, ci, self.nfrozen)
+
+    def _canonicalize(self, mo, ci, core_start):
+        """Diagonalize the indicated blocks before rebuilding frozen-core h."""
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
@@ -1319,9 +1360,16 @@ class CASPT2(lib.StreamObject):
         mo = mo.copy()
         m_ao = None
         self._uact = np.eye(ncas)
-        for a, b in ((nf, ncore), (ncore, nocc), (nocc, mo.shape[1])):
+        for a, b in ((core_start, ncore), (ncore, nocc), (nocc, mo.shape[1])):
             if b > a and (a != ncore or b != nocc or self.canonical_active):
                 e, u = np.linalg.eigh(f[a:b, a:b])
+                if a < nf:
+                    # A state-specific frozen projector must never split
+                    # a cluster which could be rotated by _orient below.
+                    self.frozen_gap = float(e[nf-a] - e[nf-a-1])
+                    if self.frozen_gap <= 1e-5:
+                        raise ValueError('frozen boundary needs an inactive Fock '
+                                         'gap above 1e-5 Eh for state selection')
                 if np.any(np.diff(e) < 1e-5):
                     # degenerate orbitals in a fixed orientation: the
                     # IPEA shift and SC-NEVPT2 depend on it (N2's delta
@@ -1658,7 +1706,7 @@ class CASPT2(lib.StreamObject):
         return out
 
     @_pooled
-    def kernel(self, mo_coeff=None, ci=None):
+    def kernel(self, mo_coeff=None, ci=None, *, _reference_energy=None):
         log = logger.new_logger(self)
         t0 = time.perf_counter()
         tm = self.timing
@@ -1666,6 +1714,9 @@ class CASPT2(lib.StreamObject):
         self.cycles, self.residual_norm = 0, None
         self._resid = None
         self._prepare(mo_coeff, ci, log)
+        if _reference_energy is not None:
+            # Rotated XMS/XDW columns have no individual input root energy.
+            self.e_ref = float(_reference_energy)
         t1 = time.perf_counter()
         subs = self._subs = self._subspaces()
         tm['metric'] = time.perf_counter() - t1
@@ -1747,6 +1798,8 @@ class CASPT2(lib.StreamObject):
         self.norm = float(sum(self.xp.sum(a * a) for a in x)) + norm_h
         self.e_tot = self.e_ref + self.e_corr
         self.amplitudes = x
+        if type(self) is CASPT2:
+            self._transition_input = self._transition_settings()
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) E2 = %.12f', cls, ORCA_NAMES[cls],

@@ -12,13 +12,13 @@ from electrolites import magnetizability as mag, nmr, td_point_potential
 from test_magnetizability import Field, H3, H4, N, _run, _values
 
 
-def _solution(base, point=False, eps=12., surface='ISWIG'):
+def _solution(base, point=False, eps=12., surface='ISWIG', method='C-PCM'):
     cfg = dict(lebedev_order=9, eps=eps, surface_discretization_method=surface)
     if point:
         mf = td_point_potential.attach(base, **cfg)
     else:
         mf = base.PCM()
-        mf.with_solvent.set(**cfg)
+        mf.with_solvent.set(method=method, **cfg)
     mf.run(base.make_rdm1(), conv_tol=1.e-13, conv_tol_grad=1.e-8, max_cycle=150)
     assert mf.converged
     return mf
@@ -45,13 +45,15 @@ class Rotating(Field):
         super().kernel(dm)
 
 
-@pytest.mark.parametrize('spin, xc, point, surface', [
-    (0, None, False, 'ISWIG'), (1, None, True, 'ISWIG'),
-    (1, 'tpss', False, 'SWIG'), (0, 'camb3lyp', True, 'ISWIG')])
-def test_rotating_frame(spin, xc, point, surface):
+@pytest.mark.parametrize('spin, xc, point, surface, method', [
+    (0, None, False, 'ISWIG', 'C-PCM'), (1, None, True, 'ISWIG', 'C-PCM'),
+    (1, 'tpss', False, 'SWIG', 'C-PCM'), (0, 'camb3lyp', True, 'ISWIG', 'C-PCM'),
+    (0, 'camb3lyp', False, 'ISWIG', 'COSMO'), (1, 'tpss', False, 'SWIG', 'IEF-PCM'),
+    (1, None, False, 'ISWIG', 'SS(V)PE')])
+def test_rotating_frame(spin, xc, point, surface, method):
     """Use finite angular velocities, recomputing charges in each SCF cycle."""
     mol = gto.M(atom=H3 if spin else H4, basis='6-31g', spin=spin, verbose=0)
-    mf = _solution(_run(mol, xc), point, surface=surface)
+    mf = _solution(_run(mol, xc), point, surface=surface, method=method)
     mass = np.arange(1., mol.natm+1.)
     center = np.average(mol.atom_coords(), axis=0, weights=mass)
     r = mol.atom_coords()-center
