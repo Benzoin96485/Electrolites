@@ -4,7 +4,7 @@ import json
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
-from pyscf import dft, scf
+from pyscf import scf
 from pyscf.mp import dfmp2_native, dfump2_native
 from scipy.spatial.transform import Rotation
 
@@ -108,9 +108,6 @@ def test_unsupported(monkeypatch):
     mf = reference(0)
     with pytest.raises(NotImplementedError, match='all-electron'):
         mp2_magnetic.shielding(mf, **SCS)
-    for freq in (None, FREQ):
-        with pytest.raises(NotImplementedError, match='all-electron'):
-            mp2_polar.polarizability(dft.RKS(mf.mol), freq=freq, **SCS)
     monkeypatch.setattr(mf.mol, 'has_ecp_soc', lambda: True)
     for freq in (None, FREQ):
         with pytest.raises(NotImplementedError, match='spin-orbit'):

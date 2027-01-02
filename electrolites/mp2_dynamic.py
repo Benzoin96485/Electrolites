@@ -320,7 +320,7 @@ def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=N
     """
     freqs, scalar = _frequencies(freq)
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
-    st = static._setup(mf, options, 3, tol, max_cycle, hf_electric=True)
+    st = static._setup(mf, options, 3, tol, max_cycle, electric_dipole=True)
     if st.kind != 'HF' or hasattr(st.mf, 'xc'):
         raise NotImplementedError('dynamic MP2 requires an HF reference')
     return _calculate(st, freqs, scalar)

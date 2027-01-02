@@ -111,12 +111,13 @@ def polarizability(mf, freq=0., *, c_os=None, c_ss=None, frozen=None, auxbasis=N
     or a completed DoubleHybrid. For tau meta-GGAs the default 'dobson'
     subtracts the paramagnetic current term. Select kinetic='plain' for
     the ordinary kinetic density. Frequencies may be a scalar or vector.
+    Molecular scalar ECPs give the length-gauge valence response.
     """
     freqs, scalar = mp2_dynamic._frequencies(freq)
     if not hasattr(mf, '_scf') and (c_os is None or c_ss is None):
         raise ValueError('a bare KS reference needs both c_os and c_ss')
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
-    st = mp2_polar._setup(mf, options, 3, tol, max_cycle)
+    st = mp2_polar._setup(mf, options, 3, tol, max_cycle, electric_dipole=True)
     if st.kind not in ('LDA', 'GGA', 'MGGA'):
         raise NotImplementedError('dynamic double hybrids require a KS reference')
     if st.xp is not np:
