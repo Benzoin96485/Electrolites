@@ -7,7 +7,7 @@ import numpy as np
 from pyscf import gto
 
 from . import mp2_magnetizability_orca as base
-from .mp2_ri_vcd import fitted, ri
+from .mp2_ri_vcd import ri
 
 DATA = Path(__file__).with_name('data')/'mp2_london_magnetizability_orca7.json'
 LABELS = {'exact': 'hf', 'j': 'hfj', 'jk': 'hfjk'}
@@ -38,20 +38,11 @@ def diagnostic(mf, method):
 
     mol = mf.mol
     exchange = (0., 1., 1., 'HF')
-    extra = None
-    if method != 'exact':
-        # The independent HF routine forms exact bare dG/dB. Shift it to
-        # the fitted value, keeping the actual RI reference response kernel.
-        g = np.array([fitted(mol, mf.with_df.auxbasis, v).imag for v in np.eye(3)])
-        exact = -mol.intor('int2e_ig1', comp=3)
-        g -= exact+exact.transpose(0, 3, 4, 1, 2)
-        dm = mf.make_rdm1()
-        extra = np.einsum('xpqrs,sr->xpq', g, dm)
-        if method == 'jk':
-            extra -= .5*np.einsum('xpqrs,qr->xps', g, dm)
-        extra = extra[None]
-    a = hf._first_order(mf, np, exchange, 1.e-11, 80, f1_extra=extra)
-    explicit = -hf._second_order(mf, a.co, a.energies, a.fac, exchange, a.centers)
+    # Use the actual fitted first derivative. Replace *only* the
+    # explicit second derivative with the exact-integral expression.
+    a = hf._first_order(mf, np, exchange, 1.e-11, 80)
+    exact = mf if method == 'exact' else mf.undo_df()
+    explicit = -hf._second_order(exact, a.co, a.energies, a.fac, exchange, a.centers)
     out = explicit-.5*(a.curvature+a.curvature.T)
     if method != 'jk':
         return out, out
@@ -68,7 +59,7 @@ def diagnostic(mf, method):
 
 
 def compare(data, *, labels=GEOMETRIES, gpu=False, fields=False):
-    from electrolites import mp2_magnetizability as mag
+    from electrolites import magnetizability as hf, mp2_magnetizability as mag
 
     original = json.loads(base.DATA.read_text())
     result = {}
@@ -86,10 +77,12 @@ def compare(data, *, labels=GEOMETRIES, gpu=False, fields=False):
                 raise ValueError(f'invalid native control for {label} {method}')
             target = np.asarray(rec['tensor'])
             mf = ri.solve(m, method=method)
-            x = mag.kernel(mf.to_gpu() if gpu else mf, gauge='london',
-                           auxbasis=ri.PAIR, frozen=2 if label == 'co' else 1)
+            obj = mf.to_gpu() if gpu else mf
+            x = mag.kernel(obj, gauge='london', auxbasis=ri.PAIR, frozen=2 if label == 'co' else 1)
+            scf = hf.magnetizability(obj, tol=1.e-11)
             partial, probe = diagnostic(mf, method)
             row = dict(energy=float(abs(mf.e_tot-rec['energy'])),
+                       hf_limit=ri.maximum(scf['total']-x['scf']),
                        scf=ri.maximum(x['scf']-target), corr=ri.maximum(x['corr']),
                        exact_second=ri.maximum(partial-target), probe=ri.maximum(probe-target))
             if fields:

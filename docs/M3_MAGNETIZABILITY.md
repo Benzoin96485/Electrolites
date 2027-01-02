@@ -102,7 +102,8 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 | Meta-GGA and meta-GGA hybrids (Dobson) | CPU and GPU |
 | Self-consistent C-PCM, including the point solute potential | Magnetizability and [rigid-rotor tensors](M3_SPINROT_PCM.md), CPU and GPU |
 | [Scalar molecular ECP](M3_MAGNETIC_ECP.md) | Valence magnetizability only, explicit `ecp_path="center"` or `"straight"` |
-| Density fitting, other solvents, spin–orbit ECPs, X2C, QM/MM, external fields | Rejected |
+| Molecular RI-J or RI-JK | All three tensors in vacuum or Gaussian C-PCM, all-electron references |
+| Other solvents, spin–orbit ECPs, X2C, QM/MM, external fields | Rejected |
 | Nonlocal correlation (VV10), density-Laplacian functionals, ROHF, fractional occupations | Rejected |
 
 On a GPU the response runs on the device. The second-order integrals and
@@ -118,6 +119,54 @@ The mass, nuclear charges and magnetic currents belong to the solute.
 Vibrational averaging, relativistic (Thomas) terms and the electron
 spin-rotation tensor are absent. For an open shell, `spin_rotation` gives the
 nuclear orbital tensor only.
+
+## Fitted reference
+
+Pass the converged fitted determinant, for example
+
+```python
+from pyscf import scf
+
+mf = scf.RHF(mol).density_fit(auxbasis="weigend", only_dfj=True).run(conv_tol=1e-12)
+print(magnetizability(mf)["total"], spin_rotation(mf)["total"], rotational_g(mf)["total"])
+```
+
+`only_dfj=True` keeps exact exchange integrals. With `only_dfj=False`,
+exchange also uses the fitted integrals. The first-order equations share
+the [shielding](M3_NMR.md) derivative of the fitted potential, including
+its range-separated part and the meta-GGA current. A one-electron
+`HF1e` reference uses the bare core Hamiltonian throughout.
+
+For the explicit energy curvature let $B$ denote the three-center
+integrals and $M$ the field-independent Coulomb metric. Write
+$\langle x,y\rangle=x^T M^{-1}y$, $Q=B:P$ for the contraction into
+the total density and $D_{ij}^a=B_{ij}^a/i$ for a real first phase
+derivative in the occupied basis. Then
+
+$$ E_J^{ab}=\langle Q^{ab},Q\rangle,\qquad
+ E_K^{ab}=-c f\sum_{\sigma,ij}
+ \left(\langle B_{ij}^{ab},B_{ij}\rangle+
+ \langle D_{ij}^a,D_{ij}^b\rangle\right). $$
+
+Here $c$ is the exchange fraction, $f=2$ for a restricted determinant
+with one spatial block and $f=1$ for separate spin blocks. $Q^a=0$
+by antisymmetry. In exchange $D_{ji}^b=-D_{ij}^b$ cancels the sign of
+$i^2$. Long-range exchange has its own metric and fraction. The second
+derivative streams auxiliary shell blocks. The metric solve uses one
+charge column for J and four columns per occupied pair for K. On the
+GPU the occupied projections and final contractions run on the device,
+while libcint and the metric solve run on the host.
+
+`python -m benchmarks.magnetizability_ri --label nh2` recomputes the
+complex-field optimum and the fixed-density stationary Lagrangian using
+Cartesian Gaussian phase expansions. Add `--only` for RI-J. Over water
+and NH₂ in STO-3G and H₃²⁺ in 6-31G* (auxiliary weigend), at field
+step 0.003 a.u. the largest projection errors were 1.56e-7 a.u. for
+the total, 1.20e-7 for the explicit part and 2.01e-7 for the response.
+[Further tests](../tests/test_magnetizability_ri.py) cover PBE,
+CAM-B3LYP, TPSS, TPSSh, the Gaussian surface, translation and forced
+single-shell blocks. Point-solute C-PCM and scalar ECP paths continue
+to require conventional integrals.
 
 ## C-PCM at fixed geometry
 

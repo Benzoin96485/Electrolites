@@ -1,28 +1,13 @@
 """Stationary orbital response to two magnetic fields in a London basis."""
 import numpy as np
-from pyscf import df, gto
+from pyscf import df
 
 from ._cisd_ri import _solve
+from ._london_df_curvature import _phase_second
 from ._mp2_ri_response import _mo
 from ._mp2_vcd import _fock, _rotate, _transform
 from ._mp2_vcd_hessian import pair_density, pair_matrix as _pair
 from ._population import host
-
-
-def _phase_second(mol, aux):
-    """The nine (gg μν|P) integrals with a unit function on the last index.
-
-    libcint provides gg1 on a pair of orbital products. Setting the last
-    s Gaussian equal to one leaves a single charge function on electron 2.
-    The shell slice retains three indices and never builds an AO quartet.
-    """
-    unit = gto.fakemol_for_charges(np.zeros((1, 3)), expnt=1.)
-    unit.cart = mol.cart
-    unit._env[unit._bas[0, gto.PTR_EXP]] = 0.
-    unit._env[unit._bas[0, gto.PTR_COEFF]] = np.sqrt(4*np.pi)
-    n, k = mol.nbas, mol.nbas+aux.nbas
-    shells = (0, n, 0, n, n, k, k, k+1)
-    return (mol+aux+unit).intor('int2e_gg1', comp=9, aosym='s1', shls_slice=shells)[..., 0]
 
 
 def _fitted(mol, aux, fit, densities):
