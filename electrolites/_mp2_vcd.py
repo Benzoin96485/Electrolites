@@ -194,10 +194,11 @@ class _Response:
         b = w-u if odd else w+u
         return b+_transpose_pair(b)
 
-    def _solve(self, rhs, odd):
-        """Factor the real or imaginary restricted orbital Hessian once."""
+    def _solve(self, rhs, odd, *, triplet=False):
+        """Factor each restricted orbital Hessian once."""
         xp, g, a, o = self.xp, self.g, self.a, self.o
-        if odd not in self._solvers:
+        key = odd, triplet
+        if key not in self._solvers:
             if xp is np:
                 from scipy import linalg
             else:
@@ -207,12 +208,14 @@ class _Response:
             m = -gk[a, a, o, o].transpose(0, 2, 1, 3)
             if odd:
                 m += b.transpose(0, 3, 2, 1)
+            elif triplet:
+                m -= b.transpose(0, 3, 2, 1)
             else:
                 m += 4*gj[a, o, a, o]-b.transpose(0, 3, 2, 1)
             m = xp.ascontiguousarray(m.reshape(self.gap.size, -1))
             m.ravel()[::len(m)+1] += self.gap.ravel()
-            self._solvers[odd] = m, linalg.lu_factor(m), linalg.lu_solve
-        h, lu, solve = self._solvers[odd]
+            self._solvers[key] = m, linalg.lu_factor(m), linalg.lu_solve
+        h, lu, solve = self._solvers[key]
         x = solve(lu, -rhs.ravel())
         err = float(abs(h @ x + rhs.ravel()).max())
         if not np.isfinite(err) or err > 1.e-8:
@@ -236,14 +239,20 @@ class _Response:
         d[o, a] = d[a, o].T
         return d
 
-    def orbitals(self, explicit, odd=False):
+    def orbitals(self, explicit, odd=False, *, triplet=False):
         """Return the orthonormal rotation, density change and relaxed Fock derivative."""
         a, o, i, k = self.a, self.o, self.i, self.k
         z = self.xp.zeros_like(self.h)
-        z[a, o] = self._solve(explicit[a, o], odd)
+        z[a, o] = self._solve(explicit[a, o], odd, triplet=triplet)
         z[o, a] = (1 if odd else -1)*z[a, o].T
         d = z @ self.d0-self.d0 @ z
-        f = explicit + _jk(self.g, d, self.xp)
+        if triplet:
+            # d is the alpha minus beta response. Each spin sees only
+            # exchange from its own density, with no induced Coulomb term.
+            _, keri = _jk_eri(self.g)
+            f = explicit - .5*self.xp.einsum('prsq,rs->pq', keri, d)
+        else:
+            f = explicit + _jk(self.g, d, self.xp)
         if self.frozen:
             z[i, k] = -f[i, k]/(self.e[i, None]-self.e[k])
             z[k, i] = (1 if odd else -1)*z[i, k].T
