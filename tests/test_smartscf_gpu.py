@@ -88,6 +88,25 @@ def test_device_ao_opening(kind, method, monkeypatch):
     assert max(t.get('first_order', 0.) for t in r['history']) <= .04+1.e-12
 
 
+@pytest.mark.parametrize('kind,start,method', [
+    ('RHF', 'mo', 'bfgs'), ('UHF', 'mixed', 'nr'),
+    ('RKS', 'mixed', 'diis'), ('UKS', 'mo', 'diis'),
+])
+def test_device_kdiis(kind, start, method, monkeypatch):
+    ref = tight(reference(kind, fit=True))
+    mf = on_device(kind, monkeypatch)
+    r = smartscf.kernel(mf, start=start, method=method, conv_tol_grad=1.e-8,
+                        mo_collect=.2, mo_start=.05, mo_min=2)
+    assert r['converged'] and r['stable'] and r['backend'] == 'gpu'
+    assert isinstance(mf.mo_coeff, cp.ndarray) and r['fallback'] is None
+    assert abs(r['e_tot']-ref.e_tot) < 2.e-8
+    np.testing.assert_allclose(mf.make_rdm1().get(), ref.make_rdm1(), rtol=0., atol=1.e-6)
+    rotations = [t for t in r['history'] if t['kind'] == 'modiis' and t['accepted']]
+    assert rotations and max(t['displacement'] for t in rotations) <= .1+1.e-12
+    if start == 'mo':
+        assert not any(t['kind'] == 'aodiis' for t in r['history'])
+
+
 @pytest.mark.parametrize('start', ['diis', 'ao'])
 def test_gpu_saddle_handoff(start):
     from pyscf import gto, scf
