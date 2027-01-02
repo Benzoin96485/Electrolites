@@ -84,7 +84,19 @@ $Z_{1,ia}=r_{0j} L_{1,ia}+\sum_{jb} L_{2,ijab}R_{1,jb}$ in
 spin orbitals. Commuting the excitation operator to the left of
 the transformed one-body operator gives the derivative and the
 remaining de-excitations $Z$. Its scalar overlap term vanishes
-between the two roots. The polarization extracts the derivative
+between exactly orthogonal roots. In finite precision this evaluates
+the fluctuation operator $\bar O-\langle\Phi|\bar O|\Phi\rangle I$,
+with $\bar O=e^{-T}O e^T$ and reference determinant $\Phi$.
+It preserves zero transition charge without mixing the eigenvectors.
+On the three-electron device example the residual overlap of two
+roots was $1.245\times10^{-10}$, unchanged between $10^{-11}$ and
+$10^{-15}$ requested convergence tolerances. The same residual
+appeared in the direct occupied diagonal elements. Evaluating the
+fluctuation operator in the determinant basis reduced the maximum
+difference to $1.12\times10^{-16}$. Both checks use the unmodified
+solver roots.
+
+The polarization extracts the derivative
 exactly since the one-body density is at most quadratic in $T$.
 This is an unrelaxed EOM matrix element.
 
