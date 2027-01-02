@@ -8,7 +8,8 @@ support independent Hartree–Fock and correlation fits. Their `electric`,
 default to one. Conventional MP2 uses `auxbasis=None`. Choose an explicit
 correlation fit or `'auto'` for RI-MP2. Exact SCF, RI-J and RI-JK are
 available with RI-MP2, subject to the [in-core RHF and auxiliary basis
-requirements](M3_MP2_RI_MOTION.md).
+requirements](M3_MP2_RI_MOTION.md). [Scalar ECPs](M3_MP2_ECP_RAMAN.md)
+are supported for both Raman and hyper-Raman.
 
 ```python
 from pyscf import gto, scf

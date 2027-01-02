@@ -38,9 +38,11 @@ Hessian in Eh/bohr². An internally computed Hessian is returned as
 | `frequency`, `activity`, `depolarization` | Harmonic wavenumber in cm⁻¹, static Raman activity in Å⁴/amu and dimensionless depolarization ratio. |
 | `stokes` | Relative Stokes weight for a specified positive `laser_nm` and `temperature` in K. This reweights a static response. |
 
-Use a complete canonical real RHF determinant, positive orbital gap,
-all-electron basis, no spatial symmetry adaptation, density fitting, ECP,
-solvent or background field. An integer `frozen` counts the lowest
+Use a complete canonical real RHF determinant with a positive orbital gap,
+without spatial symmetry adaptation, solvent or background field.
+[Scalar ECPs](M3_MP2_ECP_RAMAN.md) are supported. Density fitting requires
+an explicit [correlation fit](M3_MP2_RI_RAMAN.md).
+An integer `frozen` counts the lowest
 occupied orbitals. A cut through a degenerate shell is rejected.
 [RI-MP2 and double-hybrid polarizability](M3_MP2_POLARIZABILITY.md)
 and [frequency-dependent MP2](M3_MP2_DYNAMIC.md) serve different inputs.
