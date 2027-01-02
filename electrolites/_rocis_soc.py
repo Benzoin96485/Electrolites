@@ -8,18 +8,27 @@ from ._rocis_space import parity
 from .qdpt import _cross_spin, _spin
 
 
+def _antisymmetric(coeff, singles, z, spin_sum=False):
+    """Real antisymmetric integrals with the spin-difference or spin-sum density."""
+    xp = array_module(coeff)
+    n = z.shape[-1]
+    i, j, p, q, sign = xp.asarray(singles).T
+    weight = sign if spin_sum else sign*(1-2*(p // n))
+    a = xp.zeros((len(z), len(coeff), len(coeff)))
+    a[:, i, j] = z[:, p % n, q % n]*weight
+    a[:, j, i] = -a[:, i, j]
+    return a
+
+
 def _same(coeff, links, z, r):
     """Reduced SOC and electronic dipole relative to the ROHF determinant."""
     xp = array_module(coeff)
     n = z.shape[-1]
     u, w, singles = links
     i, j, p, q, sign = xp.asarray(singles).T
-    # Difference of alpha and beta for SOC. Their sum for position.
-    spin = 1-2*(p // n)
     p, q = p % n, q % n
-    a = xp.zeros((3, len(coeff), len(coeff)))
-    a[:, i, j] = z[:, p, q]*(sign*spin)
-    a[:, j, i] = -a[:, i, j]
+    # Difference of alpha and beta for SOC. Their sum for position.
+    a = _antisymmetric(coeff, singles, z)
     xyz = coeff.T @ a @ coeff
     a[:, i, j] = a[:, j, i] = -r[:, p, q]*sign
     k = xp.arange(len(coeff))
@@ -106,6 +115,26 @@ def operators(sectors, z, r):
             block = _expand(xyz, tensor)
             soc[a, b], soc[b, a] = block, block.conj().T
     return tuple(labels), soc, dip
+
+
+def momenta(sectors, a):
+    """Spin-free operators i*a for real antisymmetric a, in the basis of operators.
+
+    Returns the real coefficients of i. They connect equal spins only.
+    """
+    xp = array_module(a)
+    size = sum(len(sec['energy'])*int(2*sec['spin']+1) for sec in sectors.values())
+    out = xp.zeros((len(a), size, size))
+    offset = 0
+    for sec in sectors.values():
+        x = sec['coeff']
+        top = x.T @ _antisymmetric(x, sec['links'][2], a, spin_sum=True) @ x
+        identity = xp.eye(int(2*sec['spin']+1))
+        k = slice(offset, offset+top.shape[1]*len(identity))
+        for m, block in enumerate(top):
+            out[m, k, k] = xp.kron(block, identity)
+        offset = k.stop
+    return out
 
 
 def hole_operators(sectors, z, ncore, ell, spinors=True, operators=operators):
