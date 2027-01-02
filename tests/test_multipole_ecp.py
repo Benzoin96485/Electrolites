@@ -230,15 +230,18 @@ def test_single_orbital_diagnostic():
         return v.reshape(5, -1)[4]
 
     diff = abs(vtau(a)-vtau(b))
-    with pytest.warns(RuntimeWarning, match='Single-orbital'):
-        result = mp.velocity_polarizability(mf, tau='dobson', ecp_velocity='nonlocal')
+    from electrolites._london_tau import LondonTau
+    from electrolites._polar_response import velocity_response
+
     p = mol.intor('int1e_ipovlp')+uniform(mol)[0]
+    # Retain the old unconstrained expression for this diagnostic.
+    result = velocity_response(mf, p, np, 1.e-10, 80, 0., current=LondonTau(mf, np))
     data = currents.modes(mf, odd_correction=currents.correction(mf), momentum=p)
     static = currents.spectral(data, 0.)['velocity_static']
     print('TPSS', dft.libxc.__version__, len(grid), abs(a-b).max(), diff.max(),
           np.count_nonzero(diff > 1.e-5), abs(static-result['velocity']).max())
     assert np.isfinite(diff).all() and np.isfinite(result['velocity']).all()
-    plain = mp.velocity_polarizability(mf, ecp_velocity='nonlocal')
+    plain = velocity_response(mf, p, np, 1.e-10, 80, 0.)
     ref = currents.spectral(currents.modes(mf, momentum=p), 0.)
     assert_allclose(plain['velocity'], ref['velocity'], rtol=0., atol=1.e-9)
 

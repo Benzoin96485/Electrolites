@@ -99,6 +99,9 @@ perturbation and a dynamic length perturbation both involve the odd
 orbital block M. The implementation adds the
 [current kernel](../electrolites/_london_tau.py) to M in the static
 momentum solve and to the antisymmetric density in the dynamic solve.
+For a single doubly occupied orbital the
+[paired response](M3_PAIRED_MGGA.md) differentiates the combined
+kinetic and current contributions directly.
 
 The [dense calculation](../benchmarks/polar_current.py) builds a
 separate current matrix from products of occupied and virtual orbitals.
