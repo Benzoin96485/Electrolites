@@ -138,7 +138,7 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
 
 
 def _project(f, eri, spec):
-    dets, u, labels = basis(spec)
+    dets, u, labels = spec['basis'] if 'basis' in spec else basis(spec)
     xp = array_module(f)
     u = xp.asarray(u)
     det_h, links = hamiltonian(f, eri, dets, spec['occupation'])
