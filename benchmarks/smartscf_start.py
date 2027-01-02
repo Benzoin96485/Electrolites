@@ -130,26 +130,30 @@ def curvature(mf, coeff, occupation):
     cross = cross.reshape(len(diag[0]), len(diag[1]))
     h = 2*np.block([[diag[0], cross], [cross.T, diag[1]]])
     eig, vec = np.linalg.eigh(h)
+    return dict(s2=mf.spin_square(occupied)[0], pairs=len(h),
+                gradient=np.linalg.norm(np.concatenate(gradients)), curvature=eig[:3].tolist(),
+                **mode_check(mf, coeff, occupation, vec[:, 0]))
 
+
+def mode_check(mf, coeff, occupation, vector):
+    """Check an unrestricted orbital Hessian mode by finite energy rotations."""
     def energy(step):
         start = 0
         trial = []
-        for c, v, o, occ in zip(coeff, virtual, occupied, occupation):
-            n = v.shape[1]*o.shape[1]
+        for c, occ in zip(coeff, occupation):
+            shape = (np.count_nonzero(occ == 0), np.count_nonzero(occ > 0))
+            n = shape[0]*shape[1]
             k = np.zeros((c.shape[1],)*2)
-            k[np.ix_(occ == 0, occ > 0)] = vec[start:start+n, 0].reshape(v.shape[1], -1)
+            k[np.ix_(occ == 0, occ > 0)] = vector[start:start+n].reshape(shape)
             trial.append(c @ expm(step*(k-k.T)))
             start += n
         return mf.energy_tot(dm=mf.make_rdm1(np.array(trial), occupation))
 
-    e = mf.energy_tot(dm=dm)
-    curves = []
-    for step in (.01, .005):
-        curves.append((energy(step)+energy(-step)-2*e)/step**2)
-    return dict(energy=e, s2=mf.spin_square(occupied)[0], pairs=len(h),
-                gradient=np.linalg.norm(np.concatenate(gradients)),
-                curvature=eig[:3].tolist(), finite=(4*curves[1]-curves[0])/3,
-                delta_plus=energy(.01)-e, delta_minus=energy(-.01)-e)
+    e = mf.energy_tot(dm=mf.make_rdm1(coeff, occupation))
+    plus, minus = energy(.01), energy(-.01)
+    coarse = (plus+minus-2*e)/.01**2
+    fine = (energy(.005)+energy(-.005)-2*e)/.005**2
+    return dict(energy=e, finite=(4*fine-coarse)/3, delta_plus=plus-e, delta_minus=minus-e)
 
 
 def native_orbitals(name, row):
