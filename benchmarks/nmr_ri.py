@@ -42,7 +42,7 @@ def _reaction(mf, aug, cavity):
     xi = pcm.surface['charge_exp']
     vn = (erf(xi[:, None]*r)/r) @ mf.mol.atom_charges()
     surface = gto.fakemol_for_charges(xyz, expnt=xi**2)
-    surface.cart = True
+    surface.cart = aug.cart
     eri = df.incore.aux_e2(aug, surface)
     matrix = np.linalg.solve(pcm._intermediates['K'], pcm._intermediates['R'])
     matrix = .5*(matrix+matrix.T)
@@ -55,6 +55,26 @@ def _reaction(mf, aug, cavity):
             return -v @ q
         return potential
     return shifted
+
+
+def _density(m, dm, hc, metric, gj, gk, reaction):
+    """Complex UHF iteration with a self-consistent reaction field."""
+    diis = lib.diis.DIIS()
+    d = dm.copy()
+    for _ in range(120):
+        total = d.sum(0)
+        f = hc+np.einsum('pqrs,sr->pq', gj, total)+reaction(total)
+        f = f-np.einsum('pqrs,tqr->tps', gk, d)
+        err = f @ d @ metric
+        err -= err.conj().transpose(0, 2, 1)
+        norm = abs(err).max()
+        if norm < 2.e-12:
+            return d
+        if norm > 1.e-8:
+            f = diis.update(f, err)
+        o = [eigh(fs, metric)[1][:, :n] for fs, n in zip(f, m.nelec)]
+        d = np.array([co @ co.conj().T for co in o])
+    raise RuntimeError(f'unconverged complex SCF, {norm:.1e}')
 
 
 def _solve_field(mf, cavity):
@@ -79,22 +99,7 @@ def _solve_field(mf, cavity):
         reaction = solvent(c)
         hc = c.conj().T @ (h+np.einsum('x,xij->ij', field, z)) @ c
         metric = c.conj().T @ s @ c
-        diis = lib.diis.DIIS()
-        d = dm.copy()
-        for _ in range(120):
-            total = d.sum(0)
-            f = hc+np.einsum('pqrs,sr->pq', gj, total)+reaction(total)
-            f = f-np.einsum('pqrs,tqr->tps', gk, d)
-            err = f @ d @ metric
-            err -= err.conj().transpose(0, 2, 1)
-            norm = abs(err).max()
-            if norm < 2.e-12:
-                return total
-            if norm > 1.e-8:
-                f = diis.update(f, err)
-            o = [eigh(fs, metric)[1][:, :n] for fs, n in zip(f, m.nelec)]
-            d = np.array([co @ co.conj().T for co in o])
-        raise RuntimeError(f'unconverged complex SCF, {norm:.1e}')
+        return _density(m, dm, hc, metric, gj, gk, reaction).sum(0)
     return solve_field
 
 

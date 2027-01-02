@@ -31,7 +31,7 @@ r["iso"], r["zz"]
 | RHF, UHF, RKS, UKS | yes | yes |
 | LDA, GGA, global and range-separated hybrids | yes | yes |
 | meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
-| molecular density fitting | RI-J and RI-JK | accepted, not tested |
+| molecular density fitting | RI-J and RI-JK | RI-J and RI-JK |
 | [Equilibrium C-PCM](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
 
 ROHF/ROKS, ECPs, X2C, other solvents, QM/MM, nonlocal correlation, Laplacian
@@ -216,6 +216,54 @@ hyperfine splitting are excluded.
 
 An FC or SD response is meaningless if the reference has a triplet
 instability. Check this first, for example with `mf.stability()`.
+
+### Finite magnetic moments and fitted SCF
+
+```python
+j = nmr.spin_spin(fit, pairs=[(0, 1), (1, 0)], magnetization={0: 2.5, 1: 1.2})
+```
+
+Choose a point, the charge model or a positive Gaussian exponent
+in bohr$^{-2}$ [as for shieldings](#fitted-and-finite-moment-shieldings).
+The result `magnetization_exponents` lists **all** atoms in molecular
+order. `g_factors` still sets the isotope or signed gyromagnetic
+factor independently. It changes $J$ and leaves $K$ invariant.
+
+Use the field of the chosen distribution for each factor of DSO and
+each PSO perturbation. For a normalized Gaussian with potential $G$,
+Poisson's equation gives the contact operator $C=-\nabla^2 G/3$.
+The six independent components of SD are
+$(\nabla\nabla G + C\,I)/2$. Contracting each collinear spin component
+gives the SD coupling. The traceless cross term sums the contact at A
+with the dipole at B and the dipole at A with the contact at B. These
+two responses can have opposite signs. Exchanging A and B transposes
+the complete coupling, including the generally nonsymmetric SD term.
+
+The RI-J kernel uses fitted Coulomb and direct exchange, while RI-JK
+fits both. On unrestricted references the spin perturbation can induce
+a Coulomb and solvent response. The [independent calculation](../benchmarks/nmr_ri_ssc.py)
+uses real-space Gaussian field integrals and reoptimizes separate complex
+alpha and beta orbitals in each sign of the local perturbation. In C-PCM it
+also solves for the new surface charges each iteration. The two steps
+are 0.003 and 0.0015 a.u. The following maxima are projected differences
+in $10^{19}$ T²/J over RHF H₂O and UHF NH₂ with STO-3G, RI-J or RI-JK,
+in vacuum and with Gaussian C-PCM surface charges.
+
+| DSO | PSO | FC | SD | FC–SD |
+|---:|---:|---:|---:|---:|
+| 1.90e-8 | 2.66e-8 | 9.61e-9 | 1.38e-8 | 4.53e-8 |
+
+For example, the two cross responses for NH₂ in solution with RI-JK
+are $+0.28897561$ and $-0.12045188$. Their sum $+0.16852373$ agrees
+with the analytic cross response within $1.1\times10^{-8}$.
+The [tests](../tests/test_nmr_ri_ssc.py) additionally check KS finite
+perturbations, point/Gaussian pairs, isotope scaling, reversal of the
+nuclei and the SCF part of the independent MP2 energy derivative.
+
+```sh
+python -m benchmarks.nmr_ri_ssc --spin 1 --cavity gaussian
+python -m pytest -q tests/test_nmr_ri_ssc.py tests/test_nmr_ri_ssc_gpu.py
+```
 
 ### Two Coulomb fields
 

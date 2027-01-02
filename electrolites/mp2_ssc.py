@@ -1,33 +1,17 @@
 """Indirect nuclear spin couplings of closed-shell MP2 (D04, I07)."""
-from numbers import Integral
-
 import numpy as np
 
 from . import nmr, nuclear_isotopes as ni
-from ._nuclear_probe import exponents
+from .nmr import _moment_spin as _spin_operators
 from ._mp2_raman import _fit
 from ._mp2_vcd import _Response, _jk_eri, _mp2_eri, _rotate, _transpose_pair
 from ._mp2_vcd_hessian import Curvature, pair_matrix
 from ._nuclear_response import _origin
 from ._population import host
-from .magnetic_pc import _field_derivative
 from .mp2_magnetizability import _odd_fields
 
 __all__ = ['kernel', 'TERMS']
 TERMS = nmr.TERMS
-
-
-def _gyro(mol, g_factors):
-    g = nmr.atom_gyro_list(mol)
-    for i, value in (g_factors or {}).items():
-        if not ni._integer(i) or not 0 <= i < mol.natm:
-            raise ValueError('expected a zero-based isotope site')
-        if isinstance(value, ni.Isotope):
-            value = ni._check_site(mol, i, value).g_N
-        if not ni._number(value):
-            raise ValueError('nuclear g factors must be finite real numbers')
-        g[i] = value
-    return g
 
 
 def _dso(r, pairs, nquad, zeta):
@@ -106,18 +90,6 @@ def _triplet(r, curv, op):
     return z, d, os, ss, w
 
 
-def _spin_operators(mol, site, zeta):
-    if not zeta:
-        with mol.with_rinv_zeta(0.):
-            return nmr._spin_operators(mol, mol.atom_coord(site))
-    # H = Hessian of the convolved potential. Poisson's equation gives
-    # the smeared contact, and the traceless remainder is twice SD.
-    f = _field_derivative(mol, site, zeta)
-    h = f+f.swapaxes(-1, -2)
-    fc = -np.trace(h)/3
-    return np.stack([fc]+[.5*(h[u, v]+(u == v)*fc) for u, v in nmr._SD])
-
-
 def _spin(r, pairs, sites, terms, zeta):
     curv = Curvature(r)
     fields = {}
@@ -168,15 +140,7 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
         raise ValueError(f'choose one or more terms from {TERMS}')
     if not ni._integer(nquad) or nquad < 1:
         raise ValueError('nquad must be a positive integer')
-    if pairs is not None:
-        pairs = list(pairs)
-        if any(not isinstance(i, Integral) or isinstance(i, bool) for p in pairs for i in p):
-            raise ValueError('use zero-based integer indices')
-    pairs = nmr._pairs(m, pairs)
-    if not pairs:
-        raise ValueError('expected at least one pair of non-ghost nuclei')
-    g = _gyro(m, g_factors)
-    zeta = exponents(m, magnetization, 'magnetization')
+    pairs, g, zeta = nmr._coupling_sites(m, pairs, g_factors, magnetization)
     sites = sorted({i for p in pairs for i in p})
     parts, ref = {}, {}
     error = 0.

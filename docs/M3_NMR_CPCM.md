@@ -68,6 +68,9 @@ is nonsymmetric. This checks its index order as well as its scale.
 
 ## Nuclear spin coupling
 
+Conventional, RI-J and RI-JK SCF support [point or Gaussian nuclear
+moments](M3_NMR.md#finite-magnetic-moments-and-fitted-scf) with Gaussian
+surface charges. Keep the point-surface driver on conventional SCF.
 In the [Ramsey convention](M3_NMR.md), DSO uses the solution density.
 The PSO perturbation is imaginary and has zero first-order surface
 charge. For FC and SD the restricted triplet density responses cancel
