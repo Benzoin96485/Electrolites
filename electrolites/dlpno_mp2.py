@@ -26,7 +26,7 @@ the prescreening is a full LMP2 pair here.
 
 Closed shell (RHF): the RHF energy plus ``corr``, the same quantity as
 ``e['lmp2']`` of DLPNO-CCSD(T).  The analytic gradient of this energy
-exists (``nuc_grad_method()``, level ``'mp2'``; RHF, no ECP/X2C/solvent).
+exists (``nuc_grad_method()``, level ``'mp2'``; RHF, scalar ECPs allowed, no X2C or solvent).
 
 Open shell (high-spin ROHF, or a UHF through its quasi-restricted orbitals):
 the local doubles are those of the open-shell DLPNO (spin-orbital PNO-LMP2

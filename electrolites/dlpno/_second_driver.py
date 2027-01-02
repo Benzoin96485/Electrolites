@@ -93,7 +93,7 @@ def nuclear(base, orbitals, directions, fields, backend, energy_tolerance):
 
     mf, c, e = orbitals.mf, orbitals.co, orbitals.e
     if not np.allclose(mf.get_hcore(), scf.hf.get_hcore(mf.mol), atol=1.e-10, rtol=1.e-12):
-        raise NotImplementedError('nuclear curvature needs the bare all-electron core Hamiltonian')
+        raise NotImplementedError('nuclear curvature needs the bare molecular core Hamiltonian')
     dm = 2*c @ c.T
     weighted = 2*(c*e) @ c.T
     jk = Interactions(mf, base.auxmol)

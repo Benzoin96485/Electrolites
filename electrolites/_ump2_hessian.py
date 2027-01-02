@@ -136,8 +136,9 @@ def directional(mf, directions=None, *, fields=None, frozen=0, auxbasis=None, c_
     else:
         raise ValueError("backend must be 'numpy' or 'cupy'")
     if (hasattr(mf, 'xc') or getattr(mf, 'mm_mol', None) is not None
-            or getattr(mf, 'with_x2c', None) is not None or mf.mol.has_ecp()):
-        raise NotImplementedError('requires a bare all-electron HF reference')
+            or getattr(mf, 'with_x2c', None) is not None or mf.mol.has_ecp_soc()
+            or getattr(mf.mol, 'pseudo', None)):
+        raise NotImplementedError('requires a bare molecular HF reference with at most scalar ECPs')
     mf, fock, nocc = _reference(mf)
     mol = mf.mol
     if not np.allclose(mf.get_hcore(), scf.hf.get_hcore(mol), atol=1.e-10, rtol=1.e-12):
