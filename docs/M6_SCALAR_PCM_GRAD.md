@@ -30,7 +30,8 @@ print(n["drho0"][0], n["dV"][0], n["dA"][0])
 
 For GPU4PySCF either transfer the converged calculation with `mf.to_gpu()`
 or construct a device reference before wrapping it. Apply a scalar core
-before density fitting and fit both J and K before attaching PCM.
+before density fitting. Use `density_fit(only_dfj=True)` for RI-J or
+`density_fit()` for RI-JK, then attach PCM.
 Device orbital algebra, the native solvent response and the scalar
 transformation run on the GPU. Host code supplies libcint derivatives
 and the final records. A converted reference can lack a cached surface.
@@ -87,6 +88,36 @@ resulting total and spin density derivatives.
   geometry and nuclear model. The spectrum example below checks the
   chain rule using an artificial fixed linear transformation. It
   supplies no fitted relativistic isomer shifts.
+
+## Fitting only Coulomb
+
+In vacuum and equilibrium PCM, `only_dfj=True` retains direct exchange,
+including its long-range part. The fixed-density derivative starts with
+a conventional Hessian driver. The [RI-J correction](../electrolites/_rij_hessian.py)
+replaces its Coulomb term by the derivative of the fitted Coulomb
+operator, including derivatives of the three-center integrals and the
+auxiliary metric. The coupled response uses the original type of
+density fitting, with private integral caches. For iterative one-electron
+UHF, the residual fitted J minus direct K enters this response even in
+vacuum. The vacuum `HF1e` driver still solves a bare-core eigenproblem.
+These options apply to `efg_hfc.gradients` and its electric or spin
+components. The separate DKH orbital/SOC route has its
+[own restrictions](M6_DKH_HFC_GRAD.md).
+
+```sh
+python -m benchmarks.scalar_property_rij
+python -m pytest -q tests/test_scalar_property_rij{,_gpu}.py
+```
+
+The [ten RI-J controls](../benchmarks/scalar_property_rij.py) use
+def2-universal-jkfit, 6-31G, $c=17$ a.u. and five-point reoptimization
+at 0.001 bohr (0.0002 for fixed XC quadrature). They include a
+one-center DKH1 electric response, CAM-B3LYP X2C in COSMO, point-nucleus
+PBE0 DKH2 in IEF-PCM, ZORA spin response in SS(V)PE and one-electron
+NH₂⁸⁺. Across all sites, maximum absolute differences were 2.50e−10
+in EFG derivatives (a.u./bohr), 7.36e−10 in contact density,
+3.31e−10 in the spin tensor divided by its magnetic prefactor and
+3.80e−11 in spin density (the last three in bohr⁻⁴).
 
 ## Independent displacements
 

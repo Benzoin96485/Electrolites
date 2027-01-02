@@ -51,8 +51,9 @@ The derivative AO expansion, libcint calls and per-site records use
 host memory. Use complete canonical orbitals, integer occupations and
 a differentiable electronic state. The occupancy and the SCF Hamiltonian
 are checked before solving. Reset and reconverge after changing a nuclear
-model. Conventional and density-fitted J/K use their matching orbital
-Hessian drivers. The XC grid follows the atoms by default.
+model. Direct, [RI-J](M6_SCALAR_PCM_GRAD.md#fitting-only-coulomb)
+and RI-JK responses follow the reference SCF. The XC grid follows the
+atoms by default.
 
 * Use `nr` for the bare potential with point or Gaussian nuclei, `dkh1`,
   `dkh2` or `x2c` for the corresponding electric picture change.
