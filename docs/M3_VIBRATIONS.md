@@ -4,7 +4,9 @@
 spectroscopies. This part implements static harmonic Raman and zero-temperature
 iron nuclear resonance vibrational spectroscopy (NRVS). See [VCD](M3_VCD.md)
 for analytic vibrational circular dichroism and [resonance Raman](M3_RRAMAN.md)
-for excited-state scattering. The [harmonic IR projection](M3_TDA_IR.md#mixed-derivative)
+for excited-state scattering. [Ground-state IR](M3_SCF_IR.md) can use the
+analytic SCF response with or without a supplied Hessian. The
+[harmonic IR projection](M3_TDA_IR.md#mixed-derivative)
 accepts Cartesian dipole derivatives and is also used for isolated
 [CIS and TDA states](M3_TDA_IR.md). See [VPT2/GVPT2](M3_VPT2.md)
 for anharmonic and near-infrared spectra.
