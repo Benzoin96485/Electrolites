@@ -6,7 +6,7 @@ from pyscf import gto
 
 from . import _eda_subspace as spectral
 from . import displacement_motion as motion
-from ._population import array_module, host
+from ._population import host
 
 __all__ = ['kernel', 'response', 'Matrices', 'Response', 'Analysis', 'Group']
 
@@ -187,13 +187,6 @@ def _solve(mf, res, v, grid_response, tol, max_cycle, sample=None):
                 or not np.allclose(mol.atom_coords()[list(centers)], sub.mol.atom_coords(),
                                    atol=1.e-10, rtol=0.)):
             raise ValueError('inconsistent fragment geometry or basis')
-        if (res['counterpoise'] and grid_response and hasattr(sub, 'grids')
-                and array_module(sub.mo_coeff) is np):
-            # PySCF's quadrature uses element labels, but its grid response
-            # uses nuclear charges. Restore the labels on the grid only.
-            sub = sub.copy()
-            sub.grids = sub.grids.copy()
-            sub.grids.mol = mol
         directions_sub = v[:, centers]
         a, b, err = motion._matrices(sub, directions_sub, *options, separate=True)
         a, b = host(a), host(b)

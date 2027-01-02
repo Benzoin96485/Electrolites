@@ -233,11 +233,11 @@ def _generators(mol):
     out = np.zeros((3, mol.nao, mol.nao))
     shells = {}
     for i in range(mol.nbas):
-        l = mol.bas_angular(i)
-        if l == 0:
+        angular = mol.bas_angular(i)
+        if angular == 0:
             continue
-        if l not in shells:
-            powers = [tuple(v) for v in cd._powers(l)]
+        if angular not in shells:
+            powers = [tuple(v) for v in cd._powers(angular)]
             index = {a: j for j, a in enumerate(powers)}
             block = np.zeros((3, len(index), len(index)))
             for j, p in enumerate(powers):
@@ -250,8 +250,8 @@ def _generators(mol):
                             q[y] -= 1
                             q[x] += 1
                             block[k, index[tuple(q)], j] += sign*p[y]
-            shells[l] = block
-        block = shells[l]
+            shells[angular] = block
+        block = shells[angular]
         width = block.shape[1]
         for j in range(loc[i], loc[i+1], width):
             out[:, j:j+width, j:j+width] = block
@@ -363,6 +363,33 @@ def project(mol, dm, distances, directions=None, *, dm1=None, bond=None, fractio
     return _motion(mol, dm, ddm, distances, v, frame, block_size)
 
 
+def _core_gradient(mf):
+    """Build a local host gradient consistent with contracted ECP energies."""
+    grad = mf.nuc_grad_method()
+    if len(mf.mol._ecpbas):
+        from pyscf import lib
+
+        from ._scalar_ecp import ScalarECPGrad
+
+        if not isinstance(grad, ScalarECPGrad):
+            lib.set_class(grad, (ScalarECPGrad, type(grad)))
+    return grad
+
+
+def _grid_labels(obj):
+    """Rebuild Becke weights with the element labels used to make the grid."""
+    from pyscf import gto
+
+    mol = obj.grids.mol
+    charges = [gto.charge(x) for x in mol.elements]
+    if not np.array_equal(charges, mol.atom_charges()):
+        # Both an ECP site and a fragment ghost can retain their real element
+        # label. Only the grid response needs these radii, never the core.
+        obj.grids = obj.grids.copy()
+        obj.grids.mol = mol.copy()
+        obj.grids.mol._atm[:, gto.CHARGE_OF] = charges
+
+
 def _single(mf, xp, directions, weight):
     """Differentiate the core eigenproblem, including the occupied metric term."""
     from pyscf import scf
@@ -378,7 +405,7 @@ def _single(mf, xp, directions, weight):
     h = xp.asarray(mf.get_hcore())
     e = o.T @ (h if h.ndim == 2 else h[k]) @ o
     ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
-    h1 = scf.RHF(mol).nuc_grad_method().hcore_generator(mol)
+    h1 = _core_gradient(scf.RHF(mol)).hcore_generator(mol)
     dc = xp.zeros((len(directions), mol.nao, 1))
     for atom, (p, q) in enumerate(mol.aoslice_by_atom()[:, 2:]):
         if not directions[:, atom].any():
@@ -402,7 +429,8 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
     are total, alpha, beta or spin (alpha minus beta). Only the total gives
     a projected electric dipole derivative including point charges. The
     optional PCM response describes the polarization of the solute. It
-    does not add surface charges to the electron profile.
+    does not add surface charges to the electron profile. In vacuum, scalar
+    ECPs give valence profiles with effective ionic charges.
     """
     mol = mf.mol
     v = _modes(mol, directions)
@@ -414,7 +442,7 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
 
 def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
     """SCF density and AO response, optionally retaining both spins in one solve."""
-    from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
+    from pyscf.gto.mole import NUC_ECP, NUC_MOD_OF, NUC_POINT
 
     from . import _efg_hfc_grad as nuclear
     from ._nuclear_response import _origin
@@ -425,11 +453,15 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
         raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
     bare = mf if pcm is None else mf.undo_solvent()
     single = pcm is None and _one_electron(bare)
-    xp = nuclear._reference(bare, tol, max_cycle, allow_single=single)
+    xp = nuclear._reference(bare, tol, max_cycle, allow_single=single, allow_ecp=True)
     mol = mf.mol
-    if (hasattr(mf, 'field_components') or np.any(mol._atm[:, NUC_MOD_OF] != NUC_POINT)
+    if mol.has_ecp_soc() or (pcm is not None and mol.has_ecp()):
+        raise NotImplementedError('ECP displacement requires a scalar potential in vacuum')
+    if (hasattr(mf, 'field_components')
+            or not np.isin(mol._atm[:, NUC_MOD_OF], (NUC_POINT, NUC_ECP)).all()
             or getattr(mf, 'only_dfj', False)):
-        raise NotImplementedError('requires point nuclei, no applied field and consistent J/K')
+        raise NotImplementedError('requires point nuclei or scalar ECPs, no applied field '
+                                  'and consistent J/K')
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
     if kind not in ('HF', 'LDA', 'GGA', 'MGGA'):
         raise NotImplementedError('unsupported exchange-correlation functional')
@@ -465,6 +497,12 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
                 ddm = _single(obj, xp, v, factor)
     elif mol.natm > 1 and len(axes) and any(w):
         moving = bool(grid_response and kind != 'HF')
+        if xp is np:
+            if len(mol._ecpbas):
+                # make_h1 requests the core derivative via the copied SCF.
+                obj.nuc_grad_method = lambda: _core_gradient(bare)
+            if moving:
+                _grid_labels(obj)
         with _origin(mol):
             orbitals, coeff, mo1, residual = nuclear._response(
                 obj, xp, host(dm), kind, moving, tol, max_cycle, axes)

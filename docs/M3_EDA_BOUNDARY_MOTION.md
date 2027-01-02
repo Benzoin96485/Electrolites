@@ -55,9 +55,10 @@ the negative first moment over all space. The nuclear terms cancel.
 Using own bases embeds each fragment in the adduct AO ordering. With
 counterpoise, every fragment includes the response to moving ghosts.
 In PySCF 2.13 the standard SCF radius adjustment uses element labels,
-while Becke grid response reads nuclear charges. For labeled ghosts we
-use the parent molecule on a copy of the quadrature only. The fragment
-potentials retain zero ghost charges. Reconstructed quadrature points
+while Becke grid response reads nuclear charges. For labeled ghosts and
+ECP centers we restore the label charges on a copy of the quadrature
+only. The fragment potentials retain zero ghost charges and the original
+effective charges. Reconstructed quadrature points
 and weights still have to match the SCF grid.
 
 ## Validation and limits
@@ -82,8 +83,8 @@ Only interior sign changes resolved by `samples` above `density_min`
 are included. No resolved crossing raises an error. Absolute slopes
 at or below `slope_min` also raise. Increase sampling to separate nearby
 roots. Derivatives assume continuous SCF states and simple roots.
-The kernel inherits the all-electron point-nucleus SCF restrictions
-of `displacement_motion.kernel` and requires a vacuum EDA. For [paired NOCV subspaces](M3_EDA_SUBSPACE_MOTION.md), set
+The kernel requires a vacuum EDA with point nuclei or
+[scalar ECPs](M3_EDA_ECP_MOTION.md). For [paired NOCV subspaces](M3_EDA_SUBSPACE_MOTION.md), set
 `max_groups=None` or request a positive number of groups per channel.
-Double hybrids and ECPs are outside this scope.
+Double hybrids are outside this scope.
 The numerical checks above use CPU calculations.
