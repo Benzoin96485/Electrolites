@@ -107,11 +107,12 @@ For the nonrelativistic point-nucleus implementation the following limits apply.
   `mol.spin > 0`. `hfc_grad` requires this case. `g_factors` accepts the
   same overrides by atom index or symbol as `hfc`. The `prefactor`
   includes the spin denominator.
-- Both conventional and density-fitted J/K are supported through the
-  corresponding SCF Hessian drivers. For semilocal functionals, global and
+- Conventional, RI-J and RI-JK integrals are supported. Use
+  `mf.density_fit(auxbasis="weigend", only_dfj=True)` before SCF for
+  fitted Coulomb with direct exchange. For semilocal functionals, global and
   range-separated hybrids, the reference needs an available analytic XC
   kernel. The meta-GGA route includes kinetic-energy density. Nonlocal
-  correlation, mixed fitted-J/exact-K, external fields, ECPs and relativistic
+  correlation, external fields, ECPs and relativistic
   operators are excluded.
 - By default the XC quadrature moves with the atoms. `grid_response=False`
   keeps its coordinates and weights fixed. This changes the derivative of
@@ -132,6 +133,50 @@ For the nonrelativistic point-nucleus implementation the following limits apply.
 - The results cover first-order spin-density terms. Derivatives of
   [spin–orbit contributions](M3_EPR_RESPONSE.md), correlated densities and
   principal axes lie outside this interface.
+
+## Fitted Coulomb with direct exchange
+
+For nonrelativistic RI-J references, solve the coupled equations with
+the original SCF kernel. Add the difference between fitted and direct
+Coulomb derivatives to the conventional force terms, using the
+[RI-J nuclear perturbation](M3_VCD_RESPONSE.md#fitted-scf). Exchange,
+including long-range exchange, stays direct. With PCM the explicit
+reaction potential enters the direct part once. The density-dependent
+reaction field enters the coupled kernel. Both full Cartesian and
+directional solves use the same auxiliary basis and metric derivatives.
+
+`python -m benchmarks.efg_hfc_rij --label nh2 --xc camb3lyp` compares
+both solves with four fully reoptimized displacements. The point densities
+are also evaluated directly from AOs at the displaced nuclei. For
+NH₂/6-31G* with weigend, displacements of 0.008 and 0.004 bohr times
+the direction in the script gave extrapolated errors of 1.74e-8 a.u./bohr
+for EFG and 1.02e-6 MHz/bohr for HFC. The [tests](../tests/test_efg_hfc_rij.py)
+also cover closed shells, fixed and moving grids, COSMO, C-PCM,
+IEF-PCM, SS(V)PE and both PCM/DF attachment orders. For fixed grids
+the steps shrink to 0.00025 and 0.000125 bohr to resolve the sharp
+core density moving through stationary points.
+
+### One-electron nuclear response
+
+PySCF's CPU `HF1e` solver diagonalizes just the core Hamiltonian.
+The corresponding force term is its derivative and the induced
+two-electron potential vanishes. Earlier versions used ordinary
+UHF response with the bare orbital energies. To reproduce the discrepancy,
+run `python -m benchmarks.efg_hfc_rij --label core --fit exact` and
+repeat with `--fit jk`. The `mixed` control holds the determinant and
+eigenvalues fixed while substituting ordinary UHF force and response
+terms. On H₃²⁺/6-31G* the changes in the directional HFC were 1255.77
+and 1256.92 MHz/bohr respectively, matching the prior implementation.
+The corresponding EFG changes were 0.21313 and 0.21332 a.u./bohr.
+Using the core consistently gives errors below 8.60e-8 MHz/bohr and
+2.01e-10 a.u./bohr against displacements for all three integral choices.
+
+An explicit `scf.uhf.UHF(mol)` retains its actual exchange response.
+For this geometry the two drivers agree to 6e-12 MHz/bohr with conventional
+or RI-JK integrals. With RI-J, only the ordinary UHF solver has incomplete
+self-interaction cancellation, changing the projected HFC derivative by
+0.300 MHz/bohr. Each driver agrees with its own displaced SCFs. Use
+`--label uhf1` for this ordinary UHF control.
 
 ## Equilibrium solvation
 
