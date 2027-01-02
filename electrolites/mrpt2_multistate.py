@@ -307,6 +307,15 @@ class MSCASPT2(_MultiState):
             return 'MS-CASPT2-K'
         return 'XMS-CASPT2' if self.xms else 'MS-CASPT2'
 
+    def state_densities(self, order='reference', *, max_memory=2000.):
+        """State-specific-contraction densities after Hermitian mixing.
+
+        Accepts 'reference', 'first', 'expanded' or 'full'. Supports MS,
+        XMS, XDW, RMS and MS-CASPT2-K. See docs/M5_MS_CASPT2_TRANSITIONS.md.
+        """
+        from electrolites.ms_caspt2_density import state_densities
+        return state_densities(self, order=order, max_memory=max_memory)
+
     def _rotate(self, cis, e_cas):
         """XMS: SA active density (AO), rotated CI vectors, <K~|H|L~>."""
         mc = self.mc
@@ -391,7 +400,11 @@ class MSCASPT2(_MultiState):
             for i in range(m):
                 if i != j:
                     heff[i, j] += transition_dot(pt, cis[i])
-        return self._finish(heff, log, self.label)
+        energies = self._finish(heff, log, self.label)
+        if self.converged:
+            self._density_input = ((self.h0, self.xms, self.zeta), tuple(roots),
+                                   tuple(p.root for p in pts))
+        return energies
 
 
 _SA, _SB, _SN = ('#sa', 's'), ('#sb', 's'), ('#sn', 's')
