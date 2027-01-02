@@ -339,6 +339,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Coupled-pair shifts](docs/M5_CC_FAMILY.md) | `cc_family.kernel` [E] | ACPF/2, NACPF, NCEPA/1–3, [CPF/1 and NCPF/1–3](docs/M5_COUPLED_PAIR.md) energies for RHF and UHF. CPF/2 and /3 for RHF |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
 | [Relaxed CC3 polarizability](docs/M3_CC3_RELAXED.md) | `cc3_relaxed.polarizability` [E] | Analytic static CC3 and CCSD polarizability and dipole with relaxed orbitals, RHF and UHF, frozen core, CPU and CUDA |
+| [CC3 first hyperpolarizability](docs/M6_CC3_QUADRATIC.md) | `cc3_quadratic.hyperpolarizability` [E] | All 27 components at two real or complex frequencies with fixed orbitals, RHF and UHF, CPU and CUDA |
 | [CC3 response](docs/M3_CC3_RESPONSE.md) | `cc3_response.CC3` [E] | RHF and UHF excitation energies, transition strengths, dynamic polarizabilities and C₆ with fixed orbitals, CPU and CUDA |
 | [CC2, CC3, CCSDT-1 through -4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
