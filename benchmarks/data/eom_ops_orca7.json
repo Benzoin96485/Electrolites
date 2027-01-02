@@ -1,0 +1,1755 @@
+{
+  "eom2": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -0.01923863,
+      -0.085815285,
+      -0.107980392
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.659816192,
+        0.505459031,
+        0.300086921
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.70081788,
+        0.540710237,
+        0.324927876
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.680008077,
+        0.522787598,
+        0.312260477
+      ],
+      "f_velocity": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "mirror": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH -0.0 0 0\nH -0.0 0 .70\nH -0.9 .23 .15\nH -1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -0.01923863,
+      -0.085815285,
+      -0.107980392
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.659816192,
+        0.505459031,
+        0.300086921
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.70081788,
+        0.540710237,
+        0.324927876
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.680008077,
+        0.522787598,
+        0.312260477
+      ],
+      "f_velocity": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "guess2": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n EOMCC_Guess ORBEDIFF\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      0.01923863,
+      -0.085815285,
+      -0.107980392
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.659816192,
+        0.505459031,
+        0.300086921
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.70081788,
+        0.540710237,
+        0.324927876
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.680008077,
+        0.522787598,
+        0.312260477
+      ],
+      "f_velocity": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "large": {
+    "input": "! RHF 6-31G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -184212161084878.06,
+      4.187746208426155e+59,
+      0.024329681
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        -613792797613.9569,
+        1.4570574108528636e+54,
+        0.652895278
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -36712814997167.65,
+        -3.940608078570214e+104,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        -0.0,
+        0.0,
+        0.531411749
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        0.009178747,
+        -4.0393e-05,
+        0.524433363
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        -2.10488,
+        3.9667811618324526e+45,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": [
+      1,
+      2
+    ]
+  },
+  "large1": {
+    "input": "! RHF 6-31G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 1\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -0.024329681
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        16.865661
+      ],
+      "f_length": [
+        0.652895278
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        16.865661
+      ],
+      "f_length": [
+        0.702088136
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        16.865661
+      ],
+      "f_length": [
+        0.677045071
+      ],
+      "f_velocity": [
+        -0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "large2": {
+    "input": "! RHF 6-31G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 2\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -2.9519108238894636e+57,
+      0.024329681
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        1.4025258698040281e+51,
+        0.652895278
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -2.043988654992005e+100,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        0.0,
+        0.702088136
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        0.0,
+        16.865661
+      ],
+      "f_length": [
+        9.921e-06,
+        0.677045071
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -6.136625467313777e+43,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0
+      ]
+    },
+    "zero_roots": [
+      1
+    ]
+  },
+  "mdciSTO-3G": {
+    "input": "! RHF STO-3G EE-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%mdci NRoots 3 STol 1e-11 DTol 1e-10 MaxIter 150 KCOpt KC_AOBLAS DoLeft true DoCD true DoDipoleLength true DoDipoleVelocity true DoFullSemiclassical true end\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.659796313,
+        0.505452525,
+        0.300081976
+      ],
+      "f_velocity": [
+        0.358319443,
+        0.188220088,
+        0.108277656
+      ],
+      "f_semiclassical": [
+        0.35831454114944,
+        0.18821310233456,
+        0.1082731825246
+      ],
+      "R_length_cgs": [
+        -2.53307,
+        15.09604,
+        7.2724
+      ],
+      "R_velocity_cgs": [
+        -1.17397,
+        9.11927,
+        4.32798
+      ],
+      "R_semiclassical_cgs": [
+        -1.17395,
+        9.11887,
+        4.32776
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.70081788,
+        0.540710236,
+        0.324927876
+      ],
+      "f_velocity": [
+        0.380594975,
+        0.20134894,
+        0.117242454
+      ],
+      "f_semiclassical": [
+        0.38058976812709,
+        0.20134146703661,
+        0.11723761042298
+      ],
+      "R_length_cgs": [
+        -2.69047,
+        16.14902,
+        7.87458
+      ],
+      "R_velocity_cgs": [
+        -1.24688,
+        9.75534,
+        4.68634
+      ],
+      "R_semiclassical_cgs": [
+        -1.24686,
+        9.75492,
+        4.6861
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.679997833,
+        0.522784233,
+        0.312257905
+      ],
+      "f_velocity": [
+        0.369289289,
+        0.194673869,
+        0.112670928
+      ],
+      "R_length_cgs": [
+        -2.61058,
+        15.61366,
+        7.5675
+      ],
+      "R_velocity_cgs": [
+        -1.20988,
+        9.43194,
+        4.50359
+      ],
+      "R_semiclassical_cgs": [
+        -0.60495,
+        4.71578,
+        2.25171
+      ]
+    },
+    "zero_roots": []
+  },
+  "mdci6-31G": {
+    "input": "! RHF 6-31G EE-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%mdci NRoots 3 STol 1e-11 DTol 1e-10 MaxIter 150 KCOpt KC_AOBLAS DoLeft true DoCD true DoDipoleLength true DoDipoleVelocity true DoFullSemiclassical true end\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "RIGHT": {
+      "energy_ev": [
+        16.865661,
+        23.393202,
+        27.0983
+      ],
+      "f_length": [
+        0.652858302,
+        0.648357841,
+        0.120914496
+      ],
+      "f_velocity": [
+        0.361348792,
+        0.39549295,
+        0.070141541
+      ],
+      "f_semiclassical": [
+        0.36134367005261,
+        0.39547882791671,
+        0.0701407641909
+      ],
+      "R_length_cgs": [
+        -2.55616,
+        21.22558,
+        -17.00105
+      ],
+      "R_velocity_cgs": [
+        -0.793,
+        16.31448,
+        -12.40578
+      ],
+      "R_semiclassical_cgs": [
+        -0.79299,
+        16.31382,
+        -12.40507
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        16.865661,
+        23.393202,
+        27.0983
+      ],
+      "f_length": [
+        0.702089977,
+        0.691060452,
+        0.131241622
+      ],
+      "f_velocity": [
+        0.388596047,
+        0.421537521,
+        0.076132567
+      ],
+      "f_semiclassical": [
+        0.38859053846216,
+        0.42152246781858,
+        0.07613172378609
+      ],
+      "R_length_cgs": [
+        -2.74876,
+        22.62266,
+        -18.45301
+      ],
+      "R_velocity_cgs": [
+        -0.85266,
+        17.38829,
+        -13.46524
+      ],
+      "R_semiclassical_cgs": [
+        -0.85265,
+        17.38759,
+        -13.46446
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        16.865661,
+        23.393202,
+        27.0983
+      ],
+      "f_length": [
+        0.677026787,
+        0.669368704,
+        0.125972277
+      ],
+      "f_velocity": [
+        0.374724848,
+        0.408307626,
+        0.073075684
+      ],
+      "R_length_cgs": [
+        -2.65071,
+        21.91299,
+        -17.71216
+      ],
+      "R_velocity_cgs": [
+        -0.82229,
+        16.84282,
+        -12.92466
+      ],
+      "R_semiclassical_cgs": [
+        -0.41115,
+        8.42158,
+        -6.46175
+      ]
+    },
+    "zero_roots": []
+  },
+  "mdciMirror": {
+    "input": "! RHF STO-3G EE-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%mdci NRoots 3 STol 1e-11 DTol 1e-10 MaxIter 150 KCOpt KC_AOBLAS DoLeft true DoCD true DoDipoleLength true DoDipoleVelocity true DoFullSemiclassical true end\n* xyz 2 1\nH -0.0 0 0\nH -0.0 0 .70\nH -0.9 .23 .15\nH -1.04 .76 .71\n*\n",
+    "normal": true,
+    "RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.659796313,
+        0.505452525,
+        0.300081976
+      ],
+      "f_velocity": [
+        0.358319443,
+        0.188220088,
+        0.108277656
+      ],
+      "f_semiclassical": [
+        0.35831454114945,
+        0.18821310233491,
+        0.1082731825244
+      ],
+      "R_length_cgs": [
+        2.53307,
+        -15.09604,
+        -7.2724
+      ],
+      "R_velocity_cgs": [
+        1.17397,
+        -9.11927,
+        -4.32798
+      ],
+      "R_semiclassical_cgs": [
+        1.17395,
+        -9.11887,
+        -4.32776
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.70081788,
+        0.540710236,
+        0.324927876
+      ],
+      "f_velocity": [
+        0.380594975,
+        0.20134894,
+        0.117242454
+      ],
+      "f_semiclassical": [
+        0.38058976812711,
+        0.20134146703644,
+        0.11723761042257
+      ],
+      "R_length_cgs": [
+        2.69047,
+        -16.14902,
+        -7.87458
+      ],
+      "R_velocity_cgs": [
+        1.24688,
+        -9.75534,
+        -4.68634
+      ],
+      "R_semiclassical_cgs": [
+        1.24686,
+        -9.75492,
+        -4.6861
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        15.58814,
+        24.64636,
+        26.25336
+      ],
+      "f_length": [
+        0.679997833,
+        0.522784233,
+        0.312257905
+      ],
+      "f_velocity": [
+        0.369289289,
+        0.194673869,
+        0.112670928
+      ],
+      "R_length_cgs": [
+        2.61058,
+        -15.61366,
+        -7.5675
+      ],
+      "R_velocity_cgs": [
+        1.20988,
+        -9.43194,
+        -4.50359
+      ],
+      "R_semiclassical_cgs": [
+        0.60495,
+        -4.71578,
+        -2.25171
+      ]
+    },
+    "zero_roots": []
+  },
+  "tdaSTO-3G": {
+    "input": "! RHF STO-3G ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%cis TDA true NRoots 3 ETol 1e-11 RTol 1e-9 DoCD true DoDipoleLength true DoDipoleVelocity true DoFullSemiclassical true end\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "cis": {
+      "energy_ev": [
+        15.623543,
+        25.734176,
+        35.001558
+      ],
+      "f_length": [
+        0.960402414,
+        0.956977785,
+        0.259674776
+      ],
+      "f_velocity": [
+        0.294418728,
+        0.271575132,
+        0.055328961
+      ],
+      "f_semiclassical": [
+        0.2944146719005,
+        0.27156412330926,
+        0.05533134700582
+      ],
+      "R_length_cgs": [
+        -2.51191,
+        22.80599,
+        -27.77568
+      ],
+      "R_velocity_cgs": [
+        -0.89656,
+        11.84734,
+        -12.53804
+      ],
+      "R_semiclassical_cgs": [
+        -0.89654,
+        11.84677,
+        -12.53691
+      ]
+    }
+  },
+  "tda6-31G": {
+    "input": "! RHF 6-31G ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%cis TDA true NRoots 3 ETol 1e-11 RTol 1e-9 DoCD true DoDipoleLength true DoDipoleVelocity true DoFullSemiclassical true end\n* xyz 2 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "cis": {
+      "energy_ev": [
+        16.847846,
+        23.242276,
+        28.618303
+      ],
+      "f_length": [
+        0.969445497,
+        0.757608461,
+        0.239909545
+      ],
+      "f_velocity": [
+        0.309652691,
+        0.382531929,
+        0.120368437
+      ],
+      "f_semiclassical": [
+        0.30964809599189,
+        0.38251791298669,
+        0.12036680289561
+      ],
+      "R_length_cgs": [
+        -2.87594,
+        20.08629,
+        -31.18583
+      ],
+      "R_velocity_cgs": [
+        -0.7124,
+        13.81486,
+        -21.79455
+      ],
+      "R_semiclassical_cgs": [
+        -0.71239,
+        13.81429,
+        -21.79299
+      ]
+    }
+  },
+  "eom0": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": false,
+    "error": "AUTOCI diagonalization failed, error code -5"
+  },
+  "guess0": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n EOMCC_Guess ORBEDIFF\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      2.9273084560465375e+45,
+      -0.047187241,
+      -0.05559742
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        0.0,
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        1.7992239773048686e+42,
+        0.067234081,
+        0.059289376
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        1.2992564973551984e+75,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        0.0,
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        0.0,
+        0.073031563,
+        0.062102386
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        -0.0,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        0.0,
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        -0.003376423,
+        0.070072848,
+        0.06067818
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        2.12086324090744e+30,
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": [
+      1
+    ]
+  },
+  "n1-q0": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 1\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      -0.047187241
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        13.514126
+      ],
+      "f_length": [
+        0.067234081
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        13.514126
+      ],
+      "f_length": [
+        0.073031563
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        13.514126
+      ],
+      "f_length": [
+        0.070072848
+      ],
+      "f_velocity": [
+        -0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "n2-q0": {
+    "input": "! RHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 2\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 0 1\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      0.047187241,
+      0.05559742
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        0.067234081,
+        0.059289376
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        0.073031563,
+        0.062102386
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        13.514126,
+        22.254323
+      ],
+      "f_length": [
+        0.070072848,
+        0.06067818
+      ],
+      "f_velocity": [
+        -0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "eom1": {
+    "input": "! UHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      112325520210486.16,
+      8.348583149881013e+27,
+      -0.002351067
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        -13767749879.089754,
+        3.0238055819251026e+22,
+        0.021248468
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        2792647899608.362,
+        -2.818071988199487e+40,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        -0.0,
+        0.0,
+        0.022337499
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        -0.0,
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        0.003332161,
+        -0.000133363,
+        0.021782881
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        0.4955,
+        -42747542391857.48,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "zero_roots": [
+      1,
+      2
+    ]
+  },
+  "guess1": {
+    "input": "! UHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n EOMCC_Guess ORBEDIFF\n NRoots = 3\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      8.967005853399066e+44,
+      -0.002351067,
+      0.007280473
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        0.0,
+        10.731584,
+        12.564574
+      ],
+      "f_length": [
+        1.5530612668369229e+41,
+        0.021248468,
+        0.328981878
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -8.276245084197035e+73,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        0.0,
+        10.731584,
+        12.564574
+      ],
+      "f_length": [
+        0.0,
+        0.022337499,
+        0.339557045
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        0.0,
+        10.731584,
+        12.564574
+      ],
+      "f_length": [
+        0.002649396,
+        0.021782881,
+        0.334227088
+      ],
+      "f_velocity": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "R_length_cgs": [
+        -7.514587838555337e+30,
+        0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    "zero_roots": [
+      1
+    ]
+  },
+  "n1-q1": {
+    "input": "! UHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 1\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      0.002351067
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        10.731584
+      ],
+      "f_length": [
+        0.021248468
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        10.731584
+      ],
+      "f_length": [
+        0.022337499
+      ],
+      "f_velocity": [
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        10.731584
+      ],
+      "f_length": [
+        0.021782881
+      ],
+      "f_velocity": [
+        -0.0
+      ],
+      "R_length_cgs": [
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        -0.0
+      ]
+    },
+    "zero_roots": []
+  },
+  "n2-q1": {
+    "input": "! UHF STO-3G AUTOCI-EOM-CCSD ExtremeSCF NoFrozenCore NoAutoStart NoSym\n%autoci\n STol = 1.0e-10\n NRoots = 2\n EOMCC_RTol = 1.0e-10\n OPS\n   DoUV true\n   DoCD true\n   DoDipoleLength true\n   DoDipoleVelocity true\n   DoFullSemiclassical true\n end\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 .70\nH .9 .23 .15\nH 1.04 .76 .71\n*\n",
+    "normal": true,
+    "reference_amplitudes": [
+      1.4317129075315412e+57,
+      -0.002351067
+    ],
+    "RIGHT": {
+      "energy_ev": [
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        6.569583247428928e+50,
+        0.021248468
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        4.296977780814999e+98,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT": {
+      "energy_ev": [
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        0.0,
+        0.022337499
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "f_semiclassical": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        -0.0,
+        -0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        -0.0
+      ]
+    },
+    "LEFT-RIGHT": {
+      "energy_ev": [
+        0.0,
+        10.731584
+      ],
+      "f_length": [
+        -1.4681e-05,
+        0.021782881
+      ],
+      "f_velocity": [
+        0.0,
+        0.0
+      ],
+      "R_length_cgs": [
+        1.167012485333568e+43,
+        0.0
+      ],
+      "R_velocity_cgs": [
+        0.0,
+        0.0
+      ],
+      "R_semiclassical_cgs": [
+        0.0,
+        0.0
+      ]
+    },
+    "zero_roots": [
+      1
+    ]
+  }
+}
