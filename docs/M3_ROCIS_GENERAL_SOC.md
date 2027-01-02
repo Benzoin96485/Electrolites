@@ -45,7 +45,8 @@ the roots of each spin. Also:
 - `shifts=(a, b)` adds constants in Hartree to the $S+1$ and $S-1$ roots before mixing.
 - `magnetic=True` adds `r['magnetic']`, the
   [magnetic object](M3_SOC_PROJECTED_MAGNETISM.md) with `kramers_g`, `spin_hamiltonian` (g for
-  $S\ge1$), `zfs`, `field_scan` and `powder_response`.
+  $S\ge1$), `zfs`, `field_scan` and `powder_response`. It is also the input for
+  [MCD and XMCD spectra](M3_ROCIS_MCD.md).
 
 ## Equations
 
@@ -175,8 +176,6 @@ ORCA g values for these references were not compared.
 
 ## What is not included
 
-- Circular dichroism in a field (MCD, XMCD) of [1]. The levels and states in a field are available
-  from `field_scan`, spectra in a field are not.
 - Spin–spin coupling, which [1] also leaves out. Zero-field splittings contain the SOC part only.
 - RIXS, core PNOs and DFT/ROCIS for these references, and the restrictions of [`gs_rocis`](M3_ROCIS_GENERAL.md#what-is-not-included).
 - No spectrum of a transition-metal dimer from [1] was repeated, and nothing was compared with experiment.

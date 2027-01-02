@@ -15,7 +15,7 @@ from . import qdpt, soc_td
 from ._population import array_module, host
 from .ecd import gauge_origin
 
-__all__ = ['Model', 'run', 'from_td', 'from_adc', 'from_cas', 'analyze', 'spectrum']
+__all__ = ['Model', 'run', 'from_td', 'from_adc', 'from_cas', 'from_rocis', 'analyze', 'spectrum']
 
 
 @dataclass
@@ -24,7 +24,7 @@ class Model:
 
     Dipole and momentum are in atomic units. The Zeeman operator is
     dimensionless L + g_e S. The optional Fourier contraction is supplied
-    by the TD, ADC and CAS drivers. Small state-space operations run on CPU.
+    by the TD, ADC, CAS and ROCIS drivers. Small state-space operations run on CPU.
     """
 
     energies: np.ndarray
@@ -228,6 +228,25 @@ def from_cas(interaction, *, origin='charge'):
     return Model(r.relative_energies, r.dipole(point), momentum, r.zeeman(point), info, wave)
 
 
+def from_rocis(result, *, origin='charge'):
+    """Use the mixed states of rocis_soc or gs_rocis_soc for valence or L edges.
+
+    result comes from analyze or l_edge of either module with magnetic=True.
+    All retained levels are mixed by the field and populated. origin is the
+    gauge origin of the orbital Zeeman operator, 'charge', 'mass' or a point
+    in bohr. See docs/M3_ROCIS_MCD.md.
+    """
+    r = result.get('magnetic') if isinstance(result, dict) else None
+    if r is None or r._plane_wave is None:
+        raise ValueError('provide a ROCIS spin-orbit result computed with magnetic=True')
+    mol, density = r._plane_wave
+    point = gauge_origin(mol, origin)
+    u = r.vectors
+    info = dict(r.metadata, origin=point, source='rocis')
+    wave = _fourier(mol, u, density, np, extra_elements=density.elements)
+    return Model(r.energies, r.dipoles, u.conj().T @ r.momentum @ u, r.zeeman(point), info, wave)
+
+
 def _td_density(c, s, t, minus, xp):
     """Bilinear spin-free AO densities for antisymmetric spatial operators."""
     o, v = s.shape[1:]
@@ -386,7 +405,7 @@ def analyze(model, field, *, temperature=300., ninitial=None, angular_points=26,
     out['f_velocity'], out['df_velocity'] = _polarized(moment(model.momentum), directions, factor)
     if semiclassical:
         if model._wave is None:
-            raise ValueError('full plane waves require a molecular TD, ADC or CAS model')
+            raise ValueError('full plane waves require a molecular TD, ADC, CAS or ROCIS model')
         wave = model._wave(u, directions, gap, active, i, j)
         out['f_semiclassical'], out['df_semiclassical'] = _polarized(wave, directions, factor)
         if field == 0:
@@ -411,6 +430,9 @@ def spectrum(result, grid_ev, *, fwhm_ev=.2, gauge='length'):
     after broadening. epsilon and delta_epsilon are molar absorptivities
     and their magnetic circular difference in L mol^-1 cm^-1, using the
     ORCA mapspc conversion f = 4.33e-9 times the integral over cm^-1.
+    left and right are the absorption of fully polarized light, with mean
+    absorption and difference 2 cd. As in ORCA, cd, mcd and delta_epsilon
+    are half the difference of these two absorptivities.
     """
     if gauge not in ('length', 'velocity', 'semiclassical') or 'f_'+gauge not in result:
         raise ValueError('choose a computed length, velocity or semiclassical spectrum')
@@ -444,4 +466,4 @@ def spectrum(result, grid_ev, *, fwhm_ev=.2, gauge='length'):
     magnetic = cd-natural
     scale = nist.HARTREE2EV / (nist.HARTREE2WAVENUMBER*4.33e-9)
     return dict(energy_ev=grid, absorption=f, cd=cd, natural_cd=natural, mcd=magnetic,
-                epsilon=f*scale, delta_epsilon=magnetic*scale)
+                epsilon=f*scale, delta_epsilon=magnetic*scale, left=f+cd, right=f-cd)

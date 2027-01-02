@@ -2,6 +2,7 @@
 from collections import defaultdict
 
 import numpy as np
+from scipy.sparse import csr_matrix
 
 from ._population import array_module, host
 from ._rocis_space import parity
@@ -135,6 +136,39 @@ def momenta(sectors, a):
             out[m, k, k] = xp.kron(block, identity)
         offset = k.stop
     return out
+
+
+class TransitionDensity:
+    """AO transition densities of mixed states for real antisymmetric operators.
+
+    Called with rows of bra and ket coefficients in the (root, M) basis of
+    operators. A trace with the density gives the matrix elements of momenta.
+    Only the part that is antisymmetric in the orbitals is meaningful.
+    """
+
+    def __init__(self, sectors, c):
+        self.c, self.blocks, offset = host(c), [], 0
+        n = self.c.shape[1]
+        for sec in sectors.values():
+            i, j, p, q, sign = host(sec['links'][2]).T
+            x, m = host(sec['coeff']), int(2*sec['spin']+1)
+            k = slice(offset, offset+x.shape[1]*m)
+            scatter = csr_matrix((sign.astype(float), (n*(p % n)+q % n, np.arange(len(i)))),
+                                 shape=(n*n, len(i)))
+            self.blocks.append((k, m, x, i, j, scatter))
+            offset = k.stop
+        # Complex numbers held for each bra-ket pair in a call.
+        self.elements = 2*n*n+max(m*(4*len(i)+2*len(x)) for _, m, x, i, *_ in self.blocks)
+
+    def __call__(self, bra, ket):
+        n = self.c.shape[1]
+        dm = np.zeros((n*n, len(bra)), dtype=complex)
+        for k, m, x, i, j, scatter in self.blocks:
+            left, right = ((v[:, k].reshape(-1, x.shape[1], m).transpose(0, 2, 1) @ x.T)
+                           for v in (bra.conj(), ket))
+            pairs = left[:, :, i]*right[:, :, j]-left[:, :, j]*right[:, :, i]
+            dm += scatter @ pairs.sum(axis=1).T
+        return self.c @ dm.T.reshape(-1, n, n) @ self.c.T
 
 
 def hole_operators(sectors, z, ncore, ell, spinors=True, operators=operators):

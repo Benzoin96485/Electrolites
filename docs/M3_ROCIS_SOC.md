@@ -73,6 +73,8 @@ backend. The features interface also supports `electrolites.enable('rocis_soc')`
   sector 0 is the mixed spin-free ground state. `root_energy` concatenates
   the sectors relative to that root. `spin_free` repeats each root for
   $M=S,S-1,\ldots,-S$ in `labels` order. Each label is `(root, S, M)`.
+* `magnetic=True` adds `magnetic`, the Zeeman operators of all levels for
+  g values, magnetization and [MCD and XMCD spectra](M3_ROCIS_MCD.md).
 * `hamiltonian` is `diag(spin_free) + soc`. Columns of `vectors` are
   its eigenstates with energies `energies`. Each row of `weights` sums
   the squared amplitudes over $M$ for one spin-free root.

@@ -4,10 +4,11 @@ from numbers import Real
 import numpy as np
 from pyscf.data import nist
 
-from . import ops, rocis, rohf_cis, somf
+from . import ops, qdpt, rocis, rohf_cis, somf
 from ._population import array_module, host
-from ._rocis_soc import core_holes, hole_operators, operators
+from ._rocis_soc import TransitionDensity, core_holes, hole_operators, momenta, operators
 from .ecd import gauge_origin
+from .soc_magnetism import MagneticMultiplets
 
 __all__ = ['analyze', 'l_edge', 'group_lines', 'spectrum']
 spectrum = ops.spectrum
@@ -199,11 +200,40 @@ def _interact(mf, dm, c, sectors, point, *, method, device, auxbasis, soc_scale,
     return result
 
 
+def _magnetic(mol, c, sectors, result, model='rocis'):
+    """Orbital and spin Zeeman operators of all sublevels, as in soc_magnetism."""
+    xp = array_module(c)
+    origin = np.average(mol.atom_coords(), weights=mol.atom_charges(), axis=0)
+    # L = -i r x grad and p = -i grad. The integral ipovlp differentiates the bra.
+    with mol.with_common_orig(origin):
+        ang = mol.intor('int1e_cg_irxp', comp=3, hermi=2)
+    mom = mol.intor('int1e_ipovlp', comp=3, hermi=2)
+    op = host(momenta(sectors, c.T @ xp.asarray(np.concatenate((-ang, mom))) @ c))
+    labels, u = result['labels'], result['vectors']
+    spin = np.zeros((3, len(labels), len(labels)), dtype=complex)
+    for i, (_, s, m) in enumerate(labels):
+        if s == m:
+            k = slice(i, i+int(2*s+1))
+            spin[:, k, k] = qdpt._spin(s)
+    roots = tuple((change, k) for change, sec in sectors.items() for k in range(len(sec['energy'])))
+    s = np.array([sectors[change]['spin'] for change, _ in roots])
+    one = np.eye(len(roots))
+    return MagneticMultiplets(
+        roots=roots, labels=labels, s2=s*(s+1), spin_free=result['spin_free'], soc=result['soc'],
+        energies=result['energies'], vectors=u, dipoles=result['dipoles'],
+        unmixed_dipoles=u @ result['dipoles'] @ u.conj().T, input_roots=roots,
+        input_energy=result['root_energy'], input_s2=s*(s+1), gram=one, transform=one,
+        projected_h=None, origin=origin, spin=spin, orbital=1j*op[:3], momentum=1j*op[3:],
+        metadata=dict(backend=result['backend'], reference_spin=sectors[0]['spin'],
+                      degeneracy_tol=1.e-9, reference_model=model),
+        _plane_wave=(mol, TransitionDensity(sectors, c)))
+
+
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None,
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
             stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None,
-            complete_multiplets=False, core_shell=None, lower_exchange='hf'):
+            complete_multiplets=False, core_shell=None, lower_exchange='hf', magnetic=False):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. Its S-1 sector requires
@@ -225,12 +255,16 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     analysis used by l_edge. core_shell=(ncore, l) stores hole_operators
     in the (root, M) basis for the first ncore closed donors, an s (l=0)
     or complete p (l=1) shell, as used by rocis_rixs. With soc_scale=0 a
-    p hole is shared one third j=1/2 and two thirds j=3/2. All returned
-    arrays are on the host.
+    p hole is shared one third j=1/2 and two thirds j=3/2. magnetic=True
+    adds magnetic, a soc_magnetism.MagneticMultiplets with the Zeeman
+    operators, as needed by mcd.from_rocis. All returned arrays are on
+    the host.
     """
     requests = rocis._requests(nroots, higher, lower)
     device = _device(mf.mol, method, somf_device, soc_scale, temperature, initial, resolve_core,
                      complete_multiplets, core_shell)
+    if not isinstance(magnetic, (bool, np.bool_)):
+        raise ValueError('magnetic must be a boolean')
     if resolve_core:
         orbwin = _core_window(host(mf.mo_occ), orbwin)
     point = gauge_origin(mf.mol, origin)
@@ -244,6 +278,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     result = _interact(mf, mf.make_rdm1(), c, sectors, point,
                        method=method, device=device, auxbasis=auxbasis, soc_scale=soc_scale,
                        resolve_core=resolve_core, core_shell=core_shell)
+    if magnetic:
+        result['magnetic'] = _magnetic(mf.mol, c, sectors, result)
     _sticks(result, initial, temperature)
     result.update(**checks, sectors=diagnostics,
                   reference_weight=float(diagnostics[0]['coeff'][0, 0]**2),

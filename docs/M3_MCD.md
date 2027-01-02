@@ -31,8 +31,9 @@ print(model.magnetic_response(300., [0., 0., 5.]).moment_mu_b)
 - `nroots` counts spin-free roots **per spin sector**. The TD driver shares
   solvers and SOMF options with `soc_td.run`. Use `mcd.from_td(singlets,
   triplets)` with matched TD roots, `mcd.from_adc(singlets, triplets)`
-  with matched spin-adapted ADC roots, or `mcd.from_cas(interaction)`
-  with the result of `qdpt.casci`. Reuse the model across temperatures and
+  with matched spin-adapted ADC roots, `mcd.from_cas(interaction)`
+  with the result of `qdpt.casci`, or `mcd.from_rocis(result)` for
+  [valence and L-edge ROCIS states](M3_ROCIS_MCD.md). Reuse the model across temperatures and
   signed fields. The equilibrium moment and differential molar susceptibility
   take a Cartesian field in tesla. Spectra take the scalar field along the beam.
 - The TD gauge origin defaults to the center of mass. The CAS and ADC origins default
@@ -62,7 +63,10 @@ print(model.magnetic_response(300., [0., 0., 5.]).moment_mu_b)
   `mcd = cd(B) − cd(0)` on the same grid. The zero-field term includes natural
   optical activity. `epsilon` and `delta_epsilon` are the absorption and
   magnetic difference in L mol⁻¹ cm⁻¹ using the mapspc conversion
-  f = 4.33 × 10⁻⁹ ∫ ε dν with ν in cm⁻¹.
+  f = 4.33 × 10⁻⁹ ∫ ε dν with ν in cm⁻¹. `left` and `right` are the
+  absorption of fully polarized light, in the units of `absorption`, which
+  is their mean. As in ORCA, `cd`, `mcd` and `delta_epsilon` are **half**
+  the difference left minus right.
 
 ## Operators and TD conventions
 
