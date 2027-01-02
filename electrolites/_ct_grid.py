@@ -4,6 +4,7 @@ from pyscf.dft import gen_grid, numint, radi
 from pyscf.grad import rks
 
 from electrolites._ct_partials import partials
+from electrolites._ecp_grid import response_grid
 from electrolites._population import array_module
 from electrolites.ct_mcpdft import CUTOFF
 
@@ -92,7 +93,7 @@ class Grid:
         self.totals = xp.zeros(4)
         grids = _configuration(mol, grids)
         generated = []
-        for atom, (coords, weights, dw) in enumerate(rks.grids_response_cc(grids)):
+        for atom, (coords, weights, dw) in enumerate(rks.grids_response_cc(response_grid(grids))):
             if grids.coords is not None:
                 generated.append((coords, weights))
             for start in range(0, len(weights), block_size):

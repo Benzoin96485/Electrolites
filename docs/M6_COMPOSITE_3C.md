@@ -224,6 +224,10 @@ Independent checks in `tests/test_composite_3c.py`:
   all three methods, HF-3c Hessian within 1e-6, HF-3c optimized geometry of water
   within 2e-5 Bohr.
 
+For ECPs, [moving grid radii](M6_ECP_GRID_RESPONSE.md) use the same
+partition as the SCF. The CsF example separates this CPU derivative
+issue from the ORCA radial quadrature comparison.
+
 DFT Hessians neglect the response of the grid by default, as in the parent
 programs. In a separate (70, 302) check the CPU and A100 Hessians differ
 by 1.78e−5 for water with B3LYP-3c and by 1.08e−4 for open-shell NH₂ with
