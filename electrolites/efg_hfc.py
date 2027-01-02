@@ -294,8 +294,9 @@ def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
     Requires converged all-electron molecular RHF/RKS or UHF/UKS in vacuum
     or with equilibrium PCM. The solvent polarizes the SCF state. The EFG
     operator includes the molecular electrons and nuclei only. The
-    nonrelativistic response follows the SCF choice of direct, RI-J
-    or RI-JK interactions, including the motion of the auxiliary basis.
+    nonrelativistic and scalar responses follow the SCF choice of
+    direct, RI-J or RI-JK interactions, including the motion of the
+    auxiliary basis.
     For an unrestricted state with mol.spin > 0, both observables share the
     coupled orbital response. Other states return EFG and contact density only.
     `atoms` selects probe nuclei in return order. By default every atom
