@@ -111,8 +111,8 @@ def test_shell_blocks_and_translation(monkeypatch, only):
                     atol=1.e-4, rtol=0.)
 
 
-def test_vcd_guard():
-    # VCD differentiates the nuclear equations as well.
+def test_shared_reference_guard():
+    # Callers without fitted response must explicitly enable the path.
     mf = solve(False)
     with pytest.raises(NotImplementedError, match='density fitting'):
         mag._reference(mf, 1.e-10, 80)

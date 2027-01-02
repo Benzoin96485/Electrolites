@@ -137,7 +137,8 @@ def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80,
         tau='dobson', grid_response=False, ecp_path=None):
     """VCD for real RHF/RKS or UHF/UKS in vacuum or equilibrium C-PCM.
 
-    This includes range-separated hybrids and kinetic-energy meta-GGAs.
+    All-electron references can use RI-J or RI-JK in vacuum or Gaussian
+    C-PCM. This includes range-separated hybrids and kinetic-energy meta-GGAs.
     The latter default to current-corrected tau ('dobson'). Select 'ms'
     for a covariant gradient or 'gi' for the phase-only prescription.
     The solute dipole excludes induced surface moments. Set grid_response
