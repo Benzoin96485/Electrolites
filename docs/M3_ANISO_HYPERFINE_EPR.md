@@ -4,6 +4,10 @@
 electronic manifold to explicit nuclei. The result can be used in
 [CW-EPR](M3_ANISO_CW_EPR.md) for crystal and powder spectra, transition
 strengths, field derivatives and finite-amplitude modulation.
+For coherent microwave and RF pulses on a resolved electronic
+doublet see [Mims and Davies ENDOR](M3_ANISO_ENDOR.md). Use
+[`from_kramers`, ESEEM and HYSCORE](M3_ANISO_ESEEM.md) to start
+directly from a CAS/RAS spin–orbit interaction.
 
 ```python
 import numpy as np
@@ -94,9 +98,9 @@ $n\prod_k(2I_k+1)$, capped by `max_states=512` by default. The method
 needs dense complex matrices, quadratic storage per operator and cubic
 diagonalization time. There are no nuclear pair couplings, nuclear
 shielding corrections, relaxation kinetics or optical pumping. A
-nuclear-only spectrum is a linear-response diagnostic. A double
-resonance pulse sequence or a measured fluorescence contrast would
-require additional dynamics.
+nuclear-only spectrum is a linear-response diagnostic. The
+[pulsed ENDOR model](M3_ANISO_ENDOR.md) computes the microwave echo
+following RF excitation. Fluorescence readout requires additional dynamics.
 
 ## Spectroscopy checks
 

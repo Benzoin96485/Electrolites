@@ -3,6 +3,8 @@
 `electrolites.nmr_spectrum` turns shieldings and spin-spin couplings into a spectrum of
 one isotope (roadmap I05). It handles strong coupling, equivalent nuclei, a
 reference compound and line shapes.
+See [nuclear quadrupole resonance](M3_NQR_SPECTRA.md) for solid-state sites
+with electric field gradients and RF polarization.
 
 ```python
 from pyscf import gto, scf

@@ -95,6 +95,13 @@ def extract(directory):
                         apt=[list(map(float, line.split())) for line in rows('dipole_derivatives')],
                         indices=indices, ir_intensity=[float(ir[i].split()[2]) for i in indices],
                         rotatory_strength=[float(line[2]) for line in table])
+            tau = re.search(r'Tau option for meta-GGA DFT with GIAOs\s+\.\.\. (.+)', output)
+            if tau:
+                case['tau'] = tau[1].strip()
+            leb = re.search(r'num_leb\s+(\d+)', deck, re.I)
+            if leb:
+                case['num_leb'] = int(leb[1])
+                case['points'] = int(re.search(r'Cavity surface points\s+\.\.\.\s+(\d+)', output)[1])
             if path.name == 'perion-uhf':
                 case['localized_guess'] = True
         elif ' Raman' in deck:
@@ -134,10 +141,18 @@ def scf_driver(row, mol, *, gpu=False, level=3, order=29):
         mf.grids.level = level
         mf.small_rho_cutoff = 0
     eps = re.search(r'epsilon (\S+)', row['input'])
-    if eps:
-        mf = solvent.PCM(mf)
     if gpu:
         mf = mf.to_gpu()
+    if 'num_leb' in row:
+        from pyscf.dft.gen_grid import LEBEDEV_ORDER
+        from electrolites import td_point_potential
+        order = {n: k for k, n in LEBEDEV_ORDER.items()}[row['num_leb']]
+        mf = td_point_potential.attach(
+            mf, eps=float(eps[1]), lebedev_order=order, width_table='jpcb2005',
+            switch_cutoff=1.e-7, surface_discretization_method='ISWIG')
+    elif eps:
+        # Attach after conversion so the driver and cavity share one molecule.
+        mf = mf.PCM() if gpu else solvent.PCM(mf)
     if row.get('localized_guess'):
         # H2O2+ has two nearly degenerate UHF solutions. Bias only the
         # initial core guess toward the lower root, then solve at zero field.
@@ -153,7 +168,7 @@ def scf_driver(row, mol, *, gpu=False, level=3, order=29):
         mf.conv_tol, mf.conv_tol_grad = 1e-12, 1e-8
         mf.kernel(dm0=mf.make_rdm1())
         return mf
-    if eps:
+    if eps and 'num_leb' not in row:
         mf.with_solvent.eps = float(eps[1])
         mf.with_solvent.lebedev_order = order
         mf.with_solvent.surface_discretization_method = 'ISWIG'
@@ -209,12 +224,19 @@ def compare_raman(row, gpu=False, native_hessian=False):
                 cycles=sum(r['cycles']), residual=r['residual'])
 
 
-def compare_vcd(row, gpu=False, native_hessian=False, level=5):
+def compare_vcd(row, gpu=False, native_hessian=False, level=5, grid_response=False):
     mol, h, mass = inputs(row)
     start = perf_counter()
     mf = scf_driver(row, mol, gpu=gpu, level=level)
+    if 'points' in row and len(mf.with_solvent.surface['area']) != row['points']:
+        raise ValueError('C-PCM point count changed')
     t0 = perf_counter()
-    result = vibrations.vcd(mf, None if native_hessian else h, mass=mass)
+    # Match the printed response model, which can differ from the
+    # default for other properties in the same program.
+    tau = {'Ad-hoc gauge-invariant': 'gi', 'Maximoff-Scuseria': 'ms',
+           'Dobson': 'dobson'}[row.get('tau', 'Dobson')]
+    result = vibrations.vcd(mf, None if native_hessian else h, mass=mass, tau=tau,
+                            grid_response=grid_response)
     dt = perf_counter()-t0
     if result['backend'] != ('gpu' if gpu else 'cpu'):
         raise RuntimeError('unexpected response backend')
@@ -227,8 +249,13 @@ def compare_vcd(row, gpu=False, native_hessian=False, level=5):
                   apt=maxdiff(result['apt'].reshape(-1, 3), row['apt']),
                   ir=maxdiff(result['ir_intensity'], row['ir_intensity']),
                   strength=maxdiff(strength, ref))
-    return dict(backend=result['backend'], scf_s=t0-start, vcd_s=dt, errors=errors,
-                strength=strength.tolist(), magnetic_residual=result['magnetic_residual'],
+    # Diagnostic only. Fixed ratio from the earlier, independent RHF
+    # series (M3_VCD.md), never applied to results or the raw error.
+    ratio_err = maxdiff(.9938223*strength, ref)
+    return dict(backend=result['backend'], tau=tau, scf_s=t0-start, vcd_s=dt, errors=errors,
+                rhf_ratio_diagnostic=ratio_err, grid_response=result['grid_response'],
+                frequency=result['frequency'].tolist(), strength=strength.tolist(),
+                magnetic_residual=result['magnetic_residual'],
                 response_residual=result['response_residual'],
                 hessian_asymmetry=result['hessian_asymmetry'])
 
@@ -246,6 +273,7 @@ if __name__ == '__main__':
     parser.add_argument('--data', type=Path)
     parser.add_argument('--vcd', action='store_true', help='use the VCD fixture')
     parser.add_argument('--vcd-level', type=int, default=5)
+    parser.add_argument('--vcd-grid-response', action='store_true')
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
@@ -263,7 +291,8 @@ if __name__ == '__main__':
         for name in args.names or cases:
             row = cases[name]
             if 'rotatory_strength' in row:
-                result = compare_vcd(row, args.gpu, args.native_hessian, args.vcd_level)
+                result = compare_vcd(row, args.gpu, args.native_hessian, args.vcd_level,
+                                     args.vcd_grid_response)
             elif 'activity' in row:
                 result = compare_raman(row, args.gpu, args.native_hessian)
             else:

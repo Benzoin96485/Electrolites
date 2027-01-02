@@ -6,7 +6,8 @@ dense or symmetric Davidson solver. Lanczos uses the same physical spin
 space, ADC(2) sigma, independent rank check and full intermediate-state
 representation (ISR) transition moments. It supports restricted valence
 and [core](M3_ADC_CVS_SOC.md) singlets and triplets, and spin-conserving
-unrestricted valence excitations. Use a new solve to change the window.
+unrestricted valence and [core](M3_UADC_CVS_EE_WINDOW.md) excitations.
+Use a new solve to change the window.
 This option is for neutral roots. It does not select an IP or EA solver.
 
 ```python
@@ -59,7 +60,8 @@ Allow a block at least as wide as the expected multiplicity.
 
 Let $N$ be the physical dimension and $k$ the number of roots including
 guards. The usual RHF singlet and CPU UHF valence calculations include
-up to two guards. Triplets and CUDA CVS singlets use up to one. CUDA
+up to two guards. UHF core windows retain up to two on either backend.
+Triplets and CUDA CVS singlets use up to one. CUDA
 UHF valence uses the requested roots. Each enlarged window recomputes
 these dimensions.
 

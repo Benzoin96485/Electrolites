@@ -120,3 +120,22 @@ def test_contact_auxbasis_tagged_iron():
     assert device['protocol'] == ref['protocol']
     assert 'FE S UNCONTRACTED' in ref['protocol'].density_fitting
     assert abs(device['rho0']-ref['rho0']) < 2.e-5
+
+
+def test_gpu_switching_hyperfine():
+    from gpu4pyscf import scf as gscf
+    from electrolites import magrelax as mr
+    from electrolites.mossbauer_dynamics import Switching
+
+    mol = gto.M(atom='Fe 0 0 0', basis=mb.romelt_basis(), charge=3, spin=5, verbose=0)
+    # Independent CPU/GPU SCF and analysis, followed by the same host solve.
+    pop = mr.population([0., .01], [[0., 4.e7], [0., 0.]], 9.)
+    spectra = []
+    for backend in (scf, gscf):
+        mf = backend.UHF(mol).run(conv_tol=1.e-11)
+        assert mf.converged
+        site = mb.analyze(mf, spin=[0., 0., 2.5])[0]
+        chain = Switching.from_hyperfine(site, pop, [[0., 0., 2.5], [0., 0., -2.5]],
+                                         shift_mm_s=0.)
+        spectra.append(chain.spectrum(np.linspace(-10., 10., 801)))
+    np.testing.assert_allclose(*spectra, atol=1.e-5)

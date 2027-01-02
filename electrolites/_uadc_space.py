@@ -48,6 +48,25 @@ def _core_indices(ncvs, core_orbitals, occupations, masks):
     return tuple(result)
 
 
+def _active_core(mf, frozen, ncvs, core):
+    """Canonicalize UHF selectors before constructing a charged or neutral window."""
+    masks = tuple(~np.isin(np.arange(len(occ)), frozen[s])
+                  for s, occ in enumerate(mf.mo_occ))
+    return _core_indices(ncvs, core, mf.mo_occ, masks)
+
+
+def _hole_pairs(occupied, core, both):
+    """Selected aa, ab and bb hole counts in a projected spin basis."""
+    i, j = occupied
+    c, d = map(len, core) if core else (i, j)
+    aa, bb, ab = c*(i-c), d*(j-d), c*(j-d)+d*(i-c)
+    if both:
+        aa += c*(c-1)//2
+        bb += d*(d-1)//2
+        ab += c*d
+    return aa, ab, bb
+
+
 def _projector(occ, vir, core, include_double_core=True):
     """Full IP indices by block, retaining at least one or exactly one selected hole.
 

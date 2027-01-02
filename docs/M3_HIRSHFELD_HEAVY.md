@@ -56,7 +56,10 @@ gave **zero spin on every probe site** in both experiments below, even
 near the nucleus. All nine are omitted. Auto warns and tries the
 spherical neutral-atom HF convention for an all-electron system with an
 unavailable profile. That requires an adequate basis and a converged
-atomic solution. Spherical HF references are unavailable with an ECP.
+atomic solution. For an ECP system with a missing profile, auto warns
+and selects [explicit-valence neutral atoms](M3_HIRSHFELD_VALENCE.md)
+for **all** sites. This changes the reference model and preserves the
+effective nuclear charge in the population analysis.
 
 ## Numerical profiles and tests
 

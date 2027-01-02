@@ -1,0 +1,9 @@
+! RHF def2-TZVP VeryTightSCF NoRI
+* xyz -1 1
+N 0 0 0
+O 1.065 0 .586
+O -1.065 0 .586
+*
+%eprnmr
+ Nuclei = all N {fgrad, shift, III=1.0, QQQ=0.02044}
+end

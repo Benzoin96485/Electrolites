@@ -199,11 +199,6 @@ def test_reject_invalid_inputs():
         vib.vcd_tensors(mf, tol=-1.)
     with pytest.raises(NotImplementedError, match='density fitting'):
         vib.vcd_tensors(mf.density_fit().run())
-    for xc in ('m06l', 'cam-b3lyp'):
-        m = dft.RKS(mol, xc=xc)
-        m.grids.level = 0
-        with pytest.raises(NotImplementedError):
-            vib.vcd_tensors(m.run())
     bad = np.zeros((3, 3))
     good = np.zeros((mol.natm, 3, 3))
     with pytest.raises(ValueError, match='field'):

@@ -69,7 +69,7 @@ class _Channel:
 
 
 class _Curvature:
-    def __init__(self, mf, cutoff):
+    def __init__(self, mf, cutoff, *, freeze_solvent=False):
         self.m = m = mf._model
         self.coeff = m.value(mf.mo_coeff)
         eps = np.broadcast_to(mf.mo_energy, mf.occupations.shape)
@@ -80,7 +80,11 @@ class _Curvature:
         # The energy Hessian acts only through populations. Differentiate
         # the electronic functional once and reuse this tape for matvecs.
         self.density = d = mf._spin_dm.detach().requires_grad_()
-        energy = sum(m.energy(d if m.polarized else d.sum(0)).values())
+        state = m.populations(d if m.polarized else d.sum(0))
+        # One-body and classical terms have zero density Hessian. A
+        # frozen solvent retains the equilibrium orbitals but drops
+        # the reaction kernel from the response.
+        energy = sum(m.corrections(state, omit_reaction=freeze_solvent).values())
         self.first, = torch.autograd.grad(energy, d, create_graph=True)
 
     def unpack(self, x):
@@ -93,12 +97,16 @@ class _Curvature:
         b = self.coeff.mT@a@self.coeff
         return torch.cat([ch.pack(v) for ch, v in zip(self.channels, b)])
 
+    def potential(self, change):
+        """Apply the interacting AO energy Hessian to a spin density tangent."""
+        hv, = torch.autograd.grad(self.first, self.density, grad_outputs=change,
+                                  retain_graph=True)
+        return hv
+
     def action(self, vector):
         x = self.m.value(np.asarray(vector).reshape(self.n))
         change = self.to_ao(self.unpack(x))
-        hv, = torch.autograd.grad(self.first, self.density, grad_outputs=change,
-                                  retain_graph=True)
-        a = x+self.pack_ao(hv)
+        a = x+self.pack_ao(self.potential(change))
         if not torch.isfinite(a).all():
             raise RuntimeError('nonfinite GFN curvature')
         return a.cpu().numpy()

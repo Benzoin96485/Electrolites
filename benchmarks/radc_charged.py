@@ -18,24 +18,33 @@ from .uadc_xas import _bits, _density, _excite, _interaction
 
 
 def determinants(mf, kind, *, frozen=(), core=(), correlate_core=True, include_double_core=True,
-                 eri=None, nroots=None):
+                 eri=None, nroots=None, configuration_vectors=False):
     """ADC(2) energies and one-body operators at M_s=+1/2.
 
     Bare determinants carry no external string phase. The ground
-    amplitudes below are coefficients in this determinant basis.
+    amplitudes below are coefficients in this determinant basis. For
+    configuration_vectors return just the signed excitation coefficients.
+    This mode also accepts UHF, with both spin sectors and no spin projection.
     """
     ea = kind == 'ea'
     if kind not in ('ip', 'ea') or (ea and core):
         raise ValueError('use IP, CVS-IP or EA')
-    mo = [(s, i) for occ in (2, 0) for s in (0, 1)
-          for i, n in enumerate(mf.mo_occ) if n == occ and i not in frozen]
+    uhf = np.ndim(mf.mo_occ) == 2
+    if uhf and not configuration_vectors:
+        raise ValueError('UHF supports the configuration control only')
+    occupations, coeff, energies = ((mf.mo_occ, mf.mo_coeff, mf.mo_energy) if uhf else
+                                    ((mf.mo_occ/2.,)*2, (mf.mo_coeff,)*2, (mf.mo_energy,)*2))
+    masks = frozen if uhf and frozen else (frozen, frozen)
+    selected_mos = core if uhf and core else (core, core)
+    mo = [(s, i) for occ in (1, 0) for s in (0, 1)
+          for i, n in enumerate(occupations[s]) if n == occ and i not in masks[s]]
     spin = np.array([s for s, _ in mo])
-    no = int(sum(mf.mo_occ[i] == 2 for _, i in mo))
-    c = np.column_stack([mf.mo_coeff[:, i] for _, i in mo])
-    eps = np.array([mf.mo_energy[i] for _, i in mo])
+    no = int(sum(occupations[s][i] == 1 for s, i in mo))
+    c = np.column_stack([coeff[s][:, i] for s, i in mo])
+    eps = np.array([energies[s][i] for s, i in mo])
     occ, vir = range(no), range(no, len(mo))
     ref = (1 << no)-1
-    selected = {i for i in occ if mo[i][1] in core}
+    selected = {i for i in occ if mo[i][1] in selected_mos[mo[i][0]]}
     if eri is None:
         eri = mf.mol.intor('int2e', aosym='s1')
     g = np.einsum('pqrs,pi,rj,qk,sl->ijkl', eri, c, c, c, c, optimize=True)
@@ -46,10 +55,10 @@ def determinants(mf, kind, *, frozen=(), core=(), correlate_core=True, include_d
     def interaction(bra, ket):
         return _interaction(bra, ket, ref, g)
 
-    def space(nh, npart, beta=0):
+    def space(nh, npart, beta=(0,)):
         for h in combinations(occ, nh):
             for p in combinations(vir, npart):
-                if sum(spin[j] for j in h)-sum(spin[a] for a in p) != beta:
+                if sum(spin[j] for j in h)-sum(spin[a] for a in p) not in beta:
                     continue
                 gap = sum(eps[a] for a in p)-sum(eps[j] for j in h)
                 det, sign = _excite(ref, h, p)
@@ -69,10 +78,11 @@ def determinants(mf, kind, *, frozen=(), core=(), correlate_core=True, include_d
     ground += corr + corr.swapaxes(1, 2)
 
     # Remove beta or add alpha for the highest-weight member.
-    single = list(space(int(not ea), int(ea), int(not ea)))
+    sectors = (0, -1 if ea else 1) if uhf else (int(not ea),)
+    single = list(space(int(not ea), int(ea), sectors))
     keep = [i for i, row in enumerate(single) if not selected or row[-1]]
     main = [single[i] for i in keep]
-    higher = [row for row in space(1+int(not ea), 1+int(ea), int(not ea))
+    higher = [row for row in space(1+int(not ea), 1+int(ea), sectors)
               if not selected or row[-1] == 1 or (include_double_core and row[-1] == 2)]
 
     def generator(rows, amps):
@@ -98,12 +108,17 @@ def determinants(mf, kind, *, frozen=(), core=(), correlate_core=True, include_d
     matrix[:ns, :ns] += .5*(z+z.T) - mp2*np.eye(ns)
     matrix[:ns] += [[interaction(det, j) for j, *_ in basis] for det, *_ in main]
     matrix[ns:, :ns] = matrix[:ns, ns:].T
-    q = _highest_weight(mo, [row[0] for row in basis], twice_ms=1)
+    q = np.eye(len(basis)) if uhf else _highest_weight(mo, [row[0] for row in basis], twice_ms=1)
     small = q.T @ matrix @ q
     np.testing.assert_allclose(matrix @ q, q @ small, atol=1.e-11, rtol=0.)
     w, vec = np.linalg.eigh(small)
     w, vec = w[:nroots], q @ vec[:, :nroots]
     nr = len(w)
+    if configuration_vectors:
+        labels = [(tuple(mo[i] for i in h), tuple(mo[a] for a in p)) for _, h, p, *_ in basis]
+        phase = np.array([row[3] for row in basis])
+        return SimpleNamespace(energy=w, mp2=mp2, coefficients=phase[:, None]*vec,
+                               configurations=labels)
 
     # BCH applied to the wavefunctions. Keep SS through second order,
     # SD through first order and DD at zeroth order.

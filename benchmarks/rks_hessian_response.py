@@ -86,6 +86,7 @@ def products(mf, count):
     import cupy as cp
     from gpu4pyscf.hessian import rks
     from pyscf.hessian.rhf import gen_vind
+    from electrolites._mgga_h1 import make_h1
     from electrolites._pressure_response import rks_ao_response
 
     c, w = mf.mo_coeff, mf.mo_occ
@@ -93,6 +94,10 @@ def products(mf, count):
     z = np.random.default_rng(17).normal(size=(9, n))
     batch = cp.asarray(z)
     cpu = mf.to_cpu()
+    if getattr(cpu, 'with_df', None) is not None:
+        # Do not reuse a GPU range-separated DF object with a different
+        # auxiliary Mole on the CPU (PySCF checks both omega values).
+        cpu.with_df.reset(cpu.mol)
     cpu.grids.coords = host(mf.grids.coords)
     cpu.grids.weights = host(mf.grids.weights)
     cpu.grids.non0tab = cpu.grids.screen_index = None
@@ -117,7 +122,8 @@ def products(mf, count):
     with lib.temporary_env(mf, cphf_grids=mf.grids):
         native = h.gen_vind(c, w)
         out = dict(native=repeat(lambda: native(batch), cpu_response),
-                   fixed_h1=repeat(lambda: h.make_h1(c, w), cpu_h1))
+                   fixed_h1=repeat(lambda: h.make_h1(c, w), cpu_h1),
+                   local_h1=repeat(lambda: make_h1(h, mf), cpu_h1))
         with lib.temporary_env(h, get_veff_resp_mo=rks_ao_response(mf)):
             local = h.gen_vind(c, w)
             out['local'] = repeat(lambda: local(batch), cpu_response)
@@ -186,9 +192,51 @@ def probe(mol, case, *, fixed=False, step=None, order=None, **options):
     return result
 
 
+def fixed_efg(mol, count, *, step=.00015, **options):
+    """Propagate H1 through the EFG and contact-density solve on identical MOs."""
+    from electrolites import _efg_hfc_grad, efg_hfc
+
+    cpu = build(mol, 'vacuum', gpu=False, **options)
+    device = cpu.to_gpu()
+
+    def response(mf):
+        return efg_hfc.gradients(mf, atoms=[0], grid_response=False, tol=1.e-11)[0]
+
+    ref = response(cpu)
+    direction = np.random.default_rng(319).normal(size=(mol.natm, 3))
+    direction /= np.linalg.norm(direction)
+    rows = {}
+    for k in (-2, -1, 1, 2):
+        xyz = mol.atom_coords()+step*k*direction
+        other = mol.set_geom_(xyz, unit='Bohr', inplace=False)
+        moved = build(other, 'vacuum', gpu=False, grid=cpu.grids, **options)
+        rows[k] = efg_hfc.efg(moved, atoms=[0])[0]
+
+    def native(driver, mf):
+        return driver.make_h1(mf.mo_coeff, mf.mo_occ)
+
+    # Isolated benchmark only. Swap the Electrolites dispatcher temporarily
+    # to reproduce the pre-repair result without modifying GPU4PySCF.
+    with lib.temporary_env(_efg_hfc_grad, make_h1=native):
+        old = [response(device) for _ in range(count)]
+    new = [response(device) for _ in range(count)]
+    out = {}
+    for key in ('V', 'rho0'):
+        name = 'd'+key
+        def compare(results):
+            return dict(vs_cpu=float(max(abs(z[name]-ref[name]).max() for z in results)),
+                        drift=float(max(abs(z[name]-results[0][name]).max() for z in results)))
+
+        diff = (8*(rows[1][key]-rows[-1][key])-(rows[2][key]-rows[-2][key]))/(12*step)
+        exact = np.einsum('ax...,ax->...', new[0][name], direction)
+        out[name] = dict(native=compare(old), local=compare(new),
+                         finite_difference=float(np.max(np.abs(diff-exact))))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--case', choices=['tensors', 'vacuum', 'pv', 'gost', 'pcm', 'draco'],
+    parser.add_argument('--case', choices=['tensors', 'vacuum', 'efg', 'pv', 'gost', 'pcm', 'draco'],
                         default='vacuum')
     parser.add_argument('--basis', default='sto-3g')
     parser.add_argument('--xc', default='tpss')
@@ -202,12 +250,14 @@ def main():
         parser.error('use a positive step in bohr')
     if args.repeat < 2:
         parser.error('provide at least two repeats')
-    if args.fixed and args.case in ('draco', 'vacuum', 'tensors'):
+    if args.fixed and args.case in ('draco', 'vacuum', 'efg', 'tensors'):
         parser.error('--fixed applies to pressure cases only')
     mol = gto.M(atom=WATER, basis=args.basis, verbose=0)
     options = dict(xc=args.xc, fit=not args.direct)
     if args.case == 'tensors':
         out = tensors(args.repeat)
+    elif args.case == 'efg':
+        out = fixed_efg(mol, args.repeat, step=args.step or .00015, **options)
     elif args.case == 'vacuum':
         out = products(build(mol, 'vacuum', gpu=True, **options), args.repeat)
     else:

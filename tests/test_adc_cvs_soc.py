@@ -248,8 +248,8 @@ def test_core_selection(water, opts):
 
 
 def test_consumer_guards_and_residual(water):
-    with pytest.raises(NotImplementedError, match='RHF'):
-        adc_ee.solve(water.to_uhf(), 1, ncvs=1)
+    with pytest.raises(ValueError, match='alpha and beta'):
+        adc_ee.solve(water.to_uhf(), 1, core_orbitals=(0,))
     s, t, data = solve(water, 2, False, (), False, ncvs=1)
     for adc in (s, t):
         with pytest.raises(NotImplementedError, match='valence'):

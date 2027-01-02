@@ -83,7 +83,7 @@ def rejection(folder, exe, key, rejected):
 
 def columns(suffix):
     header = COLUMNS.get(suffix, COLUMNS['pcm'])
-    if suffix in ('iefpcm', 'ssvpe', 'lpb'):
+    if suffix in ('iefpcm', 'ssvpe', 'lpb', 'slic', 'dpcm', 'dpcm_original'):
         header += ' surface_charge'
     return header.split()
 
@@ -178,16 +178,26 @@ def read(path, cases, rejected):
 
 
 def _point_errors(mf, row, case):
+    sol = getattr(mf, 'with_solvent', None)
+    surf = sol._host if sol is not None else mf.with_pressure.surface
+    index, margin = case.selection(surf)
+    if not np.array_equal(np.sort(index), row['active']):
+        raise ValueError(f'{case.cavity} retained a different set of angular points')
+    return dict(cutoff_margin=margin, **point_errors(mf, row, index//surf['ng']))
+
+
+def point_errors(mf, row, owner=None):
+    """Compare every printed surface point, including its owning sphere."""
     from scipy.spatial import cKDTree
     from electrolites._population import host
     sol = getattr(mf, 'with_solvent', None)
     surf = sol._host if sol is not None else mf.with_pressure.surface
     n = len(surf['area'])
-    index, margin = case.selection(surf)
-    if n != row['points'] or not np.array_equal(np.sort(index), row['active']):
-        raise ValueError(f'{case.cavity} retained a different set of angular points')
-    out = dict(points=n, cutoff_margin=margin)
-    owner = index//surf['ng']
+    if n != row['points']:
+        raise ValueError('different number of surface points')
+    out = dict(points=n)
+    if owner is None:
+        owner = np.repeat(np.arange(mf.mol.natm), [j-i for i, j in surf['gslice_by_atom']])
     for suffix, table in row['surface'].items():
         raw = np.asarray(table)
         distance, index = cKDTree(raw[:, :3]).query(surf['grid_coords'])
@@ -229,14 +239,59 @@ def _point_errors(mf, row, case):
         check('width', surf['charge_exp']-raw[:, 7])
         v, vn = sol._solute(mf.make_rdm1())
         check('potential', host(v)-raw[:, 4])
-        check('weight', host(sol._matrix @ v)-raw[:, 5])
-        if raw.shape[1] == 10:
-            check('apparent', host(sol.model.charges(v, vn))-raw[:, 9])
+        if suffix in ('slic', 'dpcm', 'dpcm_original'):
+            charge = host(sol.model.charges(v, vn))
+            check('weight', .5*charge-raw[:, 5])
+            check('apparent', charge-raw[:, 9])
+        elif suffix == 'nonlocal' and sol.model.normal:
+            charge = sol.model.charges(v, vn)
+            weight, _ = sol.model.weights(v, vn, charge)
+            check('weight', host(weight)-raw[:, 5])
+        else:
+            check('weight', host(sol._matrix @ v)-raw[:, 5])
+            if raw.shape[1] == 10:
+                check('apparent', host(sol.model.charges(v, vn))-raw[:, 9])
     return out
 
 
-def compare(case, name, item, gpu):
+def frequency_errors(mf, freq, coarse_sample, samples=()):
+    """Compare response and modes with the native central-difference tables."""
     from electrolites import moist_hessian
+    from electrolites._population import host
+    out = {}
+    if hasattr(mf, 'with_solvent'):
+        result = moist_hessian.vibrational(mf, mass=freq['mass'])
+        h = result['hessian']
+        dip = result['dipole_derivative'].reshape(9, 3)
+        out.update(dipole=float(abs(dip-freq['dipole']).max()),
+                   frequency=float(abs(result['modes']['frequency']-freq['frequency']).max()),
+                   ir=float(abs(result['modes']['ir_intensity']-freq['ir']).max()))
+    else:
+        h = host(mf.Hessian().kernel())
+    h = h.transpose(0, 2, 1, 3).reshape(9, 9)
+
+    def expand(sample):
+        a = np.empty_like(h)
+        for i, values in enumerate(sample['hessian']):
+            a[i, i:] = a[i:, i] = values
+        return a
+
+    fine, coarse = expand(freq), expand(coarse_sample)
+    out['hessian'] = float(abs(h-fine).max())
+    out['coarse_hessian'] = float(abs(h-coarse).max())
+    out['extrapolated_hessian'] = float(abs(h-(4.*fine-coarse)/3.).max())
+    if samples:
+        samples = [expand(q) for q in samples]
+        out['step_errors'] = [float(abs(h-q).max()) for q in samples]
+        out['extrapolations'] = [float(abs(h-(4.*p-q)/3.).max())
+                                 for p, q in zip(samples, samples[1:])]
+    if 'dipole' in out:
+        approx = (4.*np.array(freq['dipole'])-coarse_sample['dipole'])/3.
+        out['extrapolated_dipole'] = float(abs(dip-approx).max())
+    return h, out
+
+
+def compare(case, name, item, gpu):
     from electrolites._population import host
     mf = case.scf(gpu)
     g = host(mf.nuc_grad_method().kernel()).ravel()
@@ -246,35 +301,9 @@ def compare(case, name, item, gpu):
                gradient=float(abs(g-center['values'][1:]).max()), **_point_errors(mf, center, case))
     if 'frequency' in item:
         freq = item['frequency']
-        if hasattr(mf, 'with_solvent'):
-            result = moist_hessian.vibrational(mf, mass=freq['mass'])
-            h = result['hessian']
-            dip = result['dipole_derivative'].reshape(9, 3)
-            out.update(dipole=float(abs(dip-freq['dipole']).max()),
-                       frequency=float(abs(result['modes']['frequency']-freq['frequency']).max()),
-                       ir=float(abs(result['modes']['ir_intensity']-freq['ir']).max()))
-        else:
-            h = host(mf.Hessian().kernel())
-        h = h.transpose(0, 2, 1, 3).reshape(9, 9)
-
-        def expand(sample):
-            a = np.empty_like(h)
-            for i, values in enumerate(sample['hessian']):
-                a[i, i:] = a[i:, i] = values
-            return a
-
-        fine, coarse = expand(freq), expand(item['coarse'])
-        out['hessian'] = float(abs(h-fine).max())
-        out['coarse_hessian'] = float(abs(h-coarse).max())
-        out['extrapolated_hessian'] = float(abs(h-(4.*fine-coarse)/3.).max())
-        if len(case.increments()) > 2:
-            samples = [expand(item[tag]) for tag in case.increments()]
-            out['step_errors'] = [float(abs(h-q).max()) for q in samples]
-            out['extrapolations'] = [float(abs(h-(4.*p-q)/3.).max())
-                                     for p, q in zip(samples, samples[1:])]
-        if 'dipole' in out:
-            approx = (4.*np.array(freq['dipole'])-item['coarse']['dipole'])/3.
-            out['extrapolated_dipole'] = float(abs(dip-approx).max())
+        extra = [item[tag] for tag in case.increments()] if len(case.increments()) > 2 else ()
+        h, errors = frequency_errors(mf, freq, item['coarse'], extra)
+        out.update(errors)
     if len(rows) > 1:
         direct = {r['offset']: np.array(r['values']) for r in rows}
         p, m, pp, mm = (direct[i]-direct[0] for i in (1, -1, 2, -2))

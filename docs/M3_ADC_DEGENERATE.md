@@ -7,6 +7,9 @@ of the original eigenvectors. The eigenvalues of the corresponding
 small matrix give the first-order slopes. If only the derivative of
 the mean energy is needed, use `group_degenerate=True` in
 [radc_grad](M3_RADC_GRAD.md) or [uadc_grad](M3_UADC_GRAD.md).
+For a neutral CVS group that splits at second order on bending,
+the [quadratic energy matrix](M3_ADC_CVS_QUADRATIC.md) includes
+mixed nuclear derivatives and the effect of nearby tracked levels.
 
 ## An ionized pair in ammonia
 

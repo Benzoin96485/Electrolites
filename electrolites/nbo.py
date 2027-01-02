@@ -24,7 +24,7 @@ from scipy.linalg import block_diag, eigh
 
 from ._population import host, spin_dm
 
-__all__ = ['npa', 'nbo', 'delete', 'write_47', 'NPA', 'NBO', 'Orbitals']
+__all__ = ['npa', 'nbo', 'delete', 'write_47', 'read_47', 'NPA', 'NBO', 'Orbitals']
 
 KCAL = HARTREE2EV * 23.060547830619
 _L = 'spdfghiklmnoqrtuvwxyz'
@@ -244,6 +244,9 @@ class NPA:
         self.parts = {k: np.bincount(self.atom, total * (self.kind == k), n)
                       for k in ('core', 'valence', 'rydberg')}
         spin = 0 * total if self.restricted else self.occupancy[0] - self.occupancy[1]
+        if self.restricted and mol.spin:
+            # An imported spin-summed open-shell density has no spin partition.
+            spin.fill(np.nan)
         self.orbital_spin = spin
         self.spin = np.bincount(self.atom, spin, n)
 
@@ -254,6 +257,8 @@ class NPA:
         With spin blocks 2 (Pa^2 + Pb^2), which is P^2 for a closed shell. The
         diagonal is zero. The row sums are the atomic totals.
         """
+        if self.restricted and self.mol.spin:
+            raise ValueError('Wiberg indices require the missing open-shell spin blocks')
         by_atom = np.eye(self.mol.natm)[self.atom]
         w = (2 / (3 - len(self.dm))) * by_atom.T @ (self.dm**2).sum(axis=0) @ by_atom
         np.fill_diagonal(w, 0)
@@ -300,9 +305,13 @@ def npa(obj, dm=None, *, valence=None, nao_method='reed'):
     orthogonalizes the core separately and holds it fixed. This is the
     full-rank standard procedure, not the two-cycle frozen-NMB variant.
     """
+    mol, _, d = _prepare(obj, dm)
+    return _npa(mol, d, valence=valence, nao_method=nao_method)
+
+
+def _npa(mol, d, *, valence=None, nao_method='reed'):
     if nao_method not in ('reed', 'core_first'):
         raise ValueError("nao_method must be 'reed' or 'core_first'")
-    mol, _, d = _prepare(obj, dm)
     s = mol.intor_symmetric('int1e_ovlp')
     pure, groups = _pure_shells(mol)
     valence = {k: _parse_valence(v) for k, v in (valence or {}).items()}
@@ -972,6 +981,12 @@ def _contraction(mol):
     for ang in range(max(x[0] for x in coef) + 1):
         out.append(('C' + _L[ang].upper(), [x if k == ang else 0. for k, x in coef]))
     return out
+
+
+def read_47(filename, mol=None, *, normalization='auto'):
+    """Load an archive for NPA or NBO. See nbo_archive.read_47 for conventions."""
+    from .nbo_archive import read_47 as read
+    return read(filename, mol, normalization=normalization)
 
 
 def write_47(filename, mf, dm=None, *, title='', keywords=''):

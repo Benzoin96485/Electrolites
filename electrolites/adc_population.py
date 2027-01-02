@@ -50,7 +50,7 @@ def _root_norm(es, vector):
     return np.sqrt(np.vdot(vector, vector).real-.5*np.vdot(d, d.swapaxes(2, 3)).real)
 
 
-def _check_roots(es, indices):
+def _check_roots(es, indices, *, recheck=False):
     if not np.isfinite(es.tol_residual) or es.tol_residual <= 0.:
         raise ValueError('use a finite positive ADC residual tolerance')
     if es.method_type == 'ee':
@@ -71,11 +71,14 @@ def _check_roots(es, indices):
             r = es.residual[list(indices)]
             if not np.isfinite(r).all() or np.any(r > es.tol_residual):
                 raise RuntimeError('requested ADC root exceeds the residual tolerance')
-    # Reapply the host EE action even when the local solver has kept
-    # convergence flags. A changed E or U invalidates a stored residual.
-    if not hasattr(es, 'conv') or (es.method_type == 'ee' and array_module(es.t2[0]) is np):
+    # Reapply the host action for EE and signed charged configurations.
+    # A changed E or U invalidates a stored residual.
+    if not hasattr(es, 'conv') or ((recheck or es.method_type == 'ee') and array_module(es.t2[0]) is np):
         action, _ = es.gen_matvec(eris=es.transform_integrals())
         space = getattr(es, '_cvs_space', None)
+        if recheck and es.method_type in ('ip', 'ea') and space is None:
+            from ._radc_space import _Space
+            space = _Space.valence(es.method_type, es._nocc, es._nvir)
         for i in indices:
             v = es.U[:, i]
             error = action(v.copy()) - es.E[i]*v

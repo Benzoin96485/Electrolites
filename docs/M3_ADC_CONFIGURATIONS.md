@@ -81,12 +81,15 @@ even particle-exchange tests exercise both directions of the error.
 
 The analysis uses the published host eigenvectors from CPU or CUDA
 solves. It supports conventional and RI calculations, noncontiguous
-frozen selections and [restricted CVS](M3_ADC_CVS_SOC.md) with either
+frozen selections and both [restricted](M3_ADC_CVS_SOC.md) and
+[unrestricted CVS](M3_UADC_CVS_EE_WINDOW.md) with either
 choice of core correlation and double-core holes. It rejects charged
 spectra, inconsistent solver vectors and incomplete groups. Resolving
 one group requires workspace proportional to the full vector length
 times the group size. With zero cutoff the returned table can itself
 grow to the size of the determinant space.
+For IP, CVS-IP and EA poles use
+[`adc_ion_configurations.analyze`](M3_ADC_ION_CONFIGURATIONS.md).
 
 ## Native comparison
 

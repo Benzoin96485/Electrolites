@@ -119,6 +119,9 @@ For the nonrelativistic point-nucleus implementation the following limits apply.
   supports per-element `grids.atom_grid` overrides. It matches regenerated
   points and weights to those used in the original SCF. Keep the same
   quadrature settings and SCF state throughout any displacement test.
+  Restricted fixed-grid meta-GGA response avoids an overlapping GPU
+  contraction. See the [same-orbital controls](M3_RKS_HESSIAN_RESPONSE.md#effects-on-two-observables)
+  for M06-L, M11 and TPSSh, including density fitting.
 - `backend` records the SCF response backend. On a GPU reference the Fock
   and overlap response, coupled solve and final orbital contractions use
   device arrays. The explicit probe integrals use host libcint on both

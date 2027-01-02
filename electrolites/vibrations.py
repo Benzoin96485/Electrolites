@@ -73,15 +73,16 @@ def _modes(mol, h, mass):
     return info['freq_wavenumber'], info['norm_mode']
 
 
-def vcd_tensors(mf, *, tol=1e-10, max_cycle=80):
+def vcd_tensors(mf, *, tol=1e-10, max_cycle=80, tau='dobson', grid_response=False):
     """Return analytic atomic polar and axial tensors without computing a Hessian.
 
     Both tensors use (atom, displacement, field component) order in atomic
     units. The axial tensor includes the nuclear contribution R x Z / 4.
+    See vcd for the kinetic-energy and equilibrium solvent conventions.
     """
     from . import _vcd
 
-    return _vcd.response(mf, False, tol, max_cycle)[0]
+    return _vcd.response(mf, False, tol, max_cycle, tau, grid_response)[0]
 
 
 def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
@@ -128,8 +129,16 @@ def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
     return dict(**out, axial=axial, rotatory_strength=strength)
 
 
-def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80):
-    """Vibrational circular dichroism for real RHF/RKS or UHF/UKS in vacuum.
+def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80,
+        tau='dobson', grid_response=False):
+    """VCD for real RHF/RKS or UHF/UKS in vacuum or equilibrium C-PCM.
+
+    This includes range-separated hybrids and kinetic-energy meta-GGAs.
+    The latter default to current-corrected tau ('dobson'). Select 'ms'
+    for a covariant gradient or 'gi' for the phase-only prescription.
+    The solute dipole excludes induced surface moments. Set grid_response
+    to include motion of atomic XC grids and their partition weights.
+    Use small_rho_cutoff=0 before SCF for moving grids on the GPU.
 
     The default computes the analytic Hessian with the same force terms
     used for the tensors. Supply a compatible Hessian to skip that step.
@@ -137,7 +146,7 @@ def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80):
     """
     from . import _vcd
 
-    tensors, h = _vcd.response(mf, hessian is None, tol, max_cycle)
+    tensors, h = _vcd.response(mf, hessian is None, tol, max_cycle, tau, grid_response)
     result = vcd_modes(mf.mol, h if hessian is None else hessian,
                        tensors['apt'], tensors['aat'], mass=mass, cutoff=cutoff)
     result.update(tensors)

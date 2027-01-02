@@ -461,21 +461,7 @@ def _ground_field(mf):
     if not isinstance(mf, _PointSCF) or not mf.converged:
         raise ValueError('use a converged point-potential SCF')
     mf._check_solved()
-    model = mf.with_solvent
-    if type(model) is _CPUPoint:
-        pcm_type = pcm.PCM
-    else:
-        from gpu4pyscf.solvent.pcm import PCM as pcm_type
-    f = _tda_cpcm._check(model, mf.mol, pcm_type)
-    field = _tda_cpcm.Field(model, f, f, False)
-    if field.workspace(False) > mf.max_memory:
-        raise MemoryError('estimated surface derivative workspace exceeds max_memory')
-    if type(model) is not _CPUPoint:
-        from . import _tda_gpu
-        _tda_gpu.check_memory(field.workspace(False))
-    field.build()
-    field.check_ground(mf)
-    return field
+    return _tda_cpcm.ground_field(mf)
 
 
 def scf_gradient(mf, *, grid_response=True):

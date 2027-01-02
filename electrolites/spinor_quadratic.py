@@ -57,28 +57,31 @@ def _linear(rot, z, h, r, q):
     return d, r+_potential(rot.system, d), err, n
 
 
-def _mixed(rot, d1, f1, d2, f2):
-    """Obtain the diagonal blocks by idempotency, then form both sources."""
+def _mixed(rot, d1, f1, d2, f2, *, explicit=None):
+    """Complete idempotency and couple two perturbations, optionally with a mixed Fock term."""
     xp, v, o = rot.xp, rot.v, rot.o
     # Only one row of field directions at a time enters the Coulomb kernel.
-    diag = xp.empty((3, *d2.shape), dtype=xp.complex128)
-    rhs = xp.empty((3, 3, *rot.g.shape, 2), dtype=xp.complex128)
+    count = len(d1)*len(d2)
+    diag = xp.empty((len(d1), *d2.shape), dtype=xp.complex128)
+    rhs = xp.empty((len(d1), len(d2), *rot.g.shape, 2), dtype=xp.complex128)
     p = o@adjoint(o)
     defect = 0.
-    for b in range(3):
+    for b in range(len(d1)):
         prod = d1[b]@d2+d2@d1[b]
         diag[b] = prod-p@prod-prod@p
         check = p@diag[b]+diag[b]@p+prod-diag[b]
         defect = max(defect, float(xp.max(xp.abs(check))))
         cross = f1[b]@d2-d2@f1[b]+f2@d1[b]-d1[b]@f2
         g = _potential(rot.system, diag[b])
+        if explicit is not None:
+            g += explicit[b]
         # [F,P]_vo has +F_vo and [F,P]_ov has -F_ov. Multiply the
         # de-excitation equation by -1 before changing coordinates.
         a = adjoint(v)@(g+cross)@o
         u = (adjoint(o)@(g-cross)@v).swapaxes(-2, -1)
         rhs[b, ..., 0] = -.5*(a+u)
         rhs[b, ..., 1] = .5j*(a-u)
-    return diag.reshape(9, *d2.shape[1:]), rhs.reshape(9, -1).T, defect
+    return diag.reshape(count, *d2.shape[1:]), rhs.reshape(count, -1).T, defect
 
 
 def kernel(state, frequency=(0., 0.), *, damping=0., negative=True, origin=None,

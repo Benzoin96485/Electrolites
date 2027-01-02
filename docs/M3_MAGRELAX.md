@@ -12,6 +12,8 @@ can have zero magnetic weight.
 directed currents and first-passage times between specified spin states.
 [Pulsed fields and hysteresis](M3_MAGRELAX_HYSTERESIS.md) propagate the
 same thermal rates and resolve the work and heat of a field cycle.
+At fixed field, [finite resonant phonon reservoirs](M3_MAGRELAX_PHONON_BOTTLENECK.md)
+allow energy to return to the spins and give a phonon bottleneck.
 
 ## A reproducible calculation
 

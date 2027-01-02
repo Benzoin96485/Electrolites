@@ -1,0 +1,8 @@
+! RHF def2-TZVP VeryTightSCF NoRI
+* xyz 0 1
+Cl 0 0 0
+H 0 0 1.27455
+*
+%eprnmr
+ Nuclei = all Cl {fgrad, shift, III=1.5, QQQ=-0.06435, ist=37}
+end

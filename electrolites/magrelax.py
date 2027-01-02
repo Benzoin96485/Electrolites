@@ -5,6 +5,7 @@ in T, temperatures in K and rates in s^-1. Use SpinPhononModel.rates for
 populations or SpinPhononModel.secular to retain equal-frequency coherences.
 Use ac_susceptibility on either solution for a weak field modulation.
 Use FieldSweep for isothermal field ramps and periodic hysteresis.
+Use PhononBottleneck for recovery with finite resonant phonon reservoirs.
 Use magnetic_pathways on population dynamics for reversal currents and times.
 The population gap need not measure magnetic T1. See docs/M3_MAGRELAX.md
 and docs/M3_AC_MAGNETISM.md for bath, projection and drive assumptions.
@@ -18,6 +19,8 @@ from pyscf.data import nist
 
 from . import aniso
 from ._magrelax_ac import ACResponse, ACSignal, ac_susceptibility
+from ._magrelax_bottleneck import (BottleneckModes, PhononBottleneck, Recovery,
+                                    acoustic_mode_count)
 from ._magrelax_hysteresis import FieldSweep, Intercepts, SweepResult, TunnelStep
 from ._magrelax_kinetics import (Correlation, Population, _energies, _real_array,
                                 _scalar, population)
@@ -30,6 +33,7 @@ from ._magrelax_secular import Secular, Sector, solve as _secular
 
 __all__ = ["SpinPhononModel", "RamanGrid", "Relaxation", "Channels",
            "Pathways", "Route", "pathways", "magnetic_pathways", "activation_cm",
+           "BottleneckModes", "PhononBottleneck", "Recovery", "acoustic_mode_count",
            "FieldSweep", "Intercepts", "SweepResult", "TunnelStep",
            "Population", "Correlation", "population", "rates", "ProjectedDerivatives",
            "Projection", "displacements", "project_qdpt", "qdpt_derivatives",

@@ -8,6 +8,8 @@ one-electron spectral weights exclude outgoing-electron matrix elements
 and absolute cross sections.
 For a selected ionization edge use
 [CVS-IP windows](M3_ADC_CVS_IP_WINDOW.md) with `ncvs` or `core_orbitals`.
+To separate main and satellite contributions to the eigenvectors,
+use [spin configurations](M3_ADC_ION_CONFIGURATIONS.md).
 
 ```python
 from pyscf import gto, scf

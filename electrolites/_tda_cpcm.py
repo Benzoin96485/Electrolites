@@ -35,6 +35,26 @@ def _check(obj, mol, pcm_type):
     return f
 
 
+def ground_field(mf, *, second=False):
+    """Static scalar field for a solved Gaussian or point-solute C-PCM reference."""
+    model = mf.with_solvent
+    if array_module(mf.mo_coeff) is np:
+        pcm_type = pcm.PCM
+    else:
+        from gpu4pyscf.solvent.pcm import PCM as pcm_type
+    f = _check(model, mf.mol, pcm_type)
+    field = Field(model, f, f, False)
+    work = field.workspace(second)
+    if work > mf.max_memory:
+        raise MemoryError('estimated surface derivative workspace exceeds max_memory')
+    if pcm_type is not pcm.PCM:
+        from . import _tda_gpu
+        _tda_gpu.check_memory(work)
+    field.build()
+    field.check_ground(mf)
+    return field
+
+
 def prepare(td, *, unrestricted=False):
     """Separate the integral driver from the two dielectric responses."""
     xp = array_module(td._scf.mo_coeff)
@@ -287,6 +307,19 @@ class Field:
     def fock1(self):
         """Fixed-density derivative for the ground-state CP-SCF equation."""
         return -self.static*(self.dbq[0]+self.xp.einsum('ijg,ug->uij', self.b, self.solve(self.rhs[0])))
+
+    def ground_hessian(self):
+        """Explicit curvature at fixed AO density after first(d, zero, zero).
+
+        The orbital terms enter the SCF Hessian separately via fock1 and
+        the induced potential. The remaining charge relaxation is
+        -f times the quadratic form in V' - K' K^-1 V.
+        """
+        d = self.rhs[0]
+        m = self.mol.natm
+        induced = -self.static*(d @ self.solve(d).T)
+        return (self._second_surface()+self._second_integrals()
+                + induced.reshape(m, 3, m, 3).transpose(0, 2, 1, 3))
 
     def _second_surface(self):
         d2f = self.hess.get_d2F_d2A(self.surface, self.method)[0]

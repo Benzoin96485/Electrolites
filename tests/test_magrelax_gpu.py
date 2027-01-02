@@ -94,3 +94,15 @@ def test_hysteresis_with_device_raman_quadrature():
     assert_allclose(y.work_cm, x.work_cm, atol=2.e-13, rtol=0.)
     assert_allclose(device_signal, signal, rtol=2.e-12)
     assert_allclose(device_ref, ref, rtol=2.e-12)
+
+
+def test_bottleneck_with_device_raman_quadrature():
+    from benchmarks.magrelax_phonon_bottleneck import iron
+
+    a, x, cpu = iron()
+    b, y, device = iron(backend='gpu')
+    assert_allclose(b.two_phonon.generator, a.two_phonon.generator, rtol=2.e-12)
+    assert_allclose(x.linearized().rates, y.linearized().rates, rtol=2.e-12)
+    assert_allclose(device.populations, cpu.populations, atol=2.e-12, rtol=0.)
+    assert_allclose(device.occupations, cpu.occupations, atol=1.e-10, rtol=0.)
+    assert_allclose(device.heat_cm, cpu.heat_cm, atol=2.e-12, rtol=0.)

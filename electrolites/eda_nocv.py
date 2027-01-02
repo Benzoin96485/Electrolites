@@ -13,6 +13,9 @@ See docs/M3_EDA_NOCV.md for the equations and the sign conventions.
 
 Energies are in Hartree. PySCF and GPU4PySCF mean fields are accepted.
 """
+from dataclasses import dataclass
+from numbers import Integral
+
 import numpy as np
 from pyscf import gto
 from pyscf.data import nist
@@ -21,13 +24,68 @@ from pyscf.lib import logger
 
 from ._population import array_module, host
 
-__all__ = ['eda', 'table', 'deformation_density', 'write_cube', 'double_hybrid_parameters']
+__all__ = ['eda', 'table', 'deformation_density', 'write_cube', 'double_hybrid_parameters',
+           'refine_grid']
 
 HARTREE2KCAL = nist.HARTREE2J*nist.AVOGADRO/4184.
 PAIR_TOL = 1e-6
 _RULES = {'midpoint': ((.5, 1.),),
           'simpson': ((0., 1/6), (.5, 4/6), (1., 1/6)),
           'boole': ((0., 7/90), (.25, 32/90), (.5, 12/90), (.75, 32/90), (1., 7/90))}
+
+
+@dataclass(frozen=True)
+class _AngularGrid:
+    elements: frozenset
+    original: object
+
+    def __call__(self, charge, radial, n_ang):
+        if charge in self.elements:
+            return np.full(len(radial), n_ang, dtype=int)
+        return self.original(charge, radial, n_ang)
+
+
+def refine_grid(mf, elements):
+    """Disable angular pruning for selected elements before the molecular KS run.
+
+    Modify and return the unconverged mean field. The adduct and fragments
+    then use the same angular rule on each selected real or ghost center.
+    This can resolve counterpoise electrostatic errors when the local density
+    is highly anisotropic near a ghost nucleus. No radial level is changed.
+    Pass a symbol, atomic number or iterable of these, e.g. `['Cu', 'Zn']`.
+    Settings at other elements and any separate nonlocal grid are preserved.
+    """
+    if not hasattr(mf, 'grids') or hasattr(mf.mol, 'lattice_vectors'):
+        raise ValueError('refine_grid requires a molecular KS mean field')
+    if mf.converged or mf.mo_coeff is not None:
+        raise ValueError('refine_grid must precede the initial SCF calculation')
+    if isinstance(elements, (str, Integral)):
+        elements = [elements]
+    try:
+        numbers = set()
+        for item in elements:
+            if isinstance(item, str):
+                z = gto.charge(item)
+            elif isinstance(item, Integral) and not isinstance(item, bool):
+                z = int(item)
+            else:
+                raise ValueError
+            numbers.add(z)
+    except (KeyError, TypeError, ValueError, IndexError, RuntimeError) as exc:
+        raise ValueError('expected element symbols or atomic numbers') from exc
+    available = {gto.charge(mf.mol.atom_symbol(i)) for i in range(mf.mol.natm)}
+    if not numbers or 0 in numbers or not numbers <= available:
+        raise ValueError('select one or more elements present in the molecule')
+
+    grid = mf.grids
+    previous = grid.prune
+    if callable(previous):
+        if isinstance(previous, _AngularGrid):
+            numbers.update(previous.elements)
+            previous = previous.original
+        grid.prune = _AngularGrid(frozenset(numbers), previous)
+        grid.reset(mf.mol)
+    return mf
 
 
 # ------------------------------------------------------------ input checks
@@ -335,7 +393,7 @@ def double_hybrid_parameters(name, *, orca7=False, dh_dispersion=None):
 def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='simpson',
         fragment_mf=None, relaxed=None, conv_tol=1e-10, verbose=None, *, adld=None,
         double_hybrid=None, ri_auxbasis=None, frozen=None, fragment_frozen=None,
-        mp2_density=None, dh_dispersion=None):
+        mp2_density=None, dh_dispersion=None, preparation_options=None, fragment_dm0=None):
     """Decompose the interaction energy of ``fragments`` in the converged ``mf``.
 
     fragments : list of atom index lists. They must cover the molecule.
@@ -348,9 +406,15 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     fragment_mf : optional list of converged UHF/UKS (or None) in the fragment's
         own basis, spin ``abs(spins[i])``, to select a state or the orientation
         of a degenerate one. The state is kept by maximum overlap.
+    fragment_dm0 : optional own-basis SCF trial densities (or None) per
+        fragment, in sorted atom order with positive local spin. Unlike
+        fragment_mf, a trial does not constrain subsequent occupations.
     relaxed : optional list with, per fragment, the energy of the relaxed
         fragment (own basis, Eh), its coordinates (Bohr), or None (rigid).
-        Adds the preparation energy.
+        Adds the preparation energy. Use 'optimize' for all fragments or as
+        individual entries for own-basis ground-state optimization.
+    preparation_options : dict with gradient_tol (maximum absolute Cartesian
+        gradient in Eh/bohr, default 3e-6) and max_steps (default 80).
     adld : return the atomic D3 or D4 interaction as ``adld`` (docs/M3_ADLD.md).
         Automatic when using D3 or D4. Set False to suppress the atomic table.
     double_hybrid : name in ``double_hybrid_parameters`` matching the converged KS
@@ -398,8 +462,17 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         hybrid = _eda_dh.settings(hybrid, mol, frags, charges, spins,
                                   fragment_frozen, mp2_density, dh_dispersion)
     fragment_mf = [None]*nfrag if fragment_mf is None else list(fragment_mf)
-    if len(fragment_mf) != nfrag or (relaxed is not None and len(relaxed) != nfrag):
-        raise ValueError('EDA-NOCV: fragment_mf and relaxed need one entry per fragment')
+    if len(fragment_mf) != nfrag:
+        raise ValueError('EDA-NOCV: fragment_mf needs one entry per fragment')
+    guesses = [None]*nfrag if fragment_dm0 is None else list(fragment_dm0)
+    if len(guesses) != nfrag:
+        raise ValueError('EDA-NOCV: fragment_dm0 needs one entry per fragment')
+    if any(g is not None and r is not None for g, r in zip(guesses, fragment_mf)):
+        raise ValueError('EDA-NOCV: pass either fragment_dm0 or fragment_mf for a fragment')
+    if relaxed is not None or preparation_options is not None:
+        from . import _eda_preparation as prep_opt
+        relaxed, optimize, grad_tol, max_steps = prep_opt.requests(
+            relaxed, fragment_mf, hybrid, preparation_options)
     log = logger.new_logger(mf, verbose)
     xp = array_module(mf.mo_coeff)
     nao = mol.nao
@@ -415,7 +488,21 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         own_mol = _own_mol(mol, atoms, q, abs(sp))
         own = fragment_mf[i]
         if own is None:
-            own = _run(_fragment_scf(mf, own_mol, conv_tol), f'fragment {i}', solvent=solvent)
+            fm = _fragment_scf(mf, own_mol, conv_tol)
+            guess = guesses[i]
+            if guess is not None:
+                guess = xp.asarray(guess)
+                shape = (own_mol.nao,)*2
+                if fm.istype('UHF'):
+                    shape = (2,)+shape
+                if (guess.shape != shape or guess.dtype.kind not in 'fiu'
+                        or not bool(xp.isfinite(guess).all())
+                        or not bool(xp.allclose(guess, guess.swapaxes(-2, -1),
+                                                rtol=0., atol=1.e-10))):
+                    raise ValueError(f'EDA-NOCV: expected a real symmetric trial density '
+                                     f'of shape {shape} for fragment {i}')
+                guess = guess.astype(float, copy=False)
+            own = _run(fm, f'fragment {i}', guess, solvent)
         else:
             _check(own)
             if (getattr(own, 'with_solvent', None) is None) != (solvent is None):
@@ -557,11 +644,17 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         hybrid.add(res, full)
     if relaxed is not None:
         prep = []
+        if optimize:
+            res['optimizations'] = [None]*nfrag
         for i, r in enumerate(relaxed):
             if r is None:
                 prep.append(0.)
                 continue
-            if np.ndim(r) == 0:
+            if isinstance(r, str):
+                result = prep_opt.optimize(info[i], i, grad_tol, max_steps)
+                res['optimizations'][i] = result
+                e = result['energy']
+            elif np.ndim(r) == 0:
                 e = float(r)
             else:
                 m = _own_mol(mol, frags[i], charges[i], abs(spins[i]), r)

@@ -79,7 +79,11 @@ def _root(u, d, t, metric, xp):
 
 
 def _pair(left, right, t, s, xp):
-    """Two active MO spin matrices, ordered as <left|p^+ q|right>."""
+    """Two active MO spin matrices, bilinear in the supplied bra and ket.
+
+    Supply conjugated coefficients for a complex physical bra. Frequency
+    response uses the analytic transpose and passes both sides unchanged.
+    """
     ss = _singles(left.single, right.single)
     dd = _doubles(left.double, right.double)
     # The first-order triples map is contracted against itself, with
@@ -102,7 +106,7 @@ def _pair(left, right, t, s, xp):
 
     def matrix(p):
         o, v = ia[p].shape
-        dm = xp.empty((o+v, o+v))
+        dm = xp.empty((o+v, o+v), dtype=xp.result_type(ia[p], ai[p]))
         dm[:o, o:], dm[o:, :o] = ia[p], ai[p].T
         for k, sl in enumerate((slice(0, o), slice(o, o+v))):
             dm[sl, sl] = ss[p][k]+dd[p][k]+tr[p][k]+.5*(a[p][k]-b[p][k])

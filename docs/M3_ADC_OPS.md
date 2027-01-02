@@ -9,6 +9,10 @@ For transitions **between** computed excited states use
 [`adc_ops.transient`](M3_ADC_ESA.md) within a single solve or
 [`adc_ops.core_valence`](M3_ADC_CORE_VALENCE.md) for matched neutral
 core and valence solves. These APIs number ADC roots from zero.
+For [damped absorption and polarizabilities](M3_ADC_POLARIZABILITY.md)
+with a complete singlet propagator, start from the RHF reference.
+For [two-photon absorption](M3_ADC_TWO_PHOTON.md), supply just the
+window of final valence singlets.
 The table gives the parent solvers for ground-state absorption.
 
 | Parent solver | CPU | One GPU |

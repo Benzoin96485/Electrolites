@@ -234,8 +234,10 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
     """Total and relative first derivatives after a spin-resolved UADC(2) solve.
 
     Select a zero-based isolated root or a complete cluster with
-    group_degenerate=True. Include a higher buffer root. Set gradient=False
-    to omit nuclear derivatives. Dipole origins are points in bohr, 'mass'
+    group_degenerate=True. Include a higher buffer root unless the
+    solver retains a triplet guard or the verified neutral CVS window
+    brackets the requested tolerance. Set gradient=False to omit
+    nuclear derivatives. Dipole origins are points in bohr, 'mass'
     or 'charge'. The reference='all-active' option restores MP2 core pairs
     for CVS-IP or CVS-EE with correlate_core=False, leaving the secular
     matrix fixed.
@@ -245,7 +247,7 @@ def kernel(adc, index=0, *, gradient=True, origin=(0., 0., 0.), group_degenerate
 
 
 def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
-             root_tol, z_tol, reference, *, check_block=False):
+             root_tol, z_tol, reference, *, check_block=False, tracked=None):
     radc_grad._settings(reference, gradient, group_degenerate, degeneracy_tol, root_tol, z_tol)
     xp, es, module, label = uadc_population._backend(adc, energy_only=True)
     mf = _reference(adc, es, xp, gradient)
@@ -254,13 +256,20 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
             or es.U.ndim != 2 or es.U.shape[1] != len(energies) or es.U.dtype.kind != 'f'
             or min(*es._nocc, *es._nvir) <= 0):
         raise ValueError('invalid UADC eigenpairs or orbital dimensions')
-    order, cluster, gap = radc_grad._cluster(energies, index, group_degenerate, degeneracy_tol)
+    order, cluster, gap = radc_grad._cluster(energies, index, group_degenerate, degeneracy_tol,
+                                            tracked=tracked)
     dim = len(adc.configuration_indices) if hasattr(adc, 'configuration_indices') else len(es.U)
     if order[-1] in cluster and len(energies) < dim:
-        if hasattr(es, 'triplet_dimension'):
+        triplet = hasattr(es, 'triplet_dimension')
+        report = getattr(adc, 'rank_check', None)
+        checked_core = (hasattr(es, 'cvs_core_orbitals') and hasattr(es, 'next_energy')
+                        and report is not None and report['complete']
+                        and report['bounds'][-1, 1] >= energies[order[-1]]+degeneracy_tol)
+        if triplet or checked_core:
             gap = min(gap, es.next_energy - float(energies[order[-1]]))
             if gap <= degeneracy_tol:
-                raise ValueError('increase nroots to include the complete triplet group')
+                label = 'triplet' if triplet else 'CVS'
+                raise ValueError(f'increase nroots to include the complete {label} group')
         else:
             raise ValueError('request a buffer root above the selected state or group')
     positions = np.sort(cluster)
@@ -309,4 +318,5 @@ def _prepare(adc, index, gradient, origin, group_degenerate, degeneracy_tol,
                       'cpu' if xp is np else 'gpu', adc.with_df is not None,
                       getattr(mf, 'with_df', None) is not None, reference, delta)
 
-    return radc_grad._Problem(indices, gap, res, vectors, evaluate, assemble)
+    return radc_grad._Problem(indices, gap, res, vectors, evaluate, assemble,
+                              float(adc.scf_energy+corr))

@@ -13,7 +13,8 @@
 3. Löwdin populations, Löwdin and Mayer bond orders against a host
    implementation written from ORCA's equations (scipy ``sqrtm``);
 4. against ORCA 6.1.1 (HF, NoRI NoCOSX VeryTightSCF; numbers copied from the
-   outputs): Mulliken, Löwdin charges and spins, Mayer NA/QA/VA/BVA/FA and
+   outputs and verified against unrounded ORCA 7 values for FeCl4- and
+   CuCl2): Mulliken, Löwdin charges and spins, Mayer NA/QA/VA/BVA/FA and
    bond orders, Löwdin bond orders, for RHF water/def2-SVP, RHF
    glycine/def2-TZVP, UHF FeCl4- (S=5/2) and UHF CuCl2 (S=1/2)/def2-SVP;
 5. NTOs: weights against PySCF's ``get_nto`` (RKS TDA/TDDFT; UKS TDA; UKS
@@ -25,7 +26,9 @@
 
     python tests/test_population.py
 """
+import json
 import os
+from pathlib import Path
 import sys
 import time
 
@@ -282,6 +285,21 @@ def check_orca(name, ref):
     report(f'{name}: SCF energy vs ORCA', abs(mf.e_tot - ref['energy']) < 2e-8,
            f'{mf.e_tot - ref["energy"]:+.1e}')
     out = population.analyze(mf, verbose=0)
+    if 'mulliken_spin' in ref:
+        # VeryTightSCF reproduces every printed 6.1.1 entry. A second
+        # rounding of the Fe charge crosses the old 2e-6 threshold.
+        path = Path(__file__).resolve().parents[1]/'benchmarks/data/population_stationary_orca7.json'
+        records = json.loads(path.read_text())
+        tag = {'FeCl4-/UHF': 'fecl4', 'CuCl2/UHF': 'cucl2'}[name]
+        very, extreme = (records[tag+'-'+suffix] for suffix in ('v', 'x'))
+        ref = ref.copy()
+        for method in ('mulliken', 'lowdin'):
+            for field, entry in [('charge', 'charges'), ('spin', 'spin')]:
+                key = method+'_'+field
+                np.testing.assert_array_equal(np.round(very[key], 6), ref[key])
+                ref[key] = very[key]
+                err = maxdiff(out[method][entry], extreme[key])
+                report(f'{name}: {key} vs ORCA 7 ExtremeSCF', err < 1e-6, f'{err:.1e}')
     pairs = [('Mulliken charges', out['mulliken']['charges'],
               ref['mulliken_charge']),
              ('Löwdin charges', out['lowdin']['charges'],
@@ -295,10 +313,8 @@ def check_orca(name, ref):
                   ('Löwdin spins', out['lowdin']['spin'], ref['lowdin_spin'])]
     for label, val, r in pairs:
         err = maxdiff(val, r)
-        # printed decimals: 6 (populations), 4 (Mayer).  Spin populations
-        # of the open-shell TM complexes are 1e-5: FeCl4- spins differ by
-        # 6e-6 with the SCF energies 1.5e-9 Eh apart (both converged to
-        # |g| < 3e-7; the spin density is the softest quantity here)
+        # Keep the original VeryTightSCF tolerances. Fe spin changes by
+        # about 5e-6 when the native orbital gradient is tightened.
         tol = 6e-5 if 'Mayer' in label else 1e-5 if 'spin' in label else 2e-6
         report(f'{name}: {label} vs ORCA', err < tol, f'{err:.1e}')
     for key, mat in (('mayer_bonds', out['mayer']['bond_order']),
@@ -385,7 +401,7 @@ if __name__ == '__main__':
     print('1-3. PySCF parity, sum rules, host Löwdin/Mayer')
     for name in ('water', 'glycine', 'OH/ROHF', 'FeCl4-/UHF', 'CuCl2/UKS'):
         check_pyscf(name)
-    print('4. ORCA 6.1.1 (HF)')
+    print('4. ORCA 6.1.1 and 7.0.0 (HF)')
     for name, ref in ORCA_POP.items():
         check_pyscf(name)
         check_orca(name, ref)

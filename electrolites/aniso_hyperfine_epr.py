@@ -212,3 +212,58 @@ def from_doublet(doublet, sites, *, efg=None, max_states=512):
             q = quadrupole_from_efg(site.I, fields[k], site.Q)
         nuclei.append(Nucleus(site.I, site.g_N, h.A, q))
     return from_tensors(.5, nuclei, g=doublet.g, max_states=max_states)
+
+
+@dataclass(frozen=True)
+class KramersSite:
+    """Inputs for a hyperfine operator computed from a Kramers doublet.
+
+    Supply the isotope spin, its signed nuclear g factor and optionally
+    the I.Q.I tensor in MHz in the same Cartesian frame as the molecule.
+    """
+    spin: float
+    g_n: float
+    q_mhz: np.ndarray | None = None
+
+
+def from_kramers(interaction, isotopes, *, first=0, max_states=512, **options):
+    """Build an electron-nuclear system directly from a CAS/RAS interaction.
+
+    isotopes maps zero-based atom numbers to a nuclear_isotopes.Isotope
+    or KramersSite. Only the latter supplies a quadrupole tensor. Operators
+    follow mapping iteration order. Additional options (origin, gauge,
+    gauge_2e, etc.) are passed to kramers_tensors.
+    """
+    from collections.abc import Mapping
+
+    from .kramers import kramers_tensors
+    from .nuclear_isotopes import Isotope, _check_site
+
+    if not isinstance(isotopes, Mapping):
+        raise TypeError('supply a mapping of atom indices to Isotope or KramersSite')
+    if any(not isinstance(i, (int, np.integer)) or isinstance(i, bool) or i < 0 for i in isotopes):
+        raise ValueError('atom indices must be nonnegative integers')
+    magnetic = {}
+    for atom, site in isotopes.items():
+        if isinstance(site, Isotope):
+            if atom >= interaction.mol.natm:
+                raise ValueError('atom index out of range')
+            _check_site(interaction.mol, atom, site)
+            if not site.I:
+                continue
+            site = KramersSite(site.I, site.g_N)
+        elif not isinstance(site, KramersSite):
+            raise TypeError('expected Isotope or KramersSite records')
+        magnetic[atom] = site
+    isotopes = magnetic
+    _dimensions(2, list(isotopes.values()), max_states)
+    for site in isotopes.values():
+        _check_real(site.g_n)
+    moments = {i: site.g_n for i, site in isotopes.items()}
+    tensors = kramers_tensors(interaction, first, atoms=list(isotopes), g_factors=moments,
+                              **options)
+    # kramers_tensors uses I.A.S. Both g and A must keep the same
+    # pseudospin frame, including in a degenerate principal subspace.
+    nuclei = [Nucleus(site.spin, site.g_n, tensors.hyperfine[i].matrix.T, site.q_mhz)
+              for i, site in isotopes.items()]
+    return from_tensors(.5, nuclei, g=tensors.g.matrix, max_states=max_states)

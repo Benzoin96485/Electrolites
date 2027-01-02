@@ -12,10 +12,10 @@ from pyscf.data import nist
 from pyscf.dft.LebedevGrid import LEBEDEV_NGRID, MakeAngularGrid
 
 from . import qdpt, soc_td
-from ._population import host
+from ._population import array_module, host
 from .ecd import gauge_origin
 
-__all__ = ['Model', 'run', 'from_td', 'from_cas', 'analyze', 'spectrum']
+__all__ = ['Model', 'run', 'from_td', 'from_adc', 'from_cas', 'analyze', 'spectrum']
 
 
 @dataclass
@@ -24,7 +24,7 @@ class Model:
 
     Dipole and momentum are in atomic units. The Zeeman operator is
     dimensionless L + g_e S. The optional Fourier contraction is supplied
-    by the TD and CAS drivers. Small state-space operations run on CPU.
+    by the TD, ADC and CAS drivers. Small state-space operations run on CPU.
     """
 
     energies: np.ndarray
@@ -150,6 +150,71 @@ def _response_dipole(plus, tplus, r, xp):
     return host(mat)
 
 
+def from_adc(singlets, triplets, *, origin='charge', verify_count=True,
+             integrals=None, **options):
+    """Build a finite-field model from two matched RHF EE-ADC(2) results.
+
+    Both spectra must be valence or share the same CVS projection. Include
+    whole spatial multiplets. The default checks counts in both windows.
+    Pass SOMF options to adc_soc.Transitions.mix or supply real antisymmetric
+    AO integrals for i z dot s (hartree, including the relativistic factor).
+    Use all-zero integrals to disable spin-orbit coupling. The Zeeman term
+    always includes both orbital and spin contributions. The retained
+    states truncate all field-induced mixing, also for CVS.
+    """
+    from . import adc_soc
+    if integrals is not None and options:
+        raise ValueError('choose supplied integrals or SOMF options')
+    data = adc_soc.densities(singlets, triplets, verify_count=verify_count)
+    mol = data.mol
+    if origin is not None and not isinstance(origin, str):
+        point = np.asarray(origin)
+        if (point.shape != (3,) or point.dtype.kind not in 'fiu'
+                or not np.isfinite(point).all()):
+            raise ValueError('origin must be a finite Cartesian point in bohr')
+    point = gauge_origin(mol, origin)
+    mix = (data.mix(origin=point, **options) if integrals is None
+           else data.interact(integrals, origin=point))
+    u = mix.vectors
+    with mol.with_common_orig(point):
+        # Restore i only on the small projected matrices to avoid copying
+        # all real root-pair densities into complex storage.
+        orbital = -1j * data._scalar(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+    # Total spin acts exactly on each spin-adapted multiplet. The order
+    # of the triplet projections in adc_soc is M = +1, 0, -1.
+    k, nt = len(data._ss), len(data._tt)
+    orbital[:, k:, k:] += nist.G_ELECTRON * np.kron(np.eye(nt), qdpt._spin(1))
+    z = u.conj().T @ orbital @ u
+    p = 1j * (u.conj().T @ data._scalar(mol.intor('int1e_ipovlp', comp=3)) @ u)
+    info = dict(mix.metadata, source='adc', convention='ISR')
+    n = data._coeff.shape[1]
+    wave = _fourier(mol, u, _adc_density(data), array_module(data._ss),
+                    extra_elements=2*(k*k+nt*nt)+4*n*n+2*mol.nao**2+2*len(u))
+    return Model(mix.energies, mix.dipoles, p, z, info, wave)
+
+
+def _adc_density(data):
+    """Spin-summed AO densities for ordered complex pairs in the field."""
+    c = data._coeff
+    k, nt = len(data._ss), len(data._tt)
+    ss = data._ss.reshape(k*k, -1)
+    tt = data._tt.reshape(nt*nt, -1)
+
+    def project(weights, block):
+        w = weights.reshape(len(weights), -1)
+        return (w.real @ block) + 1j * (w.imag @ block)
+
+    def density(bra, ket):
+        # Equal spin projections contribute coherently within each pair.
+        s = bra[:, :k, None].conj() * ket[:, None, :k]
+        t = (bra[:, k:].reshape(-1, nt, 3).conj()
+             @ ket[:, k:].reshape(-1, nt, 3).swapaxes(1, 2))
+        dm = project(s, ss) + project(t, tt)
+        return c @ dm.reshape(-1, c.shape[1], c.shape[1]) @ c.T
+
+    return density
+
+
 def from_cas(interaction, *, origin='charge'):
     """Use a qdpt.casci result, including shifts and spin-spin coupling if present."""
     r = interaction
@@ -208,11 +273,11 @@ def _cas_density(r):
     return density
 
 
-def _fourier(mol, vectors, density, xp):
+def _fourier(mol, vectors, density, xp, *, extra_elements=0):
     """Evaluate the transverse plane-wave operator for each field-dependent gap."""
     from pyscf.gto.ft_ao import ft_aopair
-    # The complex AO tensor requires three components per direction.
-    batch = max(1, (64 << 20)//(3*16*mol.nao**2))
+    # Account for large ADC pair weights even in a tiny AO basis.
+    batch = max(1, (64 << 20)//(16*(3*mol.nao**2+extra_elements)))
 
     def contract(u, directions, gap, active, i, j):
         d, pair = np.nonzero(active)
@@ -321,7 +386,7 @@ def analyze(model, field, *, temperature=300., ninitial=None, angular_points=26,
     out['f_velocity'], out['df_velocity'] = _polarized(moment(model.momentum), directions, factor)
     if semiclassical:
         if model._wave is None:
-            raise ValueError('full plane waves require a molecular TD or CAS model')
+            raise ValueError('full plane waves require a molecular TD, ADC or CAS model')
         wave = model._wave(u, directions, gap, active, i, j)
         out['f_semiclassical'], out['df_semiclassical'] = _polarized(wave, directions, factor)
         if field == 0:

@@ -1,0 +1,256 @@
+{
+  "ip/water_one": {
+    "input": "400da18570d15a260731cc09fd09fedd4a035695e5149a7a3f6faf542ef71bbc",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 1,
+    "rhs_converged": true,
+    "steps": [
+      4
+    ],
+    "tables": 1,
+    "main": 1,
+    "satellites": 0
+  },
+  "ip/water_three": {
+    "input": "6f461b72e2d55162c24b5624ce60d480544b6a8b88aa8a4ac881be1589a397db",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      5
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ip/water_six": {
+    "input": "d0aa49de8ff1c785546f4e0d46dcb7f9e4863c20b2aeaac4a460e3eb8bd38a84",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 4,
+    "rhs_converged": false,
+    "steps": [],
+    "tables": 0,
+    "main": 0,
+    "satellites": 0
+  },
+  "ip/water_lanczos": {
+    "input": "14e5d164cf1afce7bf90ff65d82d88abc5011f28db7a842b8b3e0ba78dd3ed1d",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Lanczos",
+    "mode": "together",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      8
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ip/water_rootwise": {
+    "input": "6d02a4134b0abda7863532bee29fe7673ca2f244287fd05f05b7ed58e0fe21de",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "separately",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      4,
+      5,
+      7
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ip/lih": {
+    "input": "b94c729125e3c05a6ffe6d6bc935e568ba3b153e8518a978294da7d15d71ac05",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 2,
+    "rhs_converged": true,
+    "steps": [
+      11
+    ],
+    "tables": 2,
+    "main": 2,
+    "satellites": 2
+  },
+  "ip/nitrogen": {
+    "input": "521c54d764beae42d9a04a8e6a5c044738b808131e9a3d1ef9eb715c212e2ca5",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 7,
+    "rhs_converged": false,
+    "steps": [],
+    "tables": 0,
+    "main": 0,
+    "satellites": 0
+  },
+  "ip/ch2o": {
+    "input": "a4551b6b254a8bf3770e2201a16d07e95d0ff002512203e1e9a1131533f26bcb",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 8,
+    "rhs_converged": false,
+    "steps": [],
+    "tables": 0,
+    "main": 0,
+    "satellites": 0
+  },
+  "ea/water_one": {
+    "input": "50b623eb4967fe68767434e368139ba2b160fad3bb820f6a093b183a13ac93e9",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 1,
+    "rhs_converged": true,
+    "steps": [
+      4
+    ],
+    "tables": 1,
+    "main": 1,
+    "satellites": 0
+  },
+  "ea/water_three": {
+    "input": "28b3a407d44687f7b5738b6d1b7c856f32464365b3b5cfb349db649b6773bbcb",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      7
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ea/water_six": {
+    "input": "c3436329ce434ef9042796db3af6625ce064a817e468c94ec3e9492ffe99f651",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 6,
+    "rhs_converged": true,
+    "steps": [
+      17
+    ],
+    "tables": 6,
+    "main": 5,
+    "satellites": 3
+  },
+  "ea/water_lanczos": {
+    "input": "1cf3156d7f57b49e9cda6129125bca915fa407f169cce9e533fcc682b16626db",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Lanczos",
+    "mode": "together",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      15
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ea/water_rootwise": {
+    "input": "6bd9097cf52b6830127ffe6af999bef0c3c10e1a8d41c6ab06dbb70d717b5e93",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "separately",
+    "nroots": 3,
+    "rhs_converged": true,
+    "steps": [
+      4,
+      5,
+      11
+    ],
+    "tables": 3,
+    "main": 3,
+    "satellites": 0
+  },
+  "ea/lih": {
+    "input": "fc54e96ae91c89e58c310750dfd8a4df27ab324f2e110812d8a8b434d11f4f38",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 2,
+    "rhs_converged": true,
+    "steps": [
+      6
+    ],
+    "tables": 2,
+    "main": 2,
+    "satellites": 0
+  },
+  "ea/nitrogen": {
+    "input": "deeb49a867ad0d725337ec44f01b916a2a3ecd4848090ee754f799b8bbf46678",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 8,
+    "rhs_converged": true,
+    "steps": [
+      11
+    ],
+    "tables": 8,
+    "main": 11,
+    "satellites": 4
+  },
+  "ea/ch2o": {
+    "input": "bbd6ddea458313a07fa730d45544be891554da5d3e3cb40311f94886e145518f",
+    "exit": 11,
+    "normal": false,
+    "mdci_error": true,
+    "solver": "Davidson",
+    "mode": "together",
+    "nroots": 9,
+    "rhs_converged": true,
+    "steps": [
+      17
+    ],
+    "tables": 9,
+    "main": 12,
+    "satellites": 2
+  }
+}

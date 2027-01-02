@@ -18,6 +18,8 @@ import numpy as np
 from pyscf.data import elements, nist
 from scipy.constants import physical_constants
 
+from ._gfn_sites import PointCharges
+
 _KB = physical_constants['Boltzmann constant in eV/K'][0] / nist.HARTREE2EV
 _STATES = {'gsolv': 'gsolv', 'bar1mol': 'bar1M', 'reference': 'reference'}
 
@@ -27,6 +29,15 @@ class Result:
     """A checked energy (Eh), optional gradient (Eh/Bohr) and xTB properties.
 
     Charges and occupations in e, dipole in e Bohr, orbital energies in Eh.
+    For applied pressure, pv is in GPa, volume in bohr^3 and pv_energy in Eh.
+    gostshyp and gostshyp_energy use GPa and Eh respectively.
+    moist_energy is the self-consistent MOIST polarization energy in Eh.
+    field (au), field_origin (bohr) and field_energy (Eh) describe the
+    uniform external field and its solute coupling at the final density.
+    For an explicit qfield the result also reports its energy (Eh)
+    and the raw quadrupole (e bohr²) about the field origin.
+    point_charge_gradient is the optional site derivative in Eh/bohr.
+    Native GFN also reports the embedding energy and site potentials.
     CPCM-X is a post-SCF energy, with no final-state orbital properties.
     """
     energy: float
@@ -42,6 +53,21 @@ class Result:
     solvent: str | float | None
     state: str | None
     gradient_method: str | None
+    pv: float | None = None
+    volume: float | None = None
+    pv_energy: float | None = None
+    gostshyp: float | None = None
+    gostshyp_energy: float | None = None
+    moist_energy: float | None = None
+    field: tuple[float, float, float] | None = None
+    field_origin: tuple[float, float, float] | None = None
+    field_energy: float | None = None
+    qfield: tuple[float, ...] | None = None
+    qfield_energy: float | None = None
+    quadrupole: np.ndarray | None = None
+    point_charge_energy: float | None = None
+    point_charge_gradient: np.ndarray | None = None
+    point_charge_potential: np.ndarray | None = None
 
 
 def _integer(name, x, low, high=2**31-1):
@@ -76,11 +102,20 @@ def _molecule(mol):
     return np.ascontiguousarray(z, dtype=np.int32), xyz, q, spin
 
 
+_STATIC_SURFACE_KEYS = frozenset({'cavity', 'radii_table', 'lebedev_order', 'wleb_prune',
+                                  'drop_tolerance', 'cut_f', 'cut_a', 'cfc', 'blend'})
+
+
 def _solvation(backend, gfn, model, solvent, state):
     if model is None:
         if solvent is not None or state != 'gsolv':
             raise ValueError('a solvent or solution state requires a model')
         return None, None
+    if isinstance(model, str) and model.startswith('moist-'):
+        if backend != 'native' or gfn == 0 or state != 'gsolv':
+            raise ValueError("MOIST requires GFN1/2, backend='native' and the default state")
+        from ._gfn_moist import resolve
+        return resolve(model, solvent), None
     choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
                'native': ('alpb', 'xtb-cosmo')}
     if model not in choices[backend]:
@@ -230,7 +265,7 @@ def _parse(path, output, z, xyz, q, spin, meta, grad):
 
 
 def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
-              executable, scratch, timeout):
+              executable, scratch, timeout, sites=None):
     exe = shutil.which(executable or 'xtb')
     if not exe:
         raise FileNotFoundError('specify executable= or put xtb on PATH')
@@ -251,17 +286,39 @@ def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
         coord = ''.join(f'{x:.16g} {y:.16g} {w:.16g} {elements.ELEMENTS[i].lower()}\n'
                         for i, (x, y, w) in zip(z, xyz))
         (path / 'coord').write_text('$coord\n' + coord + '$end\n')
+        if sites is not None:
+            sites.write_xtb(path/'charges.pc')
+            (path/'control').write_text('$embedding\n input=charges.pc\n gradient=pcgrad\n$end\n')
+            cmd.extend(['--input', 'control'])
         env = dict(os.environ, OMP_NUM_THREADS='1', MKL_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1')
         job = subprocess.run(cmd, cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, errors='replace', timeout=timeout)
         if job.returncode:
             raise RuntimeError(f'xtb failed (exit {job.returncode})\n{job.stdout[-900:]}')
-        return _parse(path, job.stdout, z, xyz, q, spin, meta, grad)
+        result = _parse(path, job.stdout, z, xyz, q, spin, meta, grad)
+        if sites is not None:
+            output = job.stdout
+            counts = re.findall(r'# point charges\s+(\d+)', output)
+            total = re.findall(r'sum of PC\s+([-\d.Ee+]+)\s+e\b', output)
+            if (not re.search(r'PC potential\s+true\b', output) or counts != [str(sites.size)]
+                    or len(total) != 1 or not math.isclose(float(total[0]), sites.charges.sum(),
+                                                            abs_tol=6.e-8)):
+                raise RuntimeError('xTB did not confirm the requested point charges')
+            if grad:
+                try:
+                    values = np.loadtxt(path/'pcgrad', ndmin=2)
+                except (OSError, ValueError) as exc:
+                    raise RuntimeError('invalid xTB pcgrad') from exc
+                g = _checked('pcgrad', values, (sites.size, 3))
+                result = replace(result, point_charge_gradient=g)
+        return result
 
 
 def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solvent=None, state='gsolv',
         grad=False, step=2.e-4, accuracy=.01, max_cycle=250, temperature=300.,
-        executable=None, scratch=None, timeout=None, device='cpu'):
+        executable=None, scratch=None, timeout=None, device='cpu', pv=None, gostshyp=None,
+        pressure_options=None, moist_options=None, field=None, field_origin=None, qfield=None,
+        point_charges=None):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
     backend='native' supports GFN0/1/2 on CPU or CUDA.
@@ -276,12 +333,35 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     CPCM-X requires the executable and GFN2. Electronic temperature
     is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
     and returns separate alpha and beta orbitals. grad=True requests analytic
-    derivatives, grad='central' an
-    explicit two-sided energy difference with a step in Bohr. See docs/M6_XTB.md.
+    derivatives, grad='central' an explicit two-sided energy difference
+    with a step in Bohr. Native GFN1/2 support static cavity work via
+    pv (GPa) and optional density compression via gostshyp (GPa).
+    Native GFN1/2 also take model='moist-cpcm' and related MOIST
+    methods with a solvent name or dielectric constant and moist_options.
+    See docs/M6_XTB.md, docs/M6_GFN_PV.md, docs/M6_GFN_GOSTSHYP.md
+    and docs/M6_GFN_MOIST.md. Native GFN1/2 also accept a uniform
+    electric field in au about a fixed field_origin in bohr. For a
+    quadratic potential add qfield in XX, YY, ZZ, XY, XZ, YZ order.
+    For GFN1/2 with the native or xtb backend, use a PointCharges
+    object to include fixed external sites. With grad='central' each
+    site coordinate is also displaced independently.
     """
     gfn = _integer('gfn', gfn, 0, 2)
     if backend not in ('tblite', 'xtb', 'native'):
         raise ValueError("backend must be 'tblite', 'xtb' or 'native'")
+    if point_charges is not None:
+        if not isinstance(point_charges, PointCharges):
+            raise ValueError('use a PointCharges object for point_charges')
+        if backend == 'tblite' or gfn == 0 or model == 'cpcmx':
+            raise ValueError('point charges require native or external GFN1/2 without CPCM-X')
+    if moist_options is not None and not (isinstance(model, str) and model.startswith('moist-')):
+        raise ValueError('moist_options require a native GFN MOIST model')
+    electric = field is not None or field_origin is not None or qfield is not None
+    if electric and (backend != 'native' or gfn == 0):
+        raise ValueError("field, qfield and field_origin require GFN1/2 and backend='native'")
+    pressure = pv is not None or gostshyp is not None or pressure_options is not None
+    if pressure and (backend != 'native' or gfn == 0):
+        raise ValueError("GOSTSHYP or pV work requires GFN1/2 and backend='native'")
     if device != 'cpu' and backend != 'native':
         raise ValueError("device selection requires backend='native'")
     if backend != 'xtb' and any(x is not None for x in (executable, scratch, timeout)):
@@ -306,7 +386,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     method = ('sp' if spin_polarized else '') + f'GFN{gfn}-xTB'
     meta = dict(method=method, backend=backend, model=model, solvent=solvent, state=state)
 
-    def evaluate(coords, analytic=False):
+    def evaluate(coords, analytic=False, sites=point_charges):
         args = (z, coords, q, spin, meta, analytic, accuracy, max_cycle, temperature)
         if backend == 'tblite':
             return _tblite(*args)
@@ -322,11 +402,34 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                 mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,
                          model=model, solvent=solvent, state=state or 'gsolv',
                          temperature=temperature, max_cycle=max_cycle,
-                         conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
+                         pv=pv, gostshyp=gostshyp, pressure_options=pressure_options,
+                         moist_options=moist_options, field=field, field_origin=field_origin,
+                         qfield=qfield, point_charges=sites, conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
+            info = dict(meta, version='native')
+            if sites is not None:
+                pc = mf.point_charge_properties()
+                info.update(point_charge_energy=pc.energy, point_charge_potential=pc.potential,
+                            point_charge_gradient=pc.gradient if analytic else None)
+            if electric:
+                info.update(field=mf.field, field_origin=mf.field_origin,
+                            field_energy=mf.components.get('field'))
+            if qfield is not None:
+                info.update(qfield=mf.qfield, qfield_energy=mf.components['qfield'],
+                            quadrupole=mf.moments()['quadrupole'])
+            if model and model.startswith('moist-'):
+                info['moist_energy'] = mf.components['moist']
+                info['volume'] = mf.with_solvent._host.volume()
+            if pressure:
+                load = mf.with_pressure
+                info['volume'] = load.volume()
+                if pv is not None:
+                    info.update(pv=load.pv, pv_energy=load.e_pv)
+                if gostshyp is not None:
+                    info.update(gostshyp=load.gostshyp, gostshyp_energy=load.e_gostshyp)
             return _result(mf.e_tot, mf.gradient() if analytic else None,
                            mf.charges, mf.dipole(), mf.mo_energy, mf.mo_occ,
-                           dict(meta, version='native'), len(z), q, spin, analytic)
-        return _external(*args, executable, scratch, timeout)
+                           info, len(z), q, spin, analytic)
+        return _external(*args, executable, scratch, timeout, sites)
 
     result = evaluate(xyz, grad is True)
     if grad != 'central':
@@ -337,7 +440,20 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
         plus[idx] += step
         minus[idx] -= step
         gradient[idx] = (evaluate(plus).energy - evaluate(minus).energy) / (2*step)
-    return replace(result, gradient=gradient, gradient_method='central')
+    site_gradient = None
+    if point_charges is not None:
+        def site_energy(x):
+            sites = PointCharges(x, point_charges.charges, point_charges.hardness)
+            return evaluate(xyz, sites=sites).energy
+
+        site_gradient = np.empty_like(point_charges.coords)
+        for idx in np.ndindex(site_gradient.shape):
+            plus, minus = point_charges.coords.copy(), point_charges.coords.copy()
+            plus[idx] += step
+            minus[idx] -= step
+            site_gradient[idx] = (site_energy(plus)-site_energy(minus))/(2*step)
+    return replace(result, gradient=gradient, gradient_method='central',
+                   point_charge_gradient=site_gradient)
 
 
 @dataclass(frozen=True)
@@ -347,6 +463,7 @@ class Solvation:
     gradient: np.ndarray | None
     solution: Result
     gas: Result
+    point_charge_gradient: np.ndarray | None = None
 
 
 def solvation(mol, gfn=2, *, model='alpb', solvent, state='gsolv', **kwargs):
@@ -356,9 +473,18 @@ def solvation(mol, gfn=2, *, model='alpb', solvent, state='gsolv', **kwargs):
     use the same geometry, backend, temperature, charge and spin.
     """
     solution = run(mol, gfn, model=model, solvent=solvent, state=state, **kwargs)
+    # Remove solvent-only settings while preserving the geometry of any
+    # pressure contribution in the independently relaxed reference.
+    options = kwargs.pop('moist_options', None)
+    if options and (kwargs.get('pv') is not None or kwargs.get('gostshyp') is not None):
+        pressure = dict(kwargs.get('pressure_options') or {})
+        pressure.update((k, v) for k, v in options.items() if k in _STATIC_SURFACE_KEYS)
+        kwargs['pressure_options'] = pressure
     gas = run(mol, gfn, **kwargs)
     dg = None if gas.gradient is None else solution.gradient - gas.gradient
-    return Solvation(solution.energy - gas.energy, dg, solution, gas)
+    dpc = (None if gas.point_charge_gradient is None
+           else solution.point_charge_gradient-gas.point_charge_gradient)
+    return Solvation(solution.energy - gas.energy, dg, solution, gas, dpc)
 
 
 def as_pyscf_method(mol, gfn=2, *, grad=True, **kwargs):

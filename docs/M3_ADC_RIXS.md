@@ -9,12 +9,16 @@ preparation of an incoherent core population, use
 For a closed-shell reference with spin-orbit mixing in the intermediate
 and final windows, see [spin-orbit RIXS](M3_ADC_SOC_RIXS.md). Its
 complex moments use the same amplitude and map functions below.
+For a thermal initial mixture, Raman lines and vibrationally excited
+valence final states, use [harmonic RIXS](M3_ADC_RIXS_VIBRONIC.md).
 For RHF singlets with a common core lifetime, the
 [full CVS response](M3_ADC_CVS_RESOLVENT.md) provides XAS and
 coherent RIXS without selecting intermediate eigenvectors.
 For common widths in both spaces use
 [two full propagators](M3_ADC_RIXS_FINAL_RESOLVENT.md) to include all
 valence singlet final states.
+For the full active singlet intermediate space, including the crossed
+time ordering, see [electronic Raman scattering](M3_ADC_LIGHT_SCATTERING.md).
 
 ## Oxygen K edge of water
 
@@ -71,6 +75,12 @@ density-fitted calculations follow the
 Selected holes are frozen in the ground correlation problem.
 `include_double_core=True` in `core_states` retains doubles with two
 selected holes in the CVS eigenproblem.
+
+For a [checked valence window](M3_ADC_EE.md) use
+`adc_ee.solve(mf, 4, frozen=[0])` in the CPU example. The separate
+[CPU core window](M3_ADC_CORE_WINDOW.md) checks the next group as
+well as the requested roots. Its guard states are excluded from the
+scattering sum. Increase `nroots` to include them.
 
 Choose every member of each selected degenerate group. Within
 `degeneracy_tol` (default $10^{-8}$ hartree), `analyze` uses the

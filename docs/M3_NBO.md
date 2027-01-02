@@ -122,6 +122,8 @@ nbo.delete(mf, r, fragments=[[0, 2, 3], [1, 4]]) # all couplings between fragmen
 
 nbo.nbo(mf, ccsd.make_rdm1(ao_repr=True))        # other density
 nbo.write_47('job.47', mf)                       # archive for the NBO program
+archive = nbo.read_47('job.47', mf.mol)           # external or local archive
+print(archive.npa().charges)
 ```
 
 Atoms and orbitals count from 0. Core orbitals are implied in `structure`.
@@ -138,7 +140,7 @@ Atoms and orbitals count from 0. Core orbitals are implied in `structure`.
 * Energies of the orbitals are given for the SCF density. For another density pass `fock`.
 * Deletions need a converged SCF object and its Fock matrix. KS examples evaluate the same
   approximate functional on the modified density and have no variational interpretation.
-* The `.47` file follows section B.7 of the public NBO 7 manual.
+* [FILE47 import and export](M3_NBO_ARCHIVE.md) follow section B.7 of the public NBO 7 manual.
 
 See [natural chemical shielding](M3_NCS.md) for GIAO decompositions. Natural resonance theory,
 steric and dipole analysis, bonds over more than three atoms, hybrid directions, complex densities
@@ -223,8 +225,8 @@ Keep implementation, version, basis and chosen valence convention fixed in compa
   occupancy, and the first in atom order is returned. For CO2 this is a triple and a single bond. Use `structure` for another one.
 * $E^{(2)}$ and occupancies of a delocalized system describe the chosen structure. The perturbation
   formula is not reliable for small gaps. Pairs with a gap below 1e-3 Eh are returned as `nan`.
-* The `.47` file was compared with the printed sample, but not read by the NBO program. The manual gives no
-  example of contraction coefficients for $l\ge2$.
+* The [FILE47 comparison](M3_NBO_ARCHIVE.md) covers two independent emitters and a beta Fock indexing
+  error in Molden2AIM. The commercial NBO executable has not been tested.
 * NBO energies are first order in the SCF error. With `conv_tol=1e-11` and the default gradient threshold, the
   cation above differs by 1.2e-6 Eh between CPU and GPU.
 * Densities from CASSCF and transition-metal complexes were not compared with another NBO code. Only the

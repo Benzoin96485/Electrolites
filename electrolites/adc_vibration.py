@@ -21,6 +21,25 @@ from .uadc_tracking import UADCTracker
 __all__ = ['Scanner', 'Point', 'Sample', 'Derivatives']
 
 
+def _core_selection(core, uhf, frozen, nelec):
+    """Select original occupied orbitals in each spin independently."""
+    if uhf and (not isinstance(core, (list, tuple)) or len(core) != 2):
+        raise ValueError('CVS requires two UHF core lists, alpha and beta')
+    groups = core if uhf else (core,)
+    result = []
+    for s, group in enumerate(groups):
+        if (not isinstance(group, (list, tuple, np.ndarray)) or np.ndim(group) != 1 or not len(group)
+                or any(isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < nelec[s]
+                       for i in group) or len(group) != len(set(group))):
+            raise ValueError('use distinct occupied core orbital indices in each spin')
+        g = tuple(sorted(map(int, group)))
+        inactive = set(frozen[s] if uhf else frozen)
+        if inactive.intersection(g):
+            raise ValueError('selected core orbitals cannot be frozen')
+        result.append(g)
+    return tuple(result) if uhf else result[0]
+
+
 def _space_overlap(previous, current, frozen, uhf):
     """Smallest principal cosine for occupied and any frozen spaces."""
     cross = gto.intor_cross('int1e_ovlp', previous.mol, current.mol) if previous.converged else None
@@ -314,6 +333,10 @@ class Scanner(lib.GradScanner):
     def _cartesian(*data):
         return Derivatives(*data)
 
+    @staticmethod
+    def _stencil_key(point):
+        return point.index
+
     def _differentiate(self, directions, step, order, min_overlap, cartesian, collect=None):
         step = vibrations._positive(step, 'step')
         threshold = vibrations._positive(min_overlap, 'min_overlap')
@@ -342,7 +365,7 @@ class Scanner(lib.GradScanner):
                     except Exception as exc:
                         raise RuntimeError(f'{self._sector} displacement {j}, t={t:g} bohr failed ({exc})') from exc
                     p = trial.result
-                    if p.index != center.index:
+                    if self._stencil_key(p) != self._stencil_key(center):
                         raise RuntimeError(f'{self._sector} crossing in the stencil, reduce the displacement step')
                     if min(p.overlap, p.orbital_overlap) < threshold:
                         raise RuntimeError(f'poor {self._sector} or HF overlap at displacement {j}, t={t:g} bohr')

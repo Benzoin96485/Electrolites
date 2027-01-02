@@ -220,6 +220,8 @@ register('x2c_mean_field', 'x2c_mean_field',
 register('x2c_spinor', 'x2c_spinor',
          doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
              'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
+register('spinor_vcd', 'spinor_vcd',
+         doc='[B02, I13] Project moving Dirac spinors onto nuclear and magnetic tangents for harmonic VCD.')
 register('spinor_rotation', 'spinor_rotation',
          doc='[B02, I06] Rigid spin-rotation and rotational g from a paired Dirac-Coulomb determinant.')
 register('spinor_ssc', 'spinor_ssc',
@@ -250,6 +252,10 @@ register('uadc_rixs_final_resolvent', 'uadc_rixs_final_resolvent',
          doc='[G06, G12] Spin-conserving unrestricted ADC(2) core and final RIXS propagators.')
 register('adc_rixs_final_resolvent', 'adc_rixs_final_resolvent',
          doc='[G06, G12] Full singlet intermediate and valence resolvents for resonant scattering.')
+register('aniso_spin_wave', 'aniso_spin_wave',
+         doc='[I10] Resolve crystal spin waves and polarized neutron intensities at general wave vectors.')
+register('aniso_dipolar_lattice', 'aniso_dipolar_lattice',
+         doc='[I10] Evaluate Ewald dipole interactions and collective magnetic modes of periodic systems.')
 register('aniso_weiss', 'aniso_weiss',
          doc='[I10] Solve self-consistent molecular fields and check stability of ordered states.')
 register('aniso_ins', 'aniso_ins',
@@ -264,6 +270,44 @@ register('aniso_giant_spin', 'aniso_giant_spin',
          doc='[I01, I03, I10] Spectra and isolation tests for high-rank effective spin Hamiltonians.')
 register('aniso_magnetocaloric', 'aniso_magnetocaloric',
          doc='[I10] Magnetic entropy, heat capacity, isothermal and adiabatic field sweeps.')
+register('aniso_endor', 'aniso_endor',
+         doc='[I01, I02, I10] Simulate pulsed electron nuclear double resonance with finite RF pulses.')
+register('aniso_hartmann_hahn', 'aniso_hartmann_hahn',
+         doc='[I02, I10] Simulate Hartmann-Hahn exchange with optical resetting and a laboratory-frame drive.')
+register('aniso_spin_lock', 'aniso_spin_lock',
+         doc='[I02, I10] Evaluate rotating-frame spin locking and RF field detection.')
+register('aniso_sequential_readout', 'aniso_sequential_readout',
+         doc='[I02, I10] Simulate synchronized electronic spin readout, phase aliases and photon counts.')
+register('aniso_dd_sensing', 'aniso_dd_sensing',
+         doc='[I02, I10] Evaluate gated AC field detection with finite microwave pulses.')
+register('aniso_optical_fid', 'aniso_optical_fid',
+         doc='[I02, I10] Predict optically prepared nuclear free induction traces and gated photon counts.')
+register('aniso_optical_polarization', 'aniso_optical_polarization',
+         doc='[I02, I10] Compute optical nuclear pumping and conditional and unconditional polarization.')
+register('aniso_pulsed_odmr', 'aniso_pulsed_odmr',
+         doc='[I02, I10] Evolve finite carrier-resolved microwave sequences followed by gated optical detection.')
+register('aniso_odmr', 'aniso_odmr',
+         doc='[I02, I10] Calculate triplet ODMR spectra and fluorescence with incoherent optical pumping.')
+register('aniso_zulf', 'aniso_zulf',
+         doc='[I01, I02] Simulate coupled nuclear spectra after field transfer in the zero- to ultralow-field regime.')
+register('aniso_cidnp', 'aniso_cidnp',
+         doc='[I01, I02, I10] Resolve nuclear polarization after spin-selective recombination and escape.')
+register('aniso_cross_effect', 'aniso_cross_effect',
+         doc='[I02, I10] Solve the driven dynamics of an exchange-coupled electron pair and nuclear spin.')
+register('aniso_dnp', 'aniso_dnp',
+         doc='[I02, I10] Calculate driven solid-effect dynamic nuclear polarization with thermal relaxation.')
+register('nqr', 'nqr',
+         doc='[I02, I10] Compute single-crystal and powder nuclear quadrupole spectra with weak applied fields.')
+register('aniso_musr', 'aniso_musr',
+         doc='[I02, I10] Propagate muon polarization in finite electron and nuclear spin clusters.')
+register('aniso_radical_pair', 'aniso_radical_pair',
+         doc='[I01, I02, I10] Resolve spin-selective yields, transient populations and quantum nuclear effects.')
+register('aniso_nuclear_bath', 'aniso_nuclear_bath',
+         doc='[I02, I10] Compute Hahn and CPMG coherence in interacting nuclear spin clusters.')
+register('aniso_deer', 'aniso_deer',
+         doc='[I10] Simulate four-pulse DEER and fit a calibrated distance ruler.')
+register('aniso_eseem', 'aniso_eseem',
+         doc='[I01, I02, I10] Propagate Hahn, stimulated and four-pulse electron spin echoes.')
 register('aniso_hyperfine_epr', 'aniso_hyperfine_epr',
          doc='[I01, I02, I10] Finite electron and nuclear spin Hamiltonians for polarized EPR.')
 register('aniso_cw_epr', 'aniso_cw_epr',
@@ -272,6 +316,12 @@ register('aniso_local', 'aniso_local',
          doc='[I10] Local moments, exchange derivatives and intersite thermal response.')
 register('spinor_efg', 'spinor_efg',
          doc='[B02, I02, I08] Four-component field-gradient, contact and quadrupole derivatives.')
+register('displacement_motion', 'displacement_motion',
+         doc='[J01, I13, B02] Differentiate molecular electron populations across fixed and moving planes.')
+register('spinor_spatial_raman', 'spinor_spatial_raman',
+         doc='[B02, I13, J01] Resolve dynamic Raman amplitudes from mixed nuclear and electric RKB densities.')
+register('spinor_displacement', 'spinor_displacement',
+         doc='[B02, I11, J01] Integrate Dirac densities and complex electric response over parallel half-spaces.')
 register('spinor_multipole', 'spinor_multipole',
          doc='[B02, I11] Spinor electric multipoles, mixed response and atomic partitions.')
 register('aniso_data', 'aniso_data',
@@ -400,6 +450,8 @@ register('uadc_count', 'uadc_count',
              'levels by sector in valence and core windows')
 register('adc_charged', 'adc_charged',
          doc='[G12] Lowest removal and attachment poles with complete multiplets and Dyson moments.')
+register('adc_ion_configurations', 'adc_ion_configurations',
+         doc='[G12] Resolve spin-labelled principal and satellite configurations for IP and EA roots.')
 register('adc_configurations', 'adc_configurations',
          doc='[G12] Resolve spin and orbital configurations of neutral ADC roots and groups.')
 register('adc_cis_homing', 'adc_cis_homing',
@@ -430,6 +482,28 @@ register('adc_ic', 'adc_ic',
 register('adc_vibration', 'adc_vibration',
          doc='[G12, G14] State-following EE-ADC(2) scans, optimization, '
              'semianalytic Hessians, IR and vibronic dipole derivatives')
+register('adc_excited_polarizability', 'adc_excited_polarizability',
+         doc='[G06, G12] Evaluate static and complex-frequency excited-state polarizabilities with projected ADC resolvents.')
+register('adc_raman', 'adc_raman',
+         doc='[G12, I11, I13] Resolve Stokes and anti-Stokes scattering with a frequency-dependent ADC polarizability.')
+register('adc_second_hyperpolarizability', 'adc_second_hyperpolarizability',
+         doc='[G12, I12] Evaluate the third-order ADC electric response with all intermediate states.')
+register('adc_light_scattering', 'adc_light_scattering',
+         doc='[G06, G12] Resolve Rayleigh and electronic Raman amplitudes with both photon time orderings.')
+register('adc_hyperpolarizability', 'adc_hyperpolarizability',
+         doc='[G12, I12] Compute all six frequency orderings of the damped ADC(2) first hyperpolarizability.')
+register('adc_mcd_b', 'adc_mcd_b',
+         doc='[G08, G12, I10] Compute signed ADC(2) Faraday B terms with full singlet response.')
+register('adc_tpcd', 'adc_tpcd',
+         doc='[G08, G12] Evaluate equal-frequency ADC(2) two-photon circular dichroism.')
+register('adc_two_photon', 'adc_two_photon',
+         doc='[G08, G12] Calculate two-photon absorption tensors with all ADC(2) singlet intermediates.')
+register('adc_polarizability', 'adc_polarizability',
+         doc='[G12, I11] Evaluate ground-state ADC(2) polarizabilities on the real and imaginary axes and at complex frequencies.')
+register('adc_cvs_quadratic', 'adc_cvs_quadratic',
+         doc='[G12, G14] Resolve quadratic couplings and curvatures in isolated core-excited subspaces.')
+register('adc_cvs_vibration', 'adc_cvs_vibration',
+         doc='[G12, G14] Follow neutral core excited states through nuclear displacements and band scans.')
 register('adc_ion_vibration', 'adc_ion_vibration',
          doc='[G12, G14] IP, EA and CVS-IP ADC(2) vibrational spectra, '
              'tracked ionic surfaces and Dyson weight derivatives on CPU and GPU')
@@ -439,6 +513,8 @@ register('adc_degenerate', 'adc_degenerate',
 register('radc_triplet', 'radc_triplet',
          doc='[G12, G15] Valence and core triplet EE-ADC(2), spin transition '
              'densities and relaxed response on CPU and GPU')
+register('adc_rixs_vibronic', 'adc_rixs_vibronic',
+         doc='[G06, G12] Sum coherent vibronic scattering paths for ADC(2) resonant inelastic X-ray spectra.')
 register('adc_rixs', 'adc_rixs',
          doc='[G06, G12] Coherent resonant electric-dipole X-ray scattering '
              'through selected neutral core ADC(2) states on CPU and GPU')
@@ -550,6 +626,8 @@ register('isodensity_electric', 'isodensity_electric',
 register('isodensity_hessian', 'isodensity_hessian',
          doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
              'Hessians with equilibrium orbital response and IR')
+register('moist_nle', 'moist_nle',
+         doc='[C02] Differentiate nonlocal solvation with respect to dielectric constants, optical index and correlation length.')
 register('nle_hessian', 'nle_hessian',
          doc='[C02] Mixed-source nonlocal dielectric Hessians and dipole '
              'derivatives for fixed radii and moving isodensity contours.')
@@ -564,6 +642,14 @@ register('cosmors', 'cosmors',
              'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist_ri', 'moist_ri',
          doc='[C02] Evaluate incremental fitted surface potentials with an explicit reference density.')
+register('moist_lpb', 'moist_lpb',
+         doc='[C02] Differentiate LPB solvation with respect to ionic strength, screening and temperature.')
+register('moist_slic', 'moist_slic',
+         doc='[C02] Differentiate nonlinear SLIC energies with respect to solvent parameters.')
+register('moist_radii', 'moist_radii',
+         doc='[C02, C05] Select MOIST atomic radius tables and element or site overrides.')
+register('moist_thermo', 'moist_thermo',
+         doc='[C02] Compute RRHO and quasi-RRHO solvation corrections from separate phases.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
@@ -737,6 +823,16 @@ register('csf_ropt2', 'csf_ropt2',
 register('oomp2', 'oomp2',
          doc='[D03, M3] Regularized RI-MP2 for RHF, high-spin ROHF and UHF with relaxed '
              'densities, dipoles and analytic gradients for fixed and optimized orbitals.')
+register('mp2_spatial_raman', 'mp2_spatial_raman',
+         doc='[D04, I13, J01] Differentiate static MP2 field-induced populations on fixed and moving planes.')
+register('mp2_density_motion', 'mp2_density_motion',
+         doc='[D04, I11, I13, J01] Project relaxed MP2 nuclear and static electric density derivatives through third field order.')
+register('mp2_hyper_raman', 'mp2_hyper_raman',
+         doc='[D04, I12, I13] Compute analytic static MP2 fourth derivatives and polarized hyper-Raman spectra.')
+register('mp2_raman', 'mp2_raman',
+         doc='[D04, I12, I13] Compute static Raman spectra and the electric first hyperpolarizability at MP2.')
+register('mp2_vcd', 'mp2_vcd',
+         doc='[D04, I13] Compute analytic conventional MP2 IR and VCD spectra.')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
@@ -812,6 +908,8 @@ register('cas_pcm', 'cas_pcm',
 register('magnetizability', 'magnetizability',
          doc='[I04, I06] Orbital magnetizability in vacuum or C-PCM with optional scalar '
              'ECP paths. All-electron spin-rotation and rotational g in vacuum or C-PCM.')
+register('pnmr_relaxation', 'pnmr_relaxation',
+         doc='[I01, I02, I10] Compute nuclear relaxation from paramagnetic fluctuations and diffusion.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')
@@ -842,6 +940,13 @@ register('population', 'population',
              'and Mayer bond orders/valences (population.lowdin_pop, '
              'lowdin_bond_order, mayer, analyze) and per-UNO compositions '
              '(uno_populations)')
+
+register('frontier', 'frontier',
+         doc='[J01] Resolve frontier orbitals by atom and angular momentum in shared or separate spin spaces.')
+register('resp', 'resp',
+         doc='[J01] Fit restrained electrostatic charges with quadratic or hyperbolic penalties.')
+register('chelpg', 'chelpg',
+         doc='[J01] Fit CHELPG charges from streamed electrostatic potentials with exact constraints.')
 
 register('stockholder', 'stockholder',
          doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
@@ -1025,6 +1130,8 @@ register('tda_response', 'tda_response',
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')
+register('mossbauer_dynamics', 'mossbauer_dynamics',
+         doc='[I08, I10] Propagate iron nuclear coherences through stochastic changes in hyperfine fields.')
 register('mossbauer', 'mossbauer',
          doc='[I08, M3/M6] Calibrated 57Fe isomer shifts, quadrupole splitting '
              'and hyperfine spectra with Cartesian and mode derivatives, '
@@ -1034,6 +1141,12 @@ register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
              'electric dipole and quadrupole transitions')
 
+register('eda_channels', 'eda_channels',
+         doc='[J03] Resolve NOCV subspaces into signed fragment population changes and residuals.')
+register('eda_boundary_motion', 'eda_boundary_motion',
+         doc='[J03, I13] Follow equal-density fragment boundaries under nuclear motion.')
+register('eda_displacement', 'eda_displacement',
+         doc='[J01, J03] Integrate Gaussian densities over oriented planes and half-spaces.')
 register('adld', 'adld',
          doc='[J04/F04, M3] LED dispersion interaction densities, atom and '
              'fragment dispersion energies from LED, HFLD, VV10 and D3/D4')

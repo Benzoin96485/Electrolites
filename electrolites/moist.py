@@ -6,6 +6,7 @@ SS(V)PE, DPCM, LPB (ionic solution), NLE (nonlocal) and SLIC (nonlinear).
 ``gsolv`` computes a solvation free energy from a gas-phase and a solution run.
 Equations: ``docs/M3_MOIST.md``.
 """
+from collections.abc import Mapping
 from copy import copy
 
 import numpy as np
@@ -15,7 +16,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent import _attach_solvent, pcm
 from scipy import constants, linalg, special
 
-from . import drop, nonelectrostatic
+from . import drop, moist_lpb, moist_nle, moist_slic, nonelectrostatic
 from ._population import host
 from .pressure import _first, _missing, gaussian_shells
 
@@ -47,12 +48,15 @@ def _special(xp):
     return cupyx.scipy.special
 
 
-def _kernel(xp, r, x, kappa):
+def _kernel(xp, r, x, kappa, *, screening=False):
     """Interaction k(r) of two Gaussian charges with combined exponent x**2.
 
     1/r for kappa = 0, else exp(-kappa r)/r. Returns k, k', k'', dk/dx, dk'/dx.
+    With screening=True return dk/dkappa and dk'/dkappa instead.
     """
     sp = _special(xp)
+    if screening and not kappa:
+        return -xp.ones_like(r), xp.zeros_like(r)
     gauss = 2./np.sqrt(np.pi)*xp.exp(-(x*r)**2)
     if not kappa:
         k = sp.erf(x*r)/r
@@ -68,6 +72,10 @@ def _kernel(xp, r, x, kappa):
     k = (t1-t2)/r
     k1 = (x*gauss-kappa*(t1+t2)-k)/r
     k, k1, k2 = _close(xp, r, x, kappa, (k, k1, kappa**2*k-2.*x*x*(x*gauss)-2.*k1/r))
+    if screening:
+        # Derivatives of k and k' with respect to the inverse Debye length.
+        c = .5*kappa/x**2
+        return c*k-(t1+t2), c*k1+kappa*r*k
     c = .5*kappa**2/x**3
     return k, k1, k2, gauss-c*k, -2.*x*x*r*gauss-c*k1
 
@@ -187,6 +195,27 @@ def _operator_adjoint(xp, surface, single, double, kappa=0., *, matrix_free=Fals
         exponent += ws*_self_yukawa(xp, xi, kappa)[1]
     return {'coords': coords, 'normals': normals, 'exponent': exponent,
             'switch': -ws*c*xi/f**2, 'curvature': -.5*wd*c*xi}
+
+
+def _screening_derivative(xp, surface, single, double, kappa, *, matrix_free=False):
+    """Contract one adjoint pair per screened layer in surface row blocks."""
+    left, trace = single
+    dual, chi = double
+    if kappa == 0.:
+        # d(exp(-kr)/r)/dk = -1, including all normalized Gaussian self terms.
+        return -float(left.sum()*trace.sum())
+    normal = surface['norm_vec']
+    target = surface['area']*chi
+    value = 0.
+    for b in _rows(len(trace), matrix_free=matrix_free):
+        d, r, x, diagonal = _pairs(xp, surface, b)
+        # Use the coincident Gaussian limit on the diagonal. The switching
+        # and mean-curvature self terms are independent of kappa.
+        r[diagonal] = 1.e-30
+        dy, dr = _kernel(xp, r, x, kappa, screening=True)
+        dw = -dr*xp.einsum('ijx,jx->ij', d, normal)/r
+        value = value+left[b] @ (dy @ trace)+dual[b] @ (dw @ target)
+    return float(value)
 
 
 def _lu(xp, a):
@@ -429,39 +458,33 @@ class _Interface(_Normal):
     def _jacobian(self, diag, mult):
         return self.xp.diag(diag)-mult[:, None]*self.t
 
-    def _linear(self, q, vn):
-        """Field, h', h'', and derivatives of the residual, and the residual."""
+    def _state(self, q, vn):
+        """Field, switching function and residual at one charge vector."""
         a, b, g, mu = self.shape
         e = -(vn+self.t @ q)
         t = self.xp.tanh(b*e-g)
-        h, h1 = a*t+mu, a*b*(1.-t*t)
+        h = a*t+mu
+        residual = 2.*TWO_PI*q*(1.-self.f*h)+self.f*e*self.area
+        return e, t, h, residual
+
+    def _linear(self, q, vn, state=None):
+        """Field, h', h'', and derivatives of the residual, and the residual."""
+        e, t, h, residual = self._state(q, vn) if state is None else state
+        a, b, _, _ = self.shape
+        h1 = a*b*(1.-t*t)
         c = self.f*self.area-2.*TWO_PI*q*self.f*h1
         jac = self._jacobian(2.*TWO_PI*(1.-self.f*h), c)
-        return e, h1, -2.*b*t*h1, c, jac, 2.*TWO_PI*q*(1.-self.f*h)+self.f*e*self.area
+        return e, h1, -2.*b*t*h1, c, jac, residual
 
     def charges(self, v, vn):
-        for guess in (self.q, None):
-            q = self.xp.zeros_like(vn) if guess is None else guess
-            for _ in range(60):
-                *_, jac, res = self._linear(q, vn)
-                step = self._factor(jac)(-res)
-                size, scale = self._size(res), 1.
-                while scale > 1e-3 and self._size(self._linear(q+scale*step, vn)[-1]) \
-                        > size*(1.-1e-4*scale)+1e-13:
-                    scale *= .5
-                q = q+scale*step
-                if float(abs(step).max()) < 1e-13:
-                    self.q = q
-                    return q
-        raise RuntimeError('the SLIC equations did not converge; use a smooth cavity')
-
-    def _size(self, res):
-        return float(self.xp.linalg.norm(res/self.area**.5))
+        return moist_slic._solve(self, vn)
 
     def dipoles(self, v, vn, q=None):
         q = self.charges(v, vn) if q is None else q
-        _, _, _, c, jac, _ = self._linear(q, vn)
-        return .5*c*self._factor(jac)(v, 1)
+        _, _, _, c, jac, residual = self._linear(q, vn)
+        adjoint = self._factor(jac)(.5*v, 1)
+        self.residual_energy = -float(adjoint @ residual)
+        return c*adjoint
 
     def response(self, v, vn, v1, vn1):
         q = self.charges(v, vn)
@@ -483,7 +506,8 @@ class _Interface(_Normal):
 # ---- solvent object -----------------------------------------------------------
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
-    _new = {'blend', 'cfc', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
+    _new = {'refractive_index', 'ionic_strength', 'temperature', 'newton_tol', 'newton_maxiter',
+            'blend', 'cfc', 'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic',
             'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'width_table', 'switch_cutoff',
             'nle_source', 'solver', 'storage',
@@ -496,7 +520,9 @@ class _Continuum:
              width_table='jcp2005', switch_cutoff=None, nle_source=None, solver='dense',
              storage='dense', solver_tol=1.e-11, solver_maxiter=1000, solver_restart=100,
              solver_block_size=64, wleb_prune=None, drop_tolerance=None,
-             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None):
+             esp=None, ri_auxbasis=None, cut_f=None, cut_a=None, cfc=None,
+             newton_tol=None, newton_maxiter=None, ionic_strength=None, temperature=None,
+             refractive_index=None):
         from . import _moist_krylov
         self.solver, self.storage = _moist_krylov.validate(
             solver, storage, solver_tol, solver_restart, solver_maxiter, solver_block_size)
@@ -510,18 +536,18 @@ class _Continuum:
             raise ValueError('the dielectric constant must be at least 1')
         if np.isinf(eps) and method in ('LPB', 'NLE', 'SLIC'):
             raise ValueError(f'{method} needs a finite dielectric constant')
-        if (kappa is None) == (method == 'LPB'):
-            raise ValueError('kappa (1/bohr) belongs to LPB and is required there')
-        if kappa is not None and not 0. <= kappa < np.inf:
-            raise ValueError('kappa must be finite and non-negative')
-        if any((x is None) == (method == 'NLE') for x in (eps_inf, correlation_length)):
-            raise ValueError('eps_inf and correlation_length (bohr) belong to NLE and are '
-                             'required there')
-        if method == 'NLE' and not (1. <= eps_inf <= eps and 0. < correlation_length < np.inf):
-            raise ValueError('NLE needs 1 <= eps_inf <= eps and a positive correlation length')
+        kappa, self.ionic_strength, self.temperature = moist_lpb._settings(
+            method, eps, kappa, ionic_strength, temperature)
+        eps_inf, self.refractive_index, correlation_length = moist_nle._settings(
+            method, eps, eps_inf, refractive_index, correlation_length)
         if nle_source is not None and (method != 'NLE' or nle_source not in ('potential', 'mixed')):
             raise ValueError("nle_source='potential' or 'mixed' belongs to NLE")
         self.nle_source = 'potential' if nle_source is None and method == 'NLE' else nle_source
+        self.newton_tol, self.newton_maxiter = moist_slic._settings(
+            method, newton_tol, newton_maxiter)
+        if slic is not None and not isinstance(slic, Mapping):
+            raise ValueError('slic must be a mapping of the interface parameters')
+        self._slic_mu_given = slic is not None and 'mu' in slic
         if (slic is None) == (method == 'SLIC'):
             raise ValueError("slic = {'alpha', 'beta', 'gamma'[, 'mu']} belongs to SLIC and "
                              'is required there')
@@ -571,7 +597,9 @@ class _Continuum:
                 raise ValueError('explicit widths and cutoffs require ISWIG and per-atom radii')
             from ._cpcm_widths import scale
             scale(width_table, gen_grid.LEBEDEV_ORDER[lebedev_order], switch_cutoff)
-        self.cut_f, self.cut_a = drop._iswig_cutoffs(cut_f, cut_a, method=cavity, radii=radii)
+        drop._named_radii(self.mol, radii_table, cavity, vdw_scale, r_probe)
+        self.cut_f, self.cut_a = drop._iswig_cutoffs(
+            cut_f, cut_a, method=cavity, radii=radii, table=radii_table)
         drop._pruning(wleb_prune, drop_tolerance, scheme, cavity)
         self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
         self.width_table, self.switch_cutoff = width_table, switch_cutoff
@@ -586,13 +614,25 @@ class _Continuum:
 
     def settings(self):
         """Keyword arguments that reproduce this solvent."""
-        return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
+        options = dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend', 'cfc',
             'point_potential', 'esp', 'ri_auxbasis', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
             'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'width_table', 'switch_cutoff',
             'wleb_prune', 'drop_tolerance', 'cut_f', 'cut_a', 'nle_source', 'solver', 'storage',
             'solver_tol', 'solver_maxiter',
-            'solver_restart', 'solver_block_size')})
+            'solver_restart', 'solver_block_size', 'newton_tol', 'newton_maxiter',
+            'ionic_strength', 'temperature', 'refractive_index')})
+        if self.refractive_index is not None:
+            options['eps_inf'] = None
+        if self.ionic_strength is not None:
+            # Retain the input variables so epsilon and temperature changes
+            # recompute the screening length rather than freeze its old value.
+            options['kappa'] = None
+        if self.slic is not None:
+            options['slic'] = self.slic.copy()
+            if not self._slic_mu_given:
+                del options['slic']['mu']
+        return options
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -638,7 +678,10 @@ class _Continuum:
         if self.method == 'DPCM':
             return construct(_Field, dielectric)
         if self.method == 'SLIC':
-            return construct(_Interface, conductor, **self.slic)
+            obj = construct(_Interface, conductor, **self.slic)
+            obj.newton_tol, obj.newton_maxiter = self.newton_tol, self.newton_maxiter
+            obj.newton_info = self.solver_info['newton'] = dict(solves=0, iterations=0)
+            return obj
         if self.method == 'LPB':
             return construct(_Layers, self.kappa, 0., 1./eps)
         if self.method == 'NLE':
@@ -693,13 +736,21 @@ class _Continuum:
         return self
 
     # ---- solute potential ---------------------------------------------------
+    def _fresh(self, mf):
+        """Independent solvent at the current solute geometry for response."""
+        return type(self)(mf.mol, **self.settings())
+
+    def _core_charges(self):
+        """Effective nuclear charges consistent with the electronic AO density."""
+        return self.mol.atom_charges().astype(float)
+
     def _nuclear(self, charge=None, dipole=None):
         """Potential of the nuclei and its gradient at the points.
 
         With charges and dipole vectors on the points: derivatives of their
         energy for the atoms, the points and the Gaussian exponents.
         """
-        x, z = self.mol.atom_coords(), self.mol.atom_charges().astype(float)
+        x, z = self.mol.atom_coords(), self._core_charges()
         d = self._host['grid_coords'][:, None]-x
         r = np.linalg.norm(d, axis=2)
         xi = np.repeat(np.sqrt(self._exponent)[:, None], len(x), axis=1)
@@ -809,6 +860,8 @@ class _Continuum:
             q, mu = self.model.weights(v, vn, full)
             m = mu[None]
             e = .5*float(v @ full)+self.phi_static*self.mol.charge
+            if self.method == 'SLIC' and self.solver == 'iterative':
+                e += self.model.residual_energy
         self._intermediates.update(q_sym=q, v_grids=v)
         return e, self._fock(q[None], m)[0]
 
@@ -1018,6 +1071,18 @@ def _gpu_class():
     return GPUContinuum
 
 
+def _separate_geometry(source, target):
+    # reset(mol) mutates these helpers in place. A shared fit or grid
+    # would evaluate the gas Hessian at the solution's coordinates.
+    if source is not target:
+        for key in ('with_solvent', 'with_pressure', 'with_df', 'grids', 'nlcgrids',
+                    'cphf_grids', '_numint'):
+            helper = getattr(source, key, None)
+            if helper is not None and getattr(target, key, None) is helper:
+                setattr(target, key, copy(helper))
+    return target
+
+
 def _mixin(base):
     """SCF mixin on top of the solvent mixin of PySCF or GPU4PySCF."""
     if base in _CACHE:
@@ -1028,13 +1093,7 @@ def _mixin(base):
         def as_scanner(self):
             # PySCF scanners shallow-copy the SCF attributes. Resetting a
             # shared solvent would move the parent's surface and CDS too.
-            scanner = super().as_scanner()
-            if scanner is not self and scanner.with_solvent is self.with_solvent:
-                scanner.with_solvent = copy(self.with_solvent)
-            if (scanner is not self and getattr(self, 'only_dfj', False)
-                    and scanner.with_df is self.with_df):
-                scanner.with_df = copy(self.with_df)
-            return scanner
+            return _separate_geometry(self, super().as_scanner())
 
         def undo_solvent(self):
             name = self.with_solvent.__class__.__name__
@@ -1102,14 +1161,24 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     method : 'C-PCM', 'COSMO', 'IEF-PCM', 'SS(V)PE', 'DPCM', 'DPCM-ORIGINAL',
              'LPB', 'NLE', 'SLIC'.
     eps : static dielectric constant.
-    kappa : LPB, inverse Debye length (1/bohr), see ``debye_kappa``.
+    kappa : LPB inverse Debye length (1/bohr). An explicit value takes
+        precedence over ionic_strength and temperature, including kappa=0.
+    ionic_strength, temperature : LPB ionic strength (mol/L) and solvent
+        temperature (K, default 298.15). Without kappa, ionic_strength is
+        required. See ``debye_kappa`` and ``moist_lpb.parameter_derivatives``.
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
+    refractive_index : for NLE the optical dielectric constant defaults to
+        the square of this index. An explicit eps_inf takes precedence.
+        See ``moist_nle.parameter_derivatives`` for material derivatives.
     nle_source : NLE, 'potential' (default) reconstructs the normal trace
         from the potential. 'mixed' uses the supplied normal derivative
         on the difference of Yukawa and Laplace single layers and solves
         the discrete three-field equations for the reaction traces.
     slic, phi_static : SLIC, dictionary of alpha, beta, gamma[, mu] with the field
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
+    newton_tol, newton_maxiter : SLIC relative charge-density residual
+        and maximum Newton steps (1e-10 and 50). The nonlinear solve has
+        its own statistics in ``solver_info['newton']``.
     cavity : 'DROP' (default), 'CFC-DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'.
     cfc : optional mapping of a1, a2, c or a triple for CFC-DROP. Defaults
         to (-15, -9, 5), with scheme='ORCA7' and wleb_prune=2.
@@ -1134,7 +1203,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
         see ``drop.SCHEMES``.
     lebedev_order (29, 302 points), vdw_scale (1.2), r_probe (Angstrom),
-    radii_table (bohr, by nuclear charge) : as in PySCF's PCM.
+    radii_table : a table (bohr, by nuclear charge) as in PySCF's PCM,
+        or a moist_radii.RadiiSet with fixed per-atom overrides. A RadiiSet
+        also selects MOIST's iSwiG screening when no cutoff was specified.
     radii : geometry-dependent radii instead of the table,
         a function of the molecule that returns the radii of the atoms (bohr) and a
         function from dE/dR to the nuclear gradient.
@@ -1181,16 +1252,32 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
                          'Continuum'+mf.__class__.__name__)
 
 
-def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
+def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, thermal=False, **settings):
     """Solvation free energy E(solution)-E(gas) from a gas-phase and a solution run.
 
     mf : gas-phase SCF object. method, eps and settings: as in ``attach``. With
     optimize=True the geometry is relaxed in both phases with geomeTRIC.
     Returns a dictionary (hartree): the energies, the model energy with its
-    nonelectrostatic part, the
-    polarization of the solute, the relaxation of its geometry, and both SCF
-    objects. Thermal contributions are not included.
+    nonelectrostatic part, the polarization of the solute, the relaxation of
+    its geometry, and both SCF objects. dgsolv always denotes the electronic
+    difference. Set thermal=True with optimize=True to compute both Hessians
+    and add dgsolv_T in the same ideal-gas standard state. A dictionary of
+    moist_thermo.kernel options also enables this calculation, for example
+    thermal={'temperature': [250., 298.15], 'quasi_rrho': False}. The top-level
+    thermal and dgsolv_T correspond to the first (T, P) state. See
+    thermochemistry['states'] for the full grid and all corrections.
     """
+    if thermal is not False:
+        if thermal is True:
+            thermal = {}
+        if not isinstance(thermal, dict):
+            raise ValueError('thermal must be a boolean or a dictionary of thermochemistry options')
+        if not optimize:
+            raise ValueError('thermal GSOLV requires optimize=True')
+        from . import moist_thermo
+        moist_thermo._mass(mf.mol, thermal.get('mass'))
+        moist_thermo._options(**{k: v for k, v in thermal.items() if k != 'mass'})
+
     def run(m, dm0=None):
         m.kernel(dm0)
         if not m.converged:
@@ -1199,17 +1286,17 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
 
     def relax(m):
         from pyscf.geomopt.geometric_solver import kernel
-        done, mol = kernel(m)
+        method = m
+        if thermal is not False and hasattr(m, 'xc'):
+            method = m.nuc_grad_method().as_scanner()
+            method.grid_response = True
+        done, mol = kernel(method)
         if not done:
             raise RuntimeError('geometry not converged')
         return run(m.reset(mol))
 
     def clone(m):
-        obj = m.copy()
-        if getattr(m, 'only_dfj', False):
-            # Geometry relaxation resets the auxiliary basis with the molecule.
-            obj.with_df = copy(m.with_df)
-        return obj
+        return _separate_geometry(m, m.copy())
 
     solution = attach(clone(mf), method, eps, **settings)
     gas = run(clone(mf))
@@ -1225,8 +1312,14 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
         relaxation = float(moved.e_tot-gas.e_tot)
     model = float(solution.scf_summary['e_solvent'])
     total = float(solution.e_tot-gas.e_tot)
-    return {'e_gas': float(gas.e_tot), 'e_solution': float(solution.e_tot), 'dgsolv': total,
-            'model': model, 'nonelectrostatic': solution.with_solvent._terms()['energy'],
-            'polarization': total-model-relaxation, 'relaxation': relaxation,
-            'dgsolv_kcal': total*nist.HARTREE2J*constants.N_A/4184.,
-            'gas': gas, 'solution': solution}
+    out = dict(e_gas=float(gas.e_tot), e_solution=float(solution.e_tot), dgsolv=total,
+               model=model, nonelectrostatic=solution.with_solvent._terms()['energy'],
+               polarization=total-model-relaxation, relaxation=relaxation,
+               dgsolv_kcal=total*nist.HARTREE2J*constants.N_A/4184., gas=gas, solution=solution)
+    if thermal is not False:
+        report = moist_thermo.kernel(gas, solution, **thermal)
+        out['thermochemistry'] = report
+        for key in ('temperature', 'pressure', 'thermal', 'g_gas', 'g_solution',
+                    'dgsolv_T', 'dgsolv_T_kcal'):
+            out[key] = report[key]
+    return out

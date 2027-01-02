@@ -82,20 +82,26 @@ def nonlinear(mf, interface, dm, first):
     return value
 
 
-def gradient(mf, interface, dm, first, second):
+def gradient(mf, interface, dm, first, second, *, freeze_solvent=False):
     """D² of the fixed-density medium gradient along the density path."""
     solvent, load = mf.with_solvent, getattr(mf, 'with_pressure', None)
-    if interface is None:
+    # A clamped field response with an equilibrated geometry reference
+    # contributes only Dg[second] for solvent. The load still follows.
+    if solvent is None:
+        out = np.zeros((len(first), mf.mol.natm, 3))
+    elif interface is None:
         # For every linear solvent the fixed-density gradient is exactly
         # quadratic in P. Polarization identities isolate its two variations.
-        base = solvent.grad(dm)
-        out = np.array([.5*(solvent.grad(dm+y)-solvent.grad(dm-y))
-                        +solvent.grad(dm+x)+solvent.grad(dm-x)-2.*base
-                        for x, y in zip(first, second)])
+        out = np.array([.5*(solvent.grad(dm+y)-solvent.grad(dm-y)) for y in second])
+        if not freeze_solvent:
+            base = solvent.grad(dm)
+            for i, x in enumerate(first):
+                out[i] += solvent.grad(dm+x)+solvent.grad(dm-x)-2.*base
     else:
-        path = _interface_path(solvent, interface, first, second)
+        variation = array_module(first).zeros_like(first) if freeze_solvent else first
+        path = _interface_path(solvent, interface, variation, second)
         out = np.array([_slic_gradient(solvent, dm, x, y, path, i)
-                        for i, (x, y) in enumerate(zip(first, second))])
+                        for i, (x, y) in enumerate(zip(variation, second))])
     if load is not None and load.gostshyp:
         eg, ef, area = _pressure_path(load, dm, first, second)
 

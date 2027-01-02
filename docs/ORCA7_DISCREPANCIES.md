@@ -3085,7 +3085,15 @@ set. It is documented separately from the six fixture checks.
   transformations also have a Jacobian convention.
 * [VCD intensities](M3_VCD.md) show an empirical scale ratio of
   0.9938223 on 21 RHF lines. Its cause remains open. No such factor is
-  applied to the physical results.
+  applied to the physical results. The [additional 101 lines](M3_VCD_RESPONSE.md)
+  preserve all signs, including changes of kinetic-energy model. The raw
+  maximum normalized strength difference with a common Hessian is 0.625%
+  or less. Check which tau model the program actually prints. ORCA 7.0.0
+  defaulted to the ad-hoc model in these VCD jobs and gave the same six
+  TPSS peroxide lines with explicit GI. On the radical cation, asking for
+  Dobson changed the 949.825 cm⁻¹ strength from −915.31 to −1023.18.
+  The same report gives the grid sweep, including two unsupported angular
+  orders which stopped at startup with exit status zero.
 
 ## ASA executable controls
 
@@ -5304,3 +5312,293 @@ Even two isotropic doublets at 0.5 K and 0.05 T give 0.149064,
 feedback reproduces the converged data numerically. Electrolites keeps
 the physical tensor fixed. [Two stronger couplings](M3_ANISO_WEISS.md#strong-coupling-and-convergence)
 also exhibit iteration warnings with exit 0 and the success marker.
+
+## MP2 numerical frequencies and the scope of AnFreq
+
+For H₂O₂ with cc-pVDZ, the largest difference from the analytic MP2
+frequency drops from 2.115 to 0.00393 cm⁻¹ on tightening the SCF and
+relaxed-density convergence and decreasing the central step eightfold.
+The [one-variable controls and convergence history](M3_MP2_VCD.md#orca-700-scope-and-sensitivity)
+support numerical error. The MP2 AnFreq requests with and without VCD
+both exit 25 in 7.0.0. The RHF VCD control succeeds. Only the nuclear
+and electric parts were compared against conventional MP2 in ORCA.
+
+## MP2 polarizability and the Raman keyword
+
+In 7.0.0 three conventional frozen-core MP2 polarizability requests on
+H₂O return status zero after an explicit error in MP2 response. One
+also writes `calc.engrad`. All lack the normal termination marker and
+relaxed polarizability. The frozen-core limitation is [documented](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/electric.html).
+A process status or an existing gradient file alone cannot validate the job.
+
+A separate all-electron test requests `NumFreq Raman` with explicit
+`%elprop Polar true`. On water and peroxide, at each of two displacements,
+ORCA first warns that it is disabling analytical frequencies. It then
+rejects an analytical MP2 third derivative, recommends `NumFreq` and
+exits 25. Reversing the two keywords on water also fails. An RHF control
+succeeds. Removing just `Raman` from the four input files retains the
+numerical Hessian, polarizability derivatives and full Raman spectrum.
+The [reconstruction and step checks](M3_MP2_RAMAN.md#orca-700) support
+the resulting spectra. The discrepancy concerns the selection of the
+calculation and failure signaling for those inputs.
+
+## FeCl₄⁻ UHF populations and two sources of a 2×10⁻⁶ e discrepancy
+
+The [stationarity controls](M1_POPULATION_NTO_FOD.md#separating-a-convergence-effect-from-printed-precision)
+repeat the old 6.1.1 HF comparison with 7.0.0. At the same VeryTightSCF
+setting the printed Fe Mulliken charge of 1.108998 e rounds up from
+1.108997839661 e. Comparing against an independently stationary charge of
+1.108995945128 e, the 2×10⁻⁶ e test fails only on the six-decimal value.
+ExtremeSCF reduces the native orbital gradient from 2.92×10⁻⁶ to
+9.98×10⁻¹⁰ and gives 1.108995958000 e. CuCl₂ is a control for the same
+protocol. This supports a combination of SCF stopping and output rounding.
+The AO population formula remains unchanged.
+
+## CHELPG exclusions and dipole constraints
+
+The [population manual, section 5.1.8](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/population.html)
+notes the limited BW radii. With a He spectator and a single-primitive
+basis on each site, the 100 probes from K to Og all gave precisely the
+same 58,492 grid indices as excluding He alone. A point 0.10731827 Å
+from the second center was accepted in each case. This bounds any
+effective second radius from above for this test. It cannot distinguish a
+very small radius from no exclusion. [The probes](../benchmarks/chelpg_radii.py)
+cover both options and all 118 elements. The default `COSMO` selection
+agreed with the CPCM radius table, including sites at which the MOIST
+COSMO radii differ.
+
+A separate check uses only `calc.property.txt` from the [molecular
+inputs](../benchmarks/chelpg_orca.py). With `Dipole true`, multiply the full
+precision CHELPG charges by the printed Cartesian coordinates in bohr
+and subtract the SCF total dipole. For neutral molecules the dipole is
+origin independent up to the small charge-sum errors shown here.
+
+| Input | Sum of native charges (e) | Largest native moment residual (au) |
+|---|---:|---:|
+| water-dip | −1.67e−16 | 1.75e−13 |
+| oh-dip | 5.70e−10 | 1.15e−7 |
+| hi-dip | −2.31e−8 | 5.21e−8 |
+| nacl-dip | 1.54e−8 | 3.37e−8 |
+
+For OH, 1.15e−7 divided by the 0.97 Å z separation in bohr corresponds
+to about 6.3e−8 e. This accounts for the scale of the largest charge
+difference with a nullspace fit at a matched electronic state.
+The native linear molecule equations are redundant. These observations
+do not identify a particular solver or internal tolerance. A different
+effect on OH without dipole constraints is traced to degenerate π
+occupations in the [state comparison](M3_CHELPG.md).
+
+### LiF dipole constraints
+
+In ORCA 7.0.0, an identical neutral LiF bond can either give charges
+or terminate in LEANSCF with `Error in LINEQ_Gauss_Jordan` (exit 6).
+One failing [RESP](M3_RESP.md) input is
+
+```text
+! RHF def2-SVP ExtremeSCF NoRI NoCOSX NoSym NoAutoStart RESP
+%chelpg dipole True resppenalty quadratic end
+*xyz 0 1
+Li 0 0 0
+F 0.1 0.17 1.543
+*
+```
+
+[Generator and checker](../benchmarks/resp_linear.py) and
+[extracted records](../benchmarks/data/resp_linear.json) cover four
+orientations and translations of zero or (0.371, −0.52, 0.314) Å. Let
+L be the norm of the vector in the input. The other three bond vectors
+are L times (0,0,1), (3/5,0,4/5) and (1,−2,2)/3. Two independent runs
+of the 48 inputs gave identical extracted records. Every SCF converged,
+the energy span was 4.13 × 10⁻¹³ Eh or less and the potential files exist.
+
+| Method | No dipole constraint | With dipole constraint | Failed orientations with constraint |
+|---|---:|---:|---|
+| CHELPG | 8/8 | 6/8 | Both oblique placements |
+| Quadratic RESP | 8/8 | 5/8 | Both placements of the input vector and the unshifted oblique |
+| Hyperbolic RESP | 8/8 | 5/8 | Both placements of the input vector and the unshifted oblique |
+
+The charge and three moment rows have rank two for two distinct sites.
+For `R = R_F − R_Li` in bohr, neutrality gives `μ = −q_Li R`. The
+independent SCF moment yields `q_Li = −R·μ/(R·R) = 0.831253291079 e`.
+There is no remaining fitting freedom. All 16 successful constrained jobs
+agree within 1.53 × 10⁻⁸ e. A change in cubic grid sampling therefore
+cannot explain the failed constrained solves. The pattern is consistent
+with sensitivity to redundant equations. The exact internal pivot or
+threshold is unknown. The nullspace solve checks consistency before
+dropping dependent directions.
+
+## Native GFN gradients in a uniform electric field
+
+In ORCA 7.0.0, native GFN1 and GFN2 energies and dipoles respond to the
+specified field. At a fixed field origin the printed `EnGrad` vectors do
+not differentiate those energies. These tests use the native driver.
+The external xTB interface rejects the field on the same water controls.
+
+For each row below we displaced the first atom by ±0.0008 and ±0.0016 bohr
+along $y$, held $F_y$ and the origin fixed and differentiated four native
+free energies. All columns after the field are $y$ gradients in Eh/bohr.
+
+| Molecule and calculation | $F_y$ (au) | Native energy differences | Native `EnGrad` | Library | Explicit field term omitted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H₂O, GFN1 | .001 | −.0050044910 | −.0062604206 | −.0050044909 | −.0062604206 |
+| H₂O, GFN2 | .001 | −.0046580444 | −.0058056350 | −.0046580444 | −.0058056349 |
+| H₂O, GFN2/ALPB | .001 | −.0013250793 | −.0025985232 | −.0013251308 | −.0025985232 |
+| HCOO⁻, GFN2/CPCM | .001 | −.0296046752 | −.0310997610 | −.0296046757 | −.0310997624 |
+
+The [archived data](../benchmarks/data/gfn_electric_orca7.json) also
+cover a second mixer, NH₄⁺/IEFPCM, OH/SLIC and hot spin-polarized FeCl₂.
+Across eight independent scans the largest library error is 5.16×10⁻⁸.
+The native gradient differs from the energy derivative by 0.000214 to
+0.001496. The fixed-origin translation law supplies a second test. With
+charge $Q$, translating the molecule by $a$ changes its energy by
+$-Q F\cdot a$. All 52 charged controls give zero net native gradient to
+1.1×10⁻¹². The library gives $-Q F$ within 8×10⁻¹⁶.
+
+### Separating the explicit term
+
+Keep the field-polarized density $D$ and energy-weighted density $W$,
+including the Pulay contribution $-W:S'$. The explicit field contribution
+to the gradient on atom $A$ is
+
+$$
+g_A^{\rm ext} =
+  \sum_j F_j D : \partial_A\big[r_j+(c_j-o_j)S\big] - Z_A^{\rm val} F .
+$$
+
+Here $r$ uses the local AO integral origin $c$, $o$ is the requested
+field origin and the derivative moves both AO centers at fixed $c$.
+$Z_A^{\rm val}$ is the shell reference population summed over the atom.
+The shift multiplying the overlap is essential even when the field is
+constant. Re-evaluating the rest of the Lagrangian with the field
+operator removed at the **same** $D,W$ agrees with direct subtraction
+to 3.1×10⁻¹⁶.
+
+[The diagnostic](../benchmarks/gfn_field_forces.py) uses 43 series,
+three axes and four field steps, plus four origin repeats. For each of
+the 520 calculations take the largest absolute Cartesian difference
+from native `EnGrad`. These are the ranges in Eh/bohr.
+
+| Comparison | Minimum | Maximum |
+| --- | ---: | ---: |
+| Full derivative | 4.42×10⁻⁵ | 3.65×10⁻³ |
+| Self-consistent zero-field derivative | 7.06×10⁻⁶ | 6.65×10⁻³ |
+| Remove just $-q_A F$ with the net atomic charges | 4.71×10⁻⁶ | 3.72×10⁻³ |
+| Remove $g_A^{\rm ext}$ | 8.45×10⁻¹¹ | 3.77×10⁻⁸ |
+
+This strongly supports omission of the explicit field derivative in
+the tested output. We cannot identify the responsible code in ORCA.
+The library retains the full derivative. Its subtraction is confined to
+this experiment. For three negative-$z$ CuH⁺ fields the matched stationary
+solutions have two negative curvature directions. These points test branch
+agreement only. None of the eight displaced-energy tests uses CuH⁺.
+
+Run `python -m benchmarks.gfn_field_forces --scans` for the energy
+comparisons and omit `--scans` for the complete experiment. Each line
+reports one JSON record. `--device cuda` selects the GPU. Independent
+workers may partition the series with `--shard INDEX COUNT`, starting at
+zero. [Generation instructions and a separate ALPB response
+comparison](M6_GFN_ELECTRIC.md) give the original input settings.
+
+## Native GFN quadrupole response at elevated temperature
+
+The [quadratic-field study](M6_GFN_QFIELD.md#independent-checks)
+compares direct `PolarQuadQuad` output with derivatives of the same
+native GFN2 calculation's moments and free energy. At 300 K, gas-phase
+water gives agreement within 3.50×10⁻⁷ au for the tightened direct
+tensor. At 12000 K for water and 5000 K for FeCl₂ the native tensors
+have negative diagonal entries while the independently differenced
+negative energy curvatures are positive. Maximum absolute deviations
+from the library response are 175 and 1.15×10⁵ au. Tightening the
+native response thresholds leaves this discrepancy, with printed
+residuals of 3.27×10⁻¹² and 1.04×10⁻¹¹. The energy and moment
+stencils agree with the library to 1.74×10⁻⁶ au for hot water
+and 1.14×10⁻³ au for hot FeCl₂. A small linear-solve residual
+alone cannot establish that the differentiated thermodynamic
+quantity is the same. The internal cause remains open.
+
+With `QField` present the program explicitly switches to numerical
+gradients. All eight mixed-field controls agree with analytic gradients
+to 1.0×10⁻⁷ Eh/bohr. These runs exercise a different path from the
+uniform-field `EnGrad` experiment above. Run
+`python -m benchmarks.gfn_qfield_orca` to replay the 844 records.
+
+## Geometry optimization and the final gradient
+
+For all 30 [isolated-fragment optimizations](M3_EDA_PREPARATION.md)
+with `VeryTightOpt` in ORCA 7.0.0 the coordinates and energy in the last
+`calc.engrad` refer to the final geometry. The gradient belongs to the
+preceding one. In `calc.property.txt` the last `SCF_Nuc_Gradient` has a
+geometry index one below the final `Geometry` block. Its components
+match `calc.engrad` to 1.01e−12 Eh/bohr. New `EnGrad` calculations at
+the printed final coordinates reproduce the energy to 1.06e−9 Eh.
+The gradient differences reach 2.63e−5 Eh/bohr. Fresh calculations
+at the preceding geometry differ from the file by at most 1.39e−6.
+
+For the x coordinate of the second H in `water_dimer-hf-0` the file
+gives +2.6606651e−5 Eh/bohr. The preceding geometry gives +2.6705899e−5
+at `ExtremeSCF`. The final one gives +3.47961e−7 at `VeryTightSCF`
+and +3.03456e−7 at `ExtremeSCF`. The four-point derivative of independent
+`ExtremeSCF` energies at the final geometry, with steps ±0.0008 and
+±0.0016 bohr, is +3.03026e−7 Eh/bohr. This also rules out a sign or unit
+conversion explaining the larger value.
+
+Use a new gradient calculation for the final geometry or read each
+indexed gradient with its own geometry. This check concerns the saved
+file and these converged runs. It does not establish a failure of the
+optimization criteria or of the standalone gradient.
+
+## Open-shell EDA orbital energy and spin at the endpoint
+
+The [native Fock reconstruction](M3_EDA_CHANNELS.md#spin-at-the-final-quadrature-point)
+on Mn²⁺–OH₂ and Gd³⁺–OH₂ explains the weight dependence also seen for
+[NH₂···H₂](#double-hybrid-eda-nocv). At HF the midpoint rule closes the
+interaction. Simpson and Boole must be equally exact on a linear density
+path, yet the summed components fall short by 262–1244 µEh for the metal
+examples. Changing only the beta operator at the final quadrature point
+to the exported alpha Fock predicts all eight differences within 0.0073 µEh.
+The reverse substitution leaves at least 108 µEh. The printed alpha pair
+energies stay fixed and the beta pair shifts match this model within the
+two-decimal reporting precision. The HF and B2PLYP NH₂ tests reproduce the
+opposite sign. A closed-shell Cu⁺ control suppresses the effect.
+
+This is evidence for an incorrect spin assignment in the numerical
+result. The internal cause cannot be determined from the output alone.
+Retain the printed values for comparison and use separate spin matrices
+at both endpoints. Do not fit a shift to either family of compounds.
+
+## Fixed external charges in native GFN1
+
+With the [water and two-site input](M6_GFN_POINT_CHARGES.md#native-gfn1-discrepancy),
+the ORCA 7.0.0 native GFN1 energy is −5.768690631326 Eh both
+with and without the external charges. Moving the first site along
+x gives a zero central energy difference. The corresponding gradient
+in `.pcgrad` is −0.003145210843 Eh/bohr. Independent xTB 6.8.0 with
+the same site hardness gives −5.780083882469 Eh, and its own stencil
+agrees with its gradient of −0.003920093563 Eh/bohr.
+
+Across 44 controls the explicit radial derivative with the **unperturbed**
+shell populations reproduces the changes in the native nuclear gradients
+within 5.7e−10 Eh/bohr and the site gradients within 1.5e−10 Eh/bohr.
+This includes the alternate mixer, ALPB and spin-polarized GFN1.
+The native energy and gradients cannot represent a single differentiable
+energy on this scan. This conclusion does not extend to the native GFN2
+or external-driver controls. The self-consistent implementation uses the
+same field in the variational energy, Fock matrix and gradients.
+
+## Counterpoise grids and molecular orientation
+
+The [fixed-density replays](M3_EDA_GHOST_GRID.md) on four complexes reproduce
+the native electrostatics within 0.0091 µEh. The earlier 11–16 µEh differences
+for Zn and Cu arise mainly in our ligand SCF. Keeping the full angular rule
+on the ghost center brings both below 0.057 µEh on CPU and A100.
+
+The Li tricarbonyl test gives a separate signature. With the original metal
+density held fixed, the exported ligand density changes the grid-7 cross
+energy by up to 2.115 µEh under rigid rotations. One lower Lebedev rule at
+the ghost predicts nine measurements with RMS error 0.168 µEh versus
+4.449 µEh with the nominal rule everywhere. At 4334 points on the Li ghost
+an independent three-orientation check spans only 0.000220 µEh. The data
+support an effective angular reduction at this center. They do not identify
+which internal setting accounts for it. Angular grid 8 in these tests
+produces a startup error with status zero, so a normal termination check
+is essential.

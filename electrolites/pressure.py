@@ -71,13 +71,22 @@ def gaussian_shells(coords, w):
     return out
 
 
+def _table_key(table):
+    if table is None or isinstance(table, drop.RadiiSet):
+        return table
+    return tuple(table.items()) if isinstance(table, dict) else host(table).tobytes()
+
+
 class Pressure(lib.StreamObject):
     """Pressure terms on one cavity.
 
     gostshyp, pv : pressures in GPa.
-    vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
+    vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge).
+        A moist_radii.RadiiSet supplies fixed radii and selects MOIST
+        screening on iSwiG.
     cut_f, cut_a : MOIST iSwiG thresholds on the switch or area (bohr²).
-        A positive area threshold takes priority. Omit both for PySCF.
+        A positive area threshold takes priority. Omit both for PySCF
+        when using the default or an array of radii.
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
     PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
     with optional blend and scheme. 'CFC-DROP' accepts cfc=(a1, a2, c)
@@ -124,8 +133,9 @@ class Pressure(lib.StreamObject):
         self.suppress_negative = bool(suppress_negative)
         drop._pruning(wleb_prune, drop_tolerance, scheme, surface_discretization_method)
         self.wleb_prune, self.drop_tolerance = wleb_prune, drop_tolerance
+        drop._named_radii(mol, radii_table, surface_discretization_method, vdw_scale, r_probe)
         self.cut_f, self.cut_a = drop._iswig_cutoffs(
-            cut_f, cut_a, method=surface_discretization_method)
+            cut_f, cut_a, method=surface_discretization_method, table=radii_table)
         self.blend, self.scheme, self.isovalue = blend, scheme, isovalue
         self.reset()
 
@@ -165,9 +175,7 @@ class Pressure(lib.StreamObject):
 
     def _parameters(self):
         """Static geometry, radial table and model used to build the pressure integrals."""
-        table = self.radii_table
-        if table is not None:
-            table = tuple(table.items()) if isinstance(table, dict) else np.asarray(table).tobytes()
+        table = _table_key(self.radii_table)
         blend = None if self.blend is None else tuple(self.blend)
         return (self.mol.atom_coords().tobytes(), self.gostshyp, self.pv, self.suppress_negative,
                 self.surface_discretization_method.upper(), self.lebedev_order, self.vdw_scale,
@@ -419,11 +427,15 @@ class SCFWithPressure:
         self.with_pressure = model
         self._pressure_reference = None
 
+    def as_scanner(self):
+        # PySCF shallow-copies the SCF. A moved pressure surface must
+        # stay paired with the moved solvent, leaving both originals intact.
+        from .moist import _separate_geometry
+        return _separate_geometry(self, super().as_scanner())
+
     def _pressure_settings(self):
         solvent = getattr(self, 'with_solvent', None)
-        radii = getattr(solvent, 'radii_table', None)
-        if radii is not None:
-            radii = tuple(radii.items()) if isinstance(radii, dict) else host(radii).tobytes()
+        radii = _table_key(getattr(solvent, 'radii_table', None))
         return (self.with_pressure._parameters(), str(getattr(self, 'xc', '')),
                 getattr(self, 'omega', None), getattr(solvent, 'method', None),
                 getattr(solvent, 'eps', None), getattr(solvent, 'lebedev_order', None),
@@ -644,7 +656,7 @@ def attach(mf, gostshyp=0., pv=0., **settings):
             settings[key] = shared
     if settings.get('radii_table') is not None:
         table = settings['radii_table']
-        settings['radii_table'] = table if isinstance(table, dict) else host(table)
+        settings['radii_table'] = table if isinstance(table, (dict, drop.RadiiSet)) else host(table)
     model = Pressure(mf.mol, gostshyp, pv, **settings)
     return lib.set_class(SCFWithPressure(mf, model), (SCFWithPressure, mf.__class__),
                          'Pressure'+mf.__class__.__name__)

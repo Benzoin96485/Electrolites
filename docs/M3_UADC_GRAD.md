@@ -7,6 +7,8 @@ The result includes relaxed alpha and beta AO densities, a static dipole
 and a nuclear gradient for both the state and its matched MP2 reference.
 An energy-only ADC(2) calculation suffices. For a spatial RHF reference
 see [restricted ADC gradients](M3_RADC_GRAD.md).
+For tracked core excitations, Hessians and IR intensities see
+[CVS-EE vibrations](M3_ADC_CVS_VIBRATION.md).
 The open-shell scope here follows [PySCF UADC](https://pyscf.org/user/adc.html).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes its ADC2 module for closed-shell references.
@@ -65,6 +67,8 @@ fit from UHF. Set `adc.density_fit(auxbasis="cc-pvdz-ri")` explicitly
 to choose a separate auxiliary basis on CPU.
 Use [`adc_charged.solve`](M3_ADC_CVS_IP_WINDOW.md) for selected
 IP-CVS holes on either backend, including unequal spin selections.
+Use [`adc_ee.solve`](M3_UADC_CVS_EE_WINDOW.md) for the corresponding
+neutral UHF core excitations.
 
 ## Reading the result
 
@@ -106,7 +110,10 @@ IP-CVS holes on either backend, including unequal spin selections.
   amplitudes. `uadc_grad.kernel` uses no transition moment data.
 
 Indices start at zero. Request a buffer root above the desired state
-or group. For a complete group within `degeneracy_tol=1.e-7` hartree
+or group. For a verified UHF neutral CVS window, the solver's first
+guard serves as that buffer when the independent count covers at
+least the requested tolerance. For a complete group within
+`degeneracy_tol=1.e-7` hartree
 between successive roots, set `group_degenerate=True` to differentiate
 the arithmetic mean. For example, the two degenerate IP partners of a
 closed-shell limit give $(-1/2,-1/2)$ for the mean electron change.

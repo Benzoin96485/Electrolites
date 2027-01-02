@@ -186,6 +186,17 @@ class Transitions:
             raise ArithmeticError('nonfinite or non-Hermitian SOC matrix')
         return so
 
+    def _scalar(self, ao):
+        """Three spin-independent AO operators in the unmixed state basis."""
+        xp = array_module(self._ss)
+        c = self._coeff
+        op = c.T @ xp.asarray(ao) @ c
+        k = len(self._ss)
+        mat = xp.zeros((3, len(self.labels), len(self.labels)), dtype=op.dtype)
+        mat[:, :k, :k] = _contract(op, self._ss)
+        mat[:, k:, k:] = xp.kron(_contract(op, self._tt), xp.eye(3))
+        return host(mat)
+
     def interact(self, z, *, origin=None):
         """Use supplied real antisymmetric AO integrals z[3,nao,nao].
 
@@ -193,19 +204,12 @@ class Transitions:
         the relativistic prefactor in z. origin is a point in bohr.
         """
         so = self._soc(z)
-        xp = array_module(self._ss)
-        c = self._coeff
         origin = np.zeros(3) if origin is None else np.asarray(origin)
         if origin.shape != (3,) or origin.dtype.kind not in 'fiu' or not np.isfinite(origin).all():
             raise ValueError('origin must be a finite Cartesian point in bohr')
         with self.mol.with_common_orig(origin):
             r = self.mol.intor_symmetric('int1e_r', comp=3)
-        r = c.T @ xp.asarray(r) @ c
-        k = len(self._ss)
-        mu = xp.zeros((3, len(so), len(so)))
-        mu[:, :k, :k] = -_contract(r, self._ss)
-        mu[:, k:, k:] = -xp.kron(_contract(r, self._tt), xp.eye(3))
-        mu = host(mu)
+        mu = -self._scalar(r)
         if (not np.isfinite(mu).all()
                 or not np.allclose(mu, mu.swapaxes(1, 2), rtol=0., atol=1.e-10)):
             raise ArithmeticError('nonfinite or non-Hermitian dipole matrix')

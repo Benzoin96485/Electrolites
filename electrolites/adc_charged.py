@@ -14,7 +14,7 @@ from ._adc_ion_solve import _solve
 from ._adc_lanczos import Lanczos
 from ._adc_rootwise import Rootwise
 from ._population import host
-from ._uadc_space import _core_indices
+from ._uadc_space import _active_core, _hole_pairs
 
 __all__ = ['solve', 'PoleGroup', 'Lanczos', 'Rootwise']
 
@@ -69,9 +69,7 @@ def _selection(mf, uhf, frozen, sector, ncvs, core, correlate, both):
     if sector != 'ip':
         raise ValueError('core holes require the ip sector')
     if uhf:
-        masks = tuple(~np.isin(np.arange(len(occ)), frozen[s])
-                      for s, occ in enumerate(mf.mo_occ))
-        return _core_indices(ncvs, core, mf.mo_occ, masks)
+        return _active_core(mf, frozen, ncvs, core)
     return radc_triplet._core(mf.mol.nelec[0], (frozen or (),), ncvs, core, correlate, both)
 
 
@@ -90,11 +88,7 @@ def _dimensions(mf, uhf, frozen, sector, core=None, both=True):
         i, j = main
         a, b = other
         c, d = map(len, core) if core else (i, j)
-        aa, bb, ab = c*(i-c), d*(j-d), c*(j-d)+d*(i-c)
-        if both:
-            aa += c*(c-1)//2
-            bb += d*(d-1)//2
-            ab += c*d
+        aa, ab, bb = _hole_pairs(main, core, both)
         dim = c+d+aa*a+bb*b+ab*(a+b)
     else:
         c = len(core) if core else main[0]
