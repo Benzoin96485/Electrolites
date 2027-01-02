@@ -200,6 +200,10 @@ terms in those contractions are therefore zero.
 
 ## Static solvent polarization
 
+For an additional field from the transition density, see
+[optical response and its derivative](M6_STDA_OPTICAL.md). The
+following equations describe `solvent='orbitals'`.
+
 The [SCF-only polarization option](M6_STDA.md#solvent-polarized-orbitals)
 also applies to gradients. With the same molecule as above,
 
