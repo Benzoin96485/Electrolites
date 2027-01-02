@@ -52,8 +52,10 @@ def _energy(td, state, manifold=()):
     return float(e)
 
 
-def _amplitudes(td, state, *, manifold=()):
-    mol, occ, no = _reference(td._scf)
+def _amplitudes(td, state, *, manifold=(), scalar_ecp=False):
+    mol, occ, no = _reference(td._scf, scalar_ecp=scalar_ecp)
+    if scalar_ecp and mol.has_ecp_soc():
+        raise NotImplementedError('spin-orbit ECPs require spinors')
     _check_environment(td)
     if not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)):
         raise NotImplementedError('requires a restricted singlet or triplet')

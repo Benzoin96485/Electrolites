@@ -45,12 +45,21 @@ def densities(td, state=1, *, relaxed=False):
     The transition, attachment, detachment and their difference are unchanged.
     LR-C-PCM relaxation uses the static ground-state field and
     the selected TD dielectric without evaluating any nuclear derivatives.
+    Vacuum scalar ECPs act on the explicit electrons. No nuclear ECP
+    derivatives, core restoration or spin-orbit terms are included.
     """
     if not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
+    mf = td._scf
+    scalar_ecp = mf.mol.has_ecp()
+    if scalar_ecp:
+        from .multipole import _check
+
+        _check(mf, allow_ecp=True)
+        if getattr(td, 'with_solvent', None) is not None:
+            raise NotImplementedError('ECP populations require a vacuum TD reference')
     fixed = _fixed(td, state)
     result, c, occ, keep, amplitudes, tda = fixed
-    mf = td._scf
     xp = array_module(c)
     restricted = len(c) == 1
     if relaxed:
@@ -61,7 +70,8 @@ def densities(td, state=1, *, relaxed=False):
                 _, r, solvent, _ = _td_reference.solvated_response(td, state)
             else:
                 from . import _td_response
-                r = _td_response.solve(td, state)
+                amps = _td_response._amplitudes(td, state, scalar_ecp=scalar_ecp)
+                r = _td_response.quadratic(td, amps)
             # Spin-free probes of a singlet or an M_S=0 triplet produce
             # equal alpha and beta corrections.
             z = .5*(r.difference-result['difference'].sum(axis=0))
@@ -73,7 +83,8 @@ def densities(td, state=1, *, relaxed=False):
             if getattr(mf, 'with_solvent', None) is not None:
                 bare, solvent, _ = _utd_response.prepare(td, c, occ, tda)
             correction, orbital_residual, root_residual = _utd_response.correction(
-                bare, state, c, occ, keep, amplitudes, tda, result, solvent=solvent)
+                bare, state, c, occ, keep, amplitudes, tda, result, solvent=solvent,
+                scalar_ecp=scalar_ecp)
         if solvent is not None:
             result['cpcm'] = solvent.details(td, result['transition'].sum(axis=0))
         result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
@@ -144,10 +155,10 @@ def _fixed(td, state):
     return result, c, occ, keep, amplitudes, tda
 
 
-def _real_space(mol, stack, xp, grids, level, block_size, proatoms):
+def _real_space(mol, stack, xp, grids, level, block_size, proatoms, *, scalar_ecp=False):
     from . import stockholder
-    stockholder._check_basis(mol)
-    coords, weights = stockholder._grid(mol, grids, level, xp)
+    stockholder._check_basis(mol, allow_ecp=scalar_ecp)
+    coords, weights = stockholder._grid(mol, grids, level, xp, diffuse=scalar_ecp)
     model, partition = stockholder._hirshfeld_weights(mol, xp.asarray(mol.atom_coords()),
                                                      proatoms, xp)
     eval_ao = stockholder._ao_evaluator(xp)
@@ -170,7 +181,7 @@ def _methods(methods, block_size):
 
 
 def _partitions(mol, stack, xp, methods, overlap, grids, level, block_size, proatoms,
-                root=None):
+                root=None, *, scalar_ecp=False):
     """Apply identical atomic weights to a stack of symmetric AO densities."""
     if set(methods) & {'mulliken', 'lowdin'}:
         s = xp.asarray(overlap())
@@ -189,7 +200,8 @@ def _partitions(mol, stack, xp, methods, overlap, grids, level, block_size, proa
                 root = (v*xp.sqrt(e)) @ v.T
             pops = xp.einsum('bij,ij->bi', root @ stack, root) @ by_atom
         else:
-            pops, model = _real_space(mol, stack, xp, grids, level, block_size, proatoms)
+            pops, model = _real_space(mol, stack, xp, grids, level, block_size, proatoms,
+                                      scalar_ecp=scalar_ecp)
         yield method, host(pops), model
 
 
@@ -203,6 +215,8 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
     detachment and transition are electronic populations. Their signed
     spin partners use the alpha-minus-beta convention. Only the transition
     terms change sign on reversing the phase of a TD eigenvector.
+    With a scalar ECP the charges use the effective nuclear charges.
+    Hirshfeld populations can use 'orca7' or 'valence_hf' pro-atoms.
     """
     methods = _methods(methods, block_size)
     data = densities(td, state, relaxed=relaxed)
@@ -225,7 +239,8 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
         if 'cpcm' in data:
             out['cpcm'] = data['cpcm']
     for method, pops, model in _partitions(mol, stack, xp, methods, td._scf.get_ovlp,
-                                            grids, level, block_size, proatoms):
+                                            grids, level, block_size, proatoms,
+                                            scalar_ecp=mol.has_ecp()):
         p = pops.reshape(-1, 2, mol.natm)
         n, a, d, t = p[:4].sum(axis=1)
         spin, sa, sd, st = p[:4, 0]-p[:4, 1]

@@ -123,7 +123,8 @@ def _frozen(c, energy, active, source, xp):
 
 def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
                block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6, solvent=None,
-               derivatives=False, separate_weights=False, orbital_solver=None, extra_source=None):
+               derivatives=False, separate_weights=False, orbital_solver=None, extra_source=None,
+               scalar_ecp=False):
     """Return the spin AO correction and both unpreconditioned residuals.
 
     Input amplitudes and densities have already passed the shape, reality
@@ -131,7 +132,11 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
     """
     mf = td._scf
     _td_response._check_environment(td)
-    if (mf.mol.has_ecp() or getattr(mf.mol, 'pseudo', None)
+    # At fixed geometry a scalar ECP enters only through the reference
+    # Hamiltonian. Its nuclear derivatives are outside this density path.
+    allow_ecp = (scalar_ecp and not derivatives and solvent is None
+                 and not mf.mol.has_ecp_soc())
+    if ((mf.mol.has_ecp() and not allow_ecp) or getattr(mf.mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'with_solvent', None) is not None
             or tuple(occ.sum(axis=1)) != mf.mol.nelec):
