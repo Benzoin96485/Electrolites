@@ -35,6 +35,17 @@ class UOrbitals:
     def __init__(self, base, *, frozen=None):
         self.canonical = frozen is not None
         self.base, self.mf = base, base.mf
+        self.xc_kind, self.response = None, None
+        if hasattr(self.mf, 'xc'):
+            ni, xc = self.mf._numint, self.mf.xc
+            kind = ni._xc_type(xc)
+            if kind != 'HF':
+                if (self.mf.do_nlc() or kind not in ('LDA', 'GGA', 'MGGA')
+                        or ni.libxc.needs_laplacian(xc)):
+                    raise NotImplementedError('UKS response requires LDA, GGA or a tau functional')
+                ni.libxc.test_deriv_order(xc, 3, raise_error=True)
+                self.xc_kind = kind
+            self.response = self.mf.gen_response(self.mf.mo_coeff, self.mf.mo_occ, hermi=1)
         self.s, self.f = base.s, base.fock
         self.co, self.cv, self.e, self.gaps = [], [], [], []
         self.split, self.active, self.boys = [], [], []
@@ -66,6 +77,8 @@ class UOrbitals:
     def potential(self, dm):
         if core_only(self.mf):
             return np.zeros_like(dm)
+        if self.response is not None:
+            return np.asarray(self.response(dm))
         return np.asarray(self.mf.get_veff(self.base.mol, dm))
 
     def solve(self, overlaps, fock):
@@ -136,6 +149,15 @@ class UOrbitals:
         dm1 = _density(self.co, dc)
         nonlinear = np.asarray([2*d @ d.T for d in dc])
         source = d2h + g2 + 2*linear(dm1) + self.potential(nonlinear)
+        if self.xc_kind is not None:
+            # The first response acts on D''. The third XC derivative
+            # contributes the independent quadratic source Kxc[D',D'].
+            from .._td_grid import unrestricted_kxc
+            k = unrestricted_kxc(self.mf, self.xc_kind, dm, dm1, np, 2048, finite_tail=True)
+            if not np.isfinite(k).all():
+                raise RuntimeError('Nonfinite UKS XC curvature')
+            info['xc'] = dict(kind=self.xc_kind, kxc_max=_max(k))
+            source += k
         metric, force, w, w1 = [], [], [], []
         for s, (c, d, e) in enumerate(zip(self.co, dc, self.e)):
             sc = self.s @ c

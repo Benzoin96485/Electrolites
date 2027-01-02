@@ -837,11 +837,11 @@ class DLPNO_UMP2(lib.StreamObject):
         return out
 
     def field_hessian(self, operators=None, *, backend=None, energy_tolerance=2.e-8):
-        """Static UHF local MP2 field derivatives on the current selection.
+        """Static UHF/UKS local MP2 field derivatives on the current selection.
 
         The default uses x, y, z. Supply a real symmetric AO matrix,
         (n, nao, nao) or (n, 2, nao, nao) for spin-specific potentials.
-        The FieldHessian components include the UHF reference and scaled
+        The FieldHessian components include the SCF reference and scaled
         aa, ab, bb terms. The backend defaults to the energy backend.
         Select 'numpy' or 'cupy' to override the pair algebra.
         """
@@ -862,7 +862,7 @@ class DLPNO_UMP2(lib.StreamObject):
                         energy_tolerance=energy_tolerance)
 
     def analytic_polarizability(self, *, backend=None, energy_tolerance=2.e-8):
-        """Analytic static UHF polarizability in a.u. with relaxed local spaces."""
+        """Analytic static UHF/UKS polarizability in a.u. with relaxed local spaces."""
         return -self.field_hessian(backend=backend, energy_tolerance=energy_tolerance).total
 
     def polarizability(self, step=1e-2):
