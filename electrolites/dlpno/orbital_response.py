@@ -153,9 +153,6 @@ def validate_reference(reference):
     if (hasattr(mf, 'xc') or mol.has_ecp_soc() or getattr(mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) or getattr(mf, 'mm_mol', None) is not None):
         raise NotImplementedError('Response supports molecular RHF with at most scalar ECPs')
-    if mol.has_ecp() and (getattr(reference, 'stop_after', None) != 'mp2'
-                          or getattr(reference, 'fragment_plan', None) is not None):
-        raise NotImplementedError('scalar ECP response requires a standalone MP2 calculation')
     if getattr(mf, 'with_solvent', None) or getattr(mol, 'pbc_intor', None):
         raise NotImplementedError('Solvent and periodic responses are not implemented')
     if np.iscomplexobj(mf.mo_coeff):

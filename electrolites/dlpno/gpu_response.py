@@ -142,7 +142,9 @@ class GPUReferenceBackend:
             raise ValueError('The reference metric workspace must be positive or None')
         self.metric_block_bytes = metric_block_bytes
         cpu = base.mf.to_cpu() if hasattr(base.mf, 'to_cpu') else base.mf
+        self.host = cpu
         self.mf = cpu.to_gpu()
+        self.only_j = bool(getattr(cpu, 'only_dfj', False))
         self.mf.direct_scf_tol = min(cpu.direct_scf_tol, 1e-14)
         self.info = dict(backend='gpu4pyscf', fock_actions=0, quadratic_force_calls=0,
                          fock_seconds=0., quadratic_force_seconds=0., density_factorization='exact_full_rank',
@@ -190,11 +192,25 @@ class GPUReferenceBackend:
             return np.zeros_like(density)
         # get_veff currently strips array tags. Call get_jk directly to
         # preserve the exact signed factorization for both J and K.
-        j, k = self.mf.get_jk(self.mf.mol, dm=self._density(density/scale), hermi=1)
+        dm = self._density(density/scale)
+        if self.only_j:
+            # GPU4PySCF 1.8.1 forwards the molecule in the density slot
+            # in the mixed DF-J branch. Preserve the signed factors for K.
+            from gpu4pyscf.scf import hf
+            j = self.mf.with_df.get_jk(dm, hermi=1, with_k=False)[0]
+            k = hf.SCF.get_k(self.mf, self.mf.mol, dm, hermi=1)
+        else:
+            j, k = self.mf.get_jk(self.mf.mol, dm=dm, hermi=1)
         result = cp.asnumpy(j-.5*k)*scale
         self.info['fock_actions'] += 1
         self.info['fock_seconds'] += time.perf_counter()-start
         return result
+
+    def _gradient(self):
+        if self.only_j:
+            from .._rij_gradient import gradient
+            return gradient(self.mf, self.mf.undo_df().nuc_grad_method())
+        return self.mf.nuc_grad_method()
 
     def quadratic_force(self, density):
         start = time.perf_counter()
@@ -202,9 +218,10 @@ class GPUReferenceBackend:
         if scale == 0.:
             return np.zeros((self.mf.mol.natm, 3))
         # GPU4PySCF's default k_factor=1 includes the RHF exchange 1/2.
-        gradient = self.mf.nuc_grad_method()
+        gradient = self._gradient()
         force = gradient.jk_energy_per_atom
-        if self.metric_block_bytes is not None and getattr(self.mf, 'with_df', None) is not None:
+        if (not self.only_j and self.metric_block_bytes is not None
+                and getattr(self.mf, 'with_df', None) is not None):
             from .reference_cpu import rebind
             # Bind a private copy of the library namespace. No installed
             # module or global CuPy function is patched, including during
@@ -224,4 +241,18 @@ class GPUReferenceBackend:
         return cp.asnumpy(result)
 
     def hf_gradient(self):
-        return cp.asnumpy(self.mf.nuc_grad_method().kernel())
+        if not self.host.mol.has_ecp():
+            return cp.asnumpy(self._gradient().kernel())
+        # Use precisely the same ECP matrix derivatives as the orbital
+        # adjoint. Contract the two-electron part on the device.
+        mf = self.host
+        g = mf.nuc_grad_method()
+        h = g.hcore_generator()
+        s = g.get_ovlp()
+        dm = np.asarray(mf.make_rdm1())
+        e = g.make_rdm1e(mf.mo_energy, mf.mo_coeff, mf.mo_occ)
+        result = g.grad_nuc()+self.quadratic_force(dm)
+        for i, (_, _, a, b) in enumerate(mf.mol.aoslice_by_atom()):
+            result[i] += np.einsum('xij,ij->x', h(i), dm)
+            result[i] -= 2*np.einsum('xij,ij->x', s[:, a:b], e[a:b])
+        return result
