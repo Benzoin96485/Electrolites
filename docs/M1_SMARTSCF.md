@@ -21,6 +21,11 @@ if r["converged"]:
     print(final["status"], final["gradient_norm"], final["eigenvalues"])
 ```
 
+If different starts find different solutions, [compare routes and named
+initial densities](M1_SMARTSCF_HARD.md) with `smartscf.multistart`.
+It retains the lowest internally stable result and reports the
+outcome of every attempt.
+
 ## Choosing a solver
 
 | `method` | Action after the selected opening |

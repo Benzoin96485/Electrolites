@@ -136,6 +136,38 @@ def test_gpu_handover_resume(monkeypatch):
     assert abs(r['e_tot']-ref.e_tot) < 2.e-8
 
 
+@pytest.mark.parametrize('kind', ['RHF', 'UKS'])
+def test_gpu_multistart(kind, monkeypatch):
+    mf = on_device(kind, monkeypatch)
+    ref = tight(reference(kind, fit=True))
+    result = smartscf.multistart(mf, routes=(('mo', 'bfgs'), ('lean2ah', 'ah')),
+                                 conv_tol_grad=1.e-8)
+    assert result['converged'] and result['stable'] and mf.converged
+    assert result['verification']['backend'] == 'gpu'
+    assert result['selected'] == np.argmin([r['e_tot'] for r in result['runs']])
+    assert all(r['backend'] == 'gpu' for r in result['runs'])
+    assert isinstance(mf.mo_coeff, cp.ndarray)
+    assert abs(mf.e_tot-ref.e_tot) < 2.e-8
+    np.testing.assert_allclose(mf.make_rdm1().get(), ref.make_rdm1(), rtol=0., atol=1.e-6)
+
+
+def test_gpu_multistart_named_densities():
+    from pyscf import gto, scf
+
+    mol = gto.M(atom='H 0 0 0; H 0 0 2.5', basis='6-31g', verbose=0)
+    closed = tight(scf.RHF(mol).density_fit())
+    mf = scf.UHF(mol).density_fit().to_gpu()
+    dm = np.stack([closed.make_rdm1()/2]*2)
+    broken = cp.zeros(dm.shape)
+    for s, i in enumerate(mol.aoslice_by_atom()[:, 2]):
+        broken[s, i, i] = 1.
+    result = smartscf.multistart(mf, guesses={'broken': broken, 'symmetric': dm},
+                                 routes=[('ao', 'diis')], fallback=False)
+    assert result['selected'] == 0 and result['runs'][1]['status'] == 'unstable'
+    assert result['stable'] and mf.converged and mf.e_tot < closed.e_tot-.1
+    assert isinstance(mf.mo_coeff, cp.ndarray)
+
+
 @pytest.mark.parametrize('start', ['diis', 'ao'])
 def test_gpu_saddle_handoff(start):
     from pyscf import gto, scf
