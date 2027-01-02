@@ -434,8 +434,7 @@ def test_rejects():
             mag.spin_rotation(mf, **kw)
     with pytest.raises(ValueError, match='origin'):
         mag.magnetizability(mf, origin=[0, 0])
-    for bad in (scf.RHF(mol).density_fit(), dft.RKS(mol, xc='wb97x-v'),
-                scf.RHF(mol).x2c()):
+    for bad in (dft.RKS(mol, xc='wb97x-v'), scf.RHF(mol).x2c()):
         bad.max_cycle = 1
         bad.kernel()
         bad.converged = True

@@ -42,8 +42,10 @@ masses of ¹H and ¹⁶O and the moments of ¹H and ¹⁷O, as in their input de
 
 Both functions require a converged real all-electron RHF/UHF or RKS/UKS
 reference with an unfrozen SWIG or ISWIG cavity. A changed dielectric,
-density or cavity needs a new SCF. The vacuum restrictions on density
-fitting, ECPs, external fields and relativistic Hamiltonians still apply.
+density or cavity needs a new SCF. Gaussian C-PCM also supports molecular
+[RI-J and RI-JK](M3_MAGNETIZABILITY.md#fitted-reference). Point-solute
+C-PCM requires conventional integrals. The vacuum restrictions on
+ECPs, external fields and relativistic Hamiltonians still apply.
 On a GPU, the SCF and coupled orbital response run on the device.
 The surface potential integrals and the [host operations used for
 magnetizability](M3_MAGNETIZABILITY.md#supported-range) still run on CPU.
