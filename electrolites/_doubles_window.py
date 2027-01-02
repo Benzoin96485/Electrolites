@@ -324,7 +324,7 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, solver='aut
 
 
 def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False, scalar_ecp=False):
-    """Share the projected parent action with the restricted gradient driver."""
+    """Share projected actions with the gradient and population drivers."""
     mf = td._scf
     frozen = getattr(td, 'frozen', None)
     if td.xy is not None or (frozen is not None and not
@@ -336,7 +336,12 @@ def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False, sc
         raise NotImplementedError('molecular response in vacuum without symmetry selection required')
     occ = host(mf.mo_occ)
     if occ.ndim == 2:
-        _, _, tda = _utd.reference(td)
+        parent = td
+        if solvent:
+            from . import _tda_cpcm, _td_response
+            parent, _ = _tda_cpcm.prepare(td, unrestricted=True)
+            _td_response._check_environment(parent)
+        _, _, tda = _utd.reference(parent, scalar_ecp=scalar_ecp)
         occupied, virtual = _spins(occupied, 'occupied'), _spins(virtual, 'virtual')
     else:
         _reference(mf, solvent=solvent, scalar_ecp=scalar_ecp)

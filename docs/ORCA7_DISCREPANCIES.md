@@ -2422,6 +2422,17 @@ fixed RHF source hypothesis reproduces the exported charges to 1.01e−8 e.
 The local charge-field derivative and the uniform-field dipole support
 retaining the full orbital response in the population driver.
 
+[UHF spin windows](M3_UTD_POPULATION_WINDOW.md#orca-field-comparisons)
+add 104 ORCA 7.0.0 runs for all-electron NH₂ and scalar-ECP TeH₂⁺.
+The largest discrepancy between ORCA's printed dipole and its energy
+slopes is 0.02785 and 5.73921 e bohr respectively. The larger value
+occurs for a spin-contaminated state near a very narrow virtual-orbital
+boundary. The corresponding discrepancies from the full canonical
+response are below 2.35e−6 and 1.61e−5 e bohr. A spin-resolved extension
+of the RHF source hypothesis reproduces the relaxed charge and spin
+differences within 9.19e−10 e on the independent NH₂ test. The production
+driver uses the derivative checked against both uniform and local fields.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested

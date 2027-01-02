@@ -28,6 +28,8 @@ response even when the selected equation is fully converged.
 
 ## Selection and returned arrays
 
+For separate alpha and beta selections, see
+[unrestricted populations](M3_UTD_POPULATION_WINDOW.md).
 Use a fresh restricted TDA or full X,Y driver with an isolated singlet
 or Mₛ = 0 triplet. For pure KS full response use the two-channel TDDFT
 driver. The [window solver](M3_TD_WINDOW_GRAD.md#use) accepts zero-based

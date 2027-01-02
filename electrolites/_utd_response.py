@@ -124,7 +124,7 @@ def _frozen(c, energy, active, source, xp):
 def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
                block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6, solvent=None,
                derivatives=False, separate_weights=False, orbital_solver=None, extra_source=None,
-               scalar_ecp=False):
+               scalar_ecp=False, windows=None):
     """Return the spin AO correction and both unpreconditioned residuals.
 
     Input amplitudes and densities have already passed the shape, reality
@@ -141,6 +141,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
             or getattr(mf, 'with_solvent', None) is not None
             or tuple(occ.sum(axis=1)) != mf.mol.nelec):
         raise NotImplementedError('requires molecular all-electron UHF or UKS')
+    if windows is not None and (derivatives or not keep.all()):
+        raise NotImplementedError('window populations require full spin amplitudes at fixed geometry')
     energy = _td_response._energy(td, state)
     kind, exchange = _td_response._functional(mf)
     xp = array_module(c)
@@ -184,7 +186,16 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
         rp = gap*p + va.T @ fp[s] @ oa - energy*m
         rm = gap*m + va.T @ fm[s] @ oa - energy*p
         # TDA solves only the sum of the two channel equations.
-        errors.extend([.5*(rp+rm)] if tda else [rp, rm])
+        if windows is None:
+            errors.extend([.5*(rp+rm)] if tda else [rp, rm])
+        else:
+            err, doo, dvv = windows[s].project(p, m, rp, rm, tda, eo, ev)
+            errors.append(xp.asarray(err))
+            # The sum of <P,M> over both spin sectors is one.
+            # Each spin Lagrangian contributes half the spatial closed-shell
+            # prefactor. Include both same-occupation rotation blocks in
+            # the density before applying the coupled alpha/beta response.
+            frozen[s] = .5*(o @ doo @ o.T + v @ dvv @ v.T)
 
         # Derivatives with respect to active occupied and virtual columns.
         do = fp[s].T @ va @ p + fm[s].T @ va @ m
