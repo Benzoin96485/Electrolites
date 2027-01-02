@@ -167,7 +167,7 @@ def contract(array, n):
 
 
 def compare(key, data, gpu=False, correlation_only=False, *, make_input=geometry,
-            solver=None, auxbasis=None):
+            solver=None, auxbasis=None, c_os=1., c_ss=1.):
     from electrolites import mp2_density_motion as md
 
     from .mp2_vcd import solve
@@ -179,7 +179,8 @@ def compare(key, data, gpu=False, correlation_only=False, *, make_input=geometry
     if gpu:
         mf = mf.to_gpu()
     xyz = mol.atom_coords()
-    kw = dict(frozen=frozen, correlation_only=correlation_only, auxbasis=auxbasis)
+    kw = dict(frozen=frozen, correlation_only=correlation_only, auxbasis=auxbasis,
+              c_os=c_os, c_ss=c_ss)
     r = md.kernel(mf, Z, v, bond=(0, 1), **kw)
     e = md.electric(mf, Z, order=3, origin=xyz[0], axis=xyz[1]-xyz[0], **kw)
     static = np.r_[r.reference.charge, r.reference.density]

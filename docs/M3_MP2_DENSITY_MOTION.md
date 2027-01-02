@@ -6,6 +6,8 @@ direction. An electron at coordinate z contributes to all cuts above z.
 The lower-side population is positive for electron gain. Use
 `correlation_only=True` to remove the relaxed Hartree–Fock contribution at
 the same geometry, with the same basis and the same plane motion.
+Use `c_os` and `c_ss` to request [spin-resolved or scaled
+contributions](M3_MP2_SCALED_MOTION.md).
 
 ```python
 from pyscf import gto, scf

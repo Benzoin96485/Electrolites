@@ -48,11 +48,12 @@ def cases():
         yield method, 'raman', raman, names[:1]
 
 
-def runs(folder, exe, workers):
+def runs(folder, exe, workers, *, groups=cases, make_input=geometry):
     results = {}
-    for method, label, study, names in cases():
+    for method, label, study, names in groups():
         sub = folder/f'{method}-{label}'
-        options = dict(stencil=study.steps, make_input=partial(geometry, method=method, study=study))
+        options = dict(stencil=study.steps,
+                       make_input=partial(make_input, method=method, study=study))
         if exe is not None:
             nuclear.generate(sub, exe.resolve(), workers, cases=names, **options)
         with ThreadPoolExecutor(workers) as pool:

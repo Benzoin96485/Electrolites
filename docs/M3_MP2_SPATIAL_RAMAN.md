@@ -7,7 +7,8 @@ field-induced density, whose negative first moment gives the corresponding
 hyper-Raman tensor. These are static electronic response profiles in
 atomic units. Contributions at different positions can have opposite signs
 and interfere in the scattering amplitude. The electron-count profile is
-not an intensity.
+not an intensity. For SCS, SOS or individual spin components see
+[spin-scaled density responses](M3_MP2_SCALED_MOTION.md).
 
 ```python
 import numpy as np

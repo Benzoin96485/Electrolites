@@ -3,8 +3,8 @@ import argparse
 import json
 
 import numpy as np
-from pyscf import scf
-from pyscf.mp.dfmp2_native import DFRMP2
+from pyscf import mp, scf
+from pyscf.mp.dfmp2_native import DFRMP2, SCSDFRMP2
 
 from electrolites import mp2_density_motion as md
 from electrolites import mp2_polar
@@ -22,13 +22,14 @@ def direction(mol):
     return v/np.linalg.norm(v)
 
 
-def check(label, method, frozen, *, gpu=False, step=.001, corr=False):
+def check(label, method, frozen, *, gpu=False, step=.001, corr=False, c_os=1., c_ss=1.):
     """Differentiate the separate three-center Lagrangian and its polarizability."""
     mol = molecule(label)
     mf = solve(mol, method=method)
     v = direction(mol)
     device = mf.to_gpu() if gpu else mf
-    kw = dict(frozen=frozen, auxbasis=PAIR, correlation_only=corr)
+    scale = dict(c_os=c_os, c_ss=c_ss)
+    kw = dict(frozen=frozen, auxbasis=PAIR, correlation_only=corr, **scale)
     density = md.nuclear(device, v, **kw)
     fields = md.electric(device, [.4], **kw)
     mixed = raman.kernel(device, [.4], v, **kw)
@@ -36,7 +37,7 @@ def check(label, method, frozen, *, gpu=False, step=.001, corr=False):
     def reference(t):
         m = mol.set_geom_(mol.atom_coords()+v*t, unit='Bohr', inplace=False)
         y = mf if t == 0 else solve(m, method=method, seed=mf.make_rdm1())
-        r = mp2_polar.polarizability(y, auxbasis=PAIR, frozen=frozen, tol=1.e-12)
+        r = mp2_polar.polarizability(y, auxbasis=PAIR, frozen=frozen, tol=1.e-12, **scale)
         if corr:
             return r['corr_dm'], r['corr_polarizability'], r['corr_dipole']
         return y.make_rdm1()+r['corr_dm'], r['polarizability'], r['dipole']
@@ -44,7 +45,7 @@ def check(label, method, frozen, *, gpu=False, step=.001, corr=False):
     d, alpha, _ = reference(0.)
     dd, da, dm = _diff(reference, step)
     line = density.project([.4])
-    return dict(label=label, method=method, frozen=frozen, gpu=gpu, corr=corr, step=step,
+    return dict(label=label, method=method, frozen=frozen, gpu=gpu, corr=corr, step=step, **scale,
                 density=maximum(d-host(density.density)),
                 density_derivative=maximum(dd-host(density.derivative)[0]),
                 dipole_derivative=float(abs(dm[2]-line.dipole[0])),
@@ -52,12 +53,15 @@ def check(label, method, frozen, *, gpu=False, step=.001, corr=False):
                 raman=maximum(da[2]-mixed.alpha_derivative[0]), residual=density.residual)
 
 
-def energy(label, method, frozen, *, gpu=False, step=.002, probe=.002):
-    """Mixed second derivative of 16 independently relaxed RI-MP2 energies.
+def energy(label, method, frozen, *, gpu=False, step=.002, probe=.002, c_os=1., c_ss=1.,
+           auxbasis=PAIR):
+    """Mixed second derivative of 16 independently relaxed MP2 energies.
 
     A local step potential translates, rotates and stretches with the bond.
-    Both SCF and the independent PySCF DF-MP2 energy are recomputed from scratch.
+    Both SCF and the independent PySCF MP2 energy are recomputed from scratch.
     """
+    if auxbasis is None and method != 'exact':
+        raise ValueError('conventional MP2 control requires exact SCF')
     mol = molecule(label)
     mf = solve(mol, method=method)
     v = direction(mol)
@@ -70,16 +74,20 @@ def energy(label, method, frozen, *, gpu=False, step=.002, probe=.002):
 
         def perturb(q):
             obj = solve(m, method=method, hcore=h+q*op, seed=mf.make_rdm1())
-            with DFRMP2(obj, auxbasis=PAIR, frozen=frozen) as mp:
-                return obj.e_tot, mp.kernel()
+            if auxbasis is None:
+                pt = mp.MP2(obj, frozen=frozen).run()
+                return obj.e_tot, c_os*pt.e_corr_os+c_ss*pt.e_corr_ss
+            with SCSDFRMP2(obj, ps=c_os, pt=c_ss, auxbasis=auxbasis, frozen=frozen) as pt:
+                return obj.e_tot, pt.kernel()
 
         return _diff(perturb, probe)
 
-    hf, mp = _diff(population, step)
+    hf, ecorr = _diff(population, step)
     device = mf.to_gpu() if gpu else mf
-    out = dict(label=label, method=method, frozen=frozen, gpu=gpu, step=step, probe=probe)
-    for corr, ref, key in [(False, hf+mp, 'total'), (True, mp, 'correlation')]:
-        q = md.kernel(device, [frac], v, frozen=frozen, auxbasis=PAIR,
+    out = dict(label=label, method=method, frozen=frozen, gpu=gpu, step=step, probe=probe,
+               c_os=c_os, c_ss=c_ss, auxbasis=auxbasis)
+    for corr, ref, key in [(False, hf+ecorr, 'total'), (True, ecorr, 'correlation')]:
+        q = md.kernel(device, [frac], v, frozen=frozen, auxbasis=auxbasis, c_os=c_os, c_ss=c_ss,
                       bond=(0, 1), fractional=True, correlation_only=corr)
         value = float(q.derivative.charge[0, 0])
         out[key] = dict(analytic=value, energies=float(ref), error=float(abs(value-ref)))

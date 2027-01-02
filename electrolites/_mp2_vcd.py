@@ -4,7 +4,7 @@ Spin-free spatial orbitals, real nuclear/electric derivatives and imaginary
 magnetic/momentum derivatives divided by i. Two-electron integrals are in
 chemist's order. The reference and virtual spaces are both transported.
 """
-from numbers import Integral
+from numbers import Integral, Real
 
 import numpy as np
 from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
@@ -82,7 +82,8 @@ def _one_body(x, t, i, a, xp):
 class _Response:
     """An in-core MP2 reference in the canonical MO basis."""
 
-    def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None):
+    def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None,
+                 c_os=1., c_ss=1.):
         from .multipole import _reference
 
         xp = _reference(mf, 1.e-11, 1)
@@ -90,6 +91,14 @@ class _Response:
                 or (interactions is None and getattr(mf, 'with_df', None) is not None)):
             raise NotImplementedError('specify an unperturbed reference and an explicit MP2 fit '
                                       'for density-fitted SCF')
+        if any(isinstance(k, bool) or not isinstance(k, Real) for k in (c_os, c_ss)):
+            raise ValueError('MP2 scale factors must be finite real numbers')
+        try:
+            self.c_os, self.c_ss = float(c_os), float(c_ss)
+        except OverflowError as exc:
+            raise ValueError('MP2 scale factors must be finite real numbers') from exc
+        if not np.isfinite((self.c_os, self.c_ss)).all():
+            raise ValueError('MP2 scale factors must be finite real numbers')
         self.interactions = interactions
         self.xp = xp
         self.mol = mol = mf.mol
@@ -152,16 +161,25 @@ class _Response:
         self.den = delta[:, None, :, None] + delta[None, :, None, :]
         v = self._pair(g)
         self.t = t = v/self.den
-        self.tau = tau = _bar(t)
+        self.tau = tau = self.weight(t)
         self.emp2 = float(_dot(tau, v))
-        self.norm2 = 1.+_dot(tau, t)
         self.d0 = 2*xp.eye(n)
         self.d0[a, a] = 0.
         self.p = p = xp.zeros((n, n))
         p[i, i] = -2*xp.einsum('ikab,jkab->ij', tau, t)
         p[a, a] = 2*xp.einsum('ijac,ijbc->ab', tau, t)
-        self.density = self.d0+p/self.norm2
+        # Only the ordinary MP2 state is normalized for the separate
+        # wavefunction VCD calculation. Scaling applies to energy derivatives.
+        if self.c_os == self.c_ss == 1.:
+            self.norm2 = 1.+_dot(tau, t)
+            self.density = self.d0+p/self.norm2
         self.relaxed = self._adjoint()
+
+    def weight(self, t):
+        """Left amplitudes for linear spin-component scaling of the MP2 energy."""
+        if self.c_os == self.c_ss == 1.:
+            return _bar(t)
+        return self.c_os*t+self.c_ss*(t-t.swapaxes(-1, -2))
 
     def _pair(self, g):
         """Double excitation matrix element (ai|bj), in ijab order."""
