@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.sparse.linalg import LinearOperator, gmres
 
-from .._hf1e import stationary_fock
+from .._hf1e import core_only, stationary_fock
 from ..dlpno_ump2 import LABELS
 from ._second import Jet, einsum
 from ._second_mp2 import _canonicalize, _pair_solve, _retained_space
@@ -62,8 +62,9 @@ def _transport(p, s, chol, xp):
 class Local:
     """Rebuild projected operators on the selected columns and ranks."""
 
-    def __init__(self, base, xp, mo, overlap, r, three):
+    def __init__(self, base, xp, mo, overlap, r, three, metric=None):
         self.base, self.sel, self.xp = base, base.selection, xp
+        self.metric, self.inverse = metric, {}
         self.s, self.r = s, r = _device(xp, overlap), _device(xp, r)
         self.chol = xp.linalg.cholesky(s.v if isinstance(s, Jet) else s)
         self.space, self.orb, self.dipoles = {}, [], {}
@@ -132,6 +133,15 @@ class Local:
         factor = xp.asarray(self.base.fit_factor(aux))
         bl = factor @ (a.q[i][aux] @ pl)
         br = factor @ (b.q[j][aux] @ pr)
+        if self.metric is not None:
+            key = aux.tobytes()
+            if key not in self.inverse:
+                # In the fixed Cholesky frame the expansion-point metric
+                # is I. The inverse then has derivatives -M' and 2M'^2-M''.
+                m = _device(xp, self.metric[np.ix_(aux, aux)])
+                m1, m2 = (factor @ x @ factor.T for x in (m.d, m.h))
+                self.inverse[key] = Jet(xp.eye(len(aux)), -m1, 2*m1 @ m1-m2)
+            br = self.inverse[key] @ br
         k = bl.T @ br
         if s == t:
             k = k-k.T
@@ -231,9 +241,7 @@ class Local:
         return d, h
 
 
-def field_hessian(base, operators, backend, energy_tolerance):
-    from ..dlpno_field import FieldHessian, _real
-    from ._second_driver import from_directions
+def _prepare(base, backend, energy_tolerance):
     from ._ump2_orbitals import UOrbitals
 
     if backend is None:
@@ -249,13 +257,33 @@ def field_hessian(base, operators, backend, energy_tolerance):
     mf = base.mf
     if (hasattr(mf, 'xc') or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None):
-        raise NotImplementedError('analytic unrestricted field Hessians require a UHF reference')
+        raise NotImplementedError('analytic unrestricted Hessians require a UHF reference')
     if base.reference_on_gpu and not np.allclose(
             stationary_fock(mf, dm=mf.make_rdm1()), base.fock, atol=1.e-8, rtol=0.):
         raise ValueError('host UHF operator does not reproduce the GPU Fock')
     if not base.e:
         base.kernel()
-    u = UOrbitals(base)
+    return xp, UOrbitals(base)
+
+
+def _workspace(base, xp):
+    n, na = base.mol.nao, base.auxmol.nao
+    need = 8*(3*na*n*n+3*na*n*sum(o.n for o in base.orb)+18*n*n)
+    if xp is np:
+        from pyscf import lib
+        if need > 1.e6*(base.mf.max_memory-lib.current_memory()[0]):
+            raise MemoryError(f'Dense three-centre response needs about {need/1.e6:.1f} MB')
+    else:
+        from .ump2_gpu import _budget, _check
+        _check(need, _budget(base), 'dense three-centre response')
+    return n, na
+
+
+def field_hessian(base, operators, backend, energy_tolerance):
+    from ..dlpno_field import FieldHessian, _real
+    from ._second_driver import from_directions
+
+    xp, u = _prepare(base, backend, energy_tolerance)
     ops = u.r if operators is None else _real(operators, 'AO potentials')
     if ops.ndim == 2:
         ops = ops[None]
@@ -267,15 +295,7 @@ def field_hessian(base, operators, backend, energy_tolerance):
     # Retain a single dense AO three-centre tensor over all directions.
     three = None
     if base.pair:
-        n, na = base.mol.nao, base.auxmol.nao
-        need = 8*(3*na*n*n+3*na*n*sum(o.n for o in base.orb)+18*n*n)
-        if xp is np:
-            from pyscf import lib
-            if need > 1.e6*(mf.max_memory-lib.current_memory()[0]):
-                raise MemoryError(f'Dense three-centre response needs about {need/1.e6:.1f} MB')
-        else:
-            from .ump2_gpu import _budget, _check
-            _check(need, _budget(base), 'dense three-centre response')
+        n, na = _workspace(base, xp)
         three = xp.empty((na, n, n))
         for start, stop, a, b in base._aux_blocks():
             block = base.ao_block(start, stop)
@@ -290,3 +310,43 @@ def field_hessian(base, operators, backend, energy_tolerance):
         return d, h
 
     return FieldHessian(*from_directions(len(ops), evaluate))
+
+
+def nuclear_hessian(base, directions, fields, backend, energy_tolerance):
+    from pyscf import scf
+    from ..dlpno_field import FieldHessian
+    from ._second_driver import from_directions
+    from ._second_integrals import Interactions, OneElectron
+
+    mf = base.mf
+    if (base.mol.has_ecp() or not np.allclose(mf.get_hcore(), scf.hf.get_hcore(base.mol),
+                                              atol=1.e-10, rtol=1.e-12)):
+        raise NotImplementedError('nuclear curvature needs the bare all-electron core Hamiltonian')
+    xp, u = _prepare(base, backend, energy_tolerance)
+    if base.pair:
+        _workspace(base, xp)
+    ao = OneElectron(mf)
+    jk = None if core_only(mf) else Interactions(mf, base.auxmol)
+    dm = np.asarray(mf.make_rdm1())
+    charges, coords = base.mol.atom_charges(), base.mol.atom_coords()
+
+    def evaluate(i, j, info):
+        v = directions[i] if i == j else directions[i]+directions[j]
+        field = fields[i] if i == j else fields[i]+fields[j]
+        overlap, position, (dh, d2h), (dn, d2n) = ao.along(v)
+        dh += np.einsum('x,xij->ij', field, u.r)
+        d2h += 2*np.einsum('x,xij->ij', field, position[0])
+        dn -= charges @ coords @ field
+        d2n -= 2*charges @ v @ field
+        mo, ref = u.respond(dh, info, overlap, position, d2h=d2h,
+                            jk=None if jk is None else jk.potential(v, dm), nuclear=(dn, d2n))
+        three = m = None
+        if base.pair:
+            b, m = jk.correlation.along(v)
+            three = b.transpose(2, 0, 1)
+        local = Local(base, xp, mo, Jet(u.s, *overlap), Jet(u.r, *position), three, m)
+        d, h = local.correlation(info, energy_tolerance)
+        d['reference'], h['reference'] = ref
+        return d, h
+
+    return FieldHessian(*from_directions(len(directions), evaluate))

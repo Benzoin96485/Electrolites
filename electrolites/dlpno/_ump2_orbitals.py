@@ -115,24 +115,43 @@ class UOrbitals:
         return dc, fock+df, de, dict(residual=error, metric=metric)
 
     def field(self, v, info):
-        ds = np.zeros_like(self.f)
-        dc, df, de, info['ucphf'] = self.solve(ds, v)
+        ds = np.zeros_like(self.s)
+        dr = np.zeros_like(self.r)
+        return self.respond(v, info, (ds, ds), (dr, dr))
+
+    def respond(self, dh, info, overlap, position, *, d2h=0., jk=None, nuclear=(0., 0.)):
+        """Solve the moving-metric UHF equations and differentiate E'_HF."""
+        ds, d2s = overlap
+        dr, d2r = position
+        dm = np.asarray(self.mf.make_rdm1())
+        if jk is None or core_only(self.mf):
+            g1, g2, linear = np.zeros_like(dm), 0., lambda _: 0.
+        else:
+            g1, g2, linear = jk
+        dc, df, de, info['ucphf'] = self.solve((ds, ds), dh+g1)
+        dm1 = _density(self.co, dc)
         nonlinear = np.asarray([2*d @ d.T for d in dc])
-        source = self.potential(nonlinear)
-        metric, force = [], []
+        source = d2h + g2 + 2*linear(dm1) + self.potential(nonlinear)
+        metric, force, w, w1 = [], [], [], []
         for s, (c, d, e) in enumerate(zip(self.co, dc, self.e)):
             sc = self.s @ c
-            extra = 2*sc @ (d.T @ self.s @ d) @ sc.T
-            b = 2*(df[s] @ d-self.s @ d @ de[s]) + extra @ c*e
-            metric.append(extra)
+            a = d.T @ ds @ c
+            extra = 2*sc @ (d.T @ self.s @ d+a+a.T) @ sc.T
+            b = 2*(df[s] @ d-ds @ d*e-(self.s @ d+ds @ c) @ de[s]) + extra @ c*e
+            metric.append(d2s+extra)
             force.append(b @ sc.T)
+            w.append((c*e) @ c.T)
+            z = (d*e) @ c.T
+            w1.append(z+z.T+c @ de[s] @ c.T)
         d2c, total, _, info['ucphf_second'] = self.solve(metric, source+force)
         d2f = total-force
-        dr = np.zeros_like(self.r)
-        orbitals = self.localize(dc, d2c, dr, dr, info)
+        orbitals = self.localize(dc, d2c, dr, d2r, info)
+        energy1 = nuclear[0]+np.sum(dm*(dh+.5*g1)-np.asarray(w)*ds)
+        energy2 = nuclear[1]+np.sum(dm1*(dh+g1)+dm*(d2h+.5*g2)
+                                    -np.asarray(w1)*ds-np.asarray(w)*d2s)
         return [SimpleNamespace(l=lmo, c=Jet(c, d, h), f=Jet(f, g, j))
                 for lmo, c, d, h, f, g, j in zip(orbitals, self.co, dc, d2c, self.f, df, d2f)], (
-            float(np.sum(self.mf.make_rdm1()*v)), float(np.sum(_density(self.co, dc)*v)))
+            float(energy1), float(energy2))
 
     def localize(self, dc, d2c, dr, d2r, info):
         base, r = self.base, self.r

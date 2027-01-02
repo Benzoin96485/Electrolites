@@ -473,7 +473,8 @@ They show how uncertain the large cases are: a factor of two or more.
   in memory, $16\,N_{occ}N_{aux}N_{ao}$ bytes in total for equal spins, and
   the PNO overlaps are stored as well. The code is not linear scaling.
 - Energies need no special reference, but the adjoint gradient and density
-  refuse effective core potentials, X2C, point charges and mixed DF-J/exact exchange. Solvent
+  refuse effective core potentials, X2C and point charges. Mixed DF-J/exact
+  exchange is available for UHF. The adjoint still excludes this option on UKS. Solvent
   models, nonlocal correlation functionals, periodic systems, complex orbitals
   and singly occupied ROHF are refused for energies too.
 - UKS moving grids support LDA, GGA and kinetic-energy-density meta-GGA
@@ -652,3 +653,61 @@ per unit field. `pno_motion` records this rate in the transported PAO
 basis, the corresponding pair, side and gap, and the smallest gap
 over all truncated spaces for each direction. Compare several thresholds
 or use the complete space before interpreting such a tensor.
+
+## UHF force constants and infrared intensities
+
+```python
+from electrolites import dlpno_field
+
+h = mp.hessian()                  # atom, atom, xyz, xyz
+ir = mp.infrared(backend="cupy")
+print(ir["gradient"], ir["frequency"], ir["ir_intensity"])
+
+# One nuclear displacement and the z component of the electric field
+import numpy as np
+v = np.zeros((2, mp.mol.natm, 3))
+v[0, 0, 0] = 1
+response = dlpno_field.nuclear_hessian(mp, v, fields=[[0, 0, 0], [0, 0, 1]])
+print(-response.total[0, 1])      # d(mu_z)/dR(0,x)
+```
+
+This extension treats bare all-electron UHF references with exact, RI-J
+or RI-JK interactions. The independent correlation fit uses the auxiliary
+domains of the energy calculation. For RI-J the analytic first derivative
+also uses exact exchange. The implementation shares the directional
+[AO integral derivatives](DLPNO_MP2_SECOND.md#nuclear-motion-and-infrared-intensities)
+with the RHF driver. Coulomb acts on the total density and exchange acts
+on each spin density. The two UCPHF solves include the moving metric.
+Spin-specific occupied energy matrices enter the overlap terms of the
+reference curvature. In each local fit the fixed Cholesky factor maps
+the metric to the identity at the reference, so the inverse metric has
+derivatives $-M'$ and $2M'M'-M''$ in that frame.
+
+The joint Hessian includes nuclear repulsion and nuclear dipoles.
+`infrared` returns the polar tensor in (atom, displacement, dipole) order,
+frequencies in cm⁻¹ and intensities in km/mol. Supply `mass` in amu to
+change isotope weights. Check the gradient and the chosen electronic
+state before interpreting vibrational frequencies. In addition to the
+field restrictions, the conventional and RI-J drivers keep dense AO
+four-index integral derivatives on the host. Use these on small systems.
+
+`python -m benchmarks.dlpno_ump2_nuclear` checks four independent
+displacements at ±0.001 and ±0.002 bohr times a fixed vector. Each
+calculation solves the reference, localization and pair equations again,
+retaining the selection. The table shows absolute errors of analytic
+curvatures versus derivatives of the adjoint gradient and dipole, and
+the largest individual correlation curvature error versus a second
+difference of the corresponding spin energy.
+
+| Case | Nuclear | Mixed | Spin energy |
+|---|---:|---:|---:|
+| NH₂ | 3.14e−11 | 2.21e−10 | 2.00e−9 |
+| NH₂ RI-J, scaled | 3.60e−11 | 2.55e−10 | 2.90e−9 |
+| NH₂ RI-JK, core correlated, scaled | 2.78e−11 | 5.01e−11 | 1.07e−9 |
+| NH₂ with distant H₂ | 5.22e−9 | 5.67e−8 | 1.55e−9 |
+
+For closed-shell RI-J water with a frozen O 1s, full-domain spin-pair
+results agree with the independent canonical IR calculation to 2.67e−13
+for the Hessian and 3.06e−14 for the polar tensor. For a bent three-centre
+cation the tensor sum over atoms is the identity. The HF1e limit of H₂⁺
+has zero intensity for its single vibrational mode.
