@@ -145,6 +145,9 @@ ORCA version.
   add to the diagonals in hartree. Same-spin overlaps above $10^{-8}$
   are rejected. This orthogonal-state interaction is separate from
   [MS-CASPT2 and QD-NEVPT2](../electrolites/mrpt2_multistate.py).
+  For matrices after symmetric state mixing, see
+  [multistate CASPT2](M5_MS_CASPT2_TRANSITIONS.md) and
+  [QD-NEVPT2](M5_QD_NEVPT_TRANSITIONS.md).
 - The small-system determinant reconstruction requires fewer than
   64 spatial orbitals and at most 2000 active determinants per root.
   `max_memory` is in MB. RI Hamiltonian comparisons expand the fitted
