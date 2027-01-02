@@ -134,38 +134,39 @@ def _relax(mf, equations, xp, tol, max_cycle):
     return args, mo1, residual
 
 
-def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1=None):
-    """With a supplied Hessian solve six adjoint equations. With a native
-    Hessian reuse the relaxed nuclear response for both tensors.
-    """
+def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1=None,
+            magnetic=True):
+    """Use the relaxed nuclear response or three adjoints per tensor."""
     mol = mf.mol
     slices = mol.aoslice_by_atom()[:, 2:]
     positions = mol.atom_coords()
-    centers = np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0)
-    from .magnetizability import _first_order
-    ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
-                                         virtual_only=True, tau=tau)
     equations = _equations(mf, h1, xp, field)
     orbitals, coeff, occ, ei, ds, h1, kernel = equations
     co, cv, _, restricted, fac = orbitals
-    centers = xp.asarray(centers)
-    s = xp.asarray(mf.get_ovlp())
     r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
-    london = _london(r, centers, xp)
-    # Project the full ket derivative out of the occupied space, including
-    # the derivative of the basis. The arbitrary occupied rotation cancels.
-    cb = [v @ u - o @ (o.T @ london @ o) for o, v, u in zip(co, cv, ub)]
-    t = [xp.concatenate([r @ o, s @ b + london @ o]) for o, b in zip(co, cb)]
+    if magnetic:
+        from .magnetizability import _first_order
+        ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
+                                             virtual_only=True, tau=tau)
+        centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
+        s = xp.asarray(mf.get_ovlp())
+        london = _london(r, centers, xp)
+        # Project the full ket derivative out of the occupied space, including
+        # the derivative of the basis. The arbitrary occupied rotation cancels.
+        cb = [v @ u - o @ (o.T @ london @ o) for o, v, u in zip(co, cv, ub)]
+        t = [xp.concatenate([r @ o, s @ b + london @ o]) for o, b in zip(co, cb)]
+    else:
+        t = [r @ o for o in co]
     dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, mol.nao, mol.nao)
     dr = dr.transpose(1, 0, 3, 2)
-    el = xp.zeros((mol.natm, 3, 6))
+    el = xp.zeros((mol.natm, 3, 6 if magnetic else 3))
     hessian_args = {}
     if native:
         hessian_args, mo1, residual = _relax(mf, equations, xp, tol, max_cycle)
     else:
         rhs = [v.T @ m for v, m in zip(cv, t)]
         z, vz, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, kernel=kernel)
-    for spin, (o, c, w, b) in enumerate(zip(co, coeff, occ, cb)):
+    for spin, (o, c, w) in enumerate(zip(co, coeff, occ)):
         if not native:
             # By self-adjointness V[U_oo] dotted into Z equals V[Z]
             # dotted into U_oo. Include both bra and ket derivatives.
@@ -180,18 +181,23 @@ def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1
                 uoo, hs = _forces(ds, h1[spin][atom], c, w, ei[spin], p, q, xp)
                 el[atom] += xp.einsum('xvi,yvi->xy', hs[:, w == 0], z[spin])
                 el[atom] += xp.einsum('xji,yji->xy', uoo, occ_term)
-            left = ds[:, p:q]
             # Explicit derivative of the bra AO against the electric and
             # projected magnetic kets. Include the mixed London overlap.
             grad = dr[:, :, p:q]
             el[atom, :, :3] += xp.einsum('xypi,pi->xy', grad @ o, o[p:q])
-            mixed = left[:, None] @ b + _london(grad, centers, xp) @ o
-            el[atom, :, 3:] += xp.einsum('xypi,pi->xy', mixed, o[p:q])
+            if magnetic:
+                mixed = ds[:, None, p:q] @ cb[spin] + _london(grad, centers, xp) @ o
+                el[atom, :, 3:] += xp.einsum('xypi,pi->xy', mixed, o[p:q])
     el = host(el)*fac
     polar_nuc = mol.atom_charges()[:, None, None]*np.eye(3)
-    axial_nuc = .25*np.cross(positions[:, None, :], polar_nuc)
-    return dict(apt=polar_nuc-2*el[:, :, :3], aat=axial_nuc+el[:, :, 3:],
-                magnetic_residual=magnetic_residual, response_residual=residual), hessian_args
+    result = dict(apt=polar_nuc-2*el[:, :, :3], response_residual=residual)
+    if magnetic:
+        axial_nuc = .25*np.cross(positions[:, None, :], polar_nuc)
+        result.update(aat=axial_nuc+el[:, :, 3:], magnetic_residual=magnetic_residual)
+    else:
+        electronic = sum(xp.einsum('xmi,mi->x', u, o) for u, o in zip(t, co))
+        result['dipole'] = mol.atom_charges() @ positions - fac*host(electronic)
+    return result, hessian_args
 
 
 def _perturbations(driver, mf, exchange, xp, native, moving):
@@ -252,19 +258,27 @@ def _ecp_driver(obj, xp):
 
 
 def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, ecp_path=None):
-    return _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, vcd=True)
+    return _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, task='vcd')
+
+
+def infrared(mf, native, tol, max_cycle, grid_response):
+    """Ground-state solute dipole and its analytic nuclear derivatives."""
+    return _compute(mf, native, tol, max_cycle, 'dobson', grid_response, None, task='ir')
 
 
 def nuclear_hessian(mf):
     """Ground-state force constants with moving grids and no magnetic solve."""
-    return _compute(mf, True, 1.e-10, 80, 'dobson', True, None, vcd=False)[1]
+    return _compute(mf, True, 1.e-10, 80, 'dobson', True, None, task='hessian')[1]
 
 
-def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, vcd):
+def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
     from .magnetizability import _reference, _solvent_reference
 
     bare, pcm = _solvent_reference(mf)
+    vcd = task == 'vcd'
     if ecp_path is None and len(bare.mol._ecpbas):
+        if not vcd:
+            raise NotImplementedError('requires an all-electron reference')
         raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
     xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path,
                               allow_df=ecp_path is None)
@@ -273,7 +287,7 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, vcd):
     if tau != 'dobson' and exchange[-1] != 'MGGA':
         raise ValueError('alternative tau prescriptions require a meta-GGA')
     if mf.mol.natm < 2:
-        raise ValueError('VCD requires a molecule with at least two atoms')
+        raise ValueError('vibrational response requires a molecule with at least two atoms')
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     moving = bool(grid_response and exchange[-1] != 'HF')
@@ -326,9 +340,9 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, vcd):
             from ._magnetic_ecp import derivatives
             potential, _ = derivatives(obj.mol, None, ecp_path)
             f1 = potential if f1 is None else f1+potential
-        if vcd:
+        if task != 'hessian':
             result, relaxed = tensors(obj, h1, exchange, xp, tol, max_cycle, native,
-                                      tau=tau, field=field, f1=f1)
+                                      tau=tau, field=field, f1=f1, magnetic=vcd)
             result['backend'] = 'cpu' if xp is np else 'gpu'
             result['grid_response'] = moving
             if ecp_path is not None:

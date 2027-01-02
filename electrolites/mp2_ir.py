@@ -5,8 +5,7 @@ from ._mp2_raman import _fit
 from ._mp2_vcd import _Response
 from ._mp2_vcd_hessian import Curvature
 from ._nuclear_response import _origin
-from ._population import host
-from .vibrations import _IR_INTENSITY_FACTOR, ir_modes
+from .vibrations import _IR_INTENSITY_FACTOR, _apt_diagnostics, ir_modes
 
 __all__ = ['tensors', 'modes', 'kernel']
 
@@ -20,19 +19,7 @@ def _run(mf, frozen, auxbasis, c_os, c_ss, hessian):
         data = ref.tensors(np.zeros(3), curvature, electric_only=True)
         if curvature is not None:
             data['hessian'], data['hessian_asymmetry'] = curvature.kernel()
-    apt = data['apt']
-    eye = np.eye(3)
-    # For a rigid displacement, a charged molecule transports its total
-    # charge. Under a rotation the dipole rotates about the same origin.
-    displacement = np.cross(eye[:, None], m.atom_coords())
-    rotation = np.einsum('iax,axy->iy', displacement, apt)
-    translation_error = float(abs(apt.sum(axis=0)-m.charge*eye).max())
-    rotation_error = float(abs(rotation-np.cross(eye, data['dipole'])).max())
-    if not np.isfinite((translation_error, rotation_error)).all():
-        raise RuntimeError('nonfinite MP2 atomic polar tensor')
-    data.update(translation_error=translation_error, rotation_error=rotation_error,
-                apt_charge=np.trace(apt, axis1=1, axis2=2)/3)
-    return data
+    return _apt_diagnostics(m, data)
 
 
 def tensors(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
@@ -59,13 +46,7 @@ def modes(mol, hessian, apt, *, mass=None, cutoff=0.):
     both ordered atom indices gives ir_intensity in km/mol. Row sums give
     the signed contributions ir_intensity_by_atom.
     """
-    result = ir_modes(mol, hessian, apt, mass=mass, cutoff=cutoff)
-    terms = np.einsum('max,axy->may', result['modes'], host(apt))
-    # The atomic terms remain defined even when the total dipole vanishes.
-    pair = _IR_INTENSITY_FACTOR*(terms @ terms.swapaxes(1, 2))
-    result.update(polar_by_atom=terms, ir_intensity_pair=pair,
-                  ir_intensity_by_atom=pair.sum(axis=2))
-    return result
+    return ir_modes(mol, hessian, apt, mass=mass, cutoff=cutoff, atom_pairs=True)
 
 
 def kernel(mf, hessian=None, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.,

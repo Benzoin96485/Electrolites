@@ -12,7 +12,7 @@ from pyscf.hessian import thermo
 from ._population import host, real_array
 
 __all__ = ['nrvs', 'raman', 'raman_derivative', 'raman_modes', 'broaden',
-           'ir_modes', 'vcd', 'vcd_tensors', 'vcd_modes']
+           'ir', 'ir_tensors', 'ir_modes', 'vcd', 'vcd_tensors', 'vcd_modes']
 
 
 def _real(values, name):
@@ -89,13 +89,47 @@ def vcd_tensors(mf, *, tol=1e-10, max_cycle=80, tau='dobson', grid_response=Fals
 _IR_INTENSITY_FACTOR = np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU)
 
 
-def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
+def _apt_diagnostics(mol, data):
+    """Rigid displacements and rotations transport the solute charge and dipole."""
+    apt = data['apt']
+    eye = np.eye(3)
+    displacement = np.cross(eye[:, None], mol.atom_coords())
+    rotation = np.einsum('iax,axy->iy', displacement, apt)
+    translation_error = float(abs(apt.sum(axis=0)-mol.charge*eye).max())
+    rotation_error = float(abs(rotation-np.cross(eye, data['dipole'])).max())
+    if not np.isfinite((translation_error, rotation_error)).all():
+        raise RuntimeError('nonfinite atomic polar tensor')
+    data.update(translation_error=translation_error, rotation_error=rotation_error,
+                apt_charge=np.trace(apt, axis1=1, axis2=2)/3)
+    return data
+
+
+def ir_tensors(mf, *, tol=1.e-10, max_cycle=80, grid_response=True):
+    """Solute dipole and atomic polar tensor from three static electric adjoints.
+
+    No Hessian or magnetic perturbation is needed. The dipole uses the
+    laboratory origin. apt has axes (atom, displacement, field) and
+    includes the nuclei. apt_charge is the trace per atom divided by
+    three. All tensors are in atomic units. See ir for supported inputs.
+    """
+    from . import _vcd
+
+    data, _ = _vcd.infrared(mf, False, tol, max_cycle, grid_response)
+    return _apt_diagnostics(mf.mol, data)
+
+
+def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0., atom_pairs=False):
     """Project dipole derivatives (atom, displacement, field) in atomic units.
 
     Masses are in amu. Frequencies above cutoff (cm^-1) are returned
     with IR intensities in km/mol and dipole strengths in 10^-40 esu² cm².
     all_frequencies includes negative wavenumbers for imaginary modes.
+    With atom_pairs=True, polar_by_atom sums to polar. Summing both ordered
+    indices of ir_intensity_pair gives ir_intensity and the row sums give
+    the signed contributions ir_intensity_by_atom.
     """
+    if not isinstance(atom_pairs, (bool, np.bool_)):
+        raise ValueError('atom_pairs must be boolean')
     h, mass, asymmetry = _inputs(mol, hessian, mass)
     apt = _real(apt, 'atomic polar tensor')
     if apt.shape != (mol.natm, 3, 3):
@@ -110,8 +144,41 @@ def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
     norm2 = np.einsum('mi,mi->m', polar, polar)
     dipole = norm2 * (1e4*nist.AU2DEBYE**2*nist.HARTREE2WAVENUMBER/(2*nist.AMU2AU))/freq
     ir = norm2 * _IR_INTENSITY_FACTOR
-    return dict(frequency=freq, modes=modes, mode_index=idx, all_frequencies=all_freq,
-                polar=polar, dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
+    result = dict(frequency=freq, modes=modes, mode_index=idx, all_frequencies=all_freq,
+                  polar=polar, dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
+    if atom_pairs:
+        terms = np.einsum('max,axy->may', modes, apt)
+        # These contributions remain defined even for a silent mode.
+        pair = _IR_INTENSITY_FACTOR*(terms @ terms.swapaxes(1, 2))
+        result.update(polar_by_atom=terms, ir_intensity_pair=pair,
+                      ir_intensity_by_atom=pair.sum(axis=2))
+    return result
+
+
+def ir(mf, hessian=None, *, mass=None, cutoff=0., tol=1.e-10, max_cycle=80,
+       grid_response=True, atom_pairs=False):
+    """Analytic harmonic solute IR for real RHF/RKS and UHF/UKS references.
+
+    Direct, RI-J and RI-JK SCF support vacuum and equilibrium Gaussian
+    C-PCM, COSMO, IEF-PCM or SS(V)PE. Point-solute C-PCM requires direct
+    SCF. Use all-electron molecules and set small_rho_cutoff=0 before
+    GPU KS calculations with moving grids. Set grid_response=False to
+    keep the DFT quadrature fixed. Induced surface dipoles are excluded.
+
+    By default the relaxed nuclear response gives both apt and hessian.
+    Supply a compatible Hessian for an electric-adjoint calculation with
+    no force-constant assembly. See ir_tensors and ir_modes for units and
+    optional atomic intensity contributions. Results are on the host.
+    """
+    from . import _vcd
+
+    data, h = _vcd.infrared(mf, hessian is None, tol, max_cycle, grid_response)
+    if hessian is None:
+        data['hessian'] = hessian = h
+    result = ir_modes(mf.mol, hessian, data['apt'], mass=mass, cutoff=cutoff,
+                      atom_pairs=atom_pairs)
+    result.update(_apt_diagnostics(mf.mol, data))
+    return result
 
 
 def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
