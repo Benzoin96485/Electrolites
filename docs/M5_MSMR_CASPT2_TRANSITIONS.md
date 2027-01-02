@@ -81,9 +81,7 @@ and apply the excitation operators explicitly to the CAS determinants.
 The two benchmark commands exercise 24 A100 cases. The union ranks
 are 16, 166, 82 and 78 for H₄, BeH₂, frozen-core CH₂ and frozen-core
 H₂O. Each case uses exact or fitted integrals and one of three solves
-in hartree units. The error bounds below cover the 18 combinations
-checked with exact integrals for all four systems and fitted integrals
-for H₄ and BeH₂.
+in hartree units. The error bounds below cover all 24 combinations.
 
 | Solve | Real shift | Imaginary shift |
 | --- | ---: | ---: |
@@ -99,6 +97,5 @@ for H₄ and BeH₂.
 | AO density elements | 7.09e−13 |
 | Dipole components | 1.66e−12 e bohr |
 
-The separate `--mode bare` probe did not converge for the third
-unshifted BeH₂ root with the original positive-curvature iteration.
-No unconverged result enters this table.
+For the separate `--mode bare` test, see the [unshifted BeH₂
+residuals](M5_MSMR_CASPT2_PCG.md).

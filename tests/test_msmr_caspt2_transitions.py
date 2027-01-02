@@ -8,9 +8,9 @@ from numpy.testing import assert_allclose
 from pyscf import fci
 
 from benchmarks import qd_nevpt_bloch as native
+from benchmarks.msmr_caspt2_pcg import images
 from benchmarks.msmr_caspt2_transitions import check
 from electrolites import caspt2_gpu as C
-from electrolites import mrpt2_ref as det
 from electrolites import nevpt2_density as N
 from electrolites._msmr_density import _contract, _fourth
 from electrolites.mrpt2_multistate import MSCASPT2
@@ -34,20 +34,9 @@ def _pairs(cis, ne, dims):
 
 
 def _direct(cis, ne, dims, raw):
-    m, nc, a = len(cis), dims['c'], dims['a']
-    n = sum(dims.values())
-    numbers = tuple(k+nc for k in ne)
-    sp = det.FullSpace(n, numbers)
-    z = np.array([det.embed_ci(c, nc, a, ne, n)[0] for c in cis])
-    y = np.zeros_like(z)
-    off = dict(zip('ijtuvab', [0, 0, nc, nc, nc, nc+a, nc+a]))
-    for name, v in raw.items():
-        pq, rs, axes = N.CLASSES[name]
-        for ix in np.ndindex(v.shape[2:]):
-            idx = {name: value+off[name] for name, value in zip(axes, ix)}
-            p, q, r, s = [idx[k] for k in pq+rs]
-            images = sp.apply(p, q, sp.apply(r, s, z))
-            y += np.einsum('ij,jpq->ipq', v[(slice(None), slice(None))+ix], images)
+    m, n = len(cis), sum(dims.values())
+    numbers = tuple(k+dims['c'] for k in ne)
+    z, y = images(cis, ne, dims, raw)
 
     def rdm(cols):
         return np.array([[fci.direct_spin1.trans_rdm1(bra, ket, n, numbers).T
