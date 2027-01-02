@@ -473,8 +473,9 @@ gap, but give no formula. The [printed energies](#printed-energies) agree with t
 
 ## Range and limits
 
-* RHF, UHF, RKS and UKS, spherical all-electron basis, in vacuum or with
-  the explicit SCF solvent option above. ROHF, ECPs, X2C, MM charges,
+* RHF, UHF, RKS and UKS with spherical molecular AOs, in vacuum or with
+  the explicit SCF solvent option above. [Scalar ECPs](M6_STDA_ECP.md)
+  have separate gas-phase checks. ROHF, spin–orbit ECPs, X2C, MM charges,
   ghost atoms and periodic systems raise an error.
 * No spin flip or frozen orbitals. The separate `stda_grad` driver supports
   conventional references in vacuum and with static solvent polarization.
