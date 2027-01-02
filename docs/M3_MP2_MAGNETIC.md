@@ -10,6 +10,8 @@ three-index densities and ground-state Z-vector are shared with the
 XC derivative and ORCA 7.0.0 translation and request-order tests.
 For conventional MP2 or London probes with RI-J or RI-JK SCF, see
 [closed-shell shielding and NICS](M3_MP2_SHIELDING.md).
+The [MP2 EFG derivatives](M3_MP2_EFG.md) include contact density and
+quadrupole slopes along Cartesian and mass-normalized coordinates.
 [MP2 magnetizability](M3_MP2_MAGNETIZABILITY.md) differentiates the energy
 twice with respect to the field. [Conventional MP2 VCD](M3_MP2_VCD.md)
 and [RI-MP2 VCD](M3_MP2_RI_VCD.md) use magnetic wavefunction derivatives
