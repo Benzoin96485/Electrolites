@@ -1,4 +1,4 @@
-"""Static RI-J Raman derivatives and force constants from displaced references."""
+"""Raman field derivatives and moving-grid Hessians from displaced references."""
 import argparse
 import json
 
@@ -87,12 +87,12 @@ def displaced(name, mf, h=.001, *, grid=None, only=True):
     return first(alpha), first(gradient), curvature
 
 
-def check(name, *, step=.004, gpu=False, diagnostic=False, dense=False):
+def check(name, *, step=.004, gpu=False, diagnostic=False, dense=False, only=True):
     atom_grid = (75, 302) if dense else (25, 74)
-    cpu = solve(name, atom_grid=atom_grid)
-    alpha, grad, energy = displaced(name, cpu)
-    ref = solve(name, gpu=True, atom_grid=atom_grid) if gpu else cpu
-    row = dict(case=name, step=step, gpu=gpu)
+    cpu = solve(name, atom_grid=atom_grid, only=only)
+    alpha, grad, energy = displaced(name, cpu, only=only)
+    ref = solve(name, gpu=True, atom_grid=atom_grid, only=only) if gpu else cpu
+    row = dict(case=name, step=step, gpu=gpu, only_dfj=only)
     if CASES[name][1]:
         row['grid'] = atom_grid
 
@@ -109,10 +109,12 @@ def check(name, *, step=.004, gpu=False, diagnostic=False, dense=False):
             grid = (cpu.grids.coords.copy(), cpu.grids.weights.copy())
             # A fixed grid resolves a sharp gradient near each moving
             # nucleus, particularly for meta-GGAs. Use a shorter stencil.
-            _, fixed, _ = displaced(name, cpu, h=.000125, grid=grid)
+            fixed_alpha, fixed, _ = displaced(name, cpu, h=.000125, grid=grid, only=only)
+            row['alpha_motion'] = float(abs(alpha-fixed_alpha).max())
             _, h_fixed = _vcd.response(cpu, True, 1.e-10, 80, grid_response=False)
             row['fixed_grid'] = float(abs(compare(h_fixed)-fixed).max())
             row['motion'] = float(abs(grad-fixed).max())
+            row['motion_error'] = float(abs(compare(h-h_fixed)-(grad-fixed)).max())
         try:
             raw = cpu.Hessian().kernel()
         except (UnboundLocalError, ValueError) as exc:
@@ -124,6 +126,31 @@ def check(name, *, step=.004, gpu=False, diagnostic=False, dense=False):
     return row
 
 
+def metric_scan():
+    """Isolated CPU diagnostic of the fixed auxiliary cutoff in PySCF 2.13.
+
+    Only for a standalone process. The patch is temporary and applies to
+    the partial Hessian, leaving the SCF and reference gradient untouched.
+    """
+    from unittest.mock import patch
+    from pyscf import df
+    from pyscf.df.hessian import rhf, uhf
+
+    mf = solve('cam', only=False)
+    grad = displaced('cam', mf, only=False)[1]
+    aux = df.addons.make_auxmol(mf.mol, mf.with_df.auxbasis)
+    omega = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)[0]
+    with aux.with_range_coulomb(omega):
+        spectrum = np.linalg.eigvalsh(aux.intor('int2c2e'))
+    for cutoff in (1.e-6, 1.e-7, 1.e-8, 1.e-10, 1.e-12):
+        with (patch.object(uhf, 'LINEAR_DEP_THRESHOLD', cutoff),
+              patch.object(rhf, 'LINEAR_DEP_THRESHOLD', cutoff)):
+            h = _vcd.nuclear_hessian(mf)
+        diff = np.einsum('abxy,by->ax', h, DIRECTION)-grad
+        yield dict(cutoff=cutoff, dropped=int((spectrum <= cutoff).sum()),
+                   omega=omega, error=float(abs(diff).max()))
+
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--case', choices=CASES)
@@ -131,12 +158,20 @@ if __name__ == '__main__':
     cli.add_argument('--gpu', action='store_true')
     cli.add_argument('--diagnostic', action='store_true')
     cli.add_argument('--dense', action='store_true')
+    cli.add_argument('--fit', choices=('j', 'jk', 'direct'), default='j')
+    cli.add_argument('--metric-scan', action='store_true',
+                     help='run only the standalone NH2/RI-JK CAM-B3LYP CPU diagnostic')
     args = cli.parse_args()
+    if args.metric_scan:
+        for row in metric_scan():
+            print(json.dumps(row, allow_nan=False), flush=True)
+        cli.exit()
     for name in [args.case] if args.case else CASES:
         if args.gpu and name in ('core', 'uhf1'):
             if args.case:
                 cli.error('use the CPU for one-electron diagnostics')
             continue
         print(json.dumps(check(name, step=args.step, gpu=args.gpu,
-                               diagnostic=args.diagnostic, dense=args.dense),
+                               diagnostic=args.diagnostic, dense=args.dense,
+                               only={'j': True, 'jk': False, 'direct': None}[args.fit]),
                          allow_nan=False), flush=True)
