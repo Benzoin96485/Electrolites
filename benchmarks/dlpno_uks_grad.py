@@ -1,7 +1,6 @@
 """Scalar ECP and RI-J controls for the local UKS MP2 energy gradient."""
 import argparse
 
-import numpy as np
 from pyscf import dft, gto
 
 from benchmarks import dlpno_ump2_second as f
