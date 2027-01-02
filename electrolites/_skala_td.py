@@ -148,6 +148,10 @@ class _Excitations:
         """Permanent dipole in a.u., including ground-state orbital response."""
         return self.Gradients(**kwargs).relaxed_dipole(state, return_info=return_info)
 
+    def state_density(self, state=1, **kwargs):
+        """Spin-resolved relaxed AO density and its components for a one-based root."""
+        return self.Gradients(**kwargs).state_density(state)
+
     def state_overlap(self, other):
         """Signed overlaps of stored TDA states, with arbitrary orbital phases."""
         from .skala_tda_grad import state_overlap
