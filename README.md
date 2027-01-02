@@ -371,6 +371,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
 | [Standalone RHF DLPNO-MP2 static polarizability](docs/DLPNO_MP2_SECOND.md) | `job.polarizability()` and `dlpno_field.hessian(job, operators)` for real symmetric probes |
+| [RHF DLPNO-MP2 force constants and IR](docs/DLPNO_MP2_SECOND.md#nuclear-motion-and-infrared-intensities) | `job.hessian()`, `dlpno_field.infrared(job)` and `dlpno_field.nuclear_hessian` for joint coordinate and field directions |
 | [RHF](docs/M5_CCSD_F12.md) and [UHF CCSD(2)F12](docs/M5_UCCSD_F12.md) | `ccsd_f12.CCSDF12` and `UCCSDF12` with exact or fitted amplitudes, C or D correction and optional unscaled (T). See the UHF closed-shell control in the linked notes. |
 | [UHF clusters with local pair spaces](docs/M5_UCIM_DLPNO.md) | `ucim.UCIM(mf, "dlpno-ump2")`, `"pno-uccsd"` or `"pno-uccsd(t)"` [E] | Independent alpha and beta spaces. The CC residual and optional semicanonical triples still use dense cluster contractions. |
 | [Spin-resolved cluster-in-molecule correlation](docs/M5_UCIM.md) | `ucim.UCIM(mf, "uccsd(t)").kernel()` [E] | UHF, UMP2 through UCCSD(T), exact or fitted integrals. Spin pairs and triples, CPU and multi-GPU workers. Check the fit for the chosen method. |
@@ -528,6 +529,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASPT2-K](docs/M5_CASPT2K.md) with fitted attachment and removal operators | `caspt2k.CASPT2K(mc)` [E] | CPU and GPU. Includes diagonal and coupled energies. [Active orbital order](docs/M5_CASPT2K_ITUV.md) affects some native coupled totals. The solver reports a conditional class A lower bound. |
 | [CASPT2-K one-electron properties](docs/M5_CASPT2K_RESPONSE.md) | `pt.fixed_reference_properties()` [E] | With fixed orbitals and CAS vector, compare the fitted energy derivative, normalized first-order expectation and reference density. |
 | [CASPT2-K transitions](docs/M5_CASPT2K_TRANSITIONS.md) | `caspt2k_transitions.transition` [E] | Evaluate normalized first-order transition densities and SOC between orthogonal states. |
+| [CASPT2 and NEVPT2 transitions](docs/M5_MRPT2_TRANSITIONS.md) | `mrpt2_transitions.transition` [E] | Spin-resolved transition densities and state interaction with normalized first-order corrections. |
 | [CASPT2-K with CASCI relaxation](docs/M5_CASPT2K_CASCI.md) | `pt.casci_properties()` [E] | Differentiate a selected CI eigenstate and the contracted problem at fixed orbitals. |
 | [CASPT2-K integral derivatives](docs/M5_CASPT2K_ORBITALS.md) | `pt.integral_derivatives(reference)` [E] | One- and two-electron energy derivatives. Analytic forces for RHF and state-specific CASSCF references. |
 | [CASPT2-K on state-averaged orbitals](docs/M5_CASPT2K_STATE_AVERAGE.md) | `pt.integral_derivatives('sa-casscf')` [E] | Selected isolated roots, mixed spin sectors, analytic gradients and gap derivatives with full or fitted integrals. |
