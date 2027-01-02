@@ -294,6 +294,7 @@ drivers = {
     'sgsdft': 'analyze',
     'soc_response': 'moments',
     'soc_magnetism': 'MagneticMultiplets',
+    'td_ecp_grad': 'kernel',
     'utd_window_grad': 'analyze',
     'td_window_grad': 'analyze',
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',

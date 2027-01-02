@@ -1042,6 +1042,8 @@ register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
 
+register('td_ecp_grad', 'td_ecp_grad',
+         doc='[G01, G02] Scalar ECP analytic TDA and TD excited-state gradients in vacuum.')
 register('utd_window_grad', 'utd_window_grad',
          doc='[G01, G02] Canonical occupied and virtual pair windows in UHF and UKS TD gradients.')
 register('td_window_grad', 'td_window_grad',
