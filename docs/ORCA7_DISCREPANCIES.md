@@ -618,7 +618,30 @@ The bound assumes identical fitted operators, offsets, retained metric
 and unshifted denominators. Agreement of the spectra alone cannot establish
 these assumptions. The [checkpoint replay](../benchmarks/caspt2k_reference.py),
 ordinary CASPT2 controls and determinant sums motivate keeping the
-symmetrized Eq. 19 implementation. The precise cause remains open.
+symmetrized Eq. 19 implementation.
+
+### Active orbital order in the ITUV contraction
+
+The [fixed-space permutation experiment](M5_CASPT2K_ITUV.md#native-permutation-experiment)
+holds the CAS(4,4) orbitals fixed up to signs and permutations. In
+ORCA 7.0.0 all 24 orderings give the same printed CAS energy and the same
+ordinary CASPT2 correction. The CASPT2-K coupled correction spans
+0.00744929 Eh for a distorted CH₂ triplet and 0.000085999 Eh for a
+distorted CH₄ singlet. ORCA 6.1.1 reproduces the two endpoint orderings
+in both methods within 2.2e−13 Eh. General orbital rotations could
+change the regularization, but a signed permutation preserves the
+packed-coordinate norm. Electrolites retains that invariance.
+
+A [diagnostic contraction](M5_CASPT2K_ITUV.md#a-diagnostic-contraction)
+changes the three-operator residual from the fitted attachment operator
+to the removal operator, then copies the lower triangle in the input
+(u,t,v) order. This generates an order dependence before projection.
+The choice was fixed on the earlier checkpoints. It reproduces the
+coupled corrections of the 48 new CASPT2-K permutations within
+7.1e−9 Eh. It also replays the original twelve states within 4.56e−8 Eh.
+This numerical evidence identifies a way to reproduce the outputs.
+The native implementation is unknown. The production solver retains
+the single attachment operator verified by direct determinant sums.
 
 ## Magnetic tensors in RI-MP2 and double-hybrid calculations
 
