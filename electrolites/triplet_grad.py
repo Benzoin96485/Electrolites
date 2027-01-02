@@ -16,7 +16,7 @@ def _cpu_integrals(td, d0, diff, p, m, w, terms):
     mf = td._scf
     mol = mf.mol
     g = mf.nuc_grad_method()
-    core, s1 = g.hcore_generator(mol), g.get_ovlp(mol)
+    core, s1 = _td_reference.core_generator(g, mol), g.get_ovlp(mol)
     total = d0+diff
     dm = np.stack((d0, diff, p+p.T, m-m.T))
     j = g.get_j(mol, dm[:3 if td.singlet else 2])
@@ -36,14 +36,12 @@ def _cpu_integrals(td, d0, diff, p, m, w, terms):
 
 def _gpu_integrals(td, d0, diff, p, m, w, terms):
     from gpu4pyscf.grad import rhf
-    from gpu4pyscf.df import int3c2e
     import cupy as cp
     mol = td._scf.mol
     g = td._scf.nuc_grad_method()
     total = d0+diff
     grad = g.grad_nuc()
-    grad += rhf.contract_h1e_dm(mol, cp.asarray(g.get_hcore(mol)), total, hermi=1)
-    grad += host(int3c2e.get_dh1e(mol, total))
+    grad += _td_reference.gpu_core(g, mol, total)
     grad -= rhf.contract_h1e_dm(mol, cp.asarray(g.get_ovlp(mol)), w, hermi=1)
     pairs = [(d0+2*diff, d0), (p, p+p.T), (m, m-m.T)]
     jk = td.Gradients().jk_energies_per_atom

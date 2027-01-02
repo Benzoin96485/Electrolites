@@ -132,10 +132,9 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
     """
     mf = td._scf
     _td_response._check_environment(td)
-    # At fixed geometry a scalar ECP enters only through the reference
-    # Hamiltonian. Its nuclear derivatives are outside this density path.
-    allow_ecp = (scalar_ecp and not derivatives and solvent is None
-                 and not mf.mol.has_ecp_soc())
+    # A fixed one-body scalar ECP contributes no response kernel. Its
+    # explicit nuclear derivative contracts with the relaxed total density.
+    allow_ecp = scalar_ecp and solvent is None and not mf.mol.has_ecp_soc()
     if ((mf.mol.has_ecp() and not allow_ecp) or getattr(mf.mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'with_solvent', None) is not None

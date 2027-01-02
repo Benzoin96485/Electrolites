@@ -229,14 +229,22 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
     residual is checked separately against root_tol. No doubles energy,
     empirical shift, localization or change of discrete selection enters.
     """
+    return _analyze(td, state, grid_response=grid_response, block_size=block_size, tol=tol,
+                    max_cycle=max_cycle, root_tol=root_tol, gap_tol=gap_tol,
+                    canonical_tol=canonical_tol, max_memory=max_memory, scalar_ecp=False)
+
+
+def _analyze(td, state, *, grid_response, block_size, tol, max_cycle, root_tol, gap_tol,
+             canonical_tol, max_memory, scalar_ecp):
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     if any(not isinstance(t, Real) or isinstance(t, bool) or not np.isfinite(t) or t <= 0
            for t in (gap_tol, canonical_tol, tol)):
         raise ValueError('use finite positive tolerances')
-    full, active, w, mask = _lift(td, state)
+    full, active, w, mask = _lift(td, state, scalar_ecp=scalar_ecp)
     bare, amps, solvent, work = _td_reference.prepare(
-        full, state, block_size, root_tol, max_memory, tda_only=False, max_cycle=max_cycle)
+        full, state, block_size, root_tol, max_memory, tda_only=False, max_cycle=max_cycle,
+        scalar_ecp=scalar_ecp)
     error = _canonical(bare._scf, solvent, canonical_tol)
     rotations = _Rotations(active, gap_tol)
     r = _td_response.quadratic(bare, amps, block_size=block_size, tol=tol,

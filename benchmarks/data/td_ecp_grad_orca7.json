@@ -1,0 +1,626 @@
+{
+  "rbh-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13\n*\n",
+    "energy": -24.202488334816,
+    "excitation": 0.124462217,
+    "gradient": [
+      [
+        -0.002687496872,
+        0.001560482055,
+        0.020459653604
+      ],
+      [
+        0.002687496872,
+        -0.001560482055,
+        -0.020459653604
+      ]
+    ],
+    "gap": 0.020587783000000012,
+    "scf_residual": 7.5807e-10,
+    "td_residual": 7e-12,
+    "z_residual": 1.7788e-11
+  },
+  "rbh-triplet-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13\n*\n",
+    "energy": -24.246666707086,
+    "excitation": 0.080283845,
+    "gradient": [
+      [
+        -0.002548763945,
+        0.001479927452,
+        0.019403493262
+      ],
+      [
+        0.002548763945,
+        -0.001479927452,
+        -0.019403493262
+      ]
+    ],
+    "gap": 0.054878155,
+    "scf_residual": 7.5807e-10,
+    "td_residual": 4.3e-11,
+    "z_residual": 1.6446e-11,
+    "probes": [
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.12894164558340\n*\n",
+        "energy": -24.246627853461,
+        "excitation": 0.080309679,
+        "gradient": [
+          [
+            -0.002556066641,
+            0.001484167727,
+            0.019450361447
+          ],
+          [
+            0.002556066641,
+            -0.001484167727,
+            -0.019450361447
+          ]
+        ],
+        "gap": 0.054873321,
+        "scf_residual": 7.5766e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6426e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551633,
+        "overlap": 0.999999481697912,
+        "step_bohr": -0.002
+      },
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.12947082279170\n*\n",
+        "energy": -24.246647291989,
+        "excitation": 0.08029677,
+        "gradient": [
+          [
+            -0.00255241233,
+            0.001482045869,
+            0.019426911033
+          ],
+          [
+            0.00255241233,
+            -0.001482045869,
+            -0.019426911033
+          ]
+        ],
+        "gap": 0.054876229999999984,
+        "scf_residual": 6.4756e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6436e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551643,
+        "overlap": 0.9999998701376023,
+        "step_bohr": -0.001
+      },
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.12973541139585\n*\n",
+        "energy": -24.246657002467,
+        "excitation": 0.08029031,
+        "gradient": [
+          [
+            -0.002550587398,
+            0.001480986231,
+            0.019415198072
+          ],
+          [
+            0.002550587398,
+            -0.001480986231,
+            -0.019415198072
+          ]
+        ],
+        "gap": 0.054876690000000006,
+        "scf_residual": 7.5796e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6441e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551647,
+        "overlap": 0.9999999672489154,
+        "step_bohr": -0.0005
+      },
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13026458860415\n*\n",
+        "energy": -24.246676405854,
+        "excitation": 0.080277376,
+        "gradient": [
+          [
+            -0.002546941972,
+            0.001478869532,
+            0.019391796602
+          ],
+          [
+            0.002546941972,
+            -0.001478869532,
+            -0.019391796602
+          ]
+        ],
+        "gap": 0.054879624,
+        "scf_residual": 7.5817e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6451e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551657,
+        "overlap": 0.999999967248542,
+        "step_bohr": 0.0005
+      },
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13052917720830\n*\n",
+        "energy": -24.246686098768,
+        "excitation": 0.080270902,
+        "gradient": [
+          [
+            -0.002545121477,
+            0.00147781247,
+            0.019380108083
+          ],
+          [
+            0.002545121477,
+            -0.00147781247,
+            -0.019380108083
+          ]
+        ],
+        "gap": 0.05488109799999999,
+        "scf_residual": 6.4786e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6456e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551662,
+        "overlap": 0.9999998701345606,
+        "step_bohr": 0.001
+      },
+      {
+        "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13105835441660\n*\n",
+        "energy": -24.246705467097,
+        "excitation": 0.080257943,
+        "gradient": [
+          [
+            -0.002541484917,
+            0.00147570092,
+            0.019356755471
+          ],
+          [
+            0.002541484917,
+            -0.00147570092,
+            -0.019356755471
+          ]
+        ],
+        "gap": 0.05488305700000001,
+        "scf_residual": 7.5848e-10,
+        "td_residual": 4.3e-11,
+        "z_residual": 1.6466e-11,
+        "pair": [
+          "4a",
+          "5a"
+        ],
+        "weight": 0.551672,
+        "overlap": 0.9999994816736403,
+        "step_bohr": 0.002
+      }
+    ],
+    "pair": [
+      "4a",
+      "5a"
+    ],
+    "weight": 0.551652,
+    "overlap": 0.9999999996196169
+  },
+  "rbh-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13\n*\n",
+    "energy": -24.20433599318,
+    "excitation": 0.122614559,
+    "gradient": [
+      [
+        -0.00266921443,
+        0.001549866443,
+        0.020320471144
+      ],
+      [
+        0.00266921443,
+        -0.001549866443,
+        -0.020320471144
+      ]
+    ],
+    "gap": 0.022080440999999992,
+    "scf_residual": 7.5807e-10,
+    "td_residual": 1.6e-11,
+    "z_residual": 1.6642e-11
+  },
+  "rbh-triplet-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nRb .15 .12 -.23\nH -.16 .3 2.13\n*\n",
+    "energy": -24.267778431733,
+    "excitation": 0.05917212,
+    "gradient": [
+      [
+        -0.003392528535,
+        0.001969855278,
+        0.025826991427
+      ],
+      [
+        0.003392528535,
+        -0.001969855278,
+        -0.025826991427
+      ]
+    ],
+    "gap": 0.07565288,
+    "scf_residual": 7.5807e-10,
+    "td_residual": 2.8e-11,
+    "z_residual": 3.1477e-11
+  },
+  "teh2-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.952075684444,
+    "excitation": 0.184287214,
+    "gradient": [
+      [
+        -0.018879341744,
+        0.082006107976,
+        0.060552330437
+      ],
+      [
+        0.009327211679,
+        -0.04214464073,
+        -0.029876379252
+      ],
+      [
+        0.009552130065,
+        -0.039861467246,
+        -0.030675951185
+      ]
+    ],
+    "gap": 0.021085785999999995,
+    "scf_residual": 1.2116e-09,
+    "td_residual": 4e-12,
+    "z_residual": 5.468e-11
+  },
+  "teh2-triplet-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.978624898504,
+    "excitation": 0.157738,
+    "gradient": [
+      [
+        -0.017697883538,
+        0.089202749351,
+        0.0564673448
+      ],
+      [
+        0.00898403198,
+        -0.049030112265,
+        -0.028574815944
+      ],
+      [
+        0.008713851557,
+        -0.040172637086,
+        -0.027892528856
+      ]
+    ],
+    "gap": 0.005148000000000014,
+    "scf_residual": 1.2116e-09,
+    "td_residual": 3.6e-11,
+    "z_residual": 6.8385e-11
+  },
+  "teh2-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.953681962446,
+    "excitation": 0.182680936,
+    "gradient": [
+      [
+        -0.018903534295,
+        0.08254314975,
+        0.060619565055
+      ],
+      [
+        0.009342477145,
+        -0.042546759164,
+        -0.029917287475
+      ],
+      [
+        0.00956105715,
+        -0.039996390586,
+        -0.03070227758
+      ]
+    ],
+    "gap": 0.019163064000000007,
+    "scf_residual": 1.2116e-09,
+    "td_residual": 5.4e-11,
+    "z_residual": 5.6006e-11
+  },
+  "teh2-triplet-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.983719450148,
+    "excitation": 0.152643449,
+    "gradient": [
+      [
+        -0.017402610778,
+        0.091817749394,
+        0.055426837355
+      ],
+      [
+        0.008958888775,
+        -0.051255163058,
+        -0.028438194281
+      ],
+      [
+        0.008443722003,
+        -0.040562586336,
+        -0.026988643074
+      ]
+    ],
+    "gap": 0.00421355100000001,
+    "scf_residual": 1.2116e-09,
+    "td_residual": 1.6e-11,
+    "z_residual": 7.2961e-11
+  },
+  "teh2p-tda": {
+    "input": "! UHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n OrbWin[1] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 1 2\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.729517797833,
+    "excitation": 0.111267855,
+    "gradient": [
+      [
+        0.004572190602,
+        -0.020767710531,
+        -0.014642773374
+      ],
+      [
+        -0.003348806344,
+        0.007875694011,
+        0.010900704429
+      ],
+      [
+        -0.001223384259,
+        0.01289201652,
+        0.003742068945
+      ]
+    ],
+    "gap": 0.117105145,
+    "scf_residual": 8.7768e-10,
+    "td_residual": 2.3e-11,
+    "z_residual": 6.5325e-11
+  },
+  "teh2p-rpa": {
+    "input": "! UHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n OrbWin[1] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 1 2\nTe .12 -.13 .2\nH .22 1.49 -.17\nH -.36 -.15 1.79\n*\n",
+    "energy": -267.733003457681,
+    "excitation": 0.107782195,
+    "gradient": [
+      [
+        0.00470081543,
+        -0.0213098456,
+        -0.015055713416
+      ],
+      [
+        -0.003328635124,
+        0.008385828948,
+        0.010821673654
+      ],
+      [
+        -0.001372180306,
+        0.012924016652,
+        0.004234039762
+      ]
+    ],
+    "gap": 0.10434980499999999,
+    "scf_residual": 8.7768e-10,
+    "td_residual": 8e-12,
+    "z_residual": 6.1475e-11
+  },
+  "hgh2-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.410110853156,
+    "excitation": 0.191849444,
+    "gradient": [
+      [
+        -0.006294778493,
+        0.001889279018,
+        -0.022398167108
+      ],
+      [
+        0.005497482593,
+        0.011226670354,
+        0.011036933453
+      ],
+      [
+        0.0007972959,
+        -0.013115949371,
+        0.011361233655
+      ]
+    ],
+    "gap": 0.023269555999999997,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 6.5e-11,
+    "z_residual": 6.8234e-11
+  },
+  "hgh2-triplet-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.476774434671,
+    "excitation": 0.125185863,
+    "gradient": [
+      [
+        -0.01591336006,
+        0.001370200202,
+        -0.054368416074
+      ],
+      [
+        0.005445516604,
+        -0.014995956678,
+        0.02822160895
+      ],
+      [
+        0.010467843456,
+        0.013625756475,
+        0.026146807123
+      ]
+    ],
+    "gap": 0.07198913699999998,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 9.3e-11,
+    "z_residual": 8.0842e-11
+  },
+  "hgh2-full-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n%basis\n NewECP Hg\n N_core 60\n lmax f\n f 1\n 1 3.8857911200 30.3649964300 2\n s 3\n 1 12.9815487000 275.7372117400 2\n 2 6.4907744000 49.0892124900 2\n 3 3.8857911200 -30.3649964300 2\n p 3\n 1 10.5380958000 241.5400739800 2\n 2 5.2690479000 27.3965908100 2\n 3 3.8857911200 -30.3649964300 2\n d 3\n 1 8.1017205100 127.8670076100 2\n 2 4.0508602600 16.6083115100 2\n 3 3.8857911200 -30.3649964300 2\n end\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.410110792541,
+    "excitation": 0.191849444,
+    "gradient": [
+      [
+        -0.006294778388,
+        0.001889278986,
+        -0.022398166735
+      ],
+      [
+        0.00549748265,
+        0.011226670971,
+        0.011036933237
+      ],
+      [
+        0.000797295738,
+        -0.013115949957,
+        0.011361233498
+      ]
+    ],
+    "gap": 0.023269555999999997,
+    "scf_residual": 7.2422e-09,
+    "td_residual": 6.5e-11,
+    "z_residual": 6.8234e-11
+  },
+  "hgh2-triplet-full-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n%basis\n NewECP Hg\n N_core 60\n lmax f\n f 1\n 1 3.8857911200 30.3649964300 2\n s 3\n 1 12.9815487000 275.7372117400 2\n 2 6.4907744000 49.0892124900 2\n 3 3.8857911200 -30.3649964300 2\n p 3\n 1 10.5380958000 241.5400739800 2\n 2 5.2690479000 27.3965908100 2\n 3 3.8857911200 -30.3649964300 2\n d 3\n 1 8.1017205100 127.8670076100 2\n 2 4.0508602600 16.6083115100 2\n 3 3.8857911200 -30.3649964300 2\n end\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.476774374113,
+    "excitation": 0.125185863,
+    "gradient": [
+      [
+        -0.015913360003,
+        0.001370200222,
+        -0.054368415896
+      ],
+      [
+        0.005445516673,
+        -0.014995956161,
+        0.02822160884
+      ],
+      [
+        0.01046784333,
+        0.013625755939,
+        0.026146807055
+      ]
+    ],
+    "gap": 0.07198913699999998,
+    "scf_residual": 7.2422e-09,
+    "td_residual": 9.3e-11,
+    "z_residual": 8.0842e-11
+  },
+  "hgh2-rounded-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n%basis\n NewECP Hg\n N_core 60\n lmax f\n f 1\n 1 3.8857911000 30.3649964000 2\n s 3\n 1 12.9815487000 275.7372117000 2\n 2 6.4907744000 49.0892125000 2\n 3 3.8857911000 -30.3649964000 2\n p 3\n 1 10.5380958000 241.5400740000 2\n 2 5.2690479000 27.3965908000 2\n 3 3.8857911000 -30.3649964000 2\n d 3\n 1 8.1017205000 127.8670076000 2\n 2 4.0508603000 16.6083115000 2\n 3 3.8857911000 -30.3649964000 2\n end\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.410110853156,
+    "excitation": 0.191849444,
+    "gradient": [
+      [
+        -0.006294778493,
+        0.001889279018,
+        -0.022398167108
+      ],
+      [
+        0.005497482593,
+        0.011226670354,
+        0.011036933453
+      ],
+      [
+        0.0007972959,
+        -0.013115949371,
+        0.011361233655
+      ]
+    ],
+    "gap": 0.023269555999999997,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 6.5e-11,
+    "z_residual": 6.8234e-11
+  },
+  "hgh2-triplet-rounded-tda": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n%basis\n NewECP Hg\n N_core 60\n lmax f\n f 1\n 1 3.8857911000 30.3649964000 2\n s 3\n 1 12.9815487000 275.7372117000 2\n 2 6.4907744000 49.0892125000 2\n 3 3.8857911000 -30.3649964000 2\n p 3\n 1 10.5380958000 241.5400740000 2\n 2 5.2690479000 27.3965908000 2\n 3 3.8857911000 -30.3649964000 2\n d 3\n 1 8.1017205000 127.8670076000 2\n 2 4.0508603000 16.6083115000 2\n 3 3.8857911000 -30.3649964000 2\n end\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.476774434671,
+    "excitation": 0.125185863,
+    "gradient": [
+      [
+        -0.01591336006,
+        0.001370200202,
+        -0.054368416074
+      ],
+      [
+        0.005445516604,
+        -0.014995956678,
+        0.02822160895
+      ],
+      [
+        0.010467843456,
+        0.013625756475,
+        0.026146807123
+      ]
+    ],
+    "gap": 0.07198913699999998,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 9.3e-11,
+    "z_residual": 8.0842e-11
+  },
+  "hgh2-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.413058993493,
+    "excitation": 0.188901304,
+    "gradient": [
+      [
+        -0.007159014074,
+        0.001883484984,
+        -0.025297753557
+      ],
+      [
+        0.005810707431,
+        0.0105742021,
+        0.012521151436
+      ],
+      [
+        0.001348306643,
+        -0.012457687084,
+        0.01277660212
+      ]
+    ],
+    "gap": 0.025516696000000005,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 8e-12,
+    "z_residual": 6.4769e-11
+  },
+  "hgh2-triplet-rpa": {
+    "input": "! RHF def2-SVP NoRI NoCOSX NoFrozenCore ExtremeSCF NoSOSCF NoAutoStart NoSym EnGrad KeepDens\n%scf\n ConvCheckMode 0\n TolE 5.e-13\n TolG 1.e-10\n TolErr 1.e-10\n TolMaxP 1.e-9\n TolRMSP 1.e-10\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n IRoot 1\n Triplets true\n IRootMult Triplet\n UPop true\n OrbWin[0] = 0,-1,-1,-1\n ETol 1e-12\n RTol 1e-10\nend\n%method\n Z_Solver DIIS\n Z_Tol 1e-10\nend\n* xyz 0 1\nHg .12 -.13 .2\nH .22 1.45 -.51\nH -.36 -1.72 -.36\n*\n",
+    "energy": -153.502653180855,
+    "excitation": 0.099307117,
+    "gradient": [
+      [
+        -0.025182183199,
+        0.000420767263,
+        -0.084878750018
+      ],
+      [
+        0.005606897343,
+        -0.038737537612,
+        0.044480587431
+      ],
+      [
+        0.019575285856,
+        0.038316770349,
+        0.040398162587
+      ]
+    ],
+    "gap": 0.096414883,
+    "scf_residual": 7.1882e-09,
+    "td_residual": 7.9e-11,
+    "z_residual": 3.5866e-11
+  }
+}

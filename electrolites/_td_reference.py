@@ -6,7 +6,7 @@ from pyscf import ao2mo, lib
 from pyscf.dft.gen_grid import BLKSIZE
 
 from . import _td_response
-from ._population import array_module
+from ._population import array_module, host
 
 
 def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfields=0, fixed=False,
@@ -17,6 +17,13 @@ def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfield
     # Adjoint Krylov basis and AO densities shared with the gradient.
     words = max_cycle*pairs+40*n*n
     cpu = array_module(mf.mo_coeff) is np
+    if mol.has_ecp() and not fixed:
+        # Cartesian derivative basis (l-1,l+1), its overlap and transforms.
+        # This host workspace is also needed when the TD solve is on GPU.
+        l, count = mol._bas[:, [1, 3]].T
+        ncart = int(count @ ((l+1)*(l+2)//2))
+        nd = int(count @ (l*(l+1)//2+(l+2)*(l+3)//2))
+        words += nd*nd + 3*nd*(ncart+2*n) + 12*n*n
     if second:
         # AO derivatives, response matrices and eigensolver work.
         words += 32*m*n*n+6*pairs*pairs+12*m*m
@@ -70,8 +77,8 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     properties. Second derivatives can explicitly request full response.
     """
     mf = td._scf
-    if scalar_ecp and (not fixed or second or getattr(mf, 'with_solvent', None) is not None):
-        raise NotImplementedError('scalar ECPs require a first-order vacuum property at fixed geometry')
+    if scalar_ecp and (second or getattr(mf, 'with_solvent', None) is not None):
+        raise NotImplementedError('scalar ECPs require a first-order vacuum property')
     if max_memory is None:
         max_memory = mf.max_memory
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
@@ -135,3 +142,34 @@ def solvated_response(td, state, *, block_size=512, tol=1.e-10, max_cycle=80,
     r = _td_response.quadratic(bare, amps, solvent=solvent, block_size=block_size,
                                tol=tol, max_cycle=max_cycle, root_tol=root_tol)
     return bare, r, solvent, work
+
+
+def core_generator(driver, mol):
+    """Effective point charges and both scalar potential and AO motion."""
+    if not mol.has_ecp():
+        return driver.hcore_generator(mol)
+    from ._scalar_ecp import _without_ecp, ecp_derivative_generator
+    bare = driver.hcore_generator(_without_ecp(mol))
+    ecp = ecp_derivative_generator(mol)
+    return lambda atom: bare(atom)+ecp(atom)
+
+
+def gpu_core(driver, mol, total):
+    """Contract non-ECP terms on device and the semilocal integral on host."""
+    import cupy as cp
+    from gpu4pyscf.grad import rhf
+    from gpu4pyscf.df import int3c2e
+
+    bare = mol
+    if mol.has_ecp():
+        from ._scalar_ecp import _without_ecp, ecp_derivative_generator
+        bare = _without_ecp(mol)
+    h = cp.asarray(driver.get_hcore(bare))
+    grad = rhf.contract_h1e_dm(bare, h, total, hermi=1)
+    grad += host(int3c2e.get_dh1e(bare, total))
+    if bare is not mol:
+        ecp = ecp_derivative_generator(mol)
+        dm = host(total)
+        for a in range(mol.natm):
+            grad[a] += np.einsum('xij,ji->x', ecp(a), dm)
+    return grad

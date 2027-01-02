@@ -1,5 +1,8 @@
 # Excited-state populations with a scalar ECP
 
+The [full-space gradient driver](M3_TD_ECP_GRAD.md) uses these relaxed
+densities for explicit scalar ECP nuclear derivatives.
+
 [Excited-state populations](M3_EXCITED_POPULATION.md) use the explicit
 electrons and the effective charges of the Hamiltonian. At fixed geometry
 the scalar core potential is independent of an applied one-electron field.

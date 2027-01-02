@@ -3,7 +3,7 @@ from numbers import Integral, Real
 
 import numpy as np
 
-from . import _td_grid, _td_response, _utd_response, excited_population
+from . import _td_grid, _td_reference, _td_response, _utd_response, excited_population
 from ._nuclear_response import _origin
 from ._population import array_module, host
 
@@ -13,7 +13,7 @@ __all__ = ['analyze', 'kernel']
 def _cpu_integrals(mf, ground, diff, plus, minus, w, exchange):
     mol = mf.mol
     g = mf.nuc_grad_method()
-    core, s1 = g.hcore_generator(mol), g.get_ovlp(mol)
+    core, s1 = _td_reference.core_generator(g, mol), g.get_ovlp(mol)
     total = (ground+diff).sum(axis=0)
     d, r, p = (density.sum(axis=0) for density in (ground, diff, plus))
     j0, jr, jp = g.get_j(mol, np.stack((d, r, p)))
@@ -34,15 +34,13 @@ def _cpu_integrals(mf, ground, diff, plus, minus, w, exchange):
 def _gpu_integrals(td, ground, diff, plus, minus, w, exchange):
     import cupy as cp
     from gpu4pyscf.grad import rhf
-    from gpu4pyscf.df import int3c2e
 
     mf = td._scf
     mol = mf.mol
     g = mf.nuc_grad_method()
     total = (ground+diff).sum(axis=0)
     grad = g.grad_nuc()
-    grad += rhf.contract_h1e_dm(mol, cp.asarray(g.get_hcore(mol)), total, hermi=1)
-    grad += host(int3c2e.get_dh1e(mol, total))
+    grad += _td_reference.gpu_core(g, mol, total)
     grad -= rhf.contract_h1e_dm(mol, cp.asarray(g.get_ovlp(mol)), w, hermi=1)
     jk = td.Gradients().get_veff
     terms = {omega: coeff for coeff, omega in exchange}
@@ -74,7 +72,7 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
 
 
 def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
-             max_cycle=80, root_tol=1.e-6, selection=None, max_memory=None):
+             max_cycle=80, root_tol=1.e-6, selection=None, max_memory=None, scalar_ecp=False):
     """First-order iterative reference, including the vacuum limit."""
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
@@ -97,7 +95,8 @@ def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
                                                    gap_tol, canonical_tol)
     z, residual, err, w = _utd_response.correction(
         bare, state, c, occ, keep, amps, tda, fixed, solvent=solvent, derivatives=True,
-        block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol, windows=windows)
+        block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol, windows=windows,
+        scalar_ecp=scalar_ecp)
     if windows is not None:
         _utd_population_window.describe(info, windows)
     ground = fixed['ground']

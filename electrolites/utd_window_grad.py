@@ -37,16 +37,24 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
     The relaxed AO density on the input device has separate spin blocks.
     See docs/M3_UTD_WINDOW_GRAD.md for diagnostics and limitations.
     """
+    return _analyze(td, state, grid_response=grid_response, block_size=block_size, tol=tol,
+                    max_cycle=max_cycle, root_tol=root_tol, gap_tol=gap_tol,
+                    canonical_tol=canonical_tol, max_memory=max_memory, scalar_ecp=False)
+
+
+def _analyze(td, state, *, grid_response, block_size, tol, max_cycle, root_tol, gap_tol,
+             canonical_tol, max_memory, scalar_ecp):
     limits = [gap_tol, canonical_tol]
     if max_memory is not None:
         limits.append(max_memory)
     if any(not isinstance(x, Real) or isinstance(x, bool) or not np.isfinite(x)
            or x <= 0 for x in limits):
         raise ValueError('use positive finite tolerances and memory limit')
-    full, active, info = _utd_population_window.lift(td, state, scalar_ecp=False)
+    full, active, info = _utd_population_window.lift(td, state, scalar_ecp=scalar_ecp)
     return utd_cpcm._analyze(full, state, grid_response=grid_response, block_size=block_size,
                              tol=tol, max_cycle=max_cycle, root_tol=root_tol,
-                             max_memory=max_memory, selection=(active, info, gap_tol, canonical_tol))
+                             max_memory=max_memory, selection=(active, info, gap_tol, canonical_tol),
+                             scalar_ecp=scalar_ecp)
 
 
 def kernel(td, state=1, **kwargs):
