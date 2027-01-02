@@ -88,13 +88,14 @@ def test_opening_and_switch(kind, method):
         assert ('bfgs' if method == 'auto' else method) in kinds
 
 
-def test_ao_preserves_frozen_and_permuted_orbitals():
+@pytest.mark.parametrize('start', ['ao', 'mixed', 'mo'])
+def test_opening_preserves_frozen_and_permuted_orbitals(start):
     mf = reference('UHF', fit=True)
     c, occ = trah._guess(mf, None)
     order = np.random.default_rng(4).permutation(len(occ[0]))
     c, occ = c[:, :, order], occ[:, order]
     frozen = ([0, 1], [0, 4])
-    r = smartscf.kernel(mf, mo_coeff=c, mo_occ=occ, frozen=frozen, start='ao',
+    r = smartscf.kernel(mf, mo_coeff=c, mo_occ=occ, frozen=frozen, start=start,
                         method='ah', conv_tol_grad=1.e-8)
     assert r['converged'] and r['stable'] and r['constrained']
     np.testing.assert_array_equal(mf.mo_occ, occ)

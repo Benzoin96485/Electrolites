@@ -39,6 +39,11 @@ if r["converged"]:
   shift, then AO-commutator DIIS. It supports RHF, UHF, RKS and UKS.
   See [AO startup and recovery](M1_SMARTSCF_START.md) for the coefficient
   safeguard, Camp–King path, independent saddle tests and FeO roots.
+* `start='mixed'` collects MO-DIIS vectors during AO-DIIS and keeps AO-DIIS
+  available for recovery. `start='mo'` takes a physical diagonalization
+  step and then uses MO-DIIS alone as the first-order solver. Both support
+  RHF, UHF, RKS and UKS. See [Kollmar updates and ORCA 7.0.0 failure
+  controls](M1_SMARTSCF_KDIIS.md).
 * `start='local'` starts the specified BFGS, AH or NR correction immediately
   from explicit orbitals. A failed proposal returns `local_rejected` at the
   saved point. This mode never calls DIIS or TRAH to replace a failed local
@@ -59,7 +64,7 @@ if r["converged"]:
   With `check=False`, stationarity alone suffices and `stable` is unset.
   This check covers the current spin and occupation ansatz. It cannot certify
   the global minimum or stability to a larger orbital space such as RHF → UHF.
-* Mixed runs may hand a confirmed saddle, stagnation or a failed descent
+* All openings except `start='local'` may hand a confirmed saddle, stagnation or a failed descent
   search to the existing [TRAH solver](M1_TRAH_SCF.md) within the remaining
   accepted-step budget. Set `fallback=False` to disable this handover.
   `fallback='trah'` in the result identifies any such continuation.
@@ -90,13 +95,13 @@ describe the secants and local second-order models.
   overridden by the explicit AH and NR presets to 3.33×10⁻⁴. ORCA also
   documents rollback and a single later attempt with tenfold tighter launch
   thresholds. A pure AH handover can return directly to the caller.
-* By default mixed routes use a projected orbital opening. A
+* The default `start='diis'` uses a projected orbital opening. A
   diagonal Fock-gap predictor and Pulay extrapolation act on the allowed
   rotation pairs. Each direction is capped at 0.1 per component and 0.4 in
   norm. Launch tests use the largest absolute free component of `g`. The code
   offers an [AO-DIIS route](M1_SMARTSCF_START.md) with explicit
-  stabilization and recovery. Full MO-DIIS and the proprietary handover
-  policy are outside that route. No ORCA input parser or exact
+  stabilization and recovery, plus two [MO-DIIS routes](M1_SMARTSCF_KDIIS.md)
+  with separate first-order histories. No ORCA input parser or exact
   iteration-sequence match is implied.
 
 ### Orbital coordinates and secants

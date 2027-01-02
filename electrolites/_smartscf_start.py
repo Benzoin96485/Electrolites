@@ -29,6 +29,21 @@ def _commutator(point):
     return model.xp.stack(focks), model.xp.stack(errors)
 
 
+def _target_block(xp, target):
+    """Minimal occupied/virtual Cayley block to reach a target projector."""
+    # X_occ = U cos(theta) V^T. Then X_virt V = W sin(theta) and
+    # K_vo = 2 W tan(theta/2) U^T, including at theta = pi/2.
+    n = target.shape[1]
+    u, cosine, vt = xp.linalg.svd(target[:n], full_matrices=False)
+    k = (target[n:] @ vt.T)*(2./(1.+cosine))
+    return k @ u.T
+
+
+def _shift(xp, gap, coupling, bound):
+    required = xp.maximum(abs(coupling)/bound, 1.e-6)
+    return max(0., float((required-gap).max()))
+
+
 def _diagonalize(xp, f, occupied, bound):
     """Occupied/virtual Cayley block to reach the shifted Fock determinant.
 
@@ -43,18 +58,13 @@ def _diagonalize(xp, f, occupied, bound):
         ev, v = xp.linalg.eigh(f[n:, n:])
         coupling = abs(v.T @ f[n:, :n] @ u)
         gap = ev[:, None] - eo
-        required = xp.maximum(coupling/bound, 1.e-6)
-        shift = max(0., float((required-gap).max()))
+        shift = _shift(xp, gap, coupling, bound)
         coefficient = float((coupling/(gap+shift)).max())
         if shift:
             f = f.copy()
             f[n:, n:] += shift*xp.eye(len(ev))
     target = xp.linalg.eigh(f)[1][:, :n]
-    # X_occ = U cos(theta) V^T. Then X_virt V = W sin(theta) and
-    # K_vo = 2 W tan(theta/2) U^T, including at theta = pi/2.
-    u, cosine, vt = xp.linalg.svd(target[:n], full_matrices=False)
-    k = (target[n:] @ vt.T)*(2./(1.+cosine))
-    return k @ u.T, shift, coefficient
+    return _target_block(xp, target), shift, coefficient
 
 
 def _direction(point, focks, bound):
@@ -77,8 +87,8 @@ def _direction(point, focks, bound):
     return xp.concatenate(parts), dict(level_shift=shift, first_order=coefficient)
 
 
-def _coefficients(gram, best):
-    """Constrained least squares, favoring the lowest energy residual."""
+def _coefficients(gram, best=None):
+    """Constrained least squares, optionally favoring the lowest energy."""
     n = len(gram)
     scale = abs(gram).max()
     if not np.isfinite(scale) or not scale:
@@ -87,8 +97,9 @@ def _coefficients(gram, best):
     b[:-1, :-1] = gram/scale + 1.e-14*np.eye(n)
     # A positive diagonal penalty on all but the best energy leaves
     # the Pulay form positive semidefinite even for dependent errors.
-    other = np.arange(n) != best
-    b[np.arange(n)[other], np.arange(n)[other]] *= 1.05
+    if best is not None:
+        other = np.arange(n) != best
+        b[np.arange(n)[other], np.arange(n)[other]] *= 1.05
     b[-1, -1] = 0.
     try:
         coef = np.linalg.solve(b, np.eye(n+1)[-1])[:-1]
@@ -100,11 +111,17 @@ def _coefficients(gram, best):
 class Opening:
     """Projected AO Fock history with one optional plateau rescue."""
 
-    def __init__(self, memory, bound, camp_king):
+    def __init__(self, memory, bound, camp_king, mo=None):
         self.data = deque(maxlen=memory)
+        self.mo = mo
         self.bound = bound
         self.camp_king = camp_king
         self.restarted = False
+
+    def clear(self):
+        self.data.clear()
+        if self.mo is not None:
+            self.mo.clear()
 
     def extrapolate(self, run):
         xp = run.model.xp
@@ -120,9 +137,17 @@ class Opening:
 
     def step(self, run):
         point = run.point
+        explicit = self.mo is not None and self.mo.explicit
+        if explicit and run.macro:
+            return self.mo.step(run)
         fock, error = _commutator(point)
         peak = float(abs(error).max())
-        self.data.append((point.energy, fock, error))
+        if not explicit:
+            self.data.append((point.energy, fock, error))
+            if self.mo is not None:
+                dx = self.mo.step(run, peak)
+                if dx is not None:
+                    return dx
         mixed = self.extrapolate(run)
         if mixed is not None:
             direction, info = _direction(point, mixed, self.bound)
@@ -139,9 +164,10 @@ class Opening:
         """Try a fresh Fock history once before the plateau rescue."""
         if self.restarted:
             return False
-        self.data.clear()
+        self.clear()
         self.restarted = True
-        run.event('relaunch', kind='aodiis', trigger='stagnation')
+        explicit = self.mo is not None and self.mo.explicit
+        run.event('relaunch', kind='modiis' if explicit else 'aodiis', trigger='stagnation')
         return True
 
     def rescue(self, run, reason):
@@ -150,7 +176,7 @@ class Opening:
             return None
         self.camp_king = False
         run.event('rescue', kind='camp_king', trigger=reason)
-        self.data.clear()
+        self.clear()
         fock, _ = _commutator(run.point)
         direction, _ = _direction(run.point, fock, None)
         return run.search(direction, 'camp_king', None, 6)

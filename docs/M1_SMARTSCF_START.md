@@ -22,8 +22,9 @@ It is the closest AO route here to ORCA 7's bare `SmartSCF`.
 `method='bfgs'` and `method='ah'` use their respective local solvers
 after this opening. `method='nr'` and `method='auto'` also work, with
 their [existing launch policy](M1_SMARTSCF.md#choosing-a-solver).
-ORCA's NR and AUTO presets additionally permit MO-DIIS. The AO route
-here uses no MO history. Neither ordinary `mf.kernel()` nor
+ORCA's NR and AUTO presets additionally permit MO-DIIS. To enable that
+stage use [`start='mixed'`](M1_SMARTSCF_KDIIS.md). The AO route here uses
+no MO history. Neither ordinary `mf.kernel()` nor
 `start='local'` uses this opening.
 
 **Keep the stability check for difficult guesses.** AO-DIIS can converge

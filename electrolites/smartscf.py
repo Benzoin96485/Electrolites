@@ -17,6 +17,7 @@ from numbers import Integral, Real
 import numpy as np
 
 from . import trah
+from ._smartscf_kdiis import KDIIS
 from ._smartscf_start import Opening
 from ._population import array_module, host, real_array
 from .scf_recovery import strict_builds
@@ -56,6 +57,9 @@ class _Pulay:
 
     def __init__(self, limit):
         self.data = deque(maxlen=limit)
+
+    def clear(self):
+        self.data.clear()
 
     def move(self, step):
         # The free orbital labels stay fixed during the local solve. Use
@@ -324,7 +328,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
                     return run.finish('local_rejected')
                 # After a rollback take at least one first-order step.
                 # Discard all local secants before accepting a fresh pair.
-                first.data.clear()
+                first.clear()
                 use_bfgs = bfgs_live = False
             else:
                 use_bfgs = bfgs_live = False
@@ -354,7 +358,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
                 # Keep a first-order safety net for two accepted BFGS
                 # steps. Only its endpoint coordinates need recentering.
                 if steps > 2:
-                    first.data.clear()
+                    first.clear()
                 elif ao is None:
                     first.move(step)
         if step is None and ao is not None:
@@ -401,7 +405,8 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
            frozen=None, window=None, conv_tol=None, conv_tol_grad=None, max_macro=100, max_micro=32,
            collect=3.33e-3, bfgs_start=1.e-4, so_start=None, radius=.005, active=8,
            memory=15, bdiis=True, max_searches=3, max_so_steps=3, check=True,
-           fallback=True, callback=None, max_first_order=.1, camp_king=True):
+           fallback=True, callback=None, max_first_order=.1, camp_king=True,
+           mo_collect=3.33e-2, mo_start=.01, mo_memory=6, mo_min=3, mo_start_iter=3):
     """Optimize a real, integer-occupation determinant in the free rotations.
 
     `method` chooses `'diis'`, `'bfgs'`, `'ah'`, `'nr'` or `'auto'`. The last tries
@@ -411,9 +416,13 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     continue with TRAH on stagnation or a confirmed saddle. `start='ao'`
     opens with shifted full diagonalization and AO commutator DIIS, using
     `max_first_order` to bound the predictor and `camp_king` to allow one
-    unshifted rescue. This opening supports RHF, RKS, UHF and UKS. With
-    `method='diis'` there is no local finalizer. `fallback=False` disables
-    the TRAH continuation. Internal stability is checked by default.
+    unshifted rescue. `start='mixed'` collects MO rotation updates and
+    switches to KDIIS once either the AO error or the orbital gradient
+    meets `mo_start`. `start='mo'` starts KDIIS after one physical step,
+    bypassing the mixed startup thresholds. These three openings support
+    RHF, RKS, UHF and UKS. With `method='diis'` there is no local finalizer.
+    `fallback=False` disables the TRAH continuation. Internal stability
+    is checked by default.
 
     `active` caps the number of frontier orbital pairs in the initial
     Hessian block. Zero gives diagonal preconditioning. `frozen` and
@@ -425,10 +434,11 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
         raise ValueError("method must be 'diis', 'bfgs', 'ah', 'nr' or 'auto'")
     method = method.lower()
     local = start == 'local'
-    if start not in ('diis', 'ao', 'local') or (local and method in ('auto', 'diis')):
-        raise ValueError("use start='diis', 'ao' or 'local' with an explicit finalizer")
-    if start == 'ao' and mf.istype('ROHF'):
-        raise NotImplementedError("start='ao' requires RHF, RKS, UHF or UKS")
+    staged = start in ('ao', 'mixed', 'mo')
+    if not staged and (start not in ('diis', 'local') or (local and method in ('auto', 'diis'))):
+        raise ValueError("use start='diis', 'ao', 'mixed', 'mo' or 'local' with a finalizer")
+    if staged and mf.istype('ROHF'):
+        raise NotImplementedError(f"start='{start}' requires RHF, RKS, UHF or UKS")
     if (mo_coeff is None) != (mo_occ is None) or (dm0 is not None and mo_coeff is not None):
         raise ValueError('supply mo_coeff and mo_occ together, or dm0')
     if local and mo_coeff is None:
@@ -438,16 +448,20 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     if any(not isinstance(v, (bool, np.bool_)) for v in (check, bdiis, fallback, camp_king)):
         raise ValueError('check, bdiis, fallback and camp_king must be boolean')
     for key, x in dict(max_macro=max_macro, max_micro=max_micro, active=active, memory=memory,
-                       max_searches=max_searches, max_so_steps=max_so_steps).items():
+                       max_searches=max_searches, max_so_steps=max_so_steps, mo_memory=mo_memory,
+                       mo_min=mo_min, mo_start_iter=mo_start_iter).items():
         lower = 0 if key in ('active', 'max_searches') else 2 if key == 'memory' else 1
         if isinstance(x, bool) or not isinstance(x, Integral) or x < lower:
             raise ValueError(f'{key} must be an integer >= {lower}')
+    if start == 'mixed' and mo_min > mo_memory:
+        raise ValueError('mo_min cannot exceed mo_memory for the mixed opening')
     if so_start is None:
         so_start = 5.e-4 if method == 'auto' else 3.33e-4
     if conv_tol is None:
         conv_tol = mf.conv_tol
     for key, x in dict(conv_tol=conv_tol, collect=collect, bfgs_start=bfgs_start,
-                       so_start=so_start, radius=radius, max_first_order=max_first_order).items():
+                       so_start=so_start, radius=radius, max_first_order=max_first_order,
+                       mo_collect=mo_collect, mo_start=mo_start).items():
         if isinstance(x, bool) or not isinstance(x, Real) or not np.isfinite(x) or x <= 0:
             raise ValueError(f'{key} must be finite and positive')
     if conv_tol_grad is None:
@@ -468,7 +482,11 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
         occ = real_array(xp, mo_occ, 'occupations')
         model = trah._Model(mf, c, occ, frozen, window)
         mf.converged = False
-        ao = Opening(memory, max_first_order, camp_king) if start == 'ao' else None
+        mo = None
+        if start in ('mixed', 'mo'):
+            mo = KDIIS(start == 'mo', max_first_order, mo_collect, mo_start, mo_memory,
+                       mo_min, mo_start_iter)
+        ao = Opening(memory, max_first_order, camp_king, mo) if staged else None
         result = _solve(_Run(model, callback), method, local, max_macro, max_micro, conv_tol_grad,
                         collect, bfgs_start, so_start, radius, active, memory, bdiis,
                         max_searches, max_so_steps, check, ao)
