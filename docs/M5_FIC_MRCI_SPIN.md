@@ -51,7 +51,9 @@ of +Q has a different definition. The spin interaction accepts
 real antisymmetric AO SOMF matrices and supports one-body moments
 and fields. The common Hamiltonian check uses the solver's stored
 integrals, including the four-index arrays in the present RI path.
-Two-body spin-spin coupling, CEPA, ACPF and AQCC are excluded.
+CEPA, ACPF and AQCC are excluded. For two-body dipolar spin-spin
+coupling pass the original CI results to the
+[combined interface](M5_FIC_SPIN_SPIN.md).
 
 ## Validation
 

@@ -39,7 +39,9 @@ with matching energy order, `renormalize` setting, backend,
 Hamiltonian and frozen subspace. The `shared-diagonal` prescription
 also requires common ensemble weights and the same [external
 axes](M5_FIC_NEVPT_SHARED.md) up to signs. Optional `shifts` are
-additive changes in hartree. No two-body spin-spin term is included.
+additive changes in hartree. For two-body dipolar spin-spin
+coupling pass the original results to the
+[combined interface](M5_FIC_SPIN_SPIN.md).
 
 The diagonal uses the **energy series** $E_0+\sum_{k=2}^m E_k$.
 For LiH in the exact-integral second-order test, the largest

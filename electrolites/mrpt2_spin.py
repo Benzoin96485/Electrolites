@@ -76,7 +76,7 @@ class _Half:
     def __call__(self, kinds):
         if kinds not in self.cache:
             v, ne = self(kinds[1:])
-            if kinds[0] == 'T':
+            if kinds[0] in ('T', 'R'):
                 out = _spin_action(v, self.n, ne, self.delta)
             else:
                 sp = FullSpace(self.n, ne)
@@ -88,19 +88,24 @@ class _Half:
 
 
 class _TensorData:
-    """Ordered active strings with a single marked spin tensor."""
+    """Ordered active strings with one marked tensor or two spin raises."""
 
-    def __init__(self, dims, xp, bra, ket):
+    def __init__(self, dims, xp, bra, ket, *, double_raise=False):
         self.dims, self.xp = dims, xp
         self.off = dict(c=0, a=dims['c'], v=dims['c']+dims['a'])
         delta = bra.ne[0]-ket.ne[0]
+        self.marker, self.count = 'T', 1
+        if double_raise:
+            if delta != 2:
+                raise ValueError('double spin raise needs a difference of two spin projections')
+            self.marker, self.count, delta = 'R', 2, 1
         self.left = _Half(bra, dims['a'], -delta)
         self.right = _Half(ket, dims['a'], delta)
         self.strings = {}
 
     def string(self, kinds):
         if kinds not in self.strings:
-            if kinds.count('T') != 1 or len(kinds) > 4:
+            if kinds.count(self.marker) != self.count or len(kinds) > 3+self.count:
                 raise ArithmeticError(f'unexpected spin string {kinds}')
             k = len(kinds)//2
             left, nl = self.left(kinds[:k][::-1])

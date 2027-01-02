@@ -26,6 +26,8 @@ times Kronecker deltas and Fock/ERI factors with summed dummy indices.
 One-body transition operators may also have exactly one traceless
 spin matrix T among E generators. Commutation leaves that matrix on
 the surviving generator, and its closed-shell core trace vanishes.
+For rank-two spin operators, two identical raising matrices R may
+appear. Their mutual commutators vanish because R squared is zero.
 
 Indices are tuples (name, space); names starting with '_' are summed
 dummies.
@@ -91,11 +93,11 @@ class Term:
 
 
 def _right_killer(op):
-    return op[0] in ('E', 'T') and (op[2][1] == 'v' or op[1][1] == 'c')
+    return op[0] in ('E', 'T', 'R') and (op[2][1] == 'v' or op[1][1] == 'c')
 
 
 def _left_killer(op):
-    return op[0] in ('E', 'T') and not _right_killer(op) and \
+    return op[0] in ('E', 'T', 'R') and not _right_killer(op) and \
         (op[1][1] in 'cv' or op[2][1] in 'cv')
 
 
@@ -103,14 +105,16 @@ def _comm(a, b):
     """[a, b] for a = E_pq (any indices) and b = E_rs, F or H: a list of
     (coef, deltas, factors, ops) pieces replacing the pair."""
     p, q = a[1], a[2]
-    if b[0] in ('E', 'T'):
-        if a[0] == b[0] == 'T':
+    if b[0] in ('E', 'T', 'R'):
+        if a[0] == b[0] == 'R':
+            return []
+        if a[0] != 'E' and b[0] != 'E':
             raise NotImplementedError('only one spin tensor may enter a string')
-        kind = 'T' if 'T' in (a[0], b[0]) else 'E'
+        kind = b[0] if a[0] == 'E' else a[0]
         r, s = b[1], b[2]
         return [(1., [(q, r)], [], [(kind, p, s)]),
                 (-1., [(p, s)], [], [(kind, r, q)])]
-    if a[0] == 'T':
+    if a[0] in ('T', 'R'):
         raise NotImplementedError('spin tensors support only E generators')
     out = []
     one = 'f' if b[0] == 'F' else 'h'
@@ -167,7 +171,7 @@ def reduce_terms(terms, h_eigen=True):
         if k is not None:
             op = ops[k]
             if k == len(ops) - 1:          # acts on |0>
-                if op[0] == 'T' or op[2][1] != 'c':
+                if op[0] in ('T', 'R') or op[2][1] != 'c':
                     continue
                 t = t.copy()
                 t.ops = ops[:-1]
