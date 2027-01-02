@@ -239,7 +239,8 @@ both zero. Track the same active space along each displacement series.
 - One reference state at a time: no coupling between roots of the same spin, no
   transition densities and no spin-orbit coupling.
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.
-  Exact integrals are required. Density-fitted references raise an error.
+  Exact integrals are the default. Fitted references require explicit
+  [density_fit=mc.with_df](M5_FIC_MRCI_RI.md).
 - The number of contractions gives a fixed cost of about 0.5 s per iteration on
   4 CPU threads. CH2/cc-pVDZ takes 11 s.
 - The ACPF equations may lack a stable solution when the reference is

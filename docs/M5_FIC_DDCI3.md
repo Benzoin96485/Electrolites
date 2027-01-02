@@ -31,8 +31,10 @@ The archived ORCA comparison uses CASSCF orbitals. The equivalent
 entry point is `fic_mrci(mc, 'ddci3', ...)`. The reference can be a
 PySCF CASCI or CASSCF with real restricted spatial orbitals, including
 open-shell states. `nfrozen` counts the first doubly occupied inactive
-orbitals. The default is zero. The orbital checks, exact integrals and
+orbitals. The default is zero. The orbital checks, integrals and
 active-string machinery are those of [FIC-MRCI](M5_FIC_MRCI.md).
+For a fitted reference, pass [density_fit=mc.with_df](M5_FIC_MRCI_RI.md).
+The default uses exact integrals.
 `backend='gpu'` uses CuPy for the contractions and iterative vectors. The
 AO to MO transform, active determinant algebra, metric diagonalizations
 and small projected solves stay on the host. The CPU path works with

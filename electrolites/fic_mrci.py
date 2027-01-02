@@ -439,14 +439,16 @@ def _small_problem(a, v, factor, target='reference'):
 
 
 def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
-             max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+             max_cycle=60, backend='cpu', max_cas=8, target='reference', density_fit=None):
     """FIC-MRCI ('mrci'), DDCI3 ('ddci3'), CEPA(0), ACPF or AQCC for one CASCI root.
 
-    mc: a converged PySCF CASSCF or CASCI with exact integrals. The
-    contraction coefficients of |0> stay fixed. thresh removes directions
-    of the overlap of E_pq E_rs |0>. conv_tol bounds the residual norm,
-    the error of the energy is quadratic in it. backend 'gpu' contracts
-    with CuPy. root selects the CAS state |0>. target='reference' follows
+    Use a converged PySCF CASSCF or CASCI with exact integrals, or
+    supply density_fit=mc.with_df for one common Coulomb fit. See
+    docs/M5_FIC_MRCI_RI.md. The contraction coefficients of |0> stay fixed.
+    thresh removes directions of the overlap of E_pq E_rs |0>. conv_tol
+    bounds the residual norm. The energy error is quadratic in that
+    norm. backend='gpu' contracts with CuPy. root selects the CAS
+    state |0>. target='reference' follows
     the largest weight of |0> in the iterative subspace. target='lowest'
     follows its lowest Ritz root for MRCI or DDCI3. A root decoupled from
     |0> cannot be targeted by this reference-based iteration.
@@ -463,9 +465,10 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
         raise ValueError('the requested CASCI root is not available')
     if not conv_tol > 0:
         raise ValueError('conv_tol must be positive')
-    xp = _check(mc, thresh, backend, max_cas)
+    xp = _check(mc, thresh, backend, max_cas, density_fit=density_fit)
     log = logger.new_logger(mc)
-    data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(mc, root, nfrozen, xp)
+    data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(
+        mc, root, nfrozen, xp, density_fit=density_fit)
     factor = _lambda(method, nelec)
     space = _Space(data, thresh, ec, ev, include_ijab=method != 'ddci3')
     v = space.coupling()
@@ -513,10 +516,11 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
 
 
 def fic_ddci3(mc, *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
-              max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+              max_cycle=60, backend='cpu', max_cas=8, target='reference', density_fit=None):
     """FIC-DDCI3 energy and unrelaxed one-particle density for one CAS root.
 
     Retain the FIC-MRCI metric, couplings and eigenproblem on classes A-G.
+    Pass density_fit=mc.with_df to use the CAS reference Coulomb fit.
     Class H excites two inactive electrons to two external orbitals and is
     excluded even when the two holes or particles share a spatial index.
     The reference coefficients remain fixed. For an energy gap solve the
@@ -525,4 +529,4 @@ def fic_ddci3(mc, *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
     """
     return fic_mrci(mc, 'ddci3', root=root, nfrozen=nfrozen, thresh=thresh,
                     conv_tol=conv_tol, max_cycle=max_cycle, backend=backend, max_cas=max_cas,
-                    target=target)
+                    target=target, density_fit=density_fit)
