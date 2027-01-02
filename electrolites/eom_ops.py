@@ -102,15 +102,7 @@ def analyze(cc, properties, *, origin='mass', multipoles=True, semiclassical=Fal
         raise ValueError('compute EE properties with with_density=True')
     if not cc.converged or not np.all(host(properties.get('converged', True))):
         raise RuntimeError('converge CC and both EE directions before analysis')
-    if gpu is not None and not isinstance(gpu, (bool, np.bool_)):
-        raise ValueError('gpu must be a boolean or None')
-    if gpu is None:
-        t1 = cc.t1[0] if isinstance(cc.t1, (tuple, list)) else cc.t1
-        gpu = array_module(t1) is not np
-    if gpu:
-        import cupy as xp
-    else:
-        xp = np
+    xp = _backend(cc, gpu)
 
     def real(data, name):
         return real_array(xp, host(data) if xp is np else data, name)
@@ -137,3 +129,119 @@ def analyze(cc, properties, *, origin='mass', multipoles=True, semiclassical=Fal
 
     return from_ao(cc.mol, energy, ao('dm_0k'), ao('dm_k0'), origin=origin,
                    multipoles=multipoles, semiclassical=semiclassical, angular_points=angular_points)
+
+
+def _backend(cc, gpu):
+    if gpu is not None and not isinstance(gpu, (bool, np.bool_)):
+        raise ValueError('gpu must be a boolean or None')
+    if gpu is None:
+        t1 = cc.t1[0] if isinstance(cc.t1, (tuple, list)) else cc.t1
+        return array_module(t1)
+    if gpu:
+        import cupy
+        return cupy
+    return np
+
+
+def _spin_blocks(cc, right, left, xp):
+    """Map the solver's packed coordinates to spin amplitudes one pair at a time."""
+    def convert(a):
+        return real_array(xp, host(a) if xp is np else a, 'cluster amplitude')
+
+    if np.isscalar(cc.nocc):
+        from pyscf.cc import ccsd
+        from .cvs import _singlet_dual
+        no, nv = cc.nocc, cc.nmo-cc.nocc
+        if right.shape[1] != no*nv*(no*nv+3)//2:
+            raise ValueError('singlet vector dimension does not match CCSD')
+        metric = _singlet_dual(right, no, nv)
+
+        def spin(t, u):
+            same = u-u.swapaxes(2, 3)
+            return (t, t), (same, u, same)
+
+        cluster = spin(convert(cc.t1), convert(cc.t2))
+
+        def unpack(v):
+            t, u = ccsd.vector_to_amplitudes(v, cc.nmo, no)
+            return spin(xp.asarray(t), xp.asarray(u))
+    else:
+        if xp is np:
+            from pyscf.cc.uccsd import vector_to_amplitudes
+        else:
+            from .dfueom import vector_to_amplitudes
+        a, b = (no*(nm-no) for no, nm in zip(cc.nocc, cc.nmo))
+        size = a+b+a*b+sum(no*(no-1)*(nm-no)*(nm-no-1)//4
+                          for no, nm in zip(cc.nocc, cc.nmo))
+        if right.shape[1] != size:
+            raise ValueError('spin-conserving vector dimension does not match UCCSD')
+        metric = right
+        cluster = tuple(tuple(map(convert, group)) for group in (cc.t1, cc.t2))
+
+        def unpack(v):
+            return vector_to_amplitudes(xp.asarray(v), cc.nmo, cc.nocc)
+    if np.max(abs(left @ metric.T-np.eye(len(left)))) > 1.e-8:
+        raise ValueError('EE roots must be biorthonormal, tighten convergence')
+    return cluster, unpack
+
+
+def _pair_densities(cc, p, n, i, j, xp):
+    from .ueom_properties import _right_density
+    right, left, r0 = (real_array(np, host(p[key]), key) for key in ('right', 'left', 'r0'))
+    if (right.ndim != 2 or right.shape[0] != n or left.shape != right.shape or r0.shape != (n,)):
+        raise ValueError('expected one left, right and scalar amplitude per root')
+    cluster, unpack = _spin_blocks(cc, right, left, xp)
+    if xp is np:
+        from pyscf.cc import uccsd_rdm
+        einsum = np.einsum
+
+        def gamma(*args):
+            d = uccsd_rdm._gamma1_intermediates(None, *args)
+            return tuple(np.block([[oo, ov], [vo, vv]]) for oo, ov, vo, vv in zip(*d))
+    else:
+        from .dfuccsd import _ein as einsum
+        from .dfuccsd_grad import gamma1
+
+        def gamma(*args):
+            return gamma1(*args, symmetrize=False)
+
+    def density(u, v):
+        return _right_density(*cluster, *unpack(left[u]), *unpack(right[v]),
+                              r0[v], gamma, einsum, excited=True)
+
+    def stack(a, b):
+        blocks = [density(u, v) for u, v in zip(a, b)]
+        return tuple(map(xp.stack, zip(*blocks)))
+
+    return stack(i, j), stack(j, i)
+
+
+def transient(cc, properties, initial=1, *, origin='mass', multipoles=True,
+              semiclassical=False, angular_points=110, gpu=None, return_density=False):
+    """Upward lines between distinct EE roots of the same coupled-cluster solve.
+
+    Use paired properties as for analyze. Select a one-based initial root
+    or 'all'. Moments with suffix ij are <L_i|O|R_j>, those with ji are
+    <L_j|O|R_i>. Optional dm_ij, dm_ji are ordered active MO spin blocks
+    (alpha, beta) on the host, in [line,p,q] order for q†p.
+    """
+    if not all(k in properties for k in ('e', 'right', 'left', 'r0')):
+        raise ValueError('compute paired EE properties with with_density=True')
+    if not cc.converged or not np.all(host(properties.get('converged', True))):
+        raise RuntimeError('converge CC and both EE directions before analysis')
+    xp = _backend(cc, gpu)
+    e = real_array(np, host(properties['e']), 'energy')
+    if e.ndim != 1 or not e.size or np.any(e <= 0.):
+        raise ValueError('positive EE excitation energies required')
+    i, j, skipped = ops._pairs(e, initial)
+    g, h = _pair_densities(cc, properties, len(e), i, j, xp)
+    lines = analyze(cc, dict(e=e[j]-e[i], dm_0k=g, dm_k0=h), origin=origin, multipoles=multipoles,
+                    semiclassical=semiclassical, angular_points=angular_points, gpu=gpu)
+    for key in list(lines):
+        if key.endswith(('_0k', '_k0')):
+            lines[key[:-2]+('ij' if key.endswith('_0k') else 'ji')] = lines.pop(key)
+    lines.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
+                 method='eom-ccsd', singlet=True if np.isscalar(cc.nocc) else None)
+    if return_density:
+        lines.update(dm_ij=tuple(map(host, g)), dm_ji=tuple(map(host, h)))
+    return lines

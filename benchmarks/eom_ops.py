@@ -50,7 +50,7 @@ def dense(mc, n):
                           *mc.vector_to_amplitudes(lv), -lam @ r, gamma, np.einsum)
         forward.append(g)
         reverse.append(k)
-    return dict(e=e, right=right, left=left, dm_0k=tuple(map(np.stack, zip(*forward))),
+    return dict(e=e, right=right, left=left, r0=-right @ lam, dm_0k=tuple(map(np.stack, zip(*forward))),
                 dm_k0=tuple(map(np.stack, zip(*reverse))))
 
 

@@ -40,6 +40,66 @@ ground-state orbital relaxation or a time-dependent CC response
 correction. For coincident roots use a complete biorthonormal manifold
 and sum its strengths. Individual members can depend on the chosen basis.
 
+## Excited initial states
+
+For a pair of spin-conserving roots from the **same** solve, including
+the same core projection if present, use their two left and right
+vectors in the same orbitals. The scalar right amplitudes `p['r0']`
+include the effect of ground-state Λ. Request `with_density=True` from
+the solver as above. No new CC or Lambda solve is needed.
+
+```python
+lines = eom_ops.transient(mc, p, initial='all', semiclassical=True,
+                          return_density=True)
+print(lines['initial'], lines['final'], lines['energy_ev'])
+print(lines['f_length'], lines['R_semiclassical_cgs'])
+```
+
+`initial=1` selects the first root in input order. The returned
+one-based labels keep that order even though lines are sorted by
+increasing positive energy gap. Pairs within $10^{-8}$ Hartree are
+listed in `skipped_pairs` and omitted. If there are no positive lines,
+the function raises a `ValueError`. Use the same spectral broadening
+routines as for the ground state. Neither populations nor stimulated
+emission enter these line strengths.
+
+For a line from $i$ to $j$, `dipole_ij` is $\langle L_i|\bar\mu|R_j\rangle$.
+`dipole_ji` reverses the state labels. Likewise `dm_ij` and `dm_ji`,
+when requested, each give two spin blocks in active MO order.
+They need not be transposes. The spin blocks can have different
+numbers of orbitals. Restricted singlets use the spin-adapted metric,
+including the multiplicities of packed off-diagonal doubles. The
+overlap matrix of left and right vectors must equal the identity
+within $10^{-8}$. Tighten the eigensolver tolerance for close roots.
+
+Write $\gamma(T,L)$ for the nonsymmetric CCSD density without
+reference occupations. Define $G(T,L)=\gamma(T,L)-\gamma(T,0)$ to
+remove the unit reference bra. For distinct biorthogonal states,
+
+$$D^{ij}=G(T,Z)+\tfrac12[G(T+R_j,L_i)-G(T-R_j,L_i)],$$
+
+where $R_j$ in the derivative contains only singles and doubles,
+$Z_2=r_{0j} L_{2i}$ and
+$Z_{1,ia}=r_{0j} L_{1,ia}+\sum_{jb} L_{2,ijab}R_{1,jb}$ in
+spin orbitals. Commuting the excitation operator to the left of
+the transformed one-body operator gives the derivative and the
+remaining de-excitations $Z$. Its scalar overlap term vanishes
+between the two roots. The polarization extracts the derivative
+exactly since the one-body density is at most quadratic in $T$.
+This is an unrelaxed EOM matrix element.
+
+[Determinant tests](../tests/test_eom_esa.py) evaluate the two
+matrix elements with explicit exponentials of excitation operators.
+They cover physical two-, three- and four-electron systems, a frozen
+virtual on only one spin, and arbitrary non-Hermitian amplitudes
+with five electrons in nine spin orbitals. Independent changes of
+phase and scaling leave the line strengths invariant. In the
+two-electron test, complete CI gives all 15 lines between the lowest
+six excited states at fixed spin projection. Maximum absolute
+differences are $6.35\times10^{-12}$ Hartree for gaps,
+$3.43\times10^{-11}$ for oscillator strengths and
+$7.81\times10^{-12}$ atomic units for rotatory strengths.
+
 ## Signs and normalization
 
 The AO convention is $D_{pq}^{0k}=\langle 0|a_q^\dagger a_p|k\rangle$.
@@ -197,4 +257,5 @@ python -m benchmarks.eom_ops --gpu
 python -m benchmarks.eom_ops_orca --numerical
 python -m benchmarks.eom_ops_orca --orca /path/to/orca --root /fresh/dir --jobs 2
 pytest -q tests/test_eom_ops.py tests/test_eom_ops_gpu.py
+pytest -q tests/test_eom_esa.py tests/test_eom_esa_gpu.py
 ```
