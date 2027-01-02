@@ -234,12 +234,20 @@ def _solve(rows, free):
     return x, null, w, rank, err
 
 
-def _spectra(sectors, reference, model, xp):
+def _spectra(sectors, reference, model, xp, corrections=None):
     actual, fitted = {}, {}
     for spin, parts in sectors.items():
         # Match states by increasing energy inside each uncoupled block.
-        a, b = (np.concatenate([sector.eigenvalues(*op, xp) for _, sector in parts])
-                for op in (reference, model))
+        a, b = [], []
+        for i, sector in parts:
+            z = (corrections or {}).get((spin, i))
+            if z is None:
+                a.append(sector.eigenvalues(*reference, xp))
+            else:
+                h = sector.matrix(*reference) + z
+                a.append(host(xp.linalg.eigvalsh(xp.asarray(h))))
+            b.append(sector.eigenvalues(*model, xp))
+        a, b = np.concatenate(a), np.concatenate(b)
         order = np.argsort(a, kind='stable')
         actual[spin], fitted[spin] = a[order], b[order]
     low, lowfit = (min(np.min(x) for x in es.values()) for es in (actual, fitted))
@@ -248,7 +256,7 @@ def _spectra(sectors, reference, model, xp):
 
 
 def fit(h1, h2, nelec, labels=LABELS, *, spins=None, limits=None, core_holes=None,
-        fixed=None, energies=True, backend='cpu', dense_limit=2000):
+        fixed=None, energies=True, backend='cpu', dense_limit=2000, corrections=None):
     """Fit the spin-free three-shell CI Hamiltonian, without the core energy.
 
     h1 and h2 are in hartree, h2 in chemists' order or packed as in PySCF.
@@ -259,12 +267,24 @@ def fit(h1, h2, nelec, labels=LABELS, *, spins=None, limits=None, core_holes=Non
     or a mapping to explicit values. None fixes all six F0, () frees them.
     The fit weights each matrix entry once in each pure-spin block.
     dense_limit guards the determinant count per block and projection.
+    corrections maps S to one symmetric determinant-space correction per
+    block at M = S in ORMAS order, as in ailft_shells.fit.
     """
     xp = _backend(backend)
     shells = layout(labels)
     h, g = _one(h1), _two(h2)
     blocks, occupations = _blocks(shells, nelec, limits, core_holes)
     sectors = _sectors(shells, blocks, nelec, spins, dense_limit)
+    delta = {}
+    for spin, matrices in (corrections or {}).items():
+        if spin not in sectors or len(matrices) != len(blocks):
+            raise ValueError('corrections need one matrix per block of an included spin')
+        for i, sector in sectors[spin]:
+            z = real_array(np, host(matrices[i]), 'correction')
+            n = sector.space.ndet
+            if z.shape != (n, n) or not np.allclose(z, z.T, atol=1.e-9, rtol=0.):
+                raise ValueError(f'correction for S={spin} must be a symmetric {n}x{n} matrix')
+            delta[spin, i] = sector.t @ z @ sector.t.T
     ops = sh.slater_operators(shells)
     tensors = np.array(list(ops.values()))
     projected = sh.slater_integrals(g, shells)
@@ -294,11 +314,17 @@ def fit(h1, h2, nelec, labels=LABELS, *, spins=None, limits=None, core_holes=Non
             dims[spin][index] = sector.size
             count += sector.size**2
             y = sector.entries(h, g - monopoles)
+            z = delta.get((spin, index))
+            if z is not None:
+                z = z[sector.tri]*sector.weight
+                y += z
             reference_norm += y @ y
             design = np.empty((len(y), len(units) + 1), order='F')
             for i, unit in enumerate(units):
                 design[:, i] = sector.entries(*unit)
             design[:, -1] = sector.entries(h - m1, g - m2)
+            if z is not None:
+                design[:, -1] += z
             rows.append(host(xp.linalg.qr(xp.asarray(design), mode='r')))
             del design
     dx, null, w, rank, err = _solve(rows, free)
@@ -312,7 +338,7 @@ def fit(h1, h2, nelec, labels=LABELS, *, spins=None, limits=None, core_holes=Non
             return a - (np.trace(a)/shell.size)*np.eye(shell.size)
         known = all(np.linalg.norm(split(direction)) < 1.e-8 for direction in null)
         levels[shell.label] = np.linalg.eigvalsh(split(x)) if known else np.full(shell.size, np.nan)
-    result = _spectra(sectors, (h, g), _integrals(x, tensors), xp) if energies else ({}, {}, np.nan)
+    result = _spectra(sectors, (h, g), _integrals(x, tensors), xp, delta) if energies else ({}, {}, np.nan)
     rel = err/np.sqrt(reference_norm) if reference_norm else (np.inf if err else 0.)
     return ThreeField(
         shells=shells, v=_matrix(value),

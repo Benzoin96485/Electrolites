@@ -1,4 +1,4 @@
-"""One-shell AILFT from multistate second-order effective Hamiltonians.
+"""Molecular AILFT from multistate second-order effective Hamiltonians.
 
 The complete set of CASCI roots of each spin is dressed by QD-NEVPT2 (the
 symmetrized form with off-diagonal couplings) or by DCD-CAS(2). The matrix is
@@ -12,7 +12,7 @@ import scipy.linalg
 from pyscf import ao2mo, mcscf
 from scipy.linalg import block_diag
 
-from electrolites import ailft
+from electrolites import ailft, ailft_shells as sh, ailft_three as three
 from electrolites._population import host, real_array
 
 MODELS = ('qd-nevpt2', 'dcd-cas2')
@@ -26,8 +26,8 @@ DEGENERATE = 1e-7       # Eh, CASCI roots of one level
 class MultistateAILFT:
     """Fit of one model. Matrices are keyed by the spin S."""
     model: str
-    fit: ailft.LigandField
-    diagonal: ailft.LigandField     # same fit without the couplings, QD-NEVPT2 only
+    fit: ailft.LigandField | sh.ShellField
+    diagonal: ailft.LigandField | sh.ShellField | None  # QD fit without the couplings
     hamiltonian: dict       # fitted matrix over ailft's spin functions, no core energy
     heff: dict              # total energies and couplings in the CASCI roots
     vectors: dict           # CASCI roots over ailft's spin functions, columns
@@ -173,17 +173,72 @@ def _dcd_cas2(solvers, roots, nelec, options):
     return out
 
 
-def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options):
-    """Fit V and F^k to a multistate effective Hamiltonian of one shell.
+def _field_fit(r, norb, nelec, fixed, dense_limit, backend):
+    """Set up the spin sectors and the map from dressed matrices to fields."""
+    if isinstance(r, ailft.AILFT):
+        if fixed is not None:
+            raise ValueError('a one-shell calculation keeps its CAS monopole')
+        shell = {5: 'd', 7: 'f'}[norb]
 
-    r: the result of ``ailft`` for the same reference. Its core and active
-        orbitals, spins and F0 are kept. The remaining AO space is virtual.
+        def one(matrices, bare):
+            return ailft.fit(matrices, nelec, r.casscf.slater[0], shell=shell)
+
+        return tuple(r.casscf.energies), one
+    if not isinstance(r, (sh.TwoShell, three.ThreeShell)):
+        raise TypeError('use an AILFT, TwoShell or ThreeShell result')
+    fit = r.casci
+    ns = len(fit.shells)
+    if fit.nelec != nelec or sh._norb(fit.shells) != norb:
+        raise ValueError('inconsistent shell or electron count')
+    if len(fit.blocks) != 1:
+        raise ValueError('multistate AILFT requires one complete CAS block')
+    labels = tuple(s.label for s in fit.shells)
+    spins = tuple(fit.dimensions if ns == 3 else fit.energies)
+    if not spins:
+        raise ValueError('the spin sectors must be available')
+    # Undo the spin adaptation in PySCF determinant order, then permute
+    # to the ORMAS order expected by the two shell fitters.
+    transforms = {}
+    for s in spins:
+        n = ailft._strings(norb, nelec, s)
+        dim = ailft.comb(norb, n[0])*ailft.comb(norb, n[1])
+        if dim > dense_limit:
+            raise ValueError(f'S={s} needs {dim} determinants, more than dense_limit')
+        sp = sh._space(fit.blocks[0], nelec, s, dense_limit)
+        if sp is None or sp.ndet != dim:
+            raise ValueError('multistate AILFT requires a complete CAS in each spin sector')
+        transforms[s] = ailft._spin_basis(norb, n)[sp.fci_address()]
+    if fixed is None:
+        fixed = sh._monopoles(fit.shells, inside=True)
+    elif not isinstance(fixed, dict):
+        fixed = tuple(fixed)
+
+    def several(matrices, bare):
+        corr = {s: [t @ (matrices[s]-bare[s]) @ t.T] for s, t in transforms.items()}
+        opts = dict(spins=spins, corrections=corr, fixed=fixed, dense_limit=dense_limit)
+        if ns == 3:
+            return three.fit(r.h1, r.h2, nelec, labels, backend=backend, **opts)
+        return sh.fit(r.h1, r.h2, nelec, labels, **opts)
+
+    return spins, several
+
+
+def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu',
+               fixed=None, dense_limit=2000, **options):
+    """Fit the ligand field of a multistate effective Hamiltonian.
+
+    r: the result of ``ailft``, ``two_shell`` or ``three_shell`` for the same
+        reference. Its core, active orbitals and spins are kept.
+        The remaining AO space is virtual.
         Use the same density fitting and scalar X2C settings as the fit.
     model: 'qd-nevpt2', options contraction='sc' (default) or 'fic', nfrozen,
         or 'dcd-cas2', options order, difference_dedicated, nfrozen.
     roots: {S: CASCI vectors in columns, over determinants with M = S} in the
         active orbitals of r. The default diagonalizes the complete matrix.
         Every spin of r needs all its roots.
+    fixed: multi-shell parameters held at their orbital values or a mapping
+        to given values. Default fixes intra-shell monopoles only.
+    dense_limit: maximum determinants per multi-shell spin projection.
     """
     if model not in MODELS:
         raise ValueError(f'model must be one of {MODELS}')
@@ -197,12 +252,14 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
     mol, norb = mf.mol, r.active.shape[1]
     ncore = r.core.shape[1]
     nelec = mol.nelectron - 2*ncore
-    shell = {5: 'd', 7: 'f'}[norb]
+    if (isinstance(dense_limit, bool) or not isinstance(dense_limit, (int, np.integer))
+            or dense_limit < 1):
+        raise ValueError('dense_limit must be a positive integer')
     nfrozen = options.get('nfrozen', 0)
     if isinstance(nfrozen, bool) or not isinstance(nfrozen, (int, np.integer)) \
             or not 0 <= nfrozen <= ncore:
         raise ValueError('nfrozen must count core orbitals')
-    spins = tuple(r.casscf.energies)
+    spins, fit = _field_fit(r, norb, nelec, fixed, dense_limit, backend)
     sectors = {s: ailft._strings(norb, nelec, s) for s in spins}
     mo = _complete(mol, np.hstack([r.core, r.active]))
     ref = mf.to_cpu() if getattr(mf, 'device', 'cpu') == 'gpu' else mf
@@ -216,7 +273,6 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
     else:
         heff = _dcd_cas2(solvers, states, nelec, options)
 
-    f0 = r.casscf.slater[0]
     full, diagonal, split = {}, {}, 0.
     for s, h in heff.items():
         e, c = states[s]
@@ -228,8 +284,8 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
             i = order[k]
             split = max(split, float(np.ptp(np.linalg.eigvalsh(h[np.ix_(i, i)]))))
     return MultistateAILFT(
-        model, ailft.fit(full, nelec, f0, shell=shell),
-        ailft.fit(diagonal, nelec, f0, shell=shell) if model == 'qd-nevpt2' else None,
+        model, fit(full, ham),
+        fit(diagonal, ham) if model == 'qd-nevpt2' else None,
         full, heff, {s: c for s, (_, c) in states.items()},
         {s: e + r.ecore for s, (e, _) in states.items()},
         {s: np.linalg.eigvalsh(h) for s, h in heff.items()}, split, dict(options))
