@@ -38,9 +38,9 @@ Cartesian derivatives to mode activities using masses in amu. It accepts a
 Cartesian Hessian in Eh/bohr² in `(N,N,3,3)` or `(3N,3N)` order, with the
 same atom ordering, geometry and orientation. Use the desired vibrational
 model for the Hessian. The example deliberately combines conventional
-normal modes and RI response. Conventional calculations can determine
-their own analytic force constants including the spin weights. RI spectra
-require an external Hessian in this implementation.
+normal modes and RI response. Omit the Hessian to determine matching
+[analytic force constants](M3_MP2_RI_HESSIAN.md) including the spin
+weights, independent fits and motion of all auxiliary centers.
 
 ## Contractions
 

@@ -103,8 +103,6 @@ def test_scaled_force_constants(frozen, os, ss):
 def test_validation():
     mf = ri.solve(ri.molecule('water'), method='jk')
     for mod in (raman, hr):
-        with pytest.raises(NotImplementedError, match='external Cartesian Hessian'):
-            mod.kernel(mf, auxbasis=ri.PAIR)
         with pytest.raises(NotImplementedError, match='explicit MP2 fit'):
             mod.electric(mf)
         with pytest.raises(ValueError, match='scale factors'):
