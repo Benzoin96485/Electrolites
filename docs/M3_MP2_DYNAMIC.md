@@ -51,8 +51,9 @@ The tensors are in atomic units. All returned arrays reside on the host.
   functional are constant during differentiation. `auxbasis` selects the
   MP2 fit independently of any SCF fit.
 
-Use a converged, real, canonical, all-electron molecular RHF or UHF in
-vacuum with integral occupations and positive occupied–virtual gaps.
+Use a converged, real, canonical molecular RHF or UHF in vacuum with
+integral occupations and positive occupied–virtual gaps. All-electron
+and [scalar-ECP valence calculations](M3_MP2_ECP_DYNAMIC.md) are supported.
 A completed GPU4PySCF `DFMP2` or `DFUMP2` can supply the reference and
 all MP2 settings together. For a GPU reference use `.to_gpu()` on the HF
 object. The SCF kernel can use exact or fitted integrals. The correlation
