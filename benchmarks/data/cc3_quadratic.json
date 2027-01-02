@@ -1,0 +1,13 @@
+{
+  "source": "Z. Wang, H. E. Kristiansen, T. B. Pedersen, T. D. Crawford, arXiv:2407.18947, Tables 2, 3 and 5",
+  "note": "H2O, 0.078 hartree, all electrons, a.u. Columns xx, yy, zz or zxx, zyy, zzz. lr and ccsd_lr: response codes. rt: fits to real-time runs with the quadratic ramp, double precision",
+  "geometry_bohr": "O 0 0 -0.143225816552; H 0 1.638036840407 1.136548822547; H 0 -1.638036840407 1.136548822547",
+  "basis": "cc-pvdz",
+  "frequency": 0.078,
+  "alpha": {"ccsd_lr": [3.182, 10.549, 7.017], "cc3_lr": [3.164, 10.581, 7.007],
+            "ccsd_rt": [3.182, 10.549, 7.014], "cc3_rt": [3.164, 10.576, 7.001]},
+  "shg": {"ccsd_lr": [-4.091, -35.441, -22.423], "ccsd_rt": [-4.053, -35.469, -22.435],
+          "cc3_rt": [-3.828, -35.414, -21.618]},
+  "rectification": {"ccsd_lr": [-4.488, -30.485, -18.830], "ccsd_rt": [-4.481, -30.513, -18.848],
+                    "cc3_rt": [-4.240, -30.415, -18.146]}
+}

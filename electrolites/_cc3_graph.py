@@ -6,18 +6,25 @@ such a sum as a list of binary contractions. Its parts are
     ''          the value at the ground state
     'x', 'y'    first-order changes in two directions
     'xy'        the mixed second-order change
+    'xyz'       the mixed third-order change, for a third direction 'z'
 
 and follow from the product rule, evaluated on demand. Running the list
-backwards gives the transpose of the first-order map. The same equations
-therefore serve for the residual, both Jacobian actions and the second
-derivatives. No differentiation step sizes enter.
+backwards gives the transpose of the first-order map. Cotangents have the
+parts '' and 'x': the second is the change of the transposed map along x.
+The same equations therefore serve for the residual, both Jacobian actions
+and the higher derivatives. No differentiation step sizes enter.
 """
 from math import prod
 
 from ._population import array_module
 
 _SPLIT = {'': (('', ''),), 'x': (('x', ''), ('', 'x')), 'y': (('y', ''), ('', 'y')),
-          'xy': (('xy', ''), ('x', 'y'), ('y', 'x'), ('', 'xy'))}
+          'xy': (('xy', ''), ('x', 'y'), ('y', 'x'), ('', 'xy')),
+          'z': (('z', ''), ('', 'z')),
+          'xz': (('xz', ''), ('x', 'z'), ('z', 'x'), ('', 'xz')),
+          'yz': (('yz', ''), ('y', 'z'), ('z', 'y'), ('', 'yz')),
+          'xyz': (('xyz', ''), ('xy', 'z'), ('xz', 'y'), ('yz', 'x'),
+                  ('x', 'yz'), ('y', 'xz'), ('z', 'xy'), ('', 'xyz'))}
 
 
 def contract(script, a, b):
@@ -52,9 +59,15 @@ def _reverse(script):
     return f'{out}->{x}'
 
 
-def accumulate(store, node, value):
-    old = store.get(node)
-    store[node] = value if old is None else old+value
+def accumulate(store, node, value, part=''):
+    parts = store.setdefault(node, {})
+    old = parts.get(part)
+    parts[part] = value if old is None else old+value
+
+
+def products(bar, parts):
+    """(part of the result, part of the partner, cotangent) of a product."""
+    return [(part, q, bar[p]) for part in parts for p, q in _SPLIT[part] if p in bar]
 
 
 class Leaf:
@@ -108,20 +121,22 @@ class Node:
                     out = out+c*v if out.dtype != v.dtype else _add(out, c, v)
         return out
 
-    def push(self, bar, bars):
+    def push(self, bar, bars, parts=('',)):
         """Add the transposed map of ``bar`` to the arguments."""
         for c, script, *args in self.terms:
             if len(args) == 1:
                 if not args[0].constant:
-                    accumulate(bars, args[0], c*_permute(_reverse(script), bar))
+                    for p, v in bar.items():
+                        accumulate(bars, args[0], c*_permute(_reverse(script), v), p)
                 continue
             a, b = args
             xy, out = script.split('->')
             x, y = xy.split(',')
-            if not a.constant and b.get('') is not None:
-                accumulate(bars, a, c*contract(f'{out},{y}->{x}', bar, b.get('')))
-            if not b.constant and a.get('') is not None:
-                accumulate(bars, b, c*contract(f'{out},{x}->{y}', bar, a.get('')))
+            for part, q, v in products(bar, parts):
+                if not a.constant and b.get(q) is not None:
+                    accumulate(bars, a, c*contract(f'{out},{y}->{x}', v, b.get(q)), part)
+                if not b.constant and a.get(q) is not None:
+                    accumulate(bars, b, c*contract(f'{out},{x}->{y}', v, a.get(q)), part)
 
 
 def _add(out, c, v):
@@ -134,15 +149,15 @@ class Program(list):
 
     def clear_parts(self, *parts):
         for node in self:
-            for p in parts or ('', 'x', 'y', 'xy'):
+            for p in parts or _SPLIT:
                 node.parts.pop(p, None)
 
-    def transpose(self, bars):
-        """Propagate {node: cotangent} back to the leaves."""
+    def transpose(self, bars, parts=('',)):
+        """Propagate {node: {part: cotangent}} back to the leaves."""
         for node in reversed(self):
             bar = bars.pop(node, None)
             if bar is not None:
-                node.push(bar, bars)
+                node.push(bar, bars, parts)
         return bars
 
 

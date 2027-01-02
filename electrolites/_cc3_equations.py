@@ -10,6 +10,9 @@ in batches of occupied triples, for each spin case i<j<k (or i<j, k).
 
 Orbitals that follow a perturbation enter through changes of the three-index
 factors and of the oo and vv Fock blocks (cc3_relaxed.py).
+
+Third derivatives (cc3_quadratic.py) use the triples of the first-order
+multipliers. The second-order triples then drop out of the Lagrangian.
 """
 import numpy as np
 
@@ -127,8 +130,11 @@ class _Ladder:
             self.parts[part] = out
         return self.parts[part]
 
-    def push(self, bar, bars):
-        accumulate(bars, self.t2, self._apply(bar))
+    def push(self, bar, bars, parts=('',)):
+        if 'x' in parts and self.bvv.get('x') is not None:
+            raise NotImplementedError('transpose with moving orbitals')
+        for p, v in bar.items():
+            accumulate(bars, self.t2, self._apply(v), p)
 
 
 class _Gather(Leaf):
@@ -147,15 +153,19 @@ class _Gather(Leaf):
         return self.parts[part]
 
     def scatter(self, bar, bars):
-        a = bars.get(self.outer)
-        if a is None:
-            ref = self.outer.get('')
-            a = bars[self.outer] = array_module(ref).zeros(ref.shape, bar.dtype)
-        view = a[(*(slice(None),)*len(self.rows), *self.blocks)]
-        if self.rows:
-            add_rows(view, self.rows, bar)
-        else:
-            view += bar
+        store, ref = bars.setdefault(self.outer, {}), self.outer.get('')
+        for p, v in bar.items():
+            a = store.get(p)
+            if a is None:
+                a = array_module(ref).zeros(ref.shape, v.dtype)
+            elif a.dtype != v.dtype:
+                a = a.astype(np.result_type(a, v))
+            store[p] = a
+            view = a[(*(slice(None),)*len(self.rows), *self.blocks)]
+            if self.rows:
+                add_rows(view, self.rows, v)
+            else:
+                view += v
 
 
 class _Divide:
@@ -179,8 +189,13 @@ class _Divide:
             self.parts[part] = w
         return self.parts[part]
 
-    def push(self, bar, bars):
-        accumulate(bars, self.source, -bar/(self.gap-self.freq.get('bar', 0.)))
+    def multiplier(self, bar, part):
+        """The cotangent of the source, which is the triples multiplier."""
+        return -bar/(self.gap-self.freq.get('bar'+part, 0.))
+
+    def push(self, bar, bars, parts=('',)):
+        for p, v in bar.items():
+            accumulate(bars, self.source, self.multiplier(v, p), p)
 
 
 class _Pick:
@@ -195,7 +210,7 @@ class _Pick:
         out = self.node.get(part)
         return None if out is None else out[self.which]
 
-    def push(self, bar, bars):
+    def push(self, bar, bars, parts=('',)):
         bars.setdefault(self.node, {})[self.which] = bar
 
 
@@ -206,6 +221,9 @@ class Triples:
     def __init__(self, program, eq, leaves, batch):
         self.eq, self.leaves, self.batch = eq, leaves, batch
         self.parts, self.freq, self.store = {}, {}, {}
+        self.skip = ()          # parts of T3 to leave out of the outputs
+        self.adjoint = None     # ground-state triples multipliers
+        self.record = None      # receives the perturbed triples multipliers
         xp, ev = eq.xp, eq.eps[1]
         self.blocks = []
         for spins in _SPINS[:2] if eq.restricted else _SPINS:
@@ -233,6 +251,42 @@ class Triples:
         step = max(1, int(self.batch/(8.*40*self.blocks[block][3].size)))
         for start in range(0, n, step):
             yield slice(start, min(n, start+step))
+
+    def _replaced(self, block, sel):
+        """Rows of T3 with occupied index i at ``pos`` replaced by m of its spin."""
+        spins, index, _, _, table, sign = self.blocks[block]
+        idx = [x[sel] for x in index]
+        for pos in range(3):
+            o = self.eq.occ[spins[pos]]
+            for m in range(o.start, o.stop):
+                rows = [*idx]
+                rows[pos] = self.eq.xp.full_like(idx[pos], m)
+                rows = tuple(rows)
+                yield m, idx[pos], sign[rows], table[rows]
+
+    def _one_body(self, block, sel, xo, xv, t3):
+        """[X,T3] for a batch. With transposed xo and xv, its transpose."""
+        t, new = t3[sel], 0.
+        for v, script in zip(self.blocks[block][2], ('ad,ndbc->nabc', 'bd,nadc->nabc',
+                                                     'cd,nabd->nabc')):
+            new = new+contract(script, xv[v, v], t)
+        for m, i, sign, row in self._replaced(block, sel):
+            new = new-(sign*xo[m, i])[:, None, None, None]*t3[row]
+        return new
+
+    def _density(self, block, sel, left, bars):
+        """Cotangents of X^ in left.[X^,T3] for the ground-state T3."""
+        eq, xp = self.eq, self.eq.xp
+        t3, a = self.store[''][block], left[block][sel]
+        doo, dvv = (xp.zeros((n, n), a.dtype) for n in (eq.no, eq.nv))
+        for v, script in zip(self.blocks[block][2], ('nabc,ndbc->ad', 'nabc,nadc->bd',
+                                                     'nabc,nabd->cd')):
+            dvv[v, v] += contract(script, a, t3[sel])
+        for m, i, sign, row in self._replaced(block, sel):
+            w = -sign*(a*t3[row]).reshape(len(a), -1).sum(axis=1)
+            add_rows(doo[m], (i,), w)
+        accumulate(bars, self.leaves['xoo'], doo)
+        accumulate(bars, self.leaves['xvv'], dvv)
 
     def _build(self, block, sel, power=1):
         """The program of one batch: leaves, T3 and the output nodes."""
@@ -266,28 +320,16 @@ class Triples:
         def external(part):
             """<mu3|[X^,T3]|0> with the stored triples."""
             out = None
-            for p, q in {'x': (('x', ''),), 'y': (('y', ''),), '': (),
-                         'xy': (('x', 'y'), ('y', 'x'), ('xy', ''))}[part]:
+            for p, q in _SPLIT[part]:
                 xo, xv = lv['xoo'].get(p), lv['xvv'].get(p)
                 if xo is None or q and q not in self.store:
                     continue
-                t3 = self.store[q][block]
-                t = t3[sel]
-                new = 0.
-                for v, script in zip(virtual, ('ad,ndbc->nabc', 'bd,nadc->nabc',
-                                               'cd,nabd->nabc')):
-                    new = new+contract(script, xv[v, v], t)
-                for m in range(eq.no):
-                    for pos in range(3):
-                        rows = [*idx]
-                        rows[pos] = eq.xp.full_like(idx[pos], m)
-                        c = sign[tuple(rows)]*xo[m, idx[pos]]
-                        if m in range(eq.occ[spins[pos]].start, eq.occ[spins[pos]].stop):
-                            new = new-c[:, None, None, None]*t3[table[tuple(rows)]]
-                out = new if out is None else out+new
+                v = self._one_body(block, sel, xo, xv, self.store[q][block])
+                out = v if out is None else out+v
             return out
 
         stored = {p: x[block][sel] for p, x in self.store.items()}
+        stored.update(dict.fromkeys(self.skip))
         t3 = _Divide(prog, source, d3, self.freq, {} if power == 2 else stored,
                      external, power)
         # The derivative of the folded Jacobian only involves T3's response.
@@ -365,22 +407,75 @@ class Triples:
             out = {k: v+sign*self.eq.flip(v) for k, v in out.items()}
         return {k: out.get(k) for k in ('r1', 'r2')}
 
-    def push(self, bar, bars):
-        local = {}
+    def _outer(self, bar, outputs, prog, parts):
+        """Cotangents of one batch after the steps that produce the outputs."""
+        inner = {}
+        for kind, rows, blocks, node in outputs:
+            for p, v in bar.get(kind, {}).items():
+                accumulate(inner, node, v[(*rows, *blocks)], p)
+        for *_, node in reversed(outputs):
+            if node in inner:
+                node.push(inner.pop(node), inner, parts)
+        return inner
+
+    def multipliers(self, bar):
+        """Triples multipliers at zero frequency for all triples, by spin case."""
+        bar = {k: {'': v['']} for k, v in bar.items()}
+        out = []
+        for m, (_, index, _, gap, *_) in enumerate(self.blocks):
+            full = self.eq.xp.zeros((index.shape[1],)+gap.shape)
+            for sel in self._batches(m):
+                prog, _, t3, outputs = self._build(m, sel)
+                inner = self._outer(bar, outputs, prog, ('',))
+                if t3 in inner:
+                    full[sel] = t3.multiplier(inner[t3][''], '')
+            out.append(full)
+        return out
+
+    def push(self, bar, bars, parts=('',)):
+        """Transpose. Along x also with the field in the triples equation."""
+        local, record = {}, self.record
+        x = [self.leaves[k].get('x') if 'x' in parts else None for k in ('xoo', 'xvv')]
+        if x[0] is not None and self.adjoint is None:
+            self.adjoint = self.multipliers(bar)
         for m in range(len(self.blocks)):
             for sel in self._batches(m):
-                prog, gathers, _, outputs = self._build(m, sel)
-                inner = {}
-                for kind, rows, blocks, node in outputs:
-                    if kind in bar:
-                        accumulate(inner, node, bar[kind][(*rows, *blocks)])
-                prog.transpose(inner)
+                prog, gathers, t3, outputs = self._build(m, sel)
+                inner = self._outer(bar, outputs, prog, parts)
+                if x[0] is not None:
+                    self._density(m, sel, self.adjoint, local)
+                    accumulate(inner, t3, self._one_body(m, sel, x[0].T, x[1].T,
+                                                         self.adjoint[m]), 'x')
+                if record is not None:
+                    v = t3.multiplier(inner[t3]['x'], 'x')
+                    if record[m] is None:
+                        shape = (self.blocks[m][1].shape[1],)+v.shape[1:]
+                        record[m] = self.eq.xp.zeros(shape, v.dtype)
+                    record[m][sel] = v
+                    continue
+                prog.transpose(inner, parts)
                 for g in gathers:
                     if g in inner and not g.outer.constant:
                         g.scatter(inner[g], local)
         sign = self.eq.parity.get('bar', 1)
-        for node, v in local.items():
-            accumulate(bars, node, v+sign*self.eq.flip(v) if self.eq.restricted else v)
+        for node, values in local.items():
+            for p, v in values.items():
+                accumulate(bars, node, v+sign*self.eq.flip(v) if self.eq.restricted else v, p)
+
+    def source_products(self, part, lefts):
+        """l3.(source of T3 in ``part``) for several sets of triples multipliers."""
+        total = [0.]*len(lefts)
+        for m in range(len(self.blocks)):
+            for sel in self._batches(m):
+                t3 = self._build(m, sel)[2]
+                w, extra = t3.source.get(part), t3.extra(part)
+                if extra is not None:
+                    w = extra if w is None else w+extra
+                if w is not None:
+                    for n, a in enumerate(lefts):
+                        total[n] = total[n]+(a[m][sel]*w).sum()
+        # The other spin cases of a closed shell contribute the same.
+        return [(2 if self.eq.restricted else 1)*complex(x) for x in total]
 
 
 class Equations:
@@ -503,6 +598,7 @@ class Equations:
         self.program.clear_parts()
         if self.triples is not None:
             self.triples.store.clear()
+            self.triples.adjoint = None
         self.t1.parts, self.t2.parts = {'': t1}, {'': t2}
 
     def residual(self):
@@ -525,11 +621,13 @@ class Equations:
         self.t1.parts[part], self.t2.parts[part] = t1, t2
         self._operators(part, field, factors)
         self.parity[part] = parity
-        self.parity['xy'] = self.parity.get('x', 1)*self.parity.get('y', 1)
+        mixed = [p for p in _SPLIT if len(p) > 1 and part in p]
+        for p in mixed:
+            self.parity[p] = int(np.prod([self.parity.get(c, 1) for c in p]))
         if self.triples is not None:
             self.triples.freq[part] = freq
             self.triples.store.pop(part, None)
-        self.program.clear_parts(part, 'xy')
+        self.program.clear_parts(part, *mixed)
 
     def first(self, freq, vector=None, field=None, parity=1, factors=None):
         """(dE, dR1, dR2) at a frequency: Jacobian action and/or field source."""
@@ -542,15 +640,15 @@ class Equations:
     def transpose(self, freq, left, parity=1, energy=False):
         """L J(freq) in the same metric, plus the energy gradient if asked."""
         l1, l2 = left
-        bars = {self.r1: l1*self.m1, self.r2: .25*l2*self.m2}
+        bars = {self.r1: {'': l1*self.m1}, self.r2: {'': .25*l2*self.m2}}
         if energy:
-            bars[self.energy] = self.xp.ones(())
+            bars[self.energy] = {'': self.xp.ones(())}
         if self.triples is not None:
             self.triples.freq['bar'] = freq
         self.parity['bar'] = parity
         self.r1.get(''), self.r2.get(''), self.energy.get('')
         bars = self.program.transpose(bars)
-        return bars[self.t1]*self.m1, 4*antisymmetrize(bars[self.t2])*self.m2
+        return bars[self.t1]['']*self.m1, 4*antisymmetrize(bars[self.t2][''])*self.m2
 
     def triples_overlap(self, freq, left, vector, parity=1):
         """L3.R3 of eigenvectors, from the derivative of the folded Jacobian."""
@@ -574,6 +672,91 @@ class Equations:
             store = self.triples.keep('x')
             self.program.clear_parts('x', 'xy')
         return freq, vector, field, parity, factors, store
+
+    def gradient(self, left, leg):
+        """Amplitude gradient of the change of E + L.R along ``leg``.
+
+        The gradient belongs to amplitudes of the opposite frequency.
+        """
+        bars = self._changed_bars(left, leg)
+        out = self.program.transpose(bars, ('', 'x'))
+        self._direction('x', 0.)
+        return out[self.t1]['x']*self.m1, 4*antisymmetrize(out[self.t2]['x'])*self.m2
+
+    def _changed_bars(self, left, leg, change=None):
+        """Attach the leg and return the multipliers and their change."""
+        self._attach('x', leg)
+        self.parity['bar'] = 1
+        if self.triples is not None:
+            self.triples.freq.update(bar=0., barx=-leg[0])
+        bars = {self.r1: {'': left[0]*self.m1}, self.r2: {'': .25*left[1]*self.m2},
+                self.energy: {'': self.xp.ones(())}}
+        if change is not None:
+            bars[self.r1]['x'] = change[0]*self.m1
+            bars[self.r2]['x'] = .25*change[1]*self.m2
+        return bars
+
+    def triples_multipliers(self, left, leg, change):
+        """Triples part of the first-order multipliers ``change`` of a leg."""
+        tr = self.triples
+        if tr is None:
+            return None
+        bars = self._changed_bars(left, leg, change)
+        tr.record = [None]*len(tr.blocks)
+        try:
+            for node in reversed(self.program[self.program.index(tr)+1:]):
+                bar = bars.pop(node, None)
+                if bar is not None:
+                    node.push(bar, bars, ('', 'x'))
+            tr.push(bars[tr], {}, ('', 'x'))
+            return tr.record
+        finally:
+            tr.record = None
+            self._direction('x', 0.)
+
+    def _mixed(self, part, left, energy=True):
+        """L.R (and E) in a mixed part without the second-order triples."""
+        total = 0.
+        if energy and self.energy.get(part) is not None:
+            total = total+self.energy.get(part)
+        for weight, a, node in zip((1., .25), left, (self.r1, self.r2)):
+            r = node.get(part)
+            if r is not None:
+                total = total+weight*(a*r).sum()
+        return total
+
+    def attach(self, **legs):
+        """Set the directions x, y, z for ``pair`` and ``third``."""
+        for part, leg in legs.items():
+            self._attach(part, leg)
+
+    def release(self):
+        for p in 'xyz':
+            self._direction(p, 0.)
+
+    def _first_order_triples(self, evaluate):
+        tr = self.triples
+        if tr is None:
+            return evaluate()
+        tr.skip = 'xy', 'xz', 'yz'
+        try:
+            return evaluate()
+        finally:
+            tr.skip = ()
+
+    def pair(self, lefts):
+        """l.R^xy for first-order multipliers (l1, l2, l3) of a third direction."""
+        def evaluate():
+            out = [complex(self._mixed('xy', a[:2], energy=False)) for a in lefts]
+            if self.triples is not None:
+                more = self.triples.source_products('xy', [a[2] for a in lefts])
+                out = [a+b for a, b in zip(out, more)]
+            return out
+        return self._first_order_triples(evaluate)
+
+    def third(self, left):
+        """d3 (E + L.R) / dx dy dz at fixed first-order triples."""
+        return self._first_order_triples(lambda: complex(self._mixed('xyz', left)))
 
     def _attach(self, part, leg):
         *leg, store = leg
