@@ -67,7 +67,7 @@ def _solve(mc, reference, eri, root):
     return pt, abs(overlap)
 
 
-def _determinant_blocks(mc, eri, r, root):
+def _determinant_blocks(mc, eri, r, root, *, external=None):
     """Rebuild frozen shifts, Fock blocks and the metric directly."""
     mo, f = mc.mo_coeff, r.nfrozen
     ci = mc.ci[root] if isinstance(mc.ci, (tuple, list)) else mc.ci
@@ -82,6 +82,8 @@ def _determinant_blocks(mc, eri, r, root):
     ref.eri = g[f:, f:, f:, f:]
     ref.fock = (ref.h1 + np.einsum('pqrs,rs->pq', ref.eri, ref.dm1)
                 - .5 * np.einsum('prsq,rs->pq', ref.eri, ref.dm1))
+    if external is not None:
+        ref.fock = external(ref.fock)
     e = np.atleast_1d(mc.e_tot)[root]
     if abs(e - ref.energy_ref()) > 1e-10:
         raise ArithmeticError('recomputed determinant and CASCI field energies disagree')

@@ -115,6 +115,8 @@ class Properties:
     """
 
     def __init__(self, result):
+        if getattr(result, '_shared', None) is not None:
+            raise NotImplementedError('shared-diagonal Fock response is unavailable')
         if result.order < 3:
             raise ValueError('these properties require FIC-NEVPT order >= 3')
         self._result = result

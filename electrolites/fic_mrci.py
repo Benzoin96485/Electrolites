@@ -366,7 +366,7 @@ def _check(mc, thresh, backend, max_cas, *, density_fit=None):
     return np
 
 
-def _setup(mc, root, nfrozen, xp, *, density_fit=None):
+def _setup(mc, root, nfrozen, xp, *, density_fit=None, shared=None):
     """Canonical orbitals, integrals and strings for one CASCI root."""
     from electrolites.caspt2_gpu import spin_project
     ncore, ncas = int(mc.ncore), int(mc.ncas)
@@ -425,10 +425,14 @@ def _setup(mc, root, nfrozen, xp, *, density_fit=None):
     if nfrozen:
         occupied = mo[:, :ncore + ncas]
         check_frozen(occupied.T @ fock @ occupied, nfrozen, ncore, ncas, dm)
+    axes = fock if shared is None else shared.fock(mc, heff, g, fock, act, dm, get_jk)
     mo, energies = mo.copy(), []
-    for part in (slice(0, nfrozen), slice(nfrozen, ncore), slice(ncore + ncas, None)):
-        e, u = np.linalg.eigh(mo[:, part].T @ fock @ mo[:, part])
+    for label, part in (('frozen', slice(0, nfrozen)), ('core', slice(nfrozen, ncore)),
+                        ('virtual', slice(ncore+ncas, None))):
+        e, u = np.linalg.eigh(mo[:, part].T @ axes @ mo[:, part])
         mo[:, part] = mo[:, part] @ u
+        if shared is not None:
+            e = shared.project(label, e, mo[:, part].T @ fock @ mo[:, part])
         energies.append(e)
     frozen = 2 * mo[:, :nfrozen] @ mo[:, :nfrozen].T
     vj, vk = get_jk(frozen)
