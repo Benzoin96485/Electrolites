@@ -320,6 +320,8 @@ class Interaction:
         from electrolites import spin_spin
         if self.ssc is not None:
             raise ValueError('spin-spin coupling already included')
+        if self.metadata.get('contracted_spin_tensors'):
+            raise NotImplementedError('contracted PT2 states provide only one-body spin tensors')
         if self.mol is None or self.active is None:
             raise ValueError('spin-spin integrals require the CASCI orbital information')
         if coupling not in ('same_spin', 'full'):

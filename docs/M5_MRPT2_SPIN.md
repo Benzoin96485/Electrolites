@@ -63,7 +63,9 @@ $i\sum_{k,pq}z_{k,pq}s_{k,pq}$ with projections ordered from $S$
 down to $-S$ on each side. The code uses the same spin algebra as
 [CAS state interaction](M2_CAS_QDPT.md). It makes no assumptions
 about orthogonality between these two roots and performs no
-diagonalization. The SOMF operator is held fixed.
+diagonalization. The SOMF operator is held fixed. For orthogonal
+roots from a common Hamiltonian, [state interaction and magnetic
+response](M5_MRPT2_SPIN_INTERACTION.md) use the same contractions.
 
 ## Direct contraction
 
