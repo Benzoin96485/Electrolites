@@ -150,18 +150,16 @@ def densities(td, state=1, *, relaxed=False):
             from . import _utd_response
             bare, windows = td, None
             if active is not None:
-                from . import td_window_grad
+                from . import _utd_population_window
                 bare, solvent, _ = _utd_response.prepare(td, c, occ, tda, fixed=True)
-                info['canonical_residual'] = td_window_grad._canonical(bare._scf, solvent, 1.e-6)
-                windows = [td_window_grad._Rotations(mask, 1.e-7) for mask in active]
+                windows = _utd_population_window.rotations(bare._scf, solvent, active, info)
             elif getattr(mf, 'with_solvent', None) is not None:
                 bare, solvent, _ = _utd_response.prepare(td, c, occ, tda)
             correction, orbital_residual, root_residual = _utd_response.correction(
                 bare, state, c, occ, keep, amplitudes, tda, result, solvent=solvent,
                 scalar_ecp=scalar_ecp, windows=windows)
             if windows is not None:
-                info['alpha'], info['beta'] = (w.info for w in windows)
-                info['complement_residual'] = max(w.info['complement_residual'] for w in windows)
+                _utd_population_window.describe(info, windows)
         if solvent is not None:
             result['cpcm'] = solvent.details(td, result['transition'].sum(axis=0))
         result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
