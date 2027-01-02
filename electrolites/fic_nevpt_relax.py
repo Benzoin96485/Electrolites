@@ -303,7 +303,8 @@ def _residual(r, links, psi, q, active, inactive):
     f = h + _jk(xp, g, xp.asarray(r._dm0))
     hd, gd = xp.zeros_like(h), xp.zeros_like(g)
     for part in inactive:
-        hd[part, part] = f[part, part]
+        block = f[part, part]
+        hd[part, part] = block if r._shared is None else xp.diag(xp.diag(block))
     hd[active, active] = data.tensors['h']
     gd[(active,)*4] = g[(active,)*4]
     hp = _action(xp, links, q, h, g)
@@ -317,8 +318,8 @@ def _residual(r, links, psi, q, active, inactive):
     if r.renormalize:
         for j in range(2, r.order-1):
             rho[j+1:] -= r.energies[j] * psi[1:-j]
-    # The solver diagonalizes the core and virtual Fock blocks. Rotations
-    # within these spaces must be a gauge of the retained contraction.
+    # The retained contracted subspace must be invariant under these
+    # rotations, even when the partition itself depends on shared axes.
     for part in inactive:
         if q[:, part, part].shape[1] > 1:
             for k in range(2, r.order+1):
@@ -342,9 +343,10 @@ class _Response:
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     pairs = pairs or reference != 'casci'
-    if reference == 'sa-casscf':
+    averaged = reference in ('sa-casci', 'sa-casscf')
+    if averaged:
         from electrolites import _mrpt_casscf as ensemble
-        extra = ensemble.extra_mb(mc)
+        extra = ensemble.extra_mb(mc, fixed_orbitals=reference == 'sa-casci')
         if extra >= max_memory:
             raise MemoryError(f'state-average response needs about {extra:.1f} MB before FIC work')
         max_memory -= extra
@@ -372,7 +374,12 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     delta = b[2:] - b[1:-1]
     cv = xp.zeros_like(delta)
     for part in inactive:
-        cv[:, part, part] = delta[:, part, part]
+        block = delta[:, part, part]
+        # Differentiate the target Fock in fixed external axes. The
+        # response of the axes to the averaged Fock enters below.
+        if r._shared is not None:
+            block = block*xp.eye(block.shape[1])
+        cv[:, part, part] = block
 
     # Adjoint with respect to the active CI at fixed one- and two-electron
     # integrals: connection, moving contraction and spin-averaged Fock.
@@ -414,9 +421,10 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     sa_info = None
     if reference != 'casci':
         fitted = None if fit is None else fit.g
-        if reference == 'sa-casscf':
+        if averaged:
             orbital, orbital_gap, change, weighted, sa_info = ensemble.solve(
-                r, mc, r.root, resolvent, gap, gap_tol, density, gamma, fitted)
+                r, mc, r.root, resolvent, gap, gap_tol, density, gamma, fitted,
+                shared=r._shared, fixed_orbitals=reference == 'sa-casci')
         else:
             from electrolites._fic_nevpt_orbitals import orbital_response
             orbital, orbital_gap, change, weighted = orbital_response(
@@ -443,10 +451,13 @@ class RelaxedProperties(Properties):
 
     def __init__(self, result, gap_tol, metric_tol, max_memory, reference='casci', mc=None):
         super().__init__(result)
-        if reference not in ('casci', 'rhf', 'casscf', 'sa-casscf'):
+        if result._shared is not None:
+            if reference not in ('sa-casci', 'sa-casscf'):
+                raise ValueError("shared-diagonal response requires 'sa-casci' or 'sa-casscf'")
+        elif reference not in ('casci', 'rhf', 'casscf', 'sa-casscf'):
             raise ValueError("reference must be 'casci', 'rhf', 'casscf' or 'sa-casscf'")
         if (reference == 'casci') != (mc is None):
-            raise ValueError("provide the matching mc only for orbital response")
+            raise ValueError("provide the matching mc for orbital or state-average response only")
         for name, value in zip(('gap_tol', 'metric_tol', 'max_memory'),
                                (gap_tol, metric_tol, max_memory)):
             if not np.isfinite(value) or value <= 0:
@@ -455,6 +466,10 @@ class RelaxedProperties(Properties):
         self._cache = self._ri_parts = None
 
     def _response(self, pairs=False):
+        if self._result._shared is not None:
+            from electrolites._mrpt_casscf import ensemble_weights
+            if not np.array_equal(ensemble_weights(self._options[-1]), self._result._shared.weights):
+                raise ValueError('state weights changed after the shared-diagonal energy solve')
         if self._cache is None or (pairs and self._cache.pair is None):
             self._cache = _response(self._result, *self._options, pairs=pairs)
         return self._cache

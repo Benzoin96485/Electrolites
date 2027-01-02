@@ -94,7 +94,9 @@ of $8.9\times10^{-8}$ and $5.5\times10^{-8}$ Eh. The
 [optional shared-diagonal energy](M5_FIC_NEVPT_SHARED.md) reduces
 both differences to below $5\times10^{-10}$ Eh.
 The tests below differentiate the default
-target-specific operator and make no assertion about ORCA gradients.
+target-specific operator. See the [shared-diagonal derivative](M5_FIC_NEVPT_SHARED_RESPONSE.md)
+for the extra terms and independent tests of the approximation. These
+checks make no assertion about ORCA gradients.
 
 ## Response equations
 

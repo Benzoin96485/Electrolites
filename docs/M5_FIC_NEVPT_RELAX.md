@@ -12,6 +12,11 @@ follows the chosen CASCI eigenvector at fixed orbital subspaces. Existing
 | `relaxed('casscf', mc=mc)` | [One stationary CASSCF state](#single-state-casscf-response), with a [canonical split](#partially-frozen-inactive-core-after-casscf) for partially frozen inactive orbitals |
 | `relaxed('sa-casscf', mc=mc)` | [Shared CASSCF orbitals](M5_FIC_NEVPT_STATE_AVERAGE.md) with fixed state weights and a state-averaged canonical core split |
 
+For [the shared-diagonal approximation](M5_FIC_NEVPT_SHARED_RESPONSE.md),
+choose `relaxed('sa-casci', mc=mc)` to follow all roots at fixed
+orbital subspaces or `relaxed('sa-casscf', mc=mc)` for fully
+stationary ensembles. The original reference is required in both cases.
+
 Every choice supports one-electron operators and
 [real two-electron integral variations](#static-derivative-with-respect-to-the-eris).
 The `rhf`, `casscf` and `sa-casscf` choices also support
