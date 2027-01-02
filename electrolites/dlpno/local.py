@@ -49,6 +49,10 @@ class LocalDLPNO(RefDLPNO):
     approximations. Dense reference-orbital operations remain.
     """
 
+    # Local RI uses a sparse pair index even with complete DOI tables.
+    # The fragment planner can keep its own dense mask in this case.
+    supports_local_fragments = True
+
     def __init__(self, *args, lmo_cut=None, pao_cut=None, cache_bytes=64 << 20,
                  pao_screen='atom', dipole_tail_options=None, screen_storage='auto',
                  local_screening_options=None, ri_backend='cpu', **kwargs):
@@ -74,6 +78,8 @@ class LocalDLPNO(RefDLPNO):
     def setup(self):
         t = time.perf_counter()
         mf = validate_reference(self)
+        if self.fragment_plan is not None and self.dipole_tail_options is not None:
+            raise NotImplementedError('fragment pair cutoffs require explicit dipole screening')
         mol, opt = self.mol, self.opt
         s = np.asarray(mf.get_ovlp())
         c, occ = np.asarray(mf.mo_coeff), np.asarray(mf.mo_occ)
@@ -96,6 +102,8 @@ class LocalDLPNO(RefDLPNO):
          self.atom_ribfs) = su.basis_maps(mol, self.auxmol)
         self._tick('orbitals', t)
         self._prepare_screening()
+        if self.fragment_plan is not None:
+            self.fragment_plan.bind(self)
         t = time.perf_counter()
         self.local_integrals = _ri_provider(self, **self.local_ri_options)
         self.local_integrals.attach(self, tracked=False)
@@ -191,7 +199,7 @@ class LocalDLPNO(RefDLPNO):
     def nuc_grad_method(self, method='adjoint', **kwargs):
         if method != 'adjoint':
             raise ValueError('The screened local energy requires its matching adjoint gradient')
-        return LocalGradients(self, **kwargs)
+        return super().nuc_grad_method(method=method, **kwargs)
 
     Gradients = nuc_grad_method
 

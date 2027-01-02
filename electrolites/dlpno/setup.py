@@ -510,12 +510,13 @@ class PairList:
         return self._neighbors[i]
 
 
-def extended_domains(solver):
+def extended_domains(solver, *, bind=True):
     """Initial pair mask and union of all fitting and PAO domains needed by DF."""
     opt = solver.opt
     plan = getattr(solver, 'fragment_plan', None)
     if plan is not None:
-        plan.bind(solver)
+        if bind:
+            plan.bind(solver)
         # Include the partners' own blocks in the sparse RI store even
         # when their diagonal pairs are omitted from the MP2 energy.
         mask = plan.mask | np.eye(solver.n, dtype=bool)

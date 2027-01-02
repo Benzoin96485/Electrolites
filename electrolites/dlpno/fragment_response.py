@@ -166,8 +166,8 @@ def _validate(state):
     plan = parent.fragment_plan
     if getattr(parent, 'cc_singles_scale', None) is not None:
         raise NotImplementedError('Independent singles PNOs require an energy calculation')
-    if getattr(parent, 'sparse_pairs', False):
-        raise NotImplementedError('Fragment gradients require the standard integral backend')
+    if getattr(parent, 'sparse_pairs', False) and not getattr(parent, 'supports_local_fragments', False):
+        raise NotImplementedError('This sparse driver does not support fragment gradients')
     if (plan.subsystem is not None or plan.strong_model != 'projected'
             or parent.opt['LMP2_MODE'] != 'iterative'):
         raise NotImplementedError('Fragment gradients require ordinary iterative DLPNO')
@@ -234,7 +234,16 @@ def _screen(state):
         keep = plan.mask
         i = j = np.empty(0, dtype=int)
         off = state._dual(np.zeros(0))
-    if not np.array_equal(keep, parent.pl.ij >= 0):
+    # Compare only retained pairs for a sparse index. Rebuilding an
+    # occupied-square index here defeats the local pair representation.
+    from .setup import SparsePairIndex
+    ij = parent.pl.ij
+    if isinstance(ij, SparsePairIndex):
+        same = (keep.shape == ij.shape and np.count_nonzero(keep) == len(ij.entries)
+                and all(keep[pair] and ij[pair] == n for n, pair in enumerate(parent.pl.pairs)))
+    else:
+        same = np.array_equal(keep, ij >= 0)
+    if not same:
         raise RuntimeError('Fragment MP2 pair selection changed during response')
     state.de_lmp2_eliminated = off.sum()
     _record(state, 'sc_lmp2', i, j, off)

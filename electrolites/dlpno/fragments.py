@@ -350,11 +350,13 @@ class FragmentPlan:
         if self.cc_convention == 'nev_doublet' and (mp2 or not open_shell or self.subsystem is not None
                 or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
             raise NotImplementedError('nev_doublet requires doublet CC with standard RI')
+        sparse = (getattr(solver, 'sparse_pairs', False)
+                  and not getattr(solver, 'supports_local_fragments', False))
         if self.cc_convention == 'gross_unordered' and (mp2 or open_shell or self.subsystem is not None
-                or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
+                or self.strong_model != 'projected' or sparse):
             raise NotImplementedError('cc_convention requires ordinary RHF CC with standard RI')
         if self.mp2_convention != 'default' and (not mp2 or open_shell or self.subsystem is not None
-                or self.strong_model != 'projected' or getattr(solver, 'sparse_pairs', False)):
+                or self.strong_model != 'projected' or sparse):
             raise NotImplementedError('gross_unordered requires standalone RHF fragment MP2 with standard RI')
         if self.no_triples and (mp2 or not solver.triples):
             raise ValueError('no_triples_fragments requires a triples calculation')

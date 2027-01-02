@@ -145,9 +145,9 @@ and retained projectors on a differentiable branch. The adjoint uses
 the existing [fixed-frame and tie rules](DLPNO_FOCK_RESPONSE.md).
 A threshold crossing or ambiguous retained/discarded boundary can
 invalidate a two-sided derivative. The selected spaces rotate
-continuously even when their dimensions stay fixed. The standard
-dense RI energy, iterative MP2 parent and coupled singles are required.
-The sparse local energy driver, independent singles spaces, HFLD,
+continuously even when their dimensions stay fixed. Both the standard
+and [on-demand RI energy](DLPNO_FRAGMENT_LOCAL.md) require an iterative
+MP2 parent and coupled singles. Independent singles spaces, HFLD,
 and a stand-alone HF exclusion at the CCSD level are outside this
 restricted implementation. The [high-spin implementation](DLPNO_FRAGMENT_UTRIPLES.md)
 uses an adjoint for ROHF and UHF-derived QRO references.
