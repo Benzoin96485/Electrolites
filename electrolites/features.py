@@ -587,6 +587,8 @@ register('ormas', 'ormas',
          doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci_projected', 'fic_mrci_projected',
+         doc='[H07, I03] Nonorthogonal FIC-CI projections and spin-orbit state interaction')
 register('fic_mrci_transitions', 'fic_mrci_transitions',
          doc='[H07, I03] Transition spin densities and spin-orbit state interaction for FIC-MRCI and DDCI3')
 register('fic_mrci_response', 'fic_mrci_response',
