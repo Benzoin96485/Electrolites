@@ -24,7 +24,7 @@ from electrolites.ms_caspt2_density import _primal
 from electrolites.nonorthogonal import _same_basis
 from electrolites.qdpt import _cross_spin, _spin
 
-__all__ = ['transition', 'somf_block']
+__all__ = ['transition', 'somf_block', 'state_interaction']
 
 
 @lru_cache(maxsize=None)
@@ -159,23 +159,31 @@ def _pair(dims, xp, bra, ket, order):
     return (ov+gram)/scale, g/scale
 
 
-def _check(pts, order, kind, max_memory):
+def _check(pts, order, kind, max_memory, *, interaction=False):
     sc = _strong(kind)
     if order not in ('reference', 'first', 'expanded', 'full'):
         raise ValueError('invalid transition order')
     if (isinstance(max_memory, bool) or not isinstance(max_memory, Real)
             or not np.isfinite(max_memory) or max_memory <= 0.):
         raise ValueError('max_memory must be positive and finite')
+    if not pts:
+        raise ValueError('at least one PT2 result is required')
     first = pts[0]
     for p in pts:
+        if type(p) is not type(first):
+            raise ValueError('a common PT2 method is required')
         if type(p) is CASPT2K:
             if sc:
                 raise ValueError("kind='sc' requires FICNEVPT2 results")
-            _validate_k(p, None, False)
+            _validate_k(p, first if interaction else None, False)
         else:
-            _validate(p, None, sc)
-        if type(p) is not type(first) or first.xp is not p.xp:
+            _validate(p, first if interaction else None, sc)
+        if first.xp is not p.xp:
             raise ValueError('a common PT2 method and backend are required')
+        if interaction:
+            energy = np.asarray(p.e_tot_sc if sc else p.e_tot)
+            if energy.ndim or energy.dtype.kind not in 'iuf' or not np.isfinite(energy):
+                raise ValueError('state interaction requires finite PT2 energies')
         if (not _same_basis(first.mol, p.mol) or p.mo_coeff.shape != first.mo_coeff.shape
                 or p.mc.ncore != first.mc.ncore or p.mc.ncas != first.mc.ncas
                 or 2*p.mc.ncore+sum(p.nelecas) != first.mol.nelectron):
@@ -199,7 +207,10 @@ def _check(pts, order, kind, max_memory):
         # and scratch for the current contraction. No external determinants.
         raw = sum(prod(C._shape(p, dims)) for p in M.PATTERNS)
         rank = 3 if order == 'first' else 4
-        words += 8*raw + 20*nd*a**4 + 8*a**(2*rank)
+        words += (len(pts)+6)*raw + 20*nd*a**4 + 8*a**(2*rank)
+    if interaction:
+        from electrolites._mrpt2_interaction import _extra
+        words += _extra(pts, dims)
     if 8.e-6*words >= max_memory:
         raise MemoryError('contracted spin tensor workspace exceeds max_memory')
     return dims
@@ -216,6 +227,16 @@ def _column(first, p, s, order, kind):
     return _Column(ci, tuple(p.nelecas), raw, norm)
 
 
+def _checked_pair(dims, xp, left, right, order):
+    ov, blocks = _pair(dims, xp, left, right, order)
+    if not np.isfinite(blocks).all() or not np.isfinite(ov):
+        raise ArithmeticError('nonfinite contracted transition')
+    for i, n in enumerate(left.ne):
+        if not np.isclose(blocks[i, i].trace(), (dims['c']+n)*ov, atol=1.e-8, rtol=0.):
+            raise ArithmeticError('contracted transition fails spin trace')
+    return ov, blocks
+
+
 def transition(bra, ket, *, kind='fic', order='full', max_memory=2000.):
     """Spin blocks of two single-state PT2 results without a full MO CI expansion.
 
@@ -230,12 +251,7 @@ def transition(bra, ket, *, kind='fic', order='full', max_memory=2000.):
     s = bra.mol.intor_symmetric('int1e_ovlp')
     left = _column(bra, bra, s, order, kind)
     right = left if ket is bra else _column(bra, ket, s, order, kind)
-    ov, blocks = _pair(dims, bra.xp, left, right, order)
-    if not np.isfinite(blocks).all() or not np.isfinite(ov):
-        raise ArithmeticError('nonfinite contracted transition')
-    for i, n in enumerate(left.ne):
-        if not np.isclose(blocks[i, i].trace(), (dims['c']+n)*ov, atol=1.e-8, rtol=0.):
-            raise ArithmeticError('contracted transition fails spin trace')
+    ov, blocks = _checked_pair(dims, bra.xp, left, right, order)
     return Transition(ov, .5*(left.ne[0]-left.ne[1]), .5*(right.ne[0]-right.ne[1]),
                       blocks, bra.mo_coeff.copy(), bra.mol)
 
@@ -252,6 +268,14 @@ def _somf(g, a, b, z):
     return np.zeros((int(2*a+1), int(2*b+1)), complex)
 
 
+def _highest(p):
+    s = .5*(p.nelecas[0]-p.nelecas[1])
+    ss = fci.spin_op.contract_ss(np.ascontiguousarray(p.ci), p.mc.ncas, p.nelecas)
+    if s < 0. or np.linalg.norm(ss-s*(s+1)*p.ci) > 1.e-7:
+        raise ValueError('SOMF requires pure highest-weight roots')
+    return s
+
+
 def somf_block(bra, ket, somf_ao, *, kind='fic', order='full', max_memory=2000.):
     """Raw spin-orbit block in hartree for pure M=S roots, M descending.
 
@@ -259,13 +283,25 @@ def somf_block(bra, ket, somf_ao, *, kind='fic', order='full', max_memory=2000.)
     prefactor. No orthogonalization or energy mixing is performed.
     """
     tr = transition(bra, ket, kind=kind, order=order, max_memory=max_memory)
-    for p, s in ((bra, tr.bra_ms), (ket, tr.ket_ms)):
-        ss = fci.spin_op.contract_ss(np.ascontiguousarray(p.ci), p.mc.ncas, p.nelecas)
-        if s < 0. or np.linalg.norm(ss-s*(s+1)*p.ci) > 1.e-7:
-            raise ValueError('SOMF requires pure highest-weight roots')
+    _highest(bra)
+    _highest(ket)
     z = host(somf_ao)
     n = bra.mol.nao
     if (z.shape != (3, n, n) or z.dtype.kind not in 'iuf' or not np.isfinite(z).all()
             or np.max(abs(z+z.swapaxes(1, 2))) > 1.e-10):
         raise ValueError('expected three finite real antisymmetric AO matrices')
     return _somf(tr.spin_blocks(True), tr.bra_ms, tr.ket_ms, .5*(z-z.swapaxes(1, 2)))
+
+
+def state_interaction(results, somf_ao, *, kind='fic', order='full', shifts=None,
+                      max_memory=2000.):
+    """SOC, one-body moments and static fields with contracted PT2 spin tensors.
+
+    Supply orthogonal pure M=S roots from the same PT2 model, frozen
+    subspace and Hamiltonian. The density order selects the transition
+    operators. The corresponding PT2 energy diagonals are kept at all
+    orders. Optional shifts are additive energies in hartree. Two-body
+    spin-spin coupling is unavailable. See docs/M5_MRPT2_SPIN_INTERACTION.md.
+    """
+    from electrolites._mrpt2_interaction import assemble
+    return assemble(tuple(results), somf_ao, kind, order, shifts, max_memory)
