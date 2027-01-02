@@ -5,7 +5,7 @@ from io import StringIO
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
-from pyscf import fci, mcscf
+from pyscf import fci, mcscf, scf
 
 from benchmarks import qd_nevpt_bloch as native
 from electrolites.mrpt2_multistate import MSCASPT2
@@ -60,3 +60,57 @@ def test_child_energy(reference, options):
         assert_allclose(getattr(m, name), getattr(old, name), atol=1.e-13, rtol=0.)
     assert all(np.ndim(p.e_ref) != 0 or abs(p.e_ref-m.pts[i].e_ref) > 1.e-5
                for i, p in enumerate(old.pts))
+
+
+def _gpu():
+    try:
+        import cupy
+        return cupy.cuda.runtime.getDeviceCount() > 0
+    except Exception:
+        return False
+
+
+def _projected_fock(mc, fit, aux):
+    """Independent AO J/K and all pairs of original CAS reference roots."""
+    mf = scf.RHF(mc.mol)
+    if fit:
+        mf = mf.density_fit(auxbasis=aux)
+    c, n, ne = mc.ncore, mc.ncas, mc.nelecas
+    x, a = mc.mo_coeff[:, :c], mc.mo_coeff[:, c:c+n]
+    d = sum(fci.direct_spin1.make_rdm1(v, n, ne) for v in mc.ci)/len(mc.ci)
+    j, k = mf.get_jk(mc.mol, 2*x @ x.T+a @ d @ a.T)
+    f = a.T @ (mf.get_hcore()+j-.5*k) @ a
+    return np.array([[np.vdot(f, fci.direct_spin1.trans_rdm1(v, w, n, ne))
+                      for w in mc.ci] for v in mc.ci])
+
+
+def _check_ri(backend, fitted, override, aux, options):
+    mc = native.reference('beh2', native.archived('beh2'), fitted)
+    model = MSCASPT2(mc, backend=backend, shift=.2, density_fit=override, auxbasis=aux, **options)
+    model.kernel()
+    assert model.converged
+    f = _projected_fock(mc, fitted if override is None else override, aux or 'weigend')
+    u = model.u_xms
+    target = np.diag(np.linalg.eigvalsh(f))
+    assert_allclose(u.T @ f @ u, target, atol=2.e-10, rtol=0.)
+    if override is not None or aux:
+        other = _projected_fock(mc, fitted, 'weigend')
+        old = np.linalg.eigh(other)[1]
+        assert np.max(abs(old.T @ f @ old-target)) > 1.e-7
+
+
+@pytest.mark.parametrize('options', [dict(xms=True), dict(zeta=5.), dict(zeta=np.inf)])
+@pytest.mark.parametrize('fitted, override, aux', [
+    (False, True, 'weigend'), (True, False, None), (True, None, 'def2-universal-jkfit'),
+    (False, None, None), (True, None, None),
+])
+def test_rotated_fock(fitted, override, aux, options):
+    _check_ri('cpu', fitted, override, aux, options)
+
+
+@pytest.mark.skipif(not _gpu(), reason='requires CUDA')
+@pytest.mark.parametrize('fitted, override, aux', [
+    (False, True, 'weigend'), (True, False, None), (True, None, 'def2-universal-jkfit'),
+])
+def test_gpu_rotated_fock(fitted, override, aux):
+    _check_ri('gpu', fitted, override, aux, dict(xms=True))
