@@ -245,7 +245,7 @@ def _blocks(r, links, embed, metric_tol, psi, x):
     return blocks, margin
 
 
-def _state_vectors(r, amplitudes, metric_tol):
+def _determinants(r, amplitudes, metric_tol):
     """Map amplitude rows to determinant vectors, keeping the CAS state in row 0."""
     data = r._space.data
     xp, dims, n = data.xp, data.dims, len(r._dm0)
@@ -258,6 +258,13 @@ def _state_vectors(r, amplitudes, metric_tol):
     psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
     excitations = _excitations(n, nelec)
     blocks, margin = _blocks(r, excitations, embed, metric_tol, psi, amplitudes)
+    return psi, excitations, embed, blocks, margin
+
+
+def _state_vectors(r, amplitudes, metric_tol):
+    """Reconstruct the states and their single-excitation images."""
+    xp, n = r._space.data.xp, len(r._dm0)
+    psi, excitations, embed, blocks, margin = _determinants(r, amplitudes, metric_tol)
     links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
     del excitations
     q = (links @ psi.T).T.reshape(len(amplitudes), n, n, -1)

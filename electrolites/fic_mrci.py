@@ -322,6 +322,15 @@ class FICResult(_State):
         return IntegralDerivatives(self, reference, mc=mc, davidson=davidson,
                                    gap_tol=gap_tol, metric_tol=metric_tol, max_memory=max_memory)
 
+    def transition(self, other, *, max_memory=2000.):
+        """Overlap and raw one-body matrix elements with this state as bra.
+
+        MRCI or DDCI3 only. The two normalized states can be nonorthogonal.
+        See docs/M5_FIC_MRCI_TRANSITIONS.md.
+        """
+        from electrolites.fic_mrci_transitions import transition
+        return transition(self, other, max_memory=max_memory)
+
     @property
     def class_dimensions(self):
         """Independent external directions by class A-H, summing to dimension."""

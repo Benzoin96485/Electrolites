@@ -43,6 +43,11 @@ Space requirements include the full four-index correlated-orbital
 integrals and active strings through four-body order. Use small molecules
 and small active spaces (`max_cas=8` by default).
 
+The [transition interface](M5_FIC_MRCI_TRANSITIONS.md) returns raw overlaps,
+dipole matrix elements and spin-resolved transition densities. Independent
+DDCI3 solutions may overlap even on common orbitals. Check `states[0].transition(states[1]).overlap`
+before using same-spin roots in a spin-orbit interaction.
+
 ## Which configurations are removed?
 
 [Sivalingam, Krupicka, Auer and Neese, JCP 145, 054104 (2016)](https://doi.org/10.1063/1.4959029)
