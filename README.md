@@ -372,6 +372,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [Closed-shell scalar ECP gradients](docs/DLPNO_ECP_GRADIENT.md) | `solver.nuc_grad_method()` [E] | DLPNO-MP2, CCSD, T0 and T1. Includes exact exchange response with RI-J. |
 | [Standalone RHF DLPNO-MP2 static polarizability](docs/DLPNO_MP2_SECOND.md) | `job.polarizability()` and `dlpno_field.hessian(job, operators)` for real symmetric probes |
 | [RHF DLPNO-MP2 force constants and IR](docs/DLPNO_MP2_SECOND.md#nuclear-motion-and-infrared-intensities) | `job.hessian()`, `dlpno_field.infrared(job)` and `dlpno_field.nuclear_hessian` for joint coordinate and field directions |
 | [RHF](docs/M5_CCSD_F12.md) and [UHF CCSD(2)F12](docs/M5_UCCSD_F12.md) | `ccsd_f12.CCSDF12` and `UCCSDF12` with exact or fitted amplitudes, C or D correction and optional unscaled (T). See the UHF closed-shell control in the linked notes. |
@@ -548,6 +549,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
 | [Rotated CASPT2 energies](docs/M5_MS_CASPT2_REFERENCE.md) | `MSCASPT2.pts` [E] | Inspect each rotated reference energy and corrected total for XMS, XDW and RMS. |
 | [Multistate CASPT2 transition densities](docs/M5_MS_CASPT2_TRANSITIONS.md) | `MSCASPT2.state_densities` [E] | Spin-summed state and transition one-body matrices for MS, XMS, XDW, RMS and MS-CASPT2-K with state-specific contraction. |
+| [Joint XMS-CASPT2 transition densities](docs/M5_MSMR_CASPT2_TRANSITIONS.md) | `MSCASPT2.state_densities` [E] | MS-MR contraction on GPU with all source roots and [signed iterative steps](docs/M5_MSMR_CASPT2_PCG.md) for indefinite equations. |
 | [Bloch QD-NEVPT2](docs/M5_QD_NEVPT_BLOCH.md) | `QDNEVPT2.bloch()` [E] | Solve the nonsymmetric effective Hamiltonian with left and right eigenvectors. The existing `kernel()` retains its symmetrized result. |
 | [State-specific inactive orbitals](docs/M5_QD_NEVPT_CORE.md) | `core_orbitals="state"` [E] | Diagonalize the full inactive Fock matrix for each root before freezing. The default subspace stays fixed. |
 | [QD-NEVPT2 transition densities](docs/M5_QD_NEVPT_TRANSITIONS.md) | `QDNEVPT2.state_densities` [E] | Form diagonal and transition matrices for Hermitian SC or FIC roots with reference, linear, quadratic and normalized first-order wavefunctions. |
@@ -842,6 +844,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Singlet and triplet LR-C-PCM gradients and relaxed densities](docs/M3_TD_CPCM.md) | `td_cpcm.analyze`, `td_cpcm.kernel`, `excited_population.densities(td, relaxed=True)` [E] | Conventional RHF/RKS TDA and full TDHF/TDDFT on CPU or GPU. Separate static and optical dielectric response, explicit cavity terms and spin-resolved populations. |
 | [Triplet TDA and TDHF/TDDFT analytic gradients](docs/M3_TRIPLET_GRAD.md) | `triplet_grad.analyze`, `triplet_grad.kernel` [E] | Conventional RHF/RKS in vacuum and [LR-C-PCM](docs/M3_TRIPLET_CPCM.md) on CPU or GPU, including grid and cavity response |
 | [TDA and TDHF/TDDFT populations and transition densities](docs/M3_EXCITED_POPULATION.md) | `excited_population.analyze`, `excited_population.densities` [E] | Mulliken, Löwdin and Hirshfeld partitions. Optional orbital relaxation for RHF/RKS singlets and triplets and spin-conserving UHF/UKS states |
+| [Excited-state populations with scalar ECPs](docs/M3_EXCITED_POPULATION_ECP.md) | `excited_population.analyze` [E] | Valence charges and orbital relaxation for spin-conserving vacuum calculations. |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |
 | Orbital localisation: Foster–Boys, Pipek–Mezey, density-fitted Edmiston–Ruedenberg, IBO | `enable('lo')` [E] | PM is 14–23x and IBO 6–37x faster. ER takes 0.7 s, against 32 min on the CPU |
 | Density, orbital and electrostatic-potential cube files | `enable('cubegen')` [E] | ESP is 345x faster |
