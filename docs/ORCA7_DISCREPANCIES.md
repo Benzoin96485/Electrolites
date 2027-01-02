@@ -2412,6 +2412,16 @@ from water predicts four independent HCN gradient discrepancies to
 the outputs. It does not establish how the program implements that
 term, and the same simple expression is insufficient for hybrid DFT.
 
+The [TeH₂ scalar-ECP population checks](M3_EXCITED_POPULATION_WINDOW.md#field-checks-with-a-te-core)
+add four centers and 48 fields. At `OrbWin[0] = 10,12,14,20`, the first
+TDA singlet gives a printed y dipole of −0.952072197 e bohr. The ORCA
+energy slope gives −0.701249677, compared with −0.701252333 from the
+relaxed density here. Unrelaxed Mulliken charges agree to 1.36e−9 e.
+For the relaxed charges the maximum difference is 0.088984 e. The same
+fixed RHF source hypothesis reproduces the exported charges to 1.01e−8 e.
+The local charge-field derivative and the uniform-field dipole support
+retaining the full orbital response in the population driver.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested

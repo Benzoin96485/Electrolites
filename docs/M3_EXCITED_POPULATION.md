@@ -94,14 +94,16 @@ For each partition, `delta_charges = detachment - attachment +
 orbital_response_charges`. The reference charges and spin are unchanged.
 `orbital_response_spin` vanishes for both restricted spin sectors.
 Both functions return `orbital_residual` and `root_residual`. Restricted relaxation
-requires a real closed shell, conventional integrals, all orbitals,
+requires a real closed shell, conventional integrals,
 a spherical basis and an isolated root. It supports all-electron and
 scalar-ECP calculations in vacuum. All-electron references also support
 [equilibrium or optical LR-C-PCM](M3_TD_CPCM.md) for both TDA and full
 response. The SCF relaxation always uses the static dielectric. For a
 singlet, the transition term also uses the TD dielectric. The functional
-and convergence checks are shared with the gradient drivers. Restricted
-frozen-orbital analyses can still use the unrelaxed path.
+and convergence checks are shared with the gradient drivers.
+For [frozen orbitals and canonical pair windows](M3_EXCITED_POPULATION_WINDOW.md)
+the selected pairs define the excitation. Ground-state orbital relaxation
+uses every orbital, including rotations across the selected boundary.
 
 In the [ORCA 7 controls](../benchmarks/data/triplet_orca7.json), the
 maximum absolute difference in any Cartesian component of the total

@@ -5,7 +5,9 @@ isolated singlet or triplet on a real closed-shell RHF/RKS reference.
 The singles space can select core donors, freeze occupied orbitals, cut
 either end of the virtual space, select noncontiguous orbitals, or omit
 individual pairs. The canonical orbitals follow the perturbation. The
-index lists and pair membership stay fixed.
+index lists and pair membership stay fixed. The same rotation derivative
+applies to [atomic populations](M3_EXCITED_POPULATION_WINDOW.md), including
+vacuum scalar-ECP properties at fixed geometry.
 
 ## Use
 

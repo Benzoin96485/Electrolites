@@ -183,9 +183,13 @@ def test_solvated_frozen_root(water):
     mf = solve(water, singlet=True)._scf
     td = mf.TDA().set(frozen=1, nstates=2, lindep=1.e-16, conv_tol=1.e-9).run()
     assert excited_population.densities(td)['weight'] == pytest.approx(1.)
-    for driver in (td_cpcm.kernel, partial(excited_population.densities, relaxed=True)):
-        with pytest.raises(NotImplementedError, match='frozen'):
-            driver(td)
+    with pytest.raises(NotImplementedError, match='frozen'):
+        td_cpcm.kernel(td)
+    roots = excited_population.solve_window(mf.TDA().set(nstates=2), orbwin=(1, -1, -1, -1))
+    a = excited_population.densities(td, relaxed=True)
+    b = excited_population.densities(roots, relaxed=True)
+    np.testing.assert_allclose(a['relaxed'], b['relaxed'], atol=1.e-8, rtol=0.)
+    assert a['window']['occupied'] == roots.occupied
 
 
 def test_unrestricted_reference():
