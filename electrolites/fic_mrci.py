@@ -306,16 +306,18 @@ class FICResult(_State):
     _mol: object = field(default=None, repr=False)
     _density_fit: object = field(default=None, repr=False)
 
-    def properties(self, reference='fixed', *, gap_tol=1.e-7, metric_tol=1.e-10,
-                   max_memory=2000.):
-        """Total functional derivatives with fixed orbitals for small molecules.
+    def properties(self, reference='fixed', *, mc=None, gap_tol=1.e-7,
+                   metric_tol=1.e-10, max_memory=2000.):
+        """Total functional derivatives for small molecules.
 
         'fixed' keeps the CAS vector fixed. 'casci' includes its response,
-        including the moving contracted basis. The Davidson correction is
-        excluded. See docs/M5_FIC_MRCI_RESPONSE.md.
+        including the moving contracted basis. 'rhf' and 'casscf' also
+        follow the orbitals and allow nuclear gradients. Supply mc for
+        these two modes. The Davidson correction is excluded. See
+        docs/M5_FIC_MRCI_RESPONSE.md and docs/M5_FIC_MRCI_ORBITALS.md.
         """
         from electrolites.fic_mrci_response import IntegralDerivatives
-        return IntegralDerivatives(self, reference, gap_tol=gap_tol,
+        return IntegralDerivatives(self, reference, mc=mc, gap_tol=gap_tol,
                                    metric_tol=metric_tol, max_memory=max_memory)
 
     @property

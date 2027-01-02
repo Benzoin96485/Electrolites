@@ -6,9 +6,10 @@ moving metric projector when the CAS reference is relaxed.
 """
 import numpy as np
 
+from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
 from electrolites import fic_nevpt_relax as det
-from electrolites._fic_nevpt_nuclear import _transform
+from electrolites._mrpt_ri import check_fit
 from electrolites._population import host, real_array
 
 __all__ = ['IntegralDerivatives']
@@ -28,7 +29,7 @@ def _restore(r, one, pair):
     return dm+dc, orbitals._sym8(gamma)
 
 
-def _derivatives(r, relax, gap_tol, metric_tol):
+def _derivatives(r, relax, gap_tol, metric_tol, orbital):
     """Differentiate E0 + (<Psi|H|Psi> - E0 <Psi|Psi>) / (1 + lambda x.x)."""
     data = r._space.data
     xp, n = data.xp, len(r._dm0)
@@ -77,15 +78,19 @@ def _derivatives(r, relax, gap_tol, metric_tol):
     det._check_close(dm.trace(), r._mol.nelectron, 'density trace')
     if not np.isfinite(gamma).all():
         raise ArithmeticError('nonfinite FIC two-electron derivative')
-    return dm, gamma, gap, margin, z
+    state = (_restore(r, one0, pair0), inverse) if orbital else None
+    return dm, gamma, gap, margin, z, state
 
 
 class IntegralDerivatives:
     """Derivatives of e_tot, including frozen orbitals and excluding +Q."""
 
-    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory):
-        if reference not in ('fixed', 'casci'):
-            raise ValueError("reference must be 'fixed' or 'casci'")
+    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory, mc=None):
+        if reference not in ('fixed', 'casci', 'rhf', 'casscf'):
+            raise ValueError("reference must be 'fixed', 'casci', 'rhf' or 'casscf'")
+        orbital = reference in ('rhf', 'casscf')
+        if orbital != (mc is not None):
+            raise ValueError('provide the matching mc only for orbital response')
         if not result.converged or not result.residual <= 1.e-6:
             raise ValueError('converge the FIC amplitudes to a residual of 1.e-6 or smaller')
         for name, value in (('gap_tol', gap_tol), ('metric_tol', metric_tol),
@@ -97,15 +102,39 @@ class IntegralDerivatives:
         self._mol = result._mol
         self._mo = result.mo_coeff.copy()
         self._memory = max_memory
-        (self._dm, self._gamma, self.casci_gap, self.metric_margin,
-         self.ci_multiplier) = _derivatives(result, reference != 'fixed', gap_tol, metric_tol)
-        self._ri = self.df_info = None
-        if result._density_fit is not None:
+        self._mc, self._df = mc, result._density_fit
+        data = result._space.data
+        self._xp = data.xp
+        self._ri = self._ri_parts = self.df_info = fit = None
+        if orbital and getattr(mc, 'with_df', None) is not self._df:
+            raise ValueError('the CAS reference and FIC energy must share one fit')
+        if self._df is not None:
             from electrolites._dcdcas_df import Fit
-            data = result._space.data
+            if orbital:
+                check_fit(mc, reference)
             self.df_info = {}
-            fit = Fit(data.xp, result._density_fit, self._mo, self.df_info)
+            fit = Fit(data.xp, self._df, self._mo, self.df_info)
             det._check_close(fit.g[(slice(result.nfrozen, None),)*4], data.eri, 'stored fitted ERIs')
+
+        (self._dm, self._gamma, self.casci_gap, self.metric_margin,
+         self.ci_multiplier, state) = _derivatives(
+            result, reference != 'fixed', gap_tol, metric_tol, orbital)
+        self.orbital_gap = self._weighted = None
+        if orbital:
+            (dm0, gamma0), inverse = state
+            # The shared orbital adjoint acts separately on the CAS
+            # reference and the correlation increment, including +core.
+            delta, self.orbital_gap, pair, weighted = orbitals.orbital_response(
+                result, mc, reference, inverse, gap_tol,
+                np.stack((dm0, self._dm-dm0)), np.stack((gamma0, self._gamma-gamma0)),
+                fitted_eri=None if fit is None else fit.g)
+            self._dm += delta.sum(0)
+            self._gamma += pair.sum(0)
+            self._weighted = weighted.sum(0)
+            det._check_close(self._dm.trace(), self._mol.nelectron, 'relaxed density trace')
+            if not np.isfinite(self._gamma).all():
+                raise ArithmeticError('nonfinite orbital-relaxed two-electron derivative')
+        if fit is not None:
             self._ri = fit.derivative(data.xp.asarray(.5*self._gamma), self.df_info)
 
     def make_rdm1(self, ao_repr=False):
@@ -137,7 +166,7 @@ class IntegralDerivatives:
             return self._gamma.copy()
         if 3*max(self._mo.shape)**4*8.e-6 > self._memory:
             raise MemoryError('AO pair density transformation exceeds max_memory')
-        return _transform(np, self._mo, self._gamma[None])[0]
+        return nuclear._transform(np, self._mo, self._gamma[None])[0]
 
     def two_body(self, integrals, *, ao_repr=False):
         """Contract one real eightfold-symmetric ERI perturbation or a batch."""
@@ -155,3 +184,46 @@ class IntegralDerivatives:
         if self._ri is None:
             raise ValueError('fitting derivatives require a density-fitted energy')
         return host(self._ri.gamma).copy(), -.5*host(self._ri.lam)
+
+    def _check_reference(self):
+        if self._mc is None:
+            raise ValueError("choose 'rhf' or 'casscf' orbital response for nuclear gradients")
+        if self._df is not None and check_fit(self._mc, self.reference) is not self._df:
+            raise ValueError('the density fit changed after the response solve')
+        nuclear._reference(self._mol, self.reference, self._mc, fit=self._df)
+
+    def _fitting_terms(self):
+        if self._ri_parts is None:
+            self._ri_parts = self._ri.terms(self._mol, range(self._mol.natm))
+        return self._ri_parts
+
+    def fitting_gradient_components(self):
+        """Primary, auxiliary and metric terms of the RI gradient in Eh/bohr."""
+        if self._ri is None:
+            raise ValueError('fitting derivatives require a density-fitted energy')
+        self._check_reference()
+        return {k: host(v).copy() for k, v in self._fitting_terms().items()}
+
+    def nuclear_gradient(self, *, components=False):
+        """Total Cartesian gradient in Eh/bohr with RHF or CASSCF orbital response.
+
+        With components=True return one_body, two_body, pulay, nuclear
+        and total. Requires the matching vacuum point-nucleus reference.
+        """
+        self._check_reference()
+        det._check_close(self._weighted, self._weighted.T, 'relaxed orbital stationarity', 1.e-7)
+        xp = self._xp
+        c = xp.asarray(self._mo)
+        d = c @ xp.asarray(self._dm) @ c.T
+        w = c @ xp.asarray(det._sym(self._weighted)) @ c.T
+        pair = fitted = None
+        if self._ri is None:
+            pair = nuclear._transform(xp, c, xp.asarray(self._gamma[None]))
+        else:
+            fitted = sum(self._fitting_terms().values())[None]
+        terms = nuclear._contract(xp, self._mol, d[None], pair, w[None], fitted_two=fitted)
+        parts = {k: value[0] for k, value in terms.items()}
+        total = sum(parts.values())
+        if not np.isfinite(total).all():
+            raise ArithmeticError('nonfinite FIC nuclear gradient')
+        return dict(parts, total=total) if components else total

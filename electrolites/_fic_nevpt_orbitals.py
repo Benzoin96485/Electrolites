@@ -1,4 +1,8 @@
-"""Orbital adjoints for the small-system FIC-NEVPT response."""
+"""Orbital adjoints for small-system FIC energies.
+
+Each batch starts with the CAS reference. Later rows can be individual
+perturbation orders or the complete correlation increment.
+"""
 import numpy as np
 from pyscf import ao2mo, fci, scf
 
@@ -195,7 +199,7 @@ def _core_selection(fock, gradient, frozen, gap_tol):
     if np.min(abs(den)) <= gap_tol:
         raise ValueError('near-degenerate orbitals across the CASSCF frozen core split')
     w = np.zeros_like(gradient)
-    w[2:, p, q] = gradient[2:, p, q] / den
+    w[1:, p, q] = gradient[1:, p, q] / den
     return _sym(w)
 
 
@@ -224,9 +228,9 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     def transition(source):
         """Active transition densities including the inactive core potential."""
         change = np.zeros_like(density)
-        change[:, act, act] = _sym((source @ ec.T).reshape(r.order+1, na, na))
+        change[:, act, act] = _sym((source @ ec.T).reshape(len(source), na, na))
         pair = 2 * _mean_field(np, change, core)
-        for i in range(2, r.order+1):
+        for i in range(1, len(source)):
             d1, d2 = fci.direct_spin1.trans_rdm12(
                 source[i].reshape(ci.shape), ci, na, mc.nelecas)
             _check_close(_sym(d1), change[i, act, act], 'CASSCF CI transition density')
