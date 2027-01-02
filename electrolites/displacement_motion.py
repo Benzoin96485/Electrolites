@@ -412,8 +412,8 @@ def kernel(mf, distances, directions=None, *, bond=None, fractional=False, axis=
                    nuclei=channel == 'total', residual=residual)
 
 
-def _matrices(mf, v, channel, grid_response, tol, max_cycle):
-    """SCF density and its AO coefficient response in the original basis."""
+def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
+    """SCF density and AO response, optionally retaining both spins in one solve."""
     from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
     from . import _efg_hfc_grad as nuclear
@@ -444,6 +444,8 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle):
     factors = ({'total': (1.,), 'alpha': (.5,), 'beta': (.5,), 'spin': (0.,)}
                if len(dm) == 1 else
                {'total': (1., 1.), 'alpha': (1., 0.), 'beta': (0., 1.), 'spin': (1., -1.)})
+    if separate and channel != 'total':
+        raise ValueError('separate spin blocks require the total density')
     w = factors[channel]
     if single:
         sign = 1. if mol.spin > 0 else -1.
@@ -451,7 +453,11 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle):
         initial = factor*dm.sum(axis=0)
     else:
         initial = sum(d*weight for d, weight in zip(dm, w, strict=True))
-    ddm = xp.zeros((len(v), mol.nao, mol.nao))
+    split = separate and not single and len(dm) == 2
+    if split:
+        initial = dm
+    shape = (len(v), mol.nao, mol.nao)
+    ddm = xp.zeros((2, *shape) if split else shape)
     residual = 0.
     if single:
         if mol.natm > 1 and len(axes) and factor:
@@ -463,12 +469,19 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle):
             orbitals, coeff, mo1, residual = nuclear._response(
                 obj, xp, host(dm), kind, moving, tol, max_cycle, axes)
         co, _, _, _, factor = orbitals
-        left = xp.zeros((len(axes), mol.nao, mol.nao))
-        for weight, occupied, c, change in zip(w, co, coeff, mo1, strict=True):
+        left = xp.zeros((len(axes), 2 if split else 1, mol.nao, mol.nao))
+        for i, (weight, occupied, c, change) in enumerate(zip(w, co, coeff, mo1, strict=True)):
             if weight and occupied.shape[1]:
                 dc = change if xp is np else c @ change
-                left += (weight*factor)*(dc @ occupied.T)
-        ddm = xp.tensordot(xp.asarray(weights), left+left.swapaxes(1, 2), axes=1)
+                left[:, i if split else 0] += (weight*factor)*(dc @ occupied.T)
+        full = xp.tensordot(xp.asarray(weights), left+left.swapaxes(-1, -2), axes=1)
+        ddm = full.swapaxes(0, 1) if split else full[:, 0]
+    if separate and not split:
+        if single:
+            spins = (1., 0.) if mol.spin > 0 else (0., 1.)
+            initial, ddm = (xp.stack([s*x for s in spins]) for x in (initial, ddm))
+        else:
+            initial, ddm = (xp.broadcast_to(.5*x, (2, *x.shape)) for x in (initial, ddm))
     return initial, ddm, residual
 
 
