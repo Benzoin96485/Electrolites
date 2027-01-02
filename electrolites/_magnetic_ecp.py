@@ -26,7 +26,7 @@ def _cartesian(ell):
     return [(x, y, ell-x-y) for x in range(ell, -1, -1) for y in range(ell-x, -1, -1)]
 
 
-def _raised(mol):
+def _raised(mol, max_degree=2):
     """Map products of local coordinates and Cartesian AOs to raised shells.
 
     Leave all radial contractions unchanged. Only s and p have a common
@@ -34,13 +34,13 @@ def _raised(mol):
     """
     aux = mol.copy()
     aux.cart = True
-    aux._bas = np.tile(mol._bas, (3, 1))
-    aux._bas[:, gto.ANG_OF] += np.repeat(np.arange(3), mol.nbas)
+    aux._bas = np.tile(mol._bas, (max_degree+1, 1))
+    aux._bas[:, gto.ANG_OF] += np.repeat(np.arange(max_degree+1), mol.nbas)
     offsets = aux.ao_loc_nr()
     angular = np.ones(aux._bas[:, gto.ANG_OF].max()+1)
     angular[:2] = (1/np.sqrt(4*np.pi), np.sqrt(3/(4*np.pi)))
     index, norm = {}, []
-    for degree in range(3):
+    for degree in range(max_degree+1):
         norm.append(np.empty(offsets[mol.nbas]))
         for powers in combinations_with_replacement(range(3), degree):
             ids = index[powers] = np.empty(offsets[mol.nbas], dtype=int)

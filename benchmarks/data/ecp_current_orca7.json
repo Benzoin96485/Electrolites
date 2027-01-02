@@ -1,0 +1,578 @@
+{
+ "iooh_tda": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+  "origin": [
+   0.308294,
+   0.096906,
+   0.880293
+  ],
+  "scf": -446.660371164,
+  "energy_ev": [
+   3.599376,
+   4.298523,
+   6.453373,
+   7.222402,
+   8.239409
+  ],
+  "f_length": [
+   0.00287893,
+   0.002850697,
+   0.06201499,
+   0.009578072,
+   0.021084857
+  ],
+  "f_velocity": [
+   0.055849169,
+   0.027562406,
+   0.062158222,
+   0.017027071,
+   0.01335857
+  ],
+  "R_length_cgs": [
+   3.57017,
+   0.92312,
+   -1.81061,
+   -0.61307,
+   24.75955
+  ],
+  "R_velocity_cgs": [
+   -5.37741,
+   1.94962,
+   -1.33454,
+   5.07678,
+   12.48919
+  ],
+  "f_magnetic": [
+   1.18893e-06,
+   1.53696e-06,
+   2.4469e-07,
+   2.8381e-07,
+   9.954099999999999e-07
+  ],
+  "f_quadrupole_velocity": [
+   4.8e-10,
+   1.199e-08,
+   1.5648e-07,
+   2.2215e-07,
+   8.43e-08
+  ],
+  "f_second_velocity": [
+   0.05585070847896,
+   0.02756422484256,
+   0.06215931372083,
+   0.01702791328527,
+   0.01335927809217
+  ],
+  "f_semiclassical": [
+   0.05585070838827,
+   0.0275642172425,
+   0.06215925931904,
+   0.01702790272436,
+   0.01335926863488
+  ]
+ },
+ "iooh_td": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+  "origin": [
+   0.308294,
+   0.096906,
+   0.880293
+  ],
+  "scf": -446.660371164,
+  "energy_ev": [
+   3.466935,
+   4.196784,
+   6.283567,
+   7.095135,
+   8.116849
+  ],
+  "f_length": [
+   0.001320038,
+   0.001512462,
+   0.055028073,
+   0.008192994,
+   0.022590338
+  ],
+  "f_velocity": [
+   0.001980636,
+   0.004574333,
+   0.075078325,
+   0.014300375,
+   0.02154694
+  ],
+  "R_length_cgs": [
+   2.84094,
+   0.8039,
+   -0.74482,
+   -4.97526,
+   21.38026
+  ],
+  "R_velocity_cgs": [
+   1.12624,
+   2.62023,
+   2.48406,
+   -7.74235,
+   21.08515
+  ],
+  "f_magnetic": [
+   1.03928e-06,
+   1.55376e-06,
+   4.5927e-07,
+   5.004999999999999e-07,
+   6.5108e-07
+  ],
+  "f_quadrupole_velocity": [
+   6.44e-09,
+   7.08e-09,
+   5.3609999999999995e-08,
+   1.7015e-07,
+   1.884e-08
+  ],
+  "f_second_velocity": [
+   0.00198176527058,
+   0.00457598692129,
+   0.075079639254,
+   0.01430139586589,
+   0.02154743620539
+  ],
+  "f_semiclassical": [
+   0.00198176544922,
+   0.00457597919288,
+   0.07507959139182,
+   0.01430138738006,
+   0.02154741862632
+  ]
+ },
+ "te2h2_tda": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nTe 0 0 .1\nTe .1 .2 2.78\nH .9 1.21 -.13\nH 1.17 -.92 3.05\n*\n",
+  "origin": [
+   0.109075,
+   0.189639,
+   2.721502
+  ],
+  "scf": -535.149793642,
+  "energy_ev": [
+   3.678273,
+   4.035447,
+   5.978284,
+   6.251587,
+   6.75001
+  ],
+  "f_length": [
+   0.000705938,
+   0.010733169,
+   0.005680361,
+   0.010073859,
+   0.803878462
+  ],
+  "f_velocity": [
+   0.028897002,
+   0.021343456,
+   0.013625951,
+   0.017730314,
+   0.364949978
+  ],
+  "R_length_cgs": [
+   3.75677,
+   -20.91635,
+   17.16591,
+   24.30807,
+   -13.56753
+  ],
+  "R_velocity_cgs": [
+   24.94081,
+   -36.91963,
+   16.48566,
+   19.93073,
+   -6.91024
+  ],
+  "f_magnetic": [
+   4.627e-08,
+   1.6556e-07,
+   7.418099999999999e-07,
+   5.4483e-07,
+   9.671e-08
+  ],
+  "f_quadrupole_velocity": [
+   2.577e-08,
+   4.2959999999999996e-08,
+   4.447e-08,
+   6.081e-08,
+   5.964e-08
+  ],
+  "f_second_velocity": [
+   0.02889752978443,
+   0.02134404062717,
+   0.01362697220112,
+   0.01773122856213,
+   0.36494846505837
+  ],
+  "f_semiclassical": [
+   0.02889753074253,
+   0.02134403609366,
+   0.01362696793202,
+   0.01773122731898,
+   0.36494751779506
+  ]
+ },
+ "te2h2_td": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nTe 0 0 .1\nTe .1 .2 2.78\nH .9 1.21 -.13\nH 1.17 -.92 3.05\n*\n",
+  "origin": [
+   0.109075,
+   0.189639,
+   2.721502
+  ],
+  "scf": -535.149793642,
+  "energy_ev": [
+   3.606001,
+   3.970828,
+   5.906775,
+   6.178388,
+   6.594498
+  ],
+  "f_length": [
+   0.001397863,
+   0.010257183,
+   0.004491707,
+   0.012055189,
+   0.738957189
+  ],
+  "f_velocity": [
+   0.002087433,
+   0.013210797,
+   0.004520991,
+   0.012688885,
+   0.784174883
+  ],
+  "R_length_cgs": [
+   7.09019,
+   -23.2529,
+   18.51894,
+   28.25978,
+   -24.16986
+  ],
+  "R_velocity_cgs": [
+   8.55546,
+   -26.69762,
+   18.3296,
+   28.70315,
+   -23.07122
+  ],
+  "f_magnetic": [
+   7.38e-08,
+   2.0555e-07,
+   5.6257e-07,
+   4.2877999999999995e-07,
+   1.5705e-07
+  ],
+  "f_quadrupole_velocity": [
+   1.855e-08,
+   2.6669999999999997e-08,
+   7.164e-08,
+   1.0098999999999999e-07,
+   3.901e-08
+  ],
+  "f_second_velocity": [
+   0.00208766756591,
+   0.01321113408989,
+   0.00452151176331,
+   0.01268924460153,
+   0.78417025487506
+  ],
+  "f_semiclassical": [
+   0.00208766802622,
+   0.01321112126734,
+   0.00452150161632,
+   0.01268923809106,
+   0.7841689443145
+  ]
+ },
+ "hi_tda": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI .17 .08 .04\nH .24 .04 1.68\n*\n",
+  "origin": [
+   0.322296,
+   0.150582,
+   0.100012
+  ],
+  "scf": -297.230931367,
+  "energy_ev": [
+   5.920478,
+   5.920478,
+   11.106757,
+   14.162638,
+   14.162638
+  ],
+  "f_length": [
+   0.001260985,
+   0.001260985,
+   1.10115253,
+   0.451540294,
+   0.451540294
+  ],
+  "f_velocity": [
+   0.010646553,
+   0.010646553,
+   0.585984912,
+   0.289230382,
+   0.289230382
+  ],
+  "R_length_cgs": [
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0
+  ],
+  "R_velocity_cgs": [
+   0.0,
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0
+  ],
+  "f_magnetic": [
+   6.3431e-07,
+   6.3431e-07,
+   0.0,
+   1.1190999999999999e-07,
+   1.1190999999999999e-07
+  ],
+  "f_quadrupole_velocity": [
+   1.848e-08,
+   1.848e-08,
+   1.95695e-06,
+   1.7117e-07,
+   1.7117e-07
+  ],
+  "f_second_velocity": [
+   0.01064739173339,
+   0.01064739162936,
+   0.58597629517903,
+   0.28922999496633,
+   0.28922999379985
+  ],
+  "f_semiclassical": [
+   0.01064739162765,
+   0.01064739162025,
+   0.58597645654818,
+   0.289229993376,
+   0.28922999375003
+  ]
+ },
+ "hi_td": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI .17 .08 .04\nH .24 .04 1.68\n*\n",
+  "origin": [
+   0.322296,
+   0.150582,
+   0.100012
+  ],
+  "scf": -297.230931367,
+  "energy_ev": [
+   5.854114,
+   5.854114,
+   10.866389,
+   14.136844,
+   14.136844
+  ],
+  "f_length": [
+   0.000329429,
+   0.000329429,
+   0.916601311,
+   0.430156317,
+   0.430156317
+  ],
+  "f_velocity": [
+   4.6648e-05,
+   4.6648e-05,
+   0.940475898,
+   0.336843517,
+   0.336843517
+  ],
+  "R_length_cgs": [
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0
+  ],
+  "R_velocity_cgs": [
+   0.0,
+   -0.0,
+   -0.0,
+   -0.0,
+   -0.0
+  ],
+  "f_magnetic": [
+   5.8565e-07,
+   5.8565e-07,
+   0.0,
+   8.686e-08,
+   8.686e-08
+  ],
+  "f_quadrupole_velocity": [
+   2.713e-08,
+   2.713e-08,
+   2.28933e-06,
+   1.8908e-07,
+   1.8908e-07
+  ],
+  "f_second_velocity": [
+   4.724474308e-05,
+   4.724474909e-05,
+   0.9404626808344,
+   0.33684258626718,
+   0.33684258505072
+  ],
+  "f_semiclassical": [
+   4.724475214e-05,
+   4.724475106e-05,
+   0.94046287941147,
+   0.33684258460127,
+   0.3368425849921
+  ]
+ },
+ "chfcli_tda": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 .1\nF .8 .8 .91\nCl -1.06 -1.04 1.13\nI 1.2 -1.25 -1.14\nH -.63 .65 -.56\n*\n",
+  "origin": [
+   1.256737,
+   -1.746541,
+   -0.842723
+  ],
+  "scf": -893.744327795,
+  "energy_ev": [
+   5.399909,
+   5.518967,
+   7.88241,
+   8.370432,
+   8.977811
+  ],
+  "f_length": [
+   0.002968302,
+   0.004332775,
+   0.190819176,
+   0.010936283,
+   0.375587624
+  ],
+  "f_velocity": [
+   0.015198093,
+   0.011335453,
+   0.148535804,
+   0.016802559,
+   0.199459195
+  ],
+  "R_length_cgs": [
+   -3.29222,
+   2.37372,
+   5.93049,
+   -12.32216,
+   -7.40115
+  ],
+  "R_velocity_cgs": [
+   4.31145,
+   -5.99607,
+   3.12782,
+   0.33221,
+   -4.84816
+  ],
+  "f_magnetic": [
+   1.4095599999999998e-06,
+   9.2934e-07,
+   4.936699999999999e-07,
+   4.1554000000000003e-07,
+   4.7575e-07
+  ],
+  "f_quadrupole_velocity": [
+   2.4709999999999998e-08,
+   3.239e-08,
+   6.379999999999999e-08,
+   1.1154999999999999e-07,
+   1.8598e-07
+  ],
+  "f_second_velocity": [
+   0.01519977005208,
+   0.01133669072753,
+   0.1485377175813,
+   0.01680367663487,
+   0.19945779497356
+  ],
+  "f_semiclassical": [
+   0.0151997657318,
+   0.01133668870112,
+   0.14853760041065,
+   0.01680366719676,
+   0.19945749224966
+  ]
+ },
+ "chfcli_td": {
+  "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 .1\nF .8 .8 .91\nCl -1.06 -1.04 1.13\nI 1.2 -1.25 -1.14\nH -.63 .65 -.56\n*\n",
+  "origin": [
+   1.256737,
+   -1.746541,
+   -0.842723
+  ],
+  "scf": -893.744327795,
+  "energy_ev": [
+   5.31754,
+   5.434267,
+   7.765909,
+   8.284329,
+   8.849003
+  ],
+  "f_length": [
+   0.002021709,
+   0.00209312,
+   0.193329061,
+   0.009071871,
+   0.361313314
+  ],
+  "f_velocity": [
+   0.002033105,
+   0.001655994,
+   0.205097563,
+   0.010323515,
+   0.377139101
+  ],
+  "R_length_cgs": [
+   -2.80611,
+   1.24903,
+   10.87268,
+   -10.54003,
+   -14.37242
+  ],
+  "R_velocity_cgs": [
+   -4.24026,
+   2.69148,
+   13.02102,
+   -8.55459,
+   -13.6263
+  ],
+  "f_magnetic": [
+   1.66081e-06,
+   1.1299499999999999e-06,
+   9.470399999999999e-07,
+   8.3306e-07,
+   3.0063e-07
+  ],
+  "f_quadrupole_velocity": [
+   9.65e-09,
+   1.3079999999999999e-08,
+   7.001e-08,
+   3.014e-08,
+   1.282e-07
+  ],
+  "f_second_velocity": [
+   0.00203474582346,
+   0.00165702661147,
+   0.20509963714824,
+   0.01032441533682,
+   0.37713456319542
+  ],
+  "f_semiclassical": [
+   0.00203474434011,
+   0.00165702891581,
+   0.20509947215256,
+   0.01032441360079,
+   0.37713420023308
+  ]
+ }
+}

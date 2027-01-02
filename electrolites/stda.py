@@ -371,7 +371,7 @@ def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh
 
 def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
             pt_shift=True, mo_window=None, parameters=None, nroots=None, origin='mass', multipoles=True,
-            block_size=256, max_memory=None, solvent=None):
+            block_size=256, max_memory=None, solvent=None, ecp_path=None):
     """sTDA (tda=True) or sTD-DFT roots, oscillator and rotatory strengths.
 
     hardness defaults to HARDNESS. It maps element symbols to (I-A)/2 in eV,
@@ -382,8 +382,9 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
     keeps occupied MOs down to LUMO - mo_window and virtual MOs up to
     HOMO + mo_window. parameters overrides the published (ax, alpha, beta).
     singlet=False gives RHF/RKS triplets.
-    With a scalar ECP, hardness uses the chemical element. The velocity
-    strengths use canonical momentum, omitting the nonlocal commutator.
+    With a scalar ECP, hardness uses the chemical element. The default
+    canonical momentum matches native orbital comparisons. Select
+    ecp_path='center' or 'straight' to include the nonlocal current.
 
     For converged C-PCM or COSMO references pass solvent='orbitals'.
     Polarization enters through the SCF orbital energies and coefficients
@@ -424,10 +425,11 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
         op = xp.concatenate([(c.ci.T @ op @ c.ca)[:, i, k] for c, (i, k) in zip(channels, index)], axis=1)
         return host((minus if odd else plus) @ op.T)
 
-    result = ops._properties(mf.mol, host(e), point, xp, contract, None, multipoles, False, None)
+    result = ops._properties(mf.mol, host(e), point, xp, contract, None, multipoles, False, None,
+                             ecp_path=ecp_path)
     result.update(**info, x=host(x), y=host(y), tda=bool(tda))
     if len(mf.mol._ecpbas):
         result['ecp_core_electrons'] = np.array(
             [mf.mol.atom_nelec_core(i) for i in range(mf.mol.natm)])
-        result['velocity_convention'] = 'canonical'
+        result.setdefault('velocity_convention', 'canonical')
     return result

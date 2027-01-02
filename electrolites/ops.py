@@ -185,7 +185,7 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
 
 
 def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *,
-           excited=False, allow_casida=False):
+           excited=False, allow_casida=False, scalar_ecp=False):
     mf = td._scf
     mol = mf.mol
     if (mol.cart or np.any(mol.atom_charges() == 0) or getattr(mf, 'mm_mol', None) is not None
@@ -193,9 +193,9 @@ def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *,
             or getattr(td, 'with_solvent', None) is not None or hasattr(mol, 'lattice_vectors')):
         raise NotImplementedError('requires conventional spherical molecular response in vacuum')
     if host(mf.mo_occ).ndim == 2:
-        no, nmo, tda = _utd.reference(td, allow_casida=allow_casida)
+        no, nmo, tda = _utd.reference(td, allow_casida=allow_casida, scalar_ecp=scalar_ecp)
     else:
-        mol, occ, no = _reference(mf)
+        mol, occ, no = _reference(mf, scalar_ecp=scalar_ecp)
         if (not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
                 or (not excited and not td.singlet) or not np.all(occ[:no] == 2)):
             raise NotImplementedError('requires closed-shell singlet response with occupied MOs first')
@@ -250,7 +250,7 @@ def _read_roots(roots, occupied, virtual, root_tol):
 
 
 def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
-                *, circular=False, adjusted_groups=None, parent_energy=None):
+                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None):
     """Contract fixed AO operators once, even when two energies label each root."""
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
@@ -267,9 +267,23 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
             tensors = (moment('int1e_rr', 2), moment('int1e_irp', 2, True),
                        moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
 
+    if ecp_path is not None:
+        from ._ecp_current import moments
+        dv, da, db = moments(mol, point, ecp_path, multipoles)
+        extra = contract(dv, True)
+        v = v+extra
+        if multipoles:
+            q, a, octupole, b = tensors
+            a += contract(da.reshape(9, mol.nao, mol.nao), True).reshape(a.shape)
+            b += contract(db.reshape(27, mol.nao, mol.nao), True).reshape(b.shape)
+            tensors = q, a, octupole, b
+
     def evaluate(energy):
-        return _strengths(mol, energy, point, xp, d, v, tensors, density, semiclassical,
-                          angular_points, circular, adjusted_groups)
+        out = _strengths(mol, energy, point, xp, d, v, tensors, density, semiclassical,
+                         angular_points, circular, adjusted_groups)
+        if ecp_path is not None:
+            out.update(velocity_ecp=extra, velocity_convention='nonlocal', ecp_path=ecp_path)
+        return out
 
     result = evaluate(e)
     if parent_energy is not None:
@@ -375,7 +389,7 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
 
 
 def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
-            transient=None, parent_energy=None, circular=False):
+            transient=None, parent_energy=None, circular=False, ecp_path=None):
     channels, e, tda, err = states
     xp = array_module(channels[0].ci)
 
@@ -393,7 +407,7 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
 
     result = _properties(roots.mol, e, point, xp, contract, density,
                          multipoles, semiclassical, angular_points,
-                         parent_energy=parent_energy, circular=circular)
+                         parent_energy=parent_energy, circular=circular, ecp_path=ecp_path)
     weights = tuple(host((ch.unit**2).sum(axis=2)) for ch in channels)
     info = dict(donor_weight=weights[0] if len(channels) == 1 else weights,
                 root_residual=err, tda=tda)
@@ -427,7 +441,7 @@ def _all_orbitals(td, no, nmo, utda, root_tol):
 
 
 def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_points=110,
-            root_tol=1e-6):
+            root_tol=1e-6, ecp_path=None):
     """Analyze an existing all-orbital TDA or full X,Y response.
 
     Use restricted singlets or spin-conserving unrestricted roots. Alpha
@@ -442,10 +456,20 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
     transverse plane-wave strength averaged on a Lebedev grid. Results
     are NumPy arrays in atomic units except for energy_ev and the
     dimensionless oscillator strengths. See docs/M3_OPS.md.
+
+    Scalar ECPs require ecp_path='center' or 'straight'. The velocity
+    includes the nonlocal commutator. Multipoles include the moments of
+    the same path current through second order in photon wave vector.
     """
-    no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points)
+    if ecp_path is not None:
+        from ._magnetic_ecp import check
+        check(td.mol, ecp_path)
+        if semiclassical:
+            raise NotImplementedError('nonlocal plane-wave operators require a finite-wavevector current')
+    no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
+                                  scalar_ecp=ecp_path is not None)
     states = _all_orbitals(td, no, nmo, utda, root_tol)
-    return _sticks(td, states, point, multipoles, semiclassical, angular_points)
+    return _sticks(td, states, point, multipoles, semiclassical, angular_points, ecp_path=ecp_path)
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
