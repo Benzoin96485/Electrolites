@@ -65,7 +65,7 @@ def geometry(key, kind, k, *, field=None):
     return m, deck
 
 
-def generate(folder, exe, workers, *, stencil=steps, make_input=geometry):
+def generate(folder, exe, workers, *, stencil=steps, make_input=geometry, cases=CASES):
     def run(args):
         key, kind, k = args
         p = folder/f'{key}-{kind}-{k}'
@@ -79,7 +79,7 @@ def generate(folder, exe, workers, *, stencil=steps, make_input=geometry):
                                stdout=out, stderr=subprocess.STDOUT)
 
     with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(run, ((name, *step) for name in CASES for step in stencil())))
+        list(pool.map(run, ((name, *step) for name in cases for step in stencil())))
 
 
 def extract(folder, key, *, stencil=steps, make_input=geometry):
@@ -166,19 +166,20 @@ def contract(array, n):
     return array
 
 
-def compare(key, data, gpu=False, correlation_only=False):
+def compare(key, data, gpu=False, correlation_only=False, *, make_input=geometry,
+            solver=None, auxbasis=None):
     from electrolites import mp2_density_motion as md
 
     from .mp2_vcd import solve
     from .spinor_raman import maximum
 
-    validate(data, key)
+    validate(data, key, make_input=make_input)
     mol, frozen, v = system(key)
-    mf = solve(mol)
+    mf = (solver or solve)(mol)
     if gpu:
         mf = mf.to_gpu()
     xyz = mol.atom_coords()
-    kw = dict(frozen=frozen, correlation_only=correlation_only)
+    kw = dict(frozen=frozen, correlation_only=correlation_only, auxbasis=auxbasis)
     r = md.kernel(mf, Z, v, bond=(0, 1), **kw)
     e = md.electric(mf, Z, order=3, origin=xyz[0], axis=xyz[1]-xyz[0], **kw)
     static = np.r_[r.reference.charge, r.reference.density]

@@ -1,4 +1,4 @@
-"""Relaxed conventional MP2 densities for nuclear motion and static fields."""
+"""Relaxed conventional and RI-MP2 densities for nuclear motion and static fields."""
 from dataclasses import dataclass, replace
 from numbers import Integral
 from types import SimpleNamespace
@@ -8,6 +8,7 @@ from pyscf import gto, scf
 
 from . import displacement_motion as motion
 from . import eda_displacement as cd
+from ._efg_hfc_grad import _directions as _span
 from ._mp2_cubic import Cubic, _directions, _expand, _transport
 from ._mp2_raman import Static, _comm
 from ._mp2_vcd import _bar
@@ -92,11 +93,34 @@ def _atom(ref, atom, axis, hcore, ip, ds, base):
     return change.relaxed+left+left.T
 
 
-def nuclear(mf, directions=None, *, frozen=0, correlation_only=False):
+def _fit(mf, auxbasis, moving):
+    if auxbasis is None:
+        return None
+    from ._mp2_ri_response import Interactions
+    return Interactions(mf, auxbasis, moving)
+
+
+def _fitted_change(ref, v, base):
+    """Solve only the independent displacements and reconstruct the original stack."""
+    xp = ref.xp
+    axes, weights = _span(v, ref.mol.natm)
+    ref._nuclear_data(False)
+    changes = []
+    for direction in axes:
+        b, h, _, g = ref.operators(direction)
+        x = ref.first(h, eri=g, pair=False)
+        left = (x.z-b) @ base
+        changes.append(x.relaxed+left+left.T)
+        del x, g
+    return xp.tensordot(xp.asarray(weights), xp.stack(changes), axes=1)
+
+
+def nuclear(mf, directions=None, *, frozen=0, correlation_only=False, auxbasis=None):
     """Differentiate the MP2 energy density matrix in an atom-centered basis.
 
-    Supply a conventional closed-shell, all-electron RHF reference and the
-    number of frozen occupied orbitals. The default returns all Cartesian
+    Supply a closed-shell all-electron RHF reference. For RI-MP2 set
+    auxbasis to an MP2 fit or 'auto'. This is independent of an optional
+    RI-J or RI-JK reference fit. The default returns all Cartesian
     directions in atom-major order. For a stack (n, natm, 3) the response
     is contracted into these unnormalized directions as each atom is processed.
     Set correlation_only to subtract the relaxed HF contribution.
@@ -105,11 +129,15 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False):
     mol = mf.mol
     v = motion._modes(mol, directions)
     with _origin(mol):
-        ref = Static(mf, frozen, False, False)
+        fit = _fit(mf, auxbasis, v.any())
+        ref = Static(mf, frozen, False, False, interactions=fit)
         xp = ref.xp
         base = ref.relaxed if correlation_only else ref.full
-        ddm = xp.zeros((len(v), mol.nao, mol.nao))
-        if v.any():
+        if fit is not None and v.any():
+            ddm = _fitted_change(ref, v, base)
+        else:
+            ddm = xp.zeros((len(v), mol.nao, mol.nao))
+        if fit is None and v.any():
             generator = scf.RHF(mol).nuc_grad_method().hcore_generator(mol)
             ds = -xp.asarray(mol.intor('int1e_ipovlp', 3))
             ip = -xp.asarray(mol.intor('int2e_ip1', 3, aosym='s1'))
@@ -130,15 +158,17 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False):
                           correlation_only, ref.residual)
 
 
-def kernel(mf, distances, directions=None, *, frozen=0, correlation_only=False, bond=None,
-           fractional=False, axis=None, origin=None, axis_derivative=None,
+def kernel(mf, distances, directions=None, *, frozen=0, correlation_only=False, auxbasis=None,
+           bond=None, fractional=False, axis=None, origin=None, axis_derivative=None,
            origin_derivative=None, block_size=1024):
     """Project the relaxed MP2 vibrational density as in displacement_motion.kernel.
 
     The full derivative of the projected dipole includes ions. With
     correlation_only the HF result, including the same ions, is subtracted.
+    An explicit auxbasis selects RI-MP2 as in nuclear.
     """
-    response = nuclear(mf, directions, frozen=frozen, correlation_only=correlation_only)
+    response = nuclear(mf, directions, frozen=frozen, correlation_only=correlation_only,
+                       auxbasis=auxbasis)
     return response.project(distances, bond=bond, fractional=fractional, axis=axis,
                             origin=origin, axis_derivative=axis_derivative,
                             origin_derivative=origin_derivative, block_size=block_size)
@@ -187,20 +217,22 @@ def _tensor(profiles, vectors, k):
                         ('charge', 'density', 'electrons', 'first_moment')))
 
 
-def electric(mf, distances, *, order=1, frozen=0, correlation_only=False,
+def electric(mf, distances, *, order=1, frozen=0, correlation_only=False, auxbasis=None,
              axis=(0., 0., 1.), origin=(0., 0., 0.), block_size=1024):
     """Differentiate the relaxed MP2 density up to three times in a static field.
 
     Each field axis precedes the plane index. Derivatives include the response
     of the frozen orbitals. The origin and normal are fixed. Only the small
     projected arrays are transferred from the device for tensor expansion.
+    An explicit auxbasis selects RI-MP2 as in nuclear.
     """
     if isinstance(order, bool) or not isinstance(order, Integral) or not 1 <= order <= 3:
         raise ValueError('order must be 1, 2 or 3')
     _check(correlation_only)
     kw = dict(origin=origin, axis=axis, block_size=block_size)
     with _origin(mf.mol):
-        ref = Cubic(mf, frozen, False, False, work_arrays=28 if order == 3 else 22)
+        ref = Cubic(mf, frozen, False, False, work_arrays=28 if order == 3 else 22,
+                    interactions=_fit(mf, auxbasis, False))
         xp = ref.xp
         base = ref.relaxed if correlation_only else ref.full
         ground = cd.project(mf.mol, _ao(ref, base), distances, **kw)

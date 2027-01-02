@@ -4,7 +4,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ._mp2_vcd import _bar, _fock, _jk, _one_body, _Response, _rotate, _transform
+from ._mp2_vcd import (
+    _bar,
+    _fock,
+    _jk,
+    _mp2_eri,
+    _one_body,
+    _pair_sym,
+    _Response,
+    _rotate,
+    _transform,
+)
 from ._mp2_vcd_hessian import Curvature, pair_density
 from ._population import host
 
@@ -16,8 +26,10 @@ def _comm(a, b):
 class Static(_Response):
     """Orthonormal frame C exp(K). Only rotations between subspaces are solved."""
 
-    def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22):
-        super().__init__(mf, frozen, hessian, work_arrays=work_arrays)
+    def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None):
+        if interactions is not None and (nuclear or hessian):
+            raise NotImplementedError('independent RI fits implemented for density responses only')
+        super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
         self.full = self.d0+self.relaxed
         self.nuclear = nuclear
@@ -34,7 +46,8 @@ class Static(_Response):
         ds = -xp.asarray(mol.intor('int1e_ipovlp', 3))
         dr = -xp.asarray(mol.intor('int1e_irp', 9)).reshape(3, 3, len(c), len(c))
         dr = dr.transpose(1, 0, 3, 2)
-        self.ip = ip = -xp.asarray(mol.intor('int2e_ip1', 3, aosym='s1'))
+        if self.interactions is None:
+            self.ip = ip = -xp.asarray(mol.intor('int2e_ip1', 3, aosym='s1'))
         self.slices = mol.aoslice_by_atom()[:, 2:]
         frame, core, dip = [], [], []
         if hessian:
@@ -53,6 +66,22 @@ class Static(_Response):
         if hessian:
             self.hessian, self.hess_error = cur.kernel()
 
+    def operators(self, direction):
+        """Linear nuclear perturbation in a parallel transported AO frame."""
+        xp, c = self.xp, self.c
+        u = xp.asarray(direction.ravel())
+        b = xp.tensordot(u, self.b, axes=1)
+        h = xp.tensordot(u, self.dh, axes=1)
+        r = xp.tensordot(u, self.dv, axes=1)
+        if self.interactions is None:
+            count = self.slices[:, 1]-self.slices[:, 0]
+            velocities = xp.asarray(np.repeat(direction, count, axis=0))
+            left = xp.einsum('ix,xijkl->ijkl', velocities, self.ip)
+            g = _pair_sym(_transform(left, [c]*4))
+        else:
+            g = self.interactions.derivative(direction)
+        return b, h, r, g-_rotate(self.g, b)
+
     def _density(self, result, cross=(), multiplicity=1):
         """Differentiate both adjoint equations in moving (noncanonical) MOs."""
         a, i, k, o, xp = self.a, self.i, self.k, self.o, self.xp
@@ -62,7 +91,7 @@ class Static(_Response):
         # perturbation. Their commutators enter the differentiated equations.
         terms = [(result, self, 1), *((x, y, multiplicity) for x, y in cross)]
         for left, right, factor in [*terms, (self, result, 1)]:
-            tau, t, g = left.tau, right.t, right.g
+            tau, t, g = left.tau, right.t, _mp2_eri(right.g)
             if factor > 1:
                 tau = tau*factor
             p[i, i] -= 2*xp.einsum('ikab,jkab->ij', tau, t)

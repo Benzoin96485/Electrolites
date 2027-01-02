@@ -42,19 +42,20 @@ def difference(records, order, scale, correlation_only):
     return (induced(-2*scale)-8*induced(-scale)+8*induced(scale)-induced(2*scale))/(12*h)
 
 
-def compare(key, records, gpu=False, correlation_only=False):
+def compare(key, records, gpu=False, correlation_only=False, *, make_input=geometry,
+            solver=None, auxbasis=None):
     from electrolites import mp2_spatial_raman as mr
 
     from .mp2_vcd import solve
     from .spinor_raman import maximum
 
-    study.validate(records, key, **OPTIONS)
+    study.validate(records, key, stencil=steps, make_input=make_input)
     mol, frozen, v = study.system(key)
-    mf = solve(mol)
+    mf = (solver or solve)(mol)
     if gpu:
         mf = mf.to_gpu()
     r = mr.kernel(mf, study.Z, v, order=2, polarization=study.FIELD,
-                  frozen=frozen, correlation_only=correlation_only, bond=(0, 1))
+                  frozen=frozen, auxbasis=auxbasis, correlation_only=correlation_only, bond=(0, 1))
     stats = dict(key=key, gpu=gpu, correlation_only=correlation_only,
                  residual=r.first.residual)
     for degree, name in enumerate(('first', 'second'), 1):
