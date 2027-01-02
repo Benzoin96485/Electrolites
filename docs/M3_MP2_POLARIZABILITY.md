@@ -42,8 +42,8 @@ largest residual of the response equations. All values are in atomic units.
 | Double hybrids | LDA, GGA and τ meta-GGA parts with third libxc derivatives, global and range-separated exchange |
 | Scaling | independent opposite-spin and same-spin factors |
 | Frozen core | any occupied orbitals, for each spin if needed |
-| Scalar ECPs | [RHF/UHF valence response](M3_MP2_ECP_DYNAMIC.md) at fixed core potentials |
-| Not supported | ROHF, frozen virtual orbitals, spin–orbit or KS ECPs, X2C, solvent, VV10, Laplacian functionals, periodic systems |
+| Scalar ECPs | [RHF/UHF](M3_MP2_ECP_DYNAMIC.md) and [RKS/UKS](M3_DH_ECP_DYNAMIC.md) valence response at fixed core potentials |
+| Not supported | ROHF, frozen virtual orbitals, spin–orbit ECPs, X2C, solvent, VV10, Laplacian functionals, periodic systems |
 
 ## Equations
 
