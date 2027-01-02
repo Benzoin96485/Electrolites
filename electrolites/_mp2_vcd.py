@@ -9,7 +9,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
-from ._population import host, real_array
+from ._population import array_module, host, real_array
 
 
 def _transform(g, coeff):
@@ -28,16 +28,32 @@ def _pair_sym(g, sign=1):
 
 def _rotate(g, z):
     """Four-index covariant derivative for real orbital coefficients."""
+    if g.ndim == 5:
+        out = array_module(g).empty_like(g)
+        for j, channel in enumerate(g):
+            out[j] = _rotate(channel, z)
+        return out
     return _pair_sym((z.T @ g.reshape(len(z), -1)).reshape(g.shape))
 
 
+def _jk_eri(g):
+    """A single conventional tensor, or (J=K, MP2) / (J, K, MP2) in RI."""
+    return (g, g) if g.ndim == 4 else (g[0], g[-2])
+
+
+def _mp2_eri(g):
+    return g if g.ndim == 4 else g[-1]
+
+
 def _jk(g, d, xp):
-    return xp.einsum('pqrs,sr->pq', g, d)-.5*xp.einsum('prsq,rs->pq', g, d)
+    j, k = _jk_eri(g)
+    return xp.einsum('pqrs,sr->pq', j, d)-.5*xp.einsum('prsq,rs->pq', k, d)
 
 
 def _fock(g, o, xp):
     """Two-electron part at a fixed closed-shell occupation in the MO frame."""
-    return 2*xp.einsum('pqii->pq', g[:, :, o, o])-xp.einsum('piiq->pq', g[:, o, o, :])
+    j, k = _jk_eri(g)
+    return 2*xp.einsum('pqii->pq', j[:, :, o, o])-xp.einsum('piiq->pq', k[:, o, o, :])
 
 
 def _bar(t):
@@ -64,12 +80,17 @@ def _one_body(x, t, i, a, xp):
 
 
 class _Response:
-    """A conventional in-core MP2 reference in the canonical MO basis."""
+    """An in-core MP2 reference in the canonical MO basis."""
 
-    def __init__(self, mf, frozen, hessian=False, *, work_arrays=13):
-        from .magnetizability import _reference
+    def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None):
+        from .multipole import _reference
 
-        xp, _ = _reference(mf, 1.e-11, 1)
+        xp = _reference(mf, 1.e-11, 1)
+        if (hasattr(mf, 'field_components')
+                or (interactions is None and getattr(mf, 'with_df', None) is not None)):
+            raise NotImplementedError('specify an unperturbed reference and an explicit MP2 fit '
+                                      'for density-fitted SCF')
+        self.interactions = interactions
         self.xp = xp
         self.mol = mol = mf.mol
         if (not mf.istype('RHF') or mf.mo_coeff.ndim != 2 or hasattr(mf, 'xc')
@@ -97,7 +118,8 @@ class _Response:
         # even the estimated simultaneous four-index work would exceed the budget.
         # The Hessian retains one active-pair tensor per Cartesian motion.
         # All first derivatives of four-index integrals are consumed in turn.
-        required = 8*(work_arrays*n**4 + (10*mol.natm*(no-frozen)**2*(n-no)**2 if hessian else 0))
+        words = work_arrays*n**4 if interactions is None else interactions.words(work_arrays)
+        required = 8*(words + (10*mol.natm*(no-frozen)**2*(n-no)**2 if hessian else 0))
         if required > mf.max_memory*1.e6:
             raise MemoryError(f'in-core MP2 response needs about {required/1.e6:.0f} MB')
         if xp is not np:
@@ -115,7 +137,10 @@ class _Response:
         else:
             hcore = mf.get_hcore()
         self.h = c.T @ xp.asarray(hcore) @ c
-        self.g = g = _transform(xp.asarray(mol.intor('int2e', aosym='s1')), [c]*4)
+        if interactions is None:
+            self.g = g = _transform(xp.asarray(mol.intor('int2e', aosym='s1')), [c]*4)
+        else:
+            self.g = g = interactions.build(c)
         canonical = float(abs(self.h + _fock(g, o, xp)-xp.diag(e)).max())
         if not np.isfinite(canonical) or canonical > 1.e-6:
             raise ValueError(f'canonical RHF orbitals required (Fock residual {canonical:.3g})')
@@ -140,10 +165,11 @@ class _Response:
 
     def _pair(self, g):
         """Double excitation matrix element (ai|bj), in ijab order."""
-        return g[self.a, self.i, self.a, self.i].transpose(1, 3, 0, 2)
+        return _mp2_eri(g)[self.a, self.i, self.a, self.i].transpose(1, 3, 0, 2)
 
     def _d_pair(self, g, z, odd=False):
         """Orbital derivative of the excitation block without forming all of dG."""
+        g = _mp2_eri(g)
         a, i, xp = self.a, self.i, self.xp
         u = xp.einsum('pa,pibj->ijab', z[:, a], g[:, i, a, i])
         w = xp.einsum('pi,apbj->ijab', z[:, i], g[a, :, a, i])
@@ -158,12 +184,13 @@ class _Response:
                 from scipy import linalg
             else:
                 from cupyx.scipy import linalg
-            b = g[a, o, a, o]
-            m = -g[a, a, o, o].transpose(0, 2, 1, 3)
+            gj, gk = _jk_eri(g)
+            b = gk[a, o, a, o]
+            m = -gk[a, a, o, o].transpose(0, 2, 1, 3)
             if odd:
                 m += b.transpose(0, 3, 2, 1)
             else:
-                m += 4*b-b.transpose(0, 3, 2, 1)
+                m += 4*gj[a, o, a, o]-b.transpose(0, 3, 2, 1)
             m = xp.ascontiguousarray(m.reshape(self.gap.size, -1))
             m.ravel()[::len(m)+1] += self.gap.ravel()
             self._solvers[odd] = m, linalg.lu_factor(m), linalg.lu_solve
@@ -177,7 +204,7 @@ class _Response:
 
     def _adjoint(self):
         """Relax the MP2 density with respect to active-core and VO rotations."""
-        xp, g, tau, p = self.xp, self.g, self.tau, self.p
+        xp, g, tau, p = self.xp, _mp2_eri(self.g), self.tau, self.p
         a, i, k, o = self.a, self.i, self.k, self.o
         w = xp.zeros_like(p)
         w[:, a] = 4*xp.einsum('ijab,pibj->pa', tau, g[:, i, a, i])
@@ -187,7 +214,7 @@ class _Response:
         if self.frozen:
             d[i, k] = -.5*w[i, k]/(self.e[i, None]-self.e[k])
             d[k, i] = d[i, k].T
-        d[a, o] = .5*self._solve(w[a, o]+4*_jk(g, d, xp)[a, o], False)
+        d[a, o] = .5*self._solve(w[a, o]+4*_jk(self.g, d, xp)[a, o], False)
         d[o, a] = d[a, o].T
         return d
 

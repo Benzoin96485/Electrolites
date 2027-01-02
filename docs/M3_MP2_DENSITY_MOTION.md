@@ -122,8 +122,10 @@ bounds the useful finite-difference range for this example.
 ## Scope and reproduction
 
 Use a converged real all-electron canonical RHF reference with full
-occupied and virtual spaces, no density fitting, no symmetry adaptation
-and at least two atoms. `frozen` counts leading occupied orbitals and
+occupied and virtual spaces, no symmetry adaptation and at least two atoms.
+The default uses conventional integrals throughout. An explicit
+`auxbasis` selects [RI-MP2 response](M3_MP2_RI_MOTION.md) on top of
+a conventional, RI-J or RI-JK reference. `frozen` counts leading occupied orbitals and
 must leave an active pair. The calculation uses several dense four-index
 arrays and checks the memory estimate before allocating them. The AO
 integrals are evaluated on the host. GPU references keep the orbital

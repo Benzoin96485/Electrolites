@@ -1,5 +1,5 @@
 """Nuclear derivatives of fragment-density crossings and SCF charge displacement."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from numbers import Real
 
 import numpy as np
@@ -7,7 +7,7 @@ from pyscf import gto
 
 from . import displacement_motion as motion
 from . import eda_displacement as cd
-from ._population import array_module, host
+from . import eda_motion as stages
 
 __all__ = ['kernel', 'Result']
 
@@ -28,6 +28,9 @@ class Result:
     density_derivative: np.ndarray
     slope: np.ndarray
     deformation: motion.Motion
+    pauli: motion.Motion
+    orbital: motion.Motion
+    channel: str
 
     @property
     def distances(self):
@@ -58,14 +61,9 @@ def _point(mol, dm, ddm, directions, points, normal, velocity):
     return rho, grad @ normal, d
 
 
-def _check_dm(saved, current, label):
-    matrix = host(saved).sum(axis=0)
-    if matrix.shape != current.shape or not np.allclose(matrix, current, rtol=0., atol=1.e-8):
-        raise ValueError(f'{label} density differs from the EDA reference')
-
-
 def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
-           slope_min=1.e-10, grid_response=True, tol=1.e-10, max_cycle=100, block_size=1024):
+           slope_min=1.e-10, channel='total', grid_response=True, tol=1.e-10,
+           max_cycle=100, block_size=1024):
     """Follow simple crossings of unorthogonalized fragment densities.
 
     Supply the original SCF and its `eda_nocv.eda` result. Each selected atom
@@ -74,17 +72,17 @@ def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
     two chosen fragments define the moving boundary. Directions are real
     nuclear displacements in bohr as in `displacement_motion.kernel`.
 
+    The returned deformation, Pauli and orbital profiles use the specified
+    channel (total, alpha, beta or spin). The boundary is always located
+    using both spins of each fragment. Every stage follows that same plane.
     No derivative of an individual NOCV pair or decomposition energy is
     implied. The minimum absolute line slope is in electrons/bohr⁴.
     """
     if (not isinstance(slope_min, Real) or isinstance(slope_min, bool)
             or not np.isfinite(slope_min) or slope_min < 0.):
         raise ValueError('slope_min must be finite and nonnegative')
-    mol = res['mol']
-    if mf.mol is not mol:
-        raise ValueError('expected the original adduct molecule used in the EDA')
-    if 'dm_mp2_correction' in res or 'mp2' in res or 'solvent' in res:
-        raise NotImplementedError('requires a vacuum SCF decomposition')
+    stages._check_reference(mf, res)
+    mol = mf.mol
     roots = cd.boundaries(res, atoms, samples=samples, density_min=density_min)
     atoms = tuple(atoms)
     if not roots:
@@ -96,37 +94,14 @@ def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
     points = origin+z[:, None]*normal
     velocity = do[:, None]+z[None, :, None]*dn[:, None]
     fields = [None, None]
-    slices = mol.aoslice_by_atom()[:, 2:]
-    options = ('total', grid_response, tol, max_cycle)
-    d, dd, residual = motion._matrices(mf, v, *options)
-    d, dd = host(d), host(dd)
-    _check_dm(res['dm_adduct'], d, 'adduct')
-    promolecule, dp = np.zeros_like(d), np.zeros_like(dd)
-    for fragment in res['fragments']:
-        sub = fragment['mf']
-        centers = list(range(mol.natm)) if res['counterpoise'] else fragment['atoms']
-        indices = np.concatenate([np.arange(*slices[a]) for a in centers])
-        if (len(indices) != sub.mol.nao or len(centers) != sub.mol.natm
-                or not np.allclose(mol.atom_coords()[list(centers)], sub.mol.atom_coords(),
-                                   atol=1.e-10, rtol=0.)):
-            raise ValueError('inconsistent fragment geometry or basis')
-        if res['counterpoise'] and grid_response and hasattr(sub, 'grids') and array_module(sub.mo_coeff) is np:
-            # Partition radii in the SCF grid follow element labels. PySCF's
-            # grid response uses charges instead, zero on ghost centers.
-            # Only the quadrature sees the parent atoms, never the Hamiltonian.
-            sub = sub.copy()
-            sub.grids = sub.grids.copy()
-            sub.grids.mol = mol
-        directions_sub = v[:, centers]
-        a, b, err = motion._matrices(sub, directions_sub, *options)
-        a, b = host(a), host(b)
-        residual = max(residual, err)
-        promolecule[np.ix_(indices, indices)] += a
-        dp[:, indices[:, None], indices] += b
+
+    def sample(fragment, a, b, directions_sub):
         for k, atom in enumerate(atoms):
             if atom in fragment['atoms']:
-                fields[k] = _point(sub.mol, a, b, directions_sub, points, normal, velocity)
-    _check_dm(res['dm_promolecule'], promolecule, 'fragment')
+                fields[k] = _point(fragment['mf'].mol, a.sum(axis=0), b.sum(axis=0),
+                                   directions_sub, points, normal, velocity)
+
+    state = stages._solve(mf, res, v, grid_response, tol, max_cycle, sample)
     (r1, s1, d1), (r2, s2, d2) = fields
     if not np.allclose([r1, r2], rho, atol=1.e-10, rtol=1.e-9):
         raise ArithmeticError('fragment point densities disagree at a crossing')
@@ -135,7 +110,6 @@ def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
         raise ArithmeticError('ill-conditioned density crossing. Inspect the two line profiles')
     dz = (d2-d1)/slope
     drho = .5*(d1+d2+(s1+s2)*dz)
-    profile = motion._motion(mol, d-promolecule, dd-dp, z, v, frame, block_size,
-                             residual=residual, plane_velocity=dz)
-    profile = replace(profile, dipole=-profile.derivative.first_moment)
-    return Result(tuple(atoms), points, velocity+dz[..., None]*normal, rho, drho, slope, profile)
+    profiles = state._project(z, frame, channel, block_size, plane_velocity=dz)
+    return Result(atoms, points, velocity+dz[..., None]*normal, rho, drho, slope,
+                  profiles.total, profiles.pauli, profiles.orbital, channel)

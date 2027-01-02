@@ -61,8 +61,9 @@ print(p.first.derivative.charge[0, 100], p.second.derivative.charge[0, 100])
   HF contribution, including the moving density and surface.
 - Use the same closed-shell, canonical, all-electron MP2 reference and
   `frozen` count as for [the relaxed density](M3_MP2_DENSITY_MOTION.md).
-  The algorithm is in-core. A direction needs only one differentiated
-  two-electron operator at a time. For a single polarization there is
+  To use [RI-MP2](M3_MP2_RI_MOTION.md), set `auxbasis` to a correlation
+  fit independent of the reference J and K. The algorithm is in-core and
+  processes the two-electron perturbations one direction at a time. For a single polarization there is
   no need to compute the remaining components.
 
 ## Mixed derivatives

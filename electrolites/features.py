@@ -1143,6 +1143,8 @@ register('cas_xray', 'cas_xray',
 
 register('eda_channels', 'eda_channels',
          doc='[J03] Resolve NOCV subspaces into signed fragment population changes and residuals.')
+register('eda_motion', 'eda_motion',
+         doc='[J03, I13] Resolve Pauli and orbital charge derivatives on moving planes.')
 register('eda_boundary_motion', 'eda_boundary_motion',
          doc='[J03, I13] Follow equal-density fragment boundaries under nuclear motion.')
 register('eda_displacement', 'eda_displacement',

@@ -122,6 +122,7 @@ drivers = {
     'vibrational_rotor': 'ensemble', 'ailft_three_soc': 'spectrum',
     'vibrational_average': 'average',
     'eda_channels': 'analyze',
+    'eda_motion': 'kernel',
     'eda_displacement': 'analyze',
     'eda_nocv': 'eda',
     'adld': 'interaction_density',
