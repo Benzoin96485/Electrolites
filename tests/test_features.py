@@ -316,6 +316,7 @@ drivers = {
     'fic_mrci_projected': 'project',
     'fic_mrci_transitions': 'transition',
     'fic_mrci_response': 'IntegralDerivatives',
+    'fic_nevpt_transitions': 'transition',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',

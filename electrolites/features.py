@@ -598,6 +598,8 @@ register('fic_mrci', 'fic_mrci',
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
+register('fic_nevpt_transitions', 'fic_nevpt_transitions',
+         doc='[H06, I03] Spin-resolved transitions between normalized FIC-NEVPT wave functions')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations, optional common RI, static response and analytic gradients on '
