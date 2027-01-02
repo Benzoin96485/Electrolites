@@ -8,14 +8,18 @@ from ._population import host, real_array
 __all__ = ['tensors', 'kernel']
 
 
-def _analyze(mf, frozen, origin, hessian, gauge):
+def _analyze(mf, frozen, origin, hessian, gauge, auxbasis):
     if gauge not in ('common', 'london'):
         raise ValueError("gauge must be 'common' or 'london'")
     point = real_array(np, host(origin), 'origin')
     if point.shape != (3,):
         raise ValueError('use three Cartesian coordinates for the magnetic origin')
     with _origin(mf.mol):
-        ref = _Response(mf, frozen, hessian)
+        fit = None
+        if auxbasis is not None:
+            from ._mp2_ri_response import Interactions
+            fit = Interactions(mf, auxbasis, True, magnetic=gauge == 'london')
+        ref = _Response(mf, frozen, hessian, interactions=fit)
         if not hessian:
             return ref.tensors(point, gauge=gauge)
         from ._mp2_vcd_hessian import Curvature
@@ -25,11 +29,13 @@ def _analyze(mf, frozen, origin, hessian, gauge):
         return dict(**result, hessian=force_constants, hessian_asymmetry=asymmetry)
 
 
-def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common'):
+def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common', auxbasis=None):
     """MP2 polar and axial tensors in atomic units, including nuclei.
 
     Supply a canonical RHF reference, a count of frozen occupied orbitals,
-    and a fixed magnetic origin in bohr. Arrays use (atom, displacement,
+    and a fixed magnetic origin in bohr. For RI-MP2 set auxbasis to a
+    correlation fit or 'auto', independently of the optional RI-J or
+    RI-JK reference fit. Arrays use (atom, displacement,
     field) order. The magnetic and momentum overlaps use a normalized sum
     of the reference and its first-order doubles. The length-gauge APT is
     an energy derivative. `apt_expectation` uses the normalized state.
@@ -37,7 +43,7 @@ def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common'):
     origin-shift law uses `apt_expectation`. With `gauge='common'` it
     uses `apt_velocity`. No Hessian is constructed.
     """
-    return _analyze(mf, frozen, origin, False, gauge)
+    return _analyze(mf, frozen, origin, False, gauge, auxbasis)
 
 
 def _invariant(length, velocity):
@@ -51,7 +57,7 @@ def _invariant(length, velocity):
 
 
 def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), gauge='common',
-           mass=None, cutoff=0.):
+           mass=None, cutoff=0., auxbasis=None):
     """Compute IR and VCD spectra with an analytic MP2 or supplied Hessian.
 
     Supply masses in amu and a nonnegative cutoff in cm^-1. Each of
@@ -63,11 +69,13 @@ def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), gauge='common',
     modes with a resolved velocity direction. The strength is NaN when
     that direction vanishes but the length transition is bright.
 
+    Use auxbasis as in tensors for RI-MP2 with independent reference
+    and correlation fits. Both gauges use unscaled MP2 amplitudes.
     Results are on the host. The calculation uses host AO integrals and
     dense contractions on the RHF backend. See docs/M3_MP2_VCD.md.
     """
     from .vibrations import vcd_modes
-    result = _analyze(mf, frozen, origin, hessian is None, gauge)
+    result = _analyze(mf, frozen, origin, hessian is None, gauge, auxbasis)
     if hessian is None:
         hessian = result['hessian']
     for name, key in [('length', 'apt'), ('velocity', 'apt_velocity'),

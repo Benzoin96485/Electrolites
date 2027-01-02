@@ -26,14 +26,14 @@ def _pair_sym(g, sign=1):
     return g + g.transpose(2, 3, 0, 1)
 
 
-def _rotate(g, z):
-    """Four-index covariant derivative for real orbital coefficients."""
+def _rotate(g, z, sign=1):
+    """Pair derivative with a relative minus sign for an imaginary rotation."""
     if g.ndim == 5:
         out = array_module(g).empty_like(g)
         for j, channel in enumerate(g):
-            out[j] = _rotate(channel, z)
+            out[j] = _rotate(channel, z, sign)
         return out
-    return _pair_sym((z.T @ g.reshape(len(z), -1)).reshape(g.shape))
+    return _pair_sym((z.T @ g.reshape(len(z), -1)).reshape(g.shape), sign)
 
 
 def _jk_eri(g):
@@ -330,16 +330,16 @@ class _Response:
         h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
         # The AO integrals are independent of the gauge origin. The
         # common phase cancels between bra and ket at each electron.
-        ig = mol.intor('int2e_ig1', comp=3, aosym='s1')
+        def conventional():
+            for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
+                term = _transform(-xp.asarray(eri), [c]*4)
+                yield term+term.transpose(2, 3, 0, 1)
+
+        ig = conventional() if self.interactions is None else self.interactions.london()
         fields = []
-        for lket, op, eri in zip(connection, h, ig):
+        for lket, op, dg in zip(connection, h, ig, strict=True):
             dh = c.T @ xp.asarray(op) @ c + lket.T @ self.h - self.h @ lket
-            term = _transform(-xp.asarray(eri), [c]*4)
-            dg = term + term.transpose(2, 3, 0, 1)
-            del term
-            first = (lket.T @ self.g.reshape(len(c), -1)).reshape(self.g.shape)
-            dg += _pair_sym(first, sign=-1)
-            del first
+            dg += _rotate(self.g, lket, sign=-1)
             z, d, f = self.orbitals(dh+_fock(dg, self.o, xp), odd=True)
             t1 = self.amplitudes(self._pair(dg)+self._d_pair(self.g, z, True), f)
             fields.append((z, d, t1))
