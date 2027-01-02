@@ -594,7 +594,7 @@ register('sci_nevpt2', 'sci_nevpt2',
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
-             'expectations, static response and analytic gradients on '
+             'expectations, optional common RI, static response and analytic gradients on '
              'canonical RHF and isolated CASSCF states')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
@@ -840,6 +840,8 @@ register('mp2_vcd', 'mp2_vcd',
          doc='[D04, I13] Compute MP2 IR and VCD spectra with optional density fitting.')
 register('mp2_magnetizability', 'mp2_magnetizability',
          doc='[D04, I04] Closed-shell MP2 orbital magnetizability')
+register('mp2_rotation', 'mp2_rotation',
+         doc='[D04, I06] MP2 spin-rotation and rotational g with London or common-origin orbitals')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')

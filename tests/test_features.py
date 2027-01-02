@@ -135,6 +135,7 @@ drivers = {
     'mp2_raman': 'kernel',
     'mp2_vcd': 'kernel',
     'mp2_magnetizability': 'kernel',
+    'mp2_rotation': 'spin_rotation',
     'mp2_magnetic': 'shielding', 'oomp2': 'MP2', 'csf_ropt2': 'gradient',
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
     'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
