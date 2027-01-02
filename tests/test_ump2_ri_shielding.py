@@ -138,8 +138,8 @@ def test_guards():
         mag.shielding(mf, atoms=[True])
     with pytest.raises(ValueError, match='indices'):
         mag.shielding(mf, points=[POINT], magnetization={1: 1.})
-    with pytest.raises(NotImplementedError, match='London'):
-        mag.g_tensor(mf)
+    with pytest.raises(NotImplementedError, match='spin-resolved'):
+        mag.g_tensor(mf, soc='spin-resolved')
 
 
 @pytest.mark.parametrize('omega', [0., .43])

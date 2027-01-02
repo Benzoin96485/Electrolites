@@ -268,19 +268,14 @@ def _gauge_2e(mol, dm, dms, origin, resolved=False):
 
 def _london_fock(mf, hyb, omega, excess, xp):
     """Imaginary first-order Fock and overlap matrices of London orbitals."""
-    from ._vcd import _fock, _jk
-    mol = mf.mol
+    from .nmr import _london_source
+
     if getattr(mf, 'with_solvent', None) is not None or (hasattr(mf, 'xc') and mf.do_nlc()):
         raise NotImplementedError('London orbitals with a solvent model or VV10')
-    slices = mol.aoslice_by_atom()[:, 2:]
-    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
-    f1 = _fock(mf, centers, hyb, xp)
-    if excess:
-        if xp is not np:
-            raise NotImplementedError('range-separated London orbitals on the GPU')
-        with mol.with_range_coulomb(omega):
-            f1 = f1 - excess*_jk(mol, mf.make_rdm1(), True, xp)[1]
-    return f1, -mol.intor_asymmetric('int1e_igovlp', 3)
+    kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
+    rsh = omega, hyb+excess, hyb
+    f1, s1, _ = _london_source(mf, xp, kind, rsh, 4096)
+    return f1, host(s1)
 
 
 def _g_parts(mf, dm, dms, spin_density, d, d0, origin, soc, gauge_2e):
@@ -326,6 +321,9 @@ def _g_result(parts, spin, g_factor, origin, residual):
 def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
              g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
     """g matrix of a converged UHF/UKS reference.
+
+    The SCF response uses conventional, RI-J or RI-JK interactions.
+    The separate SOMF and gauge operators retain their selected definitions.
 
     origin : 'charge' (centre of the electronic charge), 'spin', 'nuclear',
         three coordinates in bohr, or 'giao' for London orbitals.

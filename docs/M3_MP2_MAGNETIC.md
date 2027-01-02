@@ -61,8 +61,8 @@ Open-shell orbital shielding excludes the temperature-dependent spin term.
 
 Use an all-electron nonrelativistic molecule in vacuum with a field-free
 Hamiltonian and integer RHF/RKS or UHF/UKS occupations. London shielding
-accepts conventional, RI-J and RI-JK SCF references. London EPR g tensors
-require conventional SCF. Density fitting of the MP2 part is independent
+and [EPR g tensors](M3_EPR_RESPONSE.md#fitted-london-g) accept conventional,
+RI-J and RI-JK SCF references. Density fitting of the MP2 part is independent
 of that choice. Frozen **occupied** orbitals may be listed separately per spin.
 A frozen/active separation below $10^{-3}$ hartree is rejected before either
 Z-vector solve. This boundary differs from degeneracies within a single space,

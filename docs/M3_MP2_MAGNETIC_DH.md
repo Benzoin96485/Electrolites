@@ -24,8 +24,8 @@ For a bare KS reference pass **both** scales explicitly. Unspecified
 scales default to unity. A completed GPU `DoubleHybrid` supplies the
 reference, scales, auxiliary basis and frozen core directly, e.g.
 `mag.shielding(obj)` after `obj.kernel()`. London [orbital shielding](M3_MP2_MAGNETIC.md#fitted-shielding)
-supports conventional, RI-J or RI-JK references. For London EPR g use
-`density_fit=False` when constructing `obj`. For manually composed GPU
+and [London EPR g](M3_EPR_RESPONSE.md#fitted-london-g) support conventional,
+RI-J or RI-JK references. For manually composed GPU
 range-separated references call `electrolites.xc_omega.apply()` before
 the SCF as in the [benchmark](../benchmarks/mp2_magnetic.py).
 
