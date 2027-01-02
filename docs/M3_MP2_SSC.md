@@ -49,6 +49,43 @@ other two signs. Both checks use increments 0.0015 and 0.00075 with
 Richardson extrapolation. Tests include all-electron and frozen-core
 water, peroxide and Cartesian HeH⁺ with exact, fitted and scaled models.
 
+## Fermi contact and spin dipolar terms
+
+Select `fc` or `sd` separately to obtain the corresponding pure term.
+Selecting both includes `fc_sd`. All five terms enter the default total.
+The point magnetic moments are independent of any scalar charge radii.
+A vanishing nuclear g factor zeroes the corresponding J values.
+
+A real, collinear spin perturbation gives opposite orbital rotations for
+alpha and beta. The RHF triplet equations include exchange. Their induced
+Coulomb potential vanishes because the total first-order density is zero.
+The curvature still contains terms from the second-order total density.
+Writing $b$ for the variation of the first electron in the doubles numerator
+and its Fock action, and $P$ for interchanging both excitation indices,
+the two derivatives are
+
+$$
+t'_{\alpha\beta} = (b-Pb)/\Delta,\qquad
+t'_{\alpha\alpha} = (b+Pb)/\Delta.
+$$
+
+The second derivative contracts each channel with the corresponding
+spin weight, antisymmetrizing the same-spin channel. The static adjoint
+is shared with the orbital terms. In the orbital curvature the mixed
+rotations on different electrons cancel for J, retain their sign for K
+and same-spin MP2, and reverse sign for opposite-spin MP2.
+The raw FC and six dipolar responses are contracted over the common
+electron spin direction. Both FC(A)–SD(B) and SD(A)–FC(B) enter with
+unit weight. The sum is symmetric and traceless.
+
+The [spin benchmark](../benchmarks/mp2_spin_ssc.py) solves the unrestricted
+SCF equations and computes canonical alpha-alpha, beta-beta and alpha-beta
+energies for each perturbation, without using analytic response matrices.
+For 20 small cases with step 0.0007 and half that step the largest
+differences for the correlated K projections were 1.30×10⁻⁷ for FC,
+4.98×10⁻⁹ for SD and 6.72×10⁻⁹ for FC–SD. The tests include the same-spin
+channel alone and the zero-correlation limit against `nmr.spin_spin`.
+
 ## ORCA 7.0.0 diagnostic
 
 The [ten native requests](../benchmarks/data/mp2_ssc_orca7.json) use
@@ -78,6 +115,25 @@ projects the first O–H pair onto (0.36, −0.48, 0.8) and (0.8, 0.48, −0.36)
 | DSO | 0.007172597 | 4.6×10⁻¹² | 0.002970 |
 | PSO | −0.883159019 | 1.5×10⁻⁷ | 0.096724 |
 
+The SCF FC and SD terms agree with their printed values within 5×10⁻⁵.
+The printed SCF cross term follows the [previously observed convention](M3_NMR.md)
+of −½ times the sum of the two mixed derivatives. The largest absolute
+difference between the analytic SCF tensor and −2 times that printed term
+is 9.88×10⁻⁵. The raw discrepancy reaches 17.02. The independent
+unrestricted energy slopes use increments of 0.00035 and 0.000175 for
+this particular O–H projection.
+
+| Term | SCF K from energy | MP2 correction from energy | Absolute error in analytic correction |
+|---|---:|---:|---:|
+| FC | −16.672498 | 5.555034 | 3.28×10⁻⁷ |
+| SD | 1.304457 | −0.591078 | 2.39×10⁻⁸ |
+| FC–SD | 10.182698 | −0.120099 | 2.34×10⁻⁷ |
+
+The two individual cross slopes for the MP2 correction are −6.298578
+and +6.178479. Their near cancellation and the zero trace make the full
+tensor test important. The implementation keeps both derivatives and the
+reference's signed nuclear g factors enter only in converting K to J.
+
 The six outputs are consistent with reporting SCF couplings even on a
 correlated energy job. They can serve as SCF controls. Inferring zero
 MP2 corrections from them would conflict with the direct energy derivatives.
@@ -85,6 +141,7 @@ This observation is limited to these input settings and this program version.
 
 ```sh
 python -m benchmarks.mp2_ssc --model ri --label native
+python -m benchmarks.mp2_spin_ssc --model ri --label native --step .00035
 python -m benchmarks.mp2_ssc_orca
 python -m benchmarks.mp2_ssc_orca --run /path/to/orca --folder /fresh/scratch --save /tmp/ssc.json
 pytest -q tests/test_mp2_ssc.py tests/test_mp2_ssc_gpu.py

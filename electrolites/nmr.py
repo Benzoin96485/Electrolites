@@ -537,18 +537,25 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
                      lambda mol, r: _spin_operators(mol, r)[:1])
         e = coupling(operators, kernel, False)
         e = np.array([e[first[a], :, second[b]] for a, b in pairs])
-        if 'fc' in terms:
-            parts['fc'] = e[:, 0, 0, None, None]*np.eye(3)
-        if 'sd' in terms:
-            idx = np.zeros((3, 3), dtype=int)
-            for n, (x, w) in enumerate(_SD):
-                idx[x, w] = idx[w, x] = n+1
-            parts['sd'] = sum(e[:, idx[:, w]][:, :, idx[:, w]] for w in range(3))
-            if 'fc' in terms:
-                parts['fc_sd'] = e[:, 0][:, idx]+e[:, :, 0][:, idx]
+        parts.update(_spin_parts(e, terms))
     return dict(pairs=pairs, **_coupling_units(parts, pairs, g),
                 g_factors=g, residual=residual[0], orbital_gradient=grad,
                 backend='cpu' if xp is np else 'gpu')
+
+
+def _spin_parts(e, terms):
+    """Contract the equal spin directions and both FC-SD orders."""
+    parts = {}
+    if 'fc' in terms:
+        parts['fc'] = e[:, 0, 0, None, None]*np.eye(3)
+    if 'sd' in terms:
+        idx = np.zeros((3, 3), dtype=int)
+        for n, (x, w) in enumerate(_SD):
+            idx[x, w] = idx[w, x] = n+1
+        parts['sd'] = sum(e[:, idx[:, w]][:, :, idx[:, w]] for w in range(3))
+        if 'fc' in terms:
+            parts['fc_sd'] = e[:, 0][:, idx]+e[:, :, 0][:, idx]
+    return parts
 
 
 def _coupling_units(parts, pairs, g):

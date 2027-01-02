@@ -5,14 +5,14 @@ import numpy as np
 
 from . import nmr, nuclear_isotopes as ni
 from ._mp2_raman import _fit
-from ._mp2_vcd import _Response
+from ._mp2_vcd import _Response, _jk_eri, _mp2_eri, _rotate, _transpose_pair
 from ._mp2_vcd_hessian import Curvature, pair_matrix
 from ._nuclear_response import _origin
 from ._population import host
 from .mp2_magnetizability import _odd_fields
 
 __all__ = ['kernel', 'TERMS']
-TERMS = ('dso', 'pso')
+TERMS = nmr.TERMS
 
 
 def _gyro(mol, g_factors):
@@ -55,14 +55,79 @@ def _pso(r, pairs, sites):
         val += 2*pair_matrix(r.weight(t), ty*r.den)
         return r.xp.stack((val, pair_matrix(density, h)))
 
+    return _reciprocal(r, pairs, mixed)
+
+
+def _reciprocal(r, pairs, mixed):
     f = host(r.xp.stack([mixed(a, b) for a, b in pairs], axis=1))
     g = host(r.xp.stack([mixed(b, a) for a, b in pairs], axis=1)).swapaxes(-1, -2)
     return .5*(f+g), float(abs(f-g).max())
 
 
+def _triplet(r, curv, op):
+    """Real alpha response. The beta response has the opposite sign."""
+    xp, a, i, t = r.xp, r.a, r.i, r.t
+    z, d, f = r.orbitals(op, triplet=True)
+    # Rotate the second electron (b,j) only, for arbitrary first pair.
+    g = _mp2_eri(r.g)
+    leg = xp.einsum('rb,pqrj->pqbj', z[:, a], g[:, :, :, i])
+    leg += xp.einsum('rj,pqbr->pqbj', z[:, i], g[:, :, a, :])
+    # (alpha,beta) doubles use the difference between the two legs.
+    # (alpha,alpha) doubles use their sum. The same signs apply to
+    # the orbital blocks of the denominator.
+    b = leg[a, i].transpose(3, 1, 2, 0)
+    b = b + xp.einsum('ac,ijcb->ijab', f[a, a], t)
+    b -= xp.einsum('ki,kjab->ijab', f[i, i], t)
+    os = (b-_transpose_pair(b))/r.den
+    ss = (b+_transpose_pair(b))/r.den
+
+    # Start from equal signs. The W contraction for a second triplet
+    # field keeps the terms where both fields act on the same electron.
+    w = curv.w(op+z.T @ r.h+r.h @ z, _rotate(r.g, z))
+    # For J the mixed rotations on distinct electrons cancel in the
+    # spin sum. For K both electrons always have the same spin.
+    j, _ = _jk_eri(r.g)
+
+    def coulomb(x):
+        return xp.einsum('pqrs,sr->pq', j, x)
+
+    p = .5*r.d0+r.relaxed
+    w -= 2*(coulomb(d) @ p + coulomb(z @ p+p @ z.T) @ r.d0)
+    # For opposite-spin MP2 the mixed rotations on distinct electrons
+    # reverse sign. The energy derivative and the two possible orders
+    # of the electrons contribute another factor of four.
+    if r.c_os:
+        w[:, a] -= 8*r.c_os*xp.einsum('ijab,pibj->pa', t, leg[:, i])
+        w[:, i] -= 8*r.c_os*xp.einsum('ijab,apbj->pi', t, leg[a])
+    return z, d, os, ss, w
+
+
+def _spin(r, pairs, sites, terms):
+    curv = Curvature(r)
+    fields = {}
+    for site in sites:
+        h = nmr._spin_operators(r.mol, r.mol.atom_coord(site))
+        if 'sd' not in terms:
+            h = h[:1]
+        h = r.c.T @ r.xp.asarray(h) @ r.c
+        items = zip(*(_triplet(r, curv, op) for op in h), strict=True)
+        fields[site] = (h, *(r.xp.stack(row) for row in items))
+
+    def mixed(a, b):
+        _, z, d, os, ss, w = fields[a]
+        h, y, _, oy, sy, _ = fields[b]
+        val = pair_matrix(z, 2*h @ curv.d)+pair_matrix(w, y)
+        val += 2*r.c_os*pair_matrix(os, oy*r.den)
+        val += 2*r.c_ss*pair_matrix(ss-ss.swapaxes(-1, -2), sy*r.den)
+        return r.xp.stack((val, pair_matrix(d, h)))
+
+    e, err = _reciprocal(r, pairs, mixed)
+    return nmr._spin_parts(e[0], terms), nmr._spin_parts(e[1], terms), err
+
+
 def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_ss=1.,
            nquad=100, g_factors=None):
-    """Orbital terms of the indirect coupling, in (pair, moment A, moment B) order.
+    """Indirect nuclear coupling in (pair, moment A, moment B) order.
 
     Supply a real canonical RHF reference. An independent correlation
     basis or 'auto' selects RI-MP2 on exact, RI-J or RI-JK orbitals.
@@ -70,7 +135,8 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
     opposite-spin and same-spin energy weights.
 
     Select zero-based nuclear pairs or keep all distinct pairs. DSO
-    uses nquad radial quadrature points. g_factors maps atom indices
+    uses nquad radial quadrature points. Request both fc and sd to also
+    obtain their cross term fc_sd. g_factors maps atom indices
     to nuclear g factors or isotopes. The J, K and isotropic dictionaries
     follow nmr.spin_spin (Hz and 10^19 T²/J). The total is the sum of
     the requested terms. scf and corr contain the same dictionaries for
@@ -97,13 +163,21 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
     with _origin(m):
         fit = _fit(mf, auxbasis, False)
         # Each stored ijab derivative holds at most n^4/16 elements.
-        extra = (3*len(sites)+15)//16 if 'pso' in terms else 0
+        fields = 3 if 'pso' in terms else 0
+        if 'fc' in terms or 'sd' in terms:
+            fields = max(fields, 14 if 'sd' in terms else 2)
+        extra = (fields*len(sites)+15)//16
         r = _Response(mf, frozen, interactions=fit, c_os=c_os, c_ss=c_ss,
                       work_arrays=13+extra)
         if 'dso' in terms:
             parts['dso'], ref['dso'] = _dso(r, pairs, nquad)
         if 'pso' in terms:
             (parts['pso'], ref['pso']), error = _pso(r, pairs, sites)
+        if 'fc' in terms or 'sd' in terms:
+            spin, scf, spin_error = _spin(r, pairs, sites, terms)
+            parts.update(spin)
+            ref.update(scf)
+            error = max(error, spin_error)
     corr = {k: v-ref[k] for k, v in parts.items()}
     if not np.isfinite(list(corr.values())).all() or not error < 1.e-7:
         raise RuntimeError('nonfinite or asymmetric MP2 coupling response')

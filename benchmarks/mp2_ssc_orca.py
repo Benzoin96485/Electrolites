@@ -76,9 +76,10 @@ def compare(data, *, gpu=False):
             for t in COUPLINGS:
                 k = np.asarray([z[t] for z in row['K']])
                 diff.append(k-[z[t] for z in control['K']])
-                if t in x['K']:
-                    out[t] = ri.maximum(x['scf']['K'][t]-k)
-                    out[t+'_corr'] = ri.maximum(x['corr']['K'][t])
+                out[t] = ri.maximum(x['scf']['K'][t]-k)
+                out[t+'_corr'] = ri.maximum(x['corr']['K'][t])
+                if t == 'fc_sd':
+                    out['fc_sd_plus_twice_native'] = ri.maximum(x['scf']['K'][t]+2*k)
             out['native_change'] = ri.maximum(np.asarray(diff))
             result[key] = out
     return result
