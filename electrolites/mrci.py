@@ -1,5 +1,5 @@
 """Uncontracted multireference CI, coupled-pair functionals, difference-dedicated
-CI and second-order perturbation theory (roadmap H08, `docs/M5_MRCI.md`).
+CI and perturbation theory up to fourth order (roadmap H08, `docs/M5_MRCI.md`).
 
 The space holds every determinant with M = S whose orbital occupation is at
 most a double excitation from a reference configuration. A determinant is
@@ -14,6 +14,7 @@ host or the GPU.
 """
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from numbers import Integral
 
 import numpy as np
@@ -25,10 +26,10 @@ from pyscf.lib import logger
 from ._population import host
 from .frozen_core import check_frozen
 
-__all__ = ['kernel', 'sorci', 'mrpt2', 'cas_references', 'ras_references', 'natural_orbitals',
+__all__ = ['kernel', 'sorci', 'mrpt2', 'mrpt', 'cas_references', 'ras_references', 'natural_orbitals',
            'state_interaction', 'davidson_correction', 'Result', 'State']
 
-METHODS = 'mrci', 'mracpf', 'mracpf2', 'mraqcc', 'mrcepa(0)', 'mrcepa(r)'
+METHODS = 'mrci', 'mracpf', 'mracpf2', 'mracpf2a', 'mraqcc', 'mrcepa(0)', 'mrcepa(r)'
 # (core holes, external electrons) allowed in the correlated space
 EXCITATIONS = {
     'sd': {(h, p) for h in range(3) for p in range(3)},
@@ -36,6 +37,8 @@ EXCITATIONS = {
     'ddci2': {(h, p) for h in range(3) for p in range(3) if h+p <= 2},
     'ddci3': {(h, p) for h in range(3) for p in range(3) if h+p <= 3},
 }
+# rule for tsel and the H0 of ``_second_order`` that belongs to it
+SELECTIONS = {'configuration': 'diagonal', 'csf': 'orbital'}
 CORRECTIONS = 'davidson1', 'davidson2', 'siegbahn', 'pople'
 _SETS = '0', 'a', 'b', 'aa', 'ab', 'bb'         # spins of the external electrons
 _ONE, _BIT = np.uint64(1), np.arange(64, dtype=np.uint64)
@@ -227,6 +230,91 @@ class _Space:
                     val = val + pair[a, b]
             out[self.slices[x]] = val.ravel()
         return out
+
+
+# ------------------------------------------------------- spin functions
+@lru_cache(maxsize=None)
+def _genealogical(m, spin):
+    """Genealogical spin functions of m open shells with M = S as rows. Columns
+    are spin patterns, whose bit i is set if open shell i has spin alpha."""
+    table = {0: {(): {0: 1.}}}                  # 2M -> path of 2S values -> pattern
+    for i in range(m):
+        new = {}
+        for m2, paths in table.items():
+            for path, func in paths.items():
+                s2 = path[-1] if path else 0
+                for up in (1, -1):
+                    for t2 in (s2+1, s2-1):
+                        k2 = m2+up
+                        if t2 < abs(k2):
+                            continue
+                        if t2 > s2:
+                            c = np.sqrt((t2+up*k2)/(2*t2))
+                        else:
+                            c = -up*np.sqrt((t2+2-up*k2)/(2*t2+4))
+                        f = new.setdefault(k2, {}).setdefault(path+(t2,), {})
+                        for pattern, x in func.items():
+                            pattern |= (up > 0) << i
+                            f[pattern] = f.get(pattern, 0.) + c*x
+        table = new
+    s2 = int(round(2*spin))
+    out = [f for path, f in table.get(s2, {}).items() if (path[-1] if path else 0) == s2]
+    t = np.zeros((len(out), 2**m))
+    for row, f in zip(t, out):
+        row[list(f)] = list(f.values())
+    return t
+
+
+def _largest_csf(space, v, gap, spin):
+    """max_k |<k|v>|^2/|gap| over the genealogical spin functions k of its
+    configuration, for every determinant. Open shells are coupled in the order
+    of the orbitals: core, active, external."""
+    n, nv = space.ni, space.nv
+    out = np.zeros(space.size)
+    info = {}
+    for x in _SETS:
+        codes, occ = space.codes[x], space.occ[x]
+        bits = ((codes[:, None] >> _BIT[:2*n]) & _ONE).astype(np.int64)
+        up, down = bits[:, :n], bits[:, n:]
+        # from all alpha before all beta creators to the order of the orbitals
+        sign = 1-2*((down*(up.sum(axis=1)[:, None]-np.cumsum(up, axis=1))).sum(axis=1) & 1)
+        single = occ == 1
+        place = np.cumsum(single, axis=1)-1
+        pattern = np.where(single & (up == 1), 1 << np.maximum(place, 0), 0).sum(axis=1)
+        key = occ @ (3**np.arange(n))
+        info[x] = single.sum(axis=1), key, pattern, sign
+    lo, hi = np.tril_indices(nv, -1)            # lo > hi
+    pairs, same = np.arange(len(lo)), np.arange(nv)*(nv+1)
+    # (set, columns, sign, bits of the external open shells), and their number
+    groups = [([('0', np.zeros(1, dtype=int), 1, 0)], 0),
+              ([(x, np.arange(nv), 1, b) for x, b in (('a', 1), ('b', 0))], 1),
+              ([('ab', same, 1, 0)], 0),
+              ([('aa', pairs, -1, 3), ('bb', pairs, -1, 0),
+                ('ab', hi*nv+lo, 1, 1), ('ab', lo*nv+hi, -1, 2)], 2)]
+    for pieces, extra in groups:
+        for m in np.unique(np.concatenate([info[x][0] for x, *_ in pieces])):
+            t, rows = _genealogical(int(m)+extra, spin), []
+            amp, e = 0., None
+            for x, cols, sgn, high in pieces:
+                num, key, pattern, sign = info[x]
+                k = np.nonzero(num == m)[0]
+                if not len(k) or not len(cols):
+                    continue
+                k = k[np.lexsort((pattern[k], key[k]))]
+                npat = len(np.unique(pattern[k]))
+                k = k.reshape(-1, npat)         # (configuration, pattern)
+                at = (space.slices[x].start + k[:, :, None]*space.shape[x][1] + cols)
+                val = v[at]*(sgn*sign[k])[:, :, None]
+                assert not rows or rows[0].shape[::2] == at.shape[::2]
+                amp = amp + np.einsum('kp,cpe->cke', t[:, pattern[k[0]] | high << int(m)], val)
+                e = gap[at[:, 0]] if e is None else e
+                rows.append(at)
+            if e is None:
+                continue
+            best = (amp**2).max(axis=1)/abs(e)
+            for at in rows:
+                out[at] = best[:, None]
+    return out
 
 
 # ------------------------------------------------------------- integrals
@@ -914,10 +1002,11 @@ def _factors(method, n):
     """g of each class 3h+p in E = <H-E0>/(sum_p g_p W_p). Class 0 holds
     configurations of the core and active orbitals that are no references."""
     damped = 1-(n-3.)*(n-2.)/(n*(n-1.))                 # = 4/n (1 - 1/(2(n-1)))
-    g = np.full(9, {'mracpf': 2./n, 'mracpf2': 2./n, 'mraqcc': damped,
+    g = np.full(9, {'mracpf': 2./n, 'mracpf2': 2./n, 'mracpf2a': 2./n, 'mraqcc': damped,
                     'mrcepa(0)': 0.}.get(method, 1.))
-    if method == 'mracpf2':                             # at most one external electron
-        g[[c for c in range(9) if c % 3 < 2]] = damped
+    if method in ('mracpf2', 'mracpf2a'):               # at most one external electron
+        g[[c for c in range(9) if c % 3 < 2]] = (
+            damped if method == 'mracpf2' else min(1., 4./n))
     g[0] = 1.
     return g
 
@@ -1110,13 +1199,17 @@ def _interaction(op, vec, external):
 
 def _second_order(space, ints, vec, v, external, h0='diagonal', shift=0., g3=False,
                   tol=1e-9, backend='cpu'):
-    """First-order amplitudes and energy denominators for one root."""
+    """First-order amplitudes and energy denominators for one root. h0='orbital'
+    is the diagonal H0 with E0 = sum_p F_pp D_pp, its own expectation value,
+    while 'diagonal' takes E0 = tr(F D)."""
     d = _reference_density(space, vec)
     f = _fock(ints, d, g3)
     e0 = float(np.einsum('pq,pq', f[:space.ni, :space.ni], d))
+    if h0 == 'orbital':
+        e0 = float(np.diag(f)[:space.ni] @ np.diag(d))
     one = _Integrals(0., f, space.ni)
     gap = _diagonal(space, one) - e0
-    if h0 == 'diagonal':
+    if h0 in ('diagonal', 'orbital'):
         return np.where(external, -v/np.where(external, gap+shift, 1.), 0.), gap
     op = _Operator(space, one, backend)
     return _first_order(op, gap+shift, shift-e0, v, external, tol), gap
@@ -1157,6 +1250,29 @@ def _first_order(op, pre, level, v, external, tol):
     if r > 10*tol:
         raise RuntimeError(f'first-order equation not converged, residual {r:.1e}')
     return t
+
+
+def _higher_orders(sec, ints, c0, e_ref, t, gap, h0, g3, order, tol=1e-9):
+    """E3 = <1|W|1> and E4 = <1|W|2> with W = V-E1, and the function |2> in the
+    space of excited configurations (zero for order 3)."""
+    space, external = sec.space, sec.external
+    n = space.ni
+    d = _reference_density(space, c0)
+    f = _fock(ints, d, g3)
+    e0 = float(np.einsum('pq,pq', f[:n, :n], d))
+    zero = None
+    if h0 == 'projected':
+        zero = _Operator(space, _Integrals(0., f, n), sec.p.backend)
+    fluct = host(sec.op(t)) - (gap*t if zero is None else host(zero(t))-e0*t)
+    fluct = external*(fluct - e_ref*t)                 # H - H0 - (Eref - E0)
+    out, t2 = {'e3': float(t @ fluct)}, np.zeros(len(t))
+    if order == 4:
+        if zero is None:
+            t2 = np.where(external, -fluct/np.where(external, gap, 1.), 0.)
+        else:
+            t2 = _first_order(zero, gap, -e0, fluct, external, tol)
+        out['e4'] = float(fluct @ t2)
+    return out, t2
 
 
 # --------------------------------------------------------------- drivers
@@ -1295,24 +1411,33 @@ class _Sector:
             out[self.space.slices[x]] = np.repeat(deg <= 1, self.space.shape[x][1])
         return out
 
-    def select(self, tsel, all_singles, g3=False):
-        """Keep configurations with a second-order energy of at least tsel."""
+    def select(self, tsel, all_singles, g3=False, rule='configuration'):
+        """Keep configurations with a second-order energy of at least tsel, summed
+        over the configuration or that of its largest spin function."""
         sps = self.space
         label = sps.configurations()
         best = np.zeros(label.max()+1)
         for vec in self.guess.T[:self.nroots]:
             v = _interaction(self.op, vec, self.external)
-            t, _ = _second_order(sps, self.p.ints, vec, v, self.external, g3=g3)
-            best = np.maximum(best, abs(np.bincount(label, v*t)))
+            t, gap = _second_order(sps, self.p.ints, vec, v, self.external,
+                                   SELECTIONS[rule], g3=g3)
+            if rule == 'csf':
+                e = _largest_csf(sps, v, np.where(self.external, gap, 1.), self.spin)
+                np.maximum.at(best, label, e)
+            else:
+                best = np.maximum(best, abs(np.bincount(label, v*t)))
         keep = ~self.external | (best[label] >= tsel)
         if all_singles:
             keep |= self.singles()
+            if rule == 'csf':           # and everything without core holes and external electrons
+                keep |= sps.classes() == 0
         self.ncfg = len(best), len(np.unique(label[keep]))
         return keep
 
 
 def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=0, refs=None,
-           tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed',
+           tsel=0., tpre=0., selection='configuration', reject_refs=True, all_singles=True,
+           unselected='relaxed',
            g3=False, ddci_mp2=False, reference='fixed', nelec_corr=None,
            mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6,
            max_cycle=60, max_memory=None, verbose=None):
@@ -1323,7 +1448,12 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
     'sd' or 'ddci1', 'ddci2', 'ddci3'. refs lists active occupations (0, 1, 2),
     the default is the complete active space. frozen counts uncorrelated core
     orbitals. tsel (hartree) and tpre (weight) are selection thresholds, zero
-    keeps everything. reject_refs drops reference configurations with fewer
+    keeps everything. selection='configuration' compares tsel with the
+    second-order energy of a configuration, 'csf' with that of its largest
+    genealogical spin function, and E0 of the diagonal H0 then is the sum of
+    orbital energies times occupations. all_singles keeps all single
+    excitations. With 'csf' it also keeps all configurations of the active orbitals.
+    'csf' with g3=True is the rule of ORCA. reject_refs drops reference configurations with fewer
     than 2S open shells, including their excitations. unselected='relaxed' adds
     the second-order energy of the rejected configurations for the relaxed
     reference part, 'reference' that for the reference state. g3 modifies the
@@ -1340,6 +1470,8 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
         raise ValueError(f'method must be one of {METHODS}')
     if unselected not in ('relaxed', 'reference', 'none'):
         raise ValueError("unselected must be 'relaxed', 'reference' or 'none'")
+    if selection not in SELECTIONS:
+        raise ValueError(f'selection must be one of {tuple(SELECTIONS)}')
     if ddci_mp2 and excitations == 'sd':
         raise ValueError('ddci_mp2 needs a DDCI space')
     if reference not in ('fixed', 'relaxed'):
@@ -1360,7 +1492,7 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
             density = _reference_density(sec.space, sec.guess[:, 0])
         sps, nr = sec.space, sec.nroots
         diag = _diagonal(sps, p.ints)
-        mask = sec.select(tsel, all_singles, g3) if tsel else None
+        mask = sec.select(tsel, all_singles, g3, selection) if tsel else None
         model = _Functional(method, sps, n, reference == 'relaxed')
         e, vecs, res, ok, cycles = _davidson(
             sec.op, diag, sec.guess, sec.e_ref, sec.external.astype(float), mask,
@@ -1380,7 +1512,8 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
                 out = sec.external & ~mask
                 r = r/np.sqrt(w) if unselected == 'relaxed' else sec.guess[:, j]
                 v = _interaction(sec.op, r, out)
-                eu = float(v @ _second_order(sps, p.ints, r, v, out, g3=g3)[0])
+                eu = float(v @ _second_order(sps, p.ints, r, v, out, SELECTIONS[selection],
+                                             g3=g3)[0])
             y = c[~sec.external]
             y = float(y @ (sps.reference_block @ y))/w
             states.append(State(sec.spin, k, float(e[k])+p.ints.e0, float(sec.e_ref[j])+p.ints.e0,
@@ -1461,12 +1594,37 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
     correction of open active shells to F. shift is a real level shift with
     the energy correction of Roos and Andersson.
     """
+    return mrpt(mf, ncas, nelecas, roots, order=2, h0=h0, g3=g3, shift=shift,
+                excitations=excitations, frozen=frozen, refs=refs, tpre=tpre,
+                reject_refs=reject_refs, mo_coeff=mo_coeff, auxbasis=auxbasis,
+                backend=backend, max_memory=max_memory)
+
+
+def mrpt(mf, ncas, nelecas, roots, *, order=3, h0='projected', g3=False, shift=0.,
+         renormalize=False, excitations='sd', frozen=0, refs=None, tpre=0., reject_refs=True,
+         mo_coeff=None, auxbasis=None, backend='cpu', max_memory=None):
+    """Uncontracted Moller-Plesset theory of order 2, 3 or 4 for each root.
+
+    The arguments are those of ``mrpt2``. Orders 3 and 4 use the same H0 and
+    need h0='projected' or 'diagonal' without a shift. The fourth order
+    holds only the single and double excitations from the references and leaves
+    out the normalization term -E2<1|1>, as ORCA's MRMP4 does. renormalize=True
+    adds it. The sum is then the exact fourth order within the space of
+    the reference state and the excited configurations. ``details`` lists the
+    energy of each order and ``norm`` = <1|1>.
+    """
+    if order not in (2, 3, 4):
+        raise ValueError('order must be 2, 3 or 4')
     if h0 not in ('projected', 'diagonal', 're'):
         raise ValueError("h0 must be 'projected', 'diagonal' or 're'")
     if h0 == 're' and g3:
         raise ValueError('g3 changes the Fock operator, which h0="re" does not use')
     if not 0 <= shift < np.inf:
         raise ValueError('shift must be nonnegative')
+    if order > 2 and (shift or h0 == 're'):
+        raise ValueError("orders 3 and 4 need h0='projected' or 'diagonal' and no shift")
+    if renormalize and order != 4:
+        raise ValueError('renormalize applies to order 4')
     p = _Problem(mf, ncas, nelecas, frozen, mo_coeff, auxbasis, refs, excitations, backend,
                  max_memory, reject_refs)
     if h0 == 're' and (len(p.refs) != 1 or np.any(p.refs == 1)):
@@ -1487,11 +1645,22 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
             norm = float(t @ t)
             e2 = float(v @ t) - shift*norm
             e = float(sec.e_ref[k])+p.ints.e0
-            details[sec.spin, k] = {'e2': e2, 'min_gap': float(gap[sec.external].min(initial=np.inf))}
-            states.append(State(sec.spin, k, e+e2, e, e, 1/(1+norm), (c0+t)/np.sqrt(1+norm),
+            info = {'e2': e2, 'min_gap': float(gap[sec.external].min(initial=np.inf))}
+            total, vec = e2, c0+t
+            if order > 2:
+                more, t2 = _higher_orders(sec, p.ints, c0, float(sec.e_ref[k]), t, gap,
+                                          h0, g3, order)
+                info.update(more, norm=norm)
+                if renormalize:
+                    info['e4'] -= e2*norm
+                total += info['e3']+info.get('e4', 0.)
+                vec = vec+t2
+            details[sec.spin, k] = info
+            w = float(vec @ vec)
+            states.append(State(sec.spin, k, e+total, e, e, 1/w, vec/np.sqrt(w),
                                 sec.space, ndet=sec.space.size, mo=p.mo, nfrozen=p.frozen,
                                 mol=p.mol))
-    return Result('mrpt2', states, details)
+    return Result(f'mrpt{order}', states, details)
 
 
 def natural_orbitals(states, weights=None, tnat=0., tnat_core=None, mix=False):

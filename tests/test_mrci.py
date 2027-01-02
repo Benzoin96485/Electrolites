@@ -225,8 +225,8 @@ def test_functionals(refs):
                 close((hx+(shift*q+enuc-st.energy)*x).ravel()[index], 0, 1e-8)
                 continue
             damped = 4/6*(1-1/10)
-            g = {'mracpf': (2/6, 2/6), 'mracpf2': (damped, 2/6), 'mraqcc': (damped, damped),
-                 'mrcepa(0)': (0, 0)}[method]
+            g = {'mracpf': (2/6, 2/6), 'mracpf2': (damped, 2/6), 'mracpf2a': (4/6, 2/6),
+                 'mraqcc': (damped, damped), 'mrcepa(0)': (0, 0)}[method]
             g = np.where(k == 2, g[1], g[0])
             g = np.where((h == 0) & (k == 0), 1, g)
             e0 = st.e_ref if reference == 'fixed' else e_rel
