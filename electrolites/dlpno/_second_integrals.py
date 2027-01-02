@@ -75,15 +75,19 @@ class Interactions:
         if dfobj is not None and aux is None:
             raise ValueError('DF-SCF must supply its auxiliary molecule')
         n = mol.nao
-        m = [correlation_aux.nao] + ([] if aux is None else [aux.nao])
+        if correlation_aux is None and dfobj is not None:
+            raise NotImplementedError('a fitted reference needs an explicit MP2 fit')
+        m = ([] if correlation_aux is None else [correlation_aux.nao])
+        if aux is not None:
+            m.append(aux.nao)
         estimate = 8.e-6*(sum(42*n*n*j + 24*j*j for j in m) + (40*n**4 if exact else 0))
         if estimate > mf.max_memory - lib.current_memory()[0]:
             raise MemoryError(f'Dense integral derivatives need about {estimate:.0f} MB of working memory')
-        self.correlation = Fit(mol, correlation_aux)
+        self.correlation = Fit(mol, correlation_aux) if correlation_aux is not None else None
         self.fit = Fit(mol, aux) if aux is not None else None
         self.exact = Exact(mol) if exact else None
 
-    def potential(self, direction, dm):
+    def potential(self, direction, dm, *, exact=None):
         """G'(P), G''(P) and the linear first derivative for a response density."""
         spin = dm.ndim == 3
         first = second = 0.
@@ -114,7 +118,7 @@ class Interactions:
                 k = -.5*np.einsum('ikjl,kl->ij', g, density)
                 return k if self.only_j else k + np.einsum('ijkl,kl->ij', g, density)
 
-            g1, g2 = self.exact.along(direction)
+            g1, g2 = self.exact.along(direction) if exact is None else exact
             first = first + direct(g1, dm)
             second = second + direct(g2, dm)
             contributions.append(lambda density: direct(g1, density))

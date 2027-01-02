@@ -32,7 +32,8 @@ def _blocks(base, spin):
 
 
 class UOrbitals:
-    def __init__(self, base):
+    def __init__(self, base, *, frozen=None):
+        self.canonical = frozen is not None
         self.base, self.mf = base, base.mf
         self.s, self.f = base.s, base.fock
         self.co, self.cv, self.e, self.gaps = [], [], [], []
@@ -41,7 +42,10 @@ class UOrbitals:
             c, e = self.mf.mo_coeff[s], self.mf.mo_energy[s]
             if _max(c.T @ self.f[s] @ c - np.diag(e)) > 1.e-7:
                 raise ValueError('canonical UHF orbitals required, use tighten on the reference')
-            mask, blocks = _blocks(base, s)
+            if self.canonical:
+                mask, blocks = frozen[s][:, None] != frozen[s], ()
+            else:
+                mask, blocks = _blocks(base, s)
             gap = e[n:, None] - e[:n]
             if np.any(gap < 1.e-8):
                 raise ValueError('occupied and virtual spin spaces must be separated')
@@ -145,7 +149,7 @@ class UOrbitals:
             w1.append(z+z.T+c @ de[s] @ c.T)
         d2c, total, _, info['ucphf_second'] = self.solve(metric, source+force)
         d2f = total-force
-        orbitals = self.localize(dc, d2c, dr, d2r, info)
+        orbitals = [None, None] if self.canonical else self.localize(dc, d2c, dr, d2r, info)
         energy1 = nuclear[0]+np.sum(dm*(dh+.5*g1)-np.asarray(w)*ds)
         energy2 = nuclear[1]+np.sum(dm1*(dh+g1)+dm*(d2h+.5*g2)
                                     -np.asarray(w1)*ds-np.asarray(w)*d2s)
