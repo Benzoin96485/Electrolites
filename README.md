@@ -373,6 +373,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
 | [Closed-shell scalar ECP gradients](docs/DLPNO_ECP_GRADIENT.md) | `solver.nuc_grad_method()` [E] | DLPNO-MP2, CCSD, T0 and T1. Includes exact exchange response with RI-J. |
+| [Multi-level energies with local RI](docs/DLPNO_FRAGMENT_LOCAL.md) | `integral_backend="local"` [E] | RHF fragment MP2, CCSD, T0 and T1 with matching nuclear and field adjoints. |
 | [Standalone RHF DLPNO-MP2 static polarizability](docs/DLPNO_MP2_SECOND.md) | `job.polarizability()` and `dlpno_field.hessian(job, operators)` for real symmetric probes |
 | [RHF DLPNO-MP2 force constants and IR](docs/DLPNO_MP2_SECOND.md#nuclear-motion-and-infrared-intensities) | `job.hessian()`, `dlpno_field.infrared(job)` and `dlpno_field.nuclear_hessian` for joint coordinate and field directions |
 | [RHF](docs/M5_CCSD_F12.md) and [UHF CCSD(2)F12](docs/M5_UCCSD_F12.md) | `ccsd_f12.CCSDF12` and `UCCSDF12` with exact or fitted amplitudes, C or D correction and optional unscaled (T). See the UHF closed-shell control in the linked notes. |
@@ -736,6 +737,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Static dielectric Raman](docs/M3_VIBRATIONS.md#equilibrium-dielectric-checks) | `vibrations.raman_derivative` [E] | Differentiate a moving Gaussian COSMO, IEF-PCM or SS(V)PE cavity with direct or fitted SCF. |
 | [Point-solute Raman](docs/M3_VIBRATIONS.md#point-solute-c-pcm) | `vibrations.raman` [E] | Equilibrium C-PCM with point-solute integrals and internal or supplied Hessian. |
+| [SCF infrared spectra](docs/M3_SCF_IR.md) | `vibrations.ir_tensors`, `ir`, `ir_modes` [E] | Atomic polar tensors and mode intensities with internal or supplied force constants. |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [Fitted VCD](docs/M3_VCD_RESPONSE.md#fitted-scf) | `vibrations.vcd` [E] | RI-J and RI-JK electric and magnetic responses, including moving quadrature and Gaussian C-PCM for all-electron solutes. |
