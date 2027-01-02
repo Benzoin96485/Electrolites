@@ -116,7 +116,7 @@ def test_invalid():
     with pytest.raises(NotImplementedError, match='dense'):
         dlpno_field.hessian(SimpleNamespace(integral_backend='local'))
     d.fragment_plan = SimpleNamespace()
-    with pytest.raises(NotImplementedError, match='without fragments'):
+    with pytest.raises(NotImplementedError, match='fragment plan'):
         dlpno_field.hessian(d, s)
     d.fragment_plan = None
     d.localizer = 'pm'

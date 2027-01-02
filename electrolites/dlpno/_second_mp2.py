@@ -141,14 +141,24 @@ class SecondMP2(ResponseDLPNO):
             r[p] += delta @ t + t @ delta
         return r, None
 
-    def kernel(self):
-        self.setup()
-        _screen_pairs(self, None)
-        self.lmp2_pnos()
-        if self.opt['LMP2_MODE'] == 'semicanonical':
-            self.e_lmp2 = sum((k*(2*t-t.T)).sum() for k, t in zip(self.K, self.T))
+    def lmp2_iterations(self):
+        return super().lmp2_iterations(second=self.fragment_curvatures is not None)
+
+    def kernel(self, *, resolve_pairs=False):
+        self.fragment_curvatures = {} if resolve_pairs else None
+        if self.fragment_plan is not None:
+            from .fragment_response import replay
+            self.e_pno = []
+            replay(self)
         else:
-            self.lmp2_iterations()
+            self.setup()
+            _screen_pairs(self, None)
+            self.lmp2_pnos()
+            if self.opt['LMP2_MODE'] == 'semicanonical':
+                self.e_lmp2 = sum((k*(2*t-t.T)).sum() for k, t in zip(self.K, self.T))
+            else:
+                self.lmp2_iterations()
+        if len(self.pl) and not resolve_pairs and self.opt['LMP2_MODE'] != 'semicanonical':
             # Hylleraas functional E + sum (2T - T.T) : R. The pair
             # Jacobian is self-adjoint over the full ordered pair list.
             # At R=0 this is stationary in T. Only the first response

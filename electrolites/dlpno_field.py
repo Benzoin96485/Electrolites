@@ -267,6 +267,18 @@ class FieldHessian:
     gradients: dict
     components: dict
     diagnostics: list
+    pair_gradients: dict | None = None
+    pair_components: dict | None = None
+
+    def pair(self, i, j):
+        """Correlation derivatives of one unordered pair, excluding the reference."""
+        if self.pair_components is None:
+            raise ValueError('Use resolve_pairs=True with an MP2 fragment parent')
+        from .dlpno.fragments import _index
+        n = next(iter(self.pair_components.values())).shape[0]
+        key = tuple(sorted(_index(a, n, 'fragment') for a in (i, j)))
+        return FieldHessian({k: x[key] for k, x in self.pair_gradients.items()},
+                            {k: x[key] for k, x in self.pair_components.items()}, self.diagnostics)
 
     @property
     def total(self):
@@ -277,18 +289,20 @@ class FieldHessian:
         return sum(self.gradients.values())
 
 
-def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8):
+def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8, resolve_pairs=False):
     """Analytic d²E/dt_i dt_j for h + sum_i t_i V_i, standalone closed-shell MP2.
 
     Supply real symmetric matrices with shape (n, nao, nao), or one (nao, nao)
     matrix. The default uses x,y,z in bohr. The negative total Hessian then
     gives the static electric dipole polarizability in atomic units.
     Discrete selections are fixed. Each mixed entry uses a response along a
-    sum of two operators, with no numerical field step.
+    sum of two operators, with no numerical field step. For an RHF fragment
+    parent, resolve_pairs=True also solves for the amplitude curvatures
+    and returns the upper-triangular fragment ledger in the first two axes.
     """
     from .dlpno._second_driver import prepare, curvature, from_directions
 
-    base, orbitals = prepare(parent, backend, energy_tolerance)
+    base, orbitals = prepare(parent, backend, energy_tolerance, resolve_pairs=resolve_pairs)
     ops = orbitals.r if operators is None else _real(operators, 'AO potentials')
     if ops.ndim == 2:
         ops = ops[None]
@@ -300,7 +314,8 @@ def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8):
         v = ops[i] if i == j else ops[i] + ops[j]
         direction, hf, details = orbitals.field(v)
         info.update(details)
-        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info)
+        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info,
+                         resolve_pairs=resolve_pairs)
         d['reference'] = 2*float(np.trace(orbitals.co.T @ v @ orbitals.co))
         h['reference'] = hf
         return d, h
@@ -308,7 +323,8 @@ def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8):
     return FieldHessian(*from_directions(len(ops), evaluate))
 
 
-def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', energy_tolerance=2.e-8):
+def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', energy_tolerance=2.e-8,
+                    resolve_pairs=False):
     """Analytic MP2 coordinate Hessian and optional mixed uniform fields.
 
     directions has shape (n, natm, 3), or (natm, 3) for one direction,
@@ -317,6 +333,7 @@ def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', en
     direction, with shape (n, 3). Use a zero displacement for pure fields.
     The n by n energy Hessian includes nuclear repulsion and nuclear charges.
     A nuclear/field block is minus the corresponding dipole derivative.
+    For RHF fragments, resolve_pairs=True also returns each pair's derivatives.
     """
     from .dlpno._second_driver import prepare, nuclear
 
@@ -337,13 +354,17 @@ def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', en
             raise ValueError('provide one Cartesian electric field per direction')
     from .dlpno_ump2 import DLPNO_UMP2
     if isinstance(parent, DLPNO_UMP2):
+        if resolve_pairs:
+            raise ValueError('resolve_pairs requires an RHF fragment parent')
         from .dlpno._ump2_second import nuclear_hessian as unrestricted
         return unrestricted(parent, directions, fields, backend, energy_tolerance)
-    base, orbitals = prepare(parent, backend, energy_tolerance)
-    return FieldHessian(*nuclear(base, orbitals, directions, fields, backend, energy_tolerance))
+    base, orbitals = prepare(parent, backend, energy_tolerance, resolve_pairs=resolve_pairs)
+    return FieldHessian(*nuclear(base, orbitals, directions, fields, backend, energy_tolerance,
+                                 resolve_pairs=resolve_pairs))
 
 
-def infrared(parent, *, mass=None, cutoff=0., backend='numpy', energy_tolerance=2.e-8):
+def infrared(parent, *, mass=None, cutoff=0., backend='numpy', energy_tolerance=2.e-8,
+             resolve_pairs=False):
     """Analytic RHF or UHF local MP2 force constants, polar tensors and IR intensities.
 
     The joint nuclear and uniform-field Hessian includes the nuclear dipole.
@@ -356,7 +377,7 @@ def infrared(parent, *, mass=None, cutoff=0., backend='numpy', energy_tolerance=
     n = 3*mol.natm
     basis = np.eye(n+3)
     r = nuclear_hessian(parent, basis[:, :n].reshape(-1, mol.natm, 3), fields=basis[:, n:],
-                        backend=backend, energy_tolerance=energy_tolerance)
+                        backend=backend, energy_tolerance=energy_tolerance, resolve_pairs=resolve_pairs)
     h = r.total
     force = h[:n, :n].reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
     apt = -h[:n, n:].reshape(mol.natm, 3, 3)

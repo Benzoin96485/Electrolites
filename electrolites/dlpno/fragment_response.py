@@ -131,6 +131,8 @@ def _record(state, name, i, j, values):
         objective.add(plan, name, i, j, values)
     if isinstance(values, Dual):
         state.fragment_derivatives[name] = plan._matrix(i, j, _host(values.d))
+        if getattr(state, 'fragment_curvatures', None) is not None:
+            state.fragment_curvatures[name] = plan._matrix(i, j, _host(values.h))
 
 
 def validate_open_level(level, *, mp2, triples, plan=None, fixed=False):

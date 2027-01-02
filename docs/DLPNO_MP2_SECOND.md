@@ -130,8 +130,9 @@ silently exchanged for a different local minimum.
 
 The current scope is closed-shell RHF with all electrons or
 [scalar molecular ECPs](M3_MP2_ECP_NUCLEAR.md),
-Boys localization, dense correlation integrals and no fragments or
-solvent. Only smooth branches with a separated occupied space,
+Boys localization, dense correlation integrals and a vacuum reference.
+[Multi-level fragments](DLPNO_MP2_FRAGMENT_SECOND.md) require iterative
+MP2. Only smooth branches with a separated occupied space,
 a separated frozen core and a nonsingular Boys Hessian are supported.
 A null localization mode or split PNO degeneracy is an error. Large
 responses near cuts should be checked with changed thresholds. CuPy
