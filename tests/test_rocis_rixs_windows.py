@@ -90,9 +90,10 @@ def test_options_and_root_counts(soc, temperature, extra):
         _check(point, ref, maps)
         if isinstance(opts['gamma_ev'], (str, dict)):
             np.testing.assert_allclose(point['gamma_ev'], maps['gamma_ev'], atol=1.e-10)
-    # The full window with a root cutoff is the root scan.
+    # The full window with a root cutoff is the root scan. Threaded BLAS gives
+    # differences of 1e-12 to 1e-11 from run to run.
     roots = rocis_convergence.rixs(parent, [(None, 0, 0)], x, **opts)['points'][0]
-    assert peak(roots['total']-scan['points'][1]['total']) < 1.e-11*peak(roots['total'])
+    assert peak(roots['total']-scan['points'][1]['total']) < 1.e-10*peak(roots['total'])
 
 
 def test_dft_rocis():
