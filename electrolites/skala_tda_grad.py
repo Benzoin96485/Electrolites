@@ -14,7 +14,7 @@ from pyscf import gto
 
 from . import _skala
 from ._nuclear_response import _origin
-from ._polar_response import _orbitals, static_response
+from ._polar_response import _channels, _orbitals, static_response
 from ._skala_moving_grid import _moving_features, explicit_xc
 from .skala_hessian import Hessian, _j_deriv, _solve_nuclear
 
@@ -200,6 +200,14 @@ def _densities(mf, orbitals, field, nuclear, amplitudes):
     for spin, u in enumerate(amplitudes):
         k = 0 if restricted else spin
         o, v = co[k], cv[k]
+        # Only T couples X and Y. Q(X)+Q(Y) has no cross terms.
+        w, y = v @ u.swapaxes(-1, -2), o @ u
+        wt, yt = w.swapaxes(-1, -2), y.swapaxes(-1, -2)
+        q = (w @ wt-y @ yt).sum(axis=0)
+        w = w.sum(axis=0)
+        values.append(np.stack((o @ o.T, .5*(w @ o.T+o @ w.T), q)))
+        if not size:
+            continue
         tangents = []
         if field is not None:
             tangents.append(v @ field['us'][k])
@@ -210,18 +218,15 @@ def _densities(mf, orbitals, field, nuclear, amplitudes):
         # skew rotation. No division by occupied or virtual splittings.
         dv = -o @ (do.swapaxes(-1, -2) @ s @ v + o.T @ s1 @ v)
         dv -= .5*v @ (v.T @ s1 @ v)
-        # Only T couples X and Y. Q(X)+Q(Y) has no cross terms.
-        w, y = v @ u.swapaxes(-1, -2), o @ u
         dw = dv @ u[:, None].swapaxes(-1, -2)
         dy = do @ u[:, None]
-        wt, yt = w.swapaxes(-1, -2), y.swapaxes(-1, -2)
-        q = (w @ wt-y @ yt).sum(axis=0)
         dq = (dw @ wt[:, None]-dy @ yt[:, None]).sum(axis=0)
-        w, dw = w.sum(axis=0), dw.sum(axis=0)
-        values.append(np.stack((o @ o.T, .5*(w @ o.T+o @ w.T), q)))
+        dw = dw.sum(axis=0)
         d = np.stack((do @ o.T, .5*(dw @ o.T+do @ w.T), dq))
         derivatives.append(d+d.swapaxes(-1, -2))
     p = np.stack(values, axis=1)
+    if not size:
+        return p, None
     dp = np.stack(derivatives, axis=2)
     charges = np.einsum('nxsmk,mk->nxs', dp, s)+np.einsum('nsmk,xmk->nxs', p, s1)
     if not np.max(abs(charges)) < 1.e-7:
@@ -234,10 +239,14 @@ def _xc(mf, values, derivatives, nuclear):
     import torch
     with torch.enable_grad():
         base = torch.as_tensor(values, device=mf.device)
-        shifts = torch.as_tensor(derivatives, device=mf.device)
-        t = base.new_zeros(shifts.shape[1], requires_grad=True)
+        if derivatives is None:
+            t = base.requires_grad_(True)
+            p, transition, q = t
+        else:
+            shifts = torch.as_tensor(derivatives, device=mf.device)
+            t = base.new_zeros(shifts.shape[1], requires_grad=True)
+            p, transition, q = base + torch.einsum('x,nxsij->nsij', t, shifts)
         z = base.new_zeros((), requires_grad=True)
-        p, transition, q = base + torch.einsum('x,nxsij->nsij', t, shifts)
         density = p+z*transition+.5*z*z*q
         if nuclear is None:
             features = _skala._features(mf.mol, mf.grids, density, mf.device, mf.block_size)
@@ -272,6 +281,29 @@ def _rayleigh(mf, values, derivatives, r, nuclear):
     return float(value+xc), derivative+dxc
 
 
+def _orbital_source(mf, values, spaces):
+    """Differentiate the Rayleigh quotient with respect to vo rotations."""
+    co, cv, _, restricted, _ = spaces
+    p, transition, q = values.sum(axis=1)
+    f = mf.get_hcore()+mf.get_j(mf.mol, p)
+    jt = mf.get_j(mf.mol, transition)
+    exc, adj = _xc(mf, values, None, None)
+    energy = float((q*f).sum()+(transition*jt).sum()+exc)
+    adj = .5*(adj+adj.swapaxes(-1, -2))
+    adj[0] += mf.get_j(mf.mol, q)
+    adj[1] += 2*jt
+    adj[2] += f
+
+    # For each symmetric D in P,T,Q, dD = W D + D W.T, with
+    # W = (v u o.T - o u.T v.T) S. Only vo rotations are independent.
+    s = mf.get_ovlp()
+    kernel = (adj @ values).sum(axis=0) @ s
+    if restricted:
+        kernel = kernel.sum(axis=0, keepdims=True)
+    blocks = [2*v.T @ (k-k.T) @ o for v, o, k in zip(cv, co, kernel)]
+    return energy, np.concatenate([b.ravel() for b in blocks])
+
+
 class Gradients:
     """Analytic total excited-state gradients and optional relaxed permanent dipoles."""
 
@@ -299,7 +331,7 @@ class Gradients:
             self._nuclear = _solve_nuclear(mf, dm, mixed, self.tol, self.max_cycle)
         return (self._field if electric else None, self._nuclear if moving else None)
 
-    def _evaluate(self, state, moving, electric):
+    def _prepare(self, state):
         td, mf = self.base, self.base._scf
         ref = _states(td)
         if self._ref is not ref:
@@ -322,13 +354,17 @@ class Gradients:
             result['min_static'] = ref.min_static
         if ref.casida:
             result['deexcitation'] = float(sum((a[1, i]**2).sum() for a in ref.vectors))
+        return result, dm, orbitals, [a[:, i] for a in ref.vectors]
+
+    def _evaluate(self, state, moving, electric):
+        result, dm, orbitals, amplitudes = self._prepare(state)
+        mf = self.base._scf
         with _origin(mf.mol):
             field, nuclear = self._responses(mf, dm, moving, electric)
             r = field['int_r'] if electric else None
-            amplitudes = [a[:, i] for a in ref.vectors]
             values, derivatives = _densities(mf, orbitals, field, nuclear, amplitudes)
             energy, derivative = _rayleigh(mf, values, derivatives, r, nuclear)
-            result['energy_error'] = abs(energy-ref.e[i])
+            result['energy_error'] = abs(energy-result['excitation_energy'])
             if (not result['energy_error'] < 2.e-6 or not np.isfinite(derivative).all()):
                 raise RuntimeError('inconsistent Skala excitation Rayleigh quotient or derivative')
             if electric:
@@ -364,3 +400,37 @@ class Gradients:
         """Excited-state permanent dipole including orbital relaxation, in a.u."""
         result = self._evaluate(state, False, True)
         return result if return_info else result['dipole']
+
+    def state_density(self, state=1):
+        """Relaxed spin AO densities and symmetric transition for a single root.
+
+        Each matrix has shape (2, nao, nao). For a restricted reference
+        the two equal relaxed blocks describe a spin-independent probe.
+        """
+        result, _, spaces, amplitudes = self._prepare(state)
+        mf = self.base._scf
+        values, _ = _densities(mf, spaces, None, None, amplitudes)
+        energy, source = _orbital_source(mf, values, spaces)
+        error = abs(energy-result['excitation_energy'])
+        if not error < 2.e-6 or not np.isfinite(source).all():
+            raise RuntimeError('inconsistent Skala excitation Rayleigh quotient or derivative')
+        data = _channels(mf, source[None], spaces, np, self.tol, self.max_cycle,
+                         orbitals=True)
+        # A Z-vector contracts a single vo block of a symmetric probe.
+        # _channels returns both orientations multiplied by the occupancy.
+        z = np.stack([d[0] for d in data['dms']])/(2*data['occ_fac'])
+        if data['restricted']:
+            z = np.repeat(.5*z, 2, axis=0)
+        p, transition, q = values
+        difference = q+z
+        count = np.stack((p, transition, q, z))
+        traces = np.einsum('ksij,ji->ks', count, mf.get_ovlp())
+        traces[0] -= mf.mol.nelec
+        trace_error = float(abs(traces).max())
+        if not trace_error < 1.e-7:
+            raise RuntimeError('inconsistent Skala excited-state electron counts')
+        result.update(ground=p, transition=transition, unrelaxed_difference=q,
+                      relaxation=z, difference=difference, total=p+difference,
+                      trace_error=trace_error, response_residual=data['residual'],
+                      energy_error=error)
+        return result

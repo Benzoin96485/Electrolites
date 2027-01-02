@@ -44,6 +44,10 @@ and needs no nuclear response. The dipole of a charged molecule
 changes by $q\,a$ on translating the molecule by $a$, whereas the
 difference dipole is invariant.
 
+[Relaxed AO densities](M6_SKALA_STATE_DENSITY.md) give the response to
+general one-electron operators and separate orbital relaxation from
+the change of populations.
+
 ## Derivation
 
 Write $O_s,V_s$ for orthonormal occupied and virtual orbitals and $X_s$
