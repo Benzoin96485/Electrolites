@@ -13,16 +13,41 @@ CASES = [('dkh1', 'hf', 1), ('dkh2', 'hf', 1), ('dkh2', 'hf', 2),
          ('dkh2', 'pbe', 1), ('dkh2', 'pbe0', 2), ('dkh2', 'camb3lyp', 2)]
 
 
-def solve(method, xc, spin, basis='6-31g'):
+def solve(method, xc, spin, basis='6-31g', *, fit=False, only_dfj=False):
     mol = gto.M(atom=NH2 if spin == 1 else CH2, basis=basis, spin=spin, verbose=0)
     mf = scf.UHF(mol) if xc == 'hf' else dft.UKS(mol, xc=xc)
     if xc != 'hf':
         mf.grids.level = 1
         mf.small_rho_cutoff = 0.
-    mf = scalar_relativistic(mf, method).run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+    mf = scalar_relativistic(mf, method)
+    if fit:
+        # Deliberately small auxiliary basis to magnify the J/K difference.
+        mf = mf.density_fit(auxbasis='6-31g', only_dfj=only_dfj)
+    mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
     if not mf.converged:
         raise RuntimeError('scalar SCF did not converge')
     return mf
+
+
+def _spinor_fit(mf):
+    """Contract complex spinor densities with explicit dense fitted integrals."""
+    from benchmarks.polar_ri_odd import delta
+
+    cache = {}
+
+    def build(mol, dm, hermi, with_j, with_k, omega):
+        if omega not in cache:
+            with mol.with_range_coulomb(omega):
+                exact = mol.intor('int2e')
+            cache[omega] = exact, exact+delta(mf, omega or 0.)
+        exact, fit = cache[omega]
+        k = exact if mf.only_dfj else fit
+        return (np.einsum('ijkl,...lk->...ij', fit, dm) if with_j else None,
+                np.einsum('ijkl,...jk->...il', k, dm) if with_k else None)
+
+    def jk(mol, dm, hermi=0, with_j=True, with_k=True, omega=None):
+        return scf.ghf.get_jk(mol, dm, hermi, with_j, with_k, build, omega)
+    return jk
 
 
 def perturbed(mf, field, spin):
@@ -35,6 +60,11 @@ def perturbed(mf, field, spin):
     h = np.kron(np.eye(2), mf.get_hcore())
     h = h + np.kron(np.diag([1., -1.]) if spin else np.eye(2), field)
     other.get_hcore = lambda *args: h
+    if getattr(mf, 'with_df', None) is not None:
+        from benchmarks.efg_hfc_grad import TightDIIS
+        other.get_jk = _spinor_fit(mf)
+        other.DIIS, other.diis_space = TightDIIS, 12
+        other.direct_scf = False
     dm = np.zeros((2*n, 2*n), dtype=complex)
     dm[:n, :n], dm[n:, n:] = mf.make_rdm1()
     other.conv_tol, other.conv_tol_grad = 1.e-13, 1.e-9
@@ -50,9 +80,9 @@ def perturbed(mf, field, spin):
     return d[:n, :n]-d[n:, n:]
 
 
-def check(method, xc, spin, *, basis='6-31g', axes=False):
+def check(method, xc, spin, *, basis='6-31g', axes=False, fit=False, only_dfj=False):
     """Compute the full tensor or a row combination in each field order."""
-    mf = solve(method, xc, spin, basis)
+    mf = solve(method, xc, spin, basis, fit=fit, only_dfj=only_dfj)
     a = dkh_hfc.analyze(mf, [0], conv_tol=1.e-12)
     b = dkh_hfc.analyze(mf, [0], response='nucorb', conv_tol=1.e-12)
     op = dkh_hfc.operators(mf.with_x2c, 0)

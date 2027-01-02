@@ -24,11 +24,13 @@ print(a['A_orb'][0], a['A_mixed'][0], a['A_iso'][0])
 ```
 
 Use a converged all-electron `scalar_rel` DKH1 or DKH2 UHF or UKS
-reference in vacuum or equilibrium C-PCM. Conventional HF and LDA,
+reference in vacuum or equilibrium C-PCM. HF and LDA,
 GGA, global and range-separated
 hybrid KS kernels are supported. The calculation needs integer occupations,
-real orbitals and positive excitation gaps. In vacuum one-electron HF uses
-the virtual spectrum of the core Hamiltonian and a zero induced kernel.
+real orbitals and positive excitation gaps. In vacuum a one-electron
+`HF1e`, direct UHF or RI-JK UHF reference uses the core spectrum
+and a zero induced kernel. Iterative RI-J UHF retains the residual
+fitted Coulomb minus direct exchange interaction.
 A single occupied s function with no excitations gives zero relaxation.
 Degenerate references require a different treatment.
 
@@ -53,10 +55,15 @@ Degenerate references require a different treatment.
 * [`dkh_hfc.gradients`](M6_DKH_HFC_GRAD.md) gives analytic nuclear
   derivatives of all three terms in MHz/bohr. See the same page for
   the equilibrium C-PCM reference and cavity response.
+* Use direct SCF, RI-J or RI-JK. For a fitted calculation attach
+  `density_fit(auxbasis=..., only_dfj=...)` after the scalar Hamiltonian.
+  Both orbital solve orders use exchange alone for the antisymmetric
+  response, with the same exchange kernel as the determinant. See
+  [auxiliary basis response](M6_DKH_HFC_GRAD.md#auxiliary-basis-response).
 * The model excludes two-electron SOC and two-electron picture change,
   an independent Pauli gauge term, field-dependent fπFW decoupling,
   and multireference state mixing.
-  Molecular one-centre decoupling, density fitting, applied fields,
+  Molecular one-centre decoupling, applied fields,
   other solvent models and meta-GGAs are outside this implementation. No gauge
   completeness is implied. The [Breit–Pauli response](M3_EPR_RESPONSE.md)
   is a separate model.

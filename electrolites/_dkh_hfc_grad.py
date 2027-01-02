@@ -5,7 +5,7 @@ import numpy as np
 from . import _td_grid, dkh_hfc
 from ._efg_hfc_grad import _directions
 from ._nuclear_response import _coupled, _origin
-from ._polar_response import _one_electron, _orbitals
+from ._polar_response import _bare_hf_response, _orbitals
 from ._population import host
 from ._tda_grid import _density1, _potential
 from ._tda_integrals import _eri_first, _operators
@@ -64,6 +64,21 @@ def _eri(mf, dm, odd, axes, xp):
             terms.append((alpha-hyb, omega))
     else:
         terms = [(1., 0.)]
+    operators = list(_operators(terms))
+    if getattr(mf, 'with_df', None) is None:
+        return _direct(mol, operators, dm, odd, axes, xp)
+    from ._dkh_hfc_ri import derivatives
+    if not getattr(mf, 'only_dfj', False):
+        return derivatives(mf, operators, dm, odd, axes, xp)
+    exchange = [(w, 0., k) for w, _, k in operators if k]
+    j, spin = derivatives(mf, [(0., 1., 0.)], dm, odd, axes, xp)
+    if exchange:
+        k, spin = _direct(mol, exchange, dm, odd, axes, xp)
+        j += k
+    return j, spin
+
+
+def _direct(mol, operators, dm, odd, axes, xp):
     shape = (3*mol.natm, mol.nao, mol.nao)
     j1 = xp.zeros(shape)
     k1 = xp.zeros((2, *shape))
@@ -71,7 +86,7 @@ def _eri(mf, dm, odd, axes, xp):
     if xp is not np:
         from ._tda_gpu import _skew_k, hess
     with_j = dm.sum(axis=0)
-    for omega, j, k in _operators(terms):
+    for omega, j, k in operators:
         channels = []
         if j:
             channels.append((with_j, j1, j, 0., 1))
@@ -261,7 +276,7 @@ def derivatives(mf, atoms, picture_change, magnetization, g_factors, directions,
     if not np.isfinite(factors).all():
         raise ValueError('expected finite nuclear g factors')
     zeta = [_zeta(mol, k, magnetization) for k in sites]
-    single = _one_electron(mf) and field is None
+    single = _bare_hf_response(mf)
     spaces = _orbitals(mf, xp, one_electron=single)
     source, solve = dkh_hfc._response(mf, driver, xp, conv_tol, max_cycle, spaces=spaces)
     if not len(axes) or (mol.natm == 1 and (moving or kind == 'HF')):

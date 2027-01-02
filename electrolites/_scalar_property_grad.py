@@ -366,6 +366,10 @@ def _validate(mf, helper, tol, max_cycle):
     if getattr(bare, 'with_df', None) is not None:
         from ._rij_hessian import copy_fit
         copy_fit(bare, xp)
+        if xp is not np and not getattr(bare, 'only_dfj', False):
+            # A CPU RSH conversion may carry direct_scf=True. GPU4PySCF
+            # requires the full fitted potential for the canonical check.
+            bare.direct_scf = False
     c = xp.asarray(mf.mo_coeff)
     if c.ndim == 2 and mf.mol.spin and not single:
         raise NotImplementedError('use UHF or UKS for an open shell')
