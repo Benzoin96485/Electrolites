@@ -269,9 +269,13 @@ def _somf(g, a, b, z):
 
 
 def _highest(p):
-    s = .5*(p.nelecas[0]-p.nelecas[1])
-    ss = fci.spin_op.contract_ss(np.ascontiguousarray(p.ci), p.mc.ncas, p.nelecas)
-    if s < 0. or np.linalg.norm(ss-s*(s+1)*p.ci) > 1.e-7:
+    return _highest_vector(p.ci, p.mc.ncas, p.nelecas)
+
+
+def _highest_vector(v, n, ne):
+    s = .5*(ne[0]-ne[1])
+    ss = fci.spin_op.contract_ss(np.ascontiguousarray(v), n, ne)
+    if s < 0. or np.linalg.norm(ss-s*(s+1)*v) > 1.e-7:
         raise ValueError('SOMF requires pure highest-weight roots')
     return s
 

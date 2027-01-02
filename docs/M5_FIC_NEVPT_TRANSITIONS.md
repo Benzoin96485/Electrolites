@@ -19,6 +19,10 @@ of retained amplitudes and no orbital or CI response. For derivatives
 of the energy series, use [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md)
 or the [relaxed derivative](M5_FIC_NEVPT_RELAX.md).
 
+For states sharing the same orbital partition, the
+[contracted interface](M5_FIC_NEVPT_SPIN.md) evaluates these
+operators directly from the CI vectors and external amplitudes.
+
 ## Example
 
 ```python

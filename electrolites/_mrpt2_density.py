@@ -51,30 +51,38 @@ def _check(solver, order, max_memory, roots, valid):
 
 def _frame(first, p, s):
     """Rotate all inactive, active and virtual axes to the first solution."""
-    c = first.mc.ncore
-    o = c+first.mc.ncas
+    return _align(first.mo_coeff, p.mo_coeff, p.ci, p.nelecas, first.mc.ncore,
+                  first.mc.ncas, p.nfrozen, s, same=first is p)
+
+
+def _align(common, mo, ci, ne, c, a, nfrozen, s, *, same):
+    """Map the CAS vector and excitation axes to a common spatial frame."""
+    o = c+a
     trans = {}
     for label, sl in [('c', slice(0, c)), ('a', slice(c, o)), ('v', slice(o, None))]:
-        left, right = first.mo_coeff[:, sl], p.mo_coeff[:, sl]
+        left, right = common[:, sl], mo[:, sl]
         u = left.T @ s @ right
         if (not np.allclose(left @ u, right, atol=1.e-9, rtol=0.)
                 or not np.allclose(u.T @ u, np.eye(len(u)), atol=1.e-9, rtol=0.)):
             raise ValueError('inactive, active and virtual orbital spaces must match')
-        if first is p:
+        if same:
             u = np.eye(len(u))
         trans[label] = u
-    ci = p.ci
-    if first is not p:
-        ci = fci.addons.transform_ci_for_orbital_rotation(
-            ci, first.mc.ncas, p.nelecas, trans['a'].T)
+    if not same:
+        ci = fci.addons.transform_ci_for_orbital_rotation(ci, a, ne, trans['a'].T)
     # Every reference occupies the full core twice. The only columns
     # that can create holes in the ket are its own correlated ones.
-    trans['c'] = trans['c'][:, p.nfrozen:]
+    trans['c'] = trans['c'][:, nfrozen:]
     return np.ascontiguousarray(ci), trans
 
 
 def _rotate_amplitudes(p, trans, raw, norm, *, leading=0):
-    xp = p.xp
+    _rotate_external(p.xp, trans, raw, leading=leading)
+    return raw, norm
+
+
+def _rotate_external(xp, trans, raw, *, leading=0):
+    """Transform each raw spatial pattern in place, preserving any state axes."""
     rotations = {k: xp.asarray(u) for k, u in trans.items()}
     for name, a in raw.items():
         if not a.size:
@@ -82,7 +90,6 @@ def _rotate_amplitudes(p, trans, raw, norm, *, leading=0):
         for i, (_, space) in enumerate(C._free(name, ''), start=leading):
             a = xp.moveaxis(xp.tensordot(rotations[space], a, axes=(1, i)), 0, i)
         raw[name] = a
-    return raw, norm
 
 
 def _data(dims, xp, ne, bra, ket, same, full):
