@@ -202,7 +202,12 @@ class Transition:
 def transition(bra, ket, *, max_memory=2000.):
     """Transition between normalized real FIC-CI states on one geometry."""
     (left, na), (right, nb) = _vectors((bra, ket), max_memory)
-    xp, n = bra._space.data.xp, bra.mo_coeff.shape[1]
+    return _elements(left, na, right, nb, bra._space.data.xp, bra.mo_coeff, bra._mol)
+
+
+def _elements(left, na, right, nb, xp, c, mol):
+    """One-body transition data in a shared MO frame."""
+    n = c.shape[1]
     overlap = float(xp.vdot(left, right)) if na == nb else 0.
     blocks = np.zeros((2, 2, n, n))
     for s in (0, 1):
@@ -215,8 +220,7 @@ def transition(bra, ket, *, max_memory=2000.):
             dk = _annihilated(xp, right, nb, n, t)
             blocks[s, t] = host(db @ dk.T)
     det._check_close(blocks[0, 0].trace()+blocks[1, 1].trace(), sum(na)*overlap, 'transition trace')
-    return Transition(overlap, .5*(na[0]-na[1]), .5*(nb[0]-nb[1]), blocks,
-                      bra.mo_coeff.copy(), bra._mol)
+    return Transition(overlap, .5*(na[0]-na[1]), .5*(nb[0]-nb[1]), blocks, c.copy(), mol)
 
 
 def state_interaction(results, somf_ao, *, shifts=None, max_memory=2000.):
@@ -225,19 +229,23 @@ def state_interaction(results, somf_ao, *, shifts=None, max_memory=2000.):
     Requires highest-weight states with orthogonal same-spin roots. The
     spin-free energies are e_tot plus optional independent diagonal shifts.
     """
-    from electrolites import qdpt
     from electrolites.isc.soc import SpinState
     results = tuple(results)
     vectors = _vectors(results, max_memory, interaction=True)
     first = results[0]
     c, n = first.mo_coeff, first.mo_coeff.shape[1]
-    z = real_array(np, host(somf_ao), 'AO SOMF integrals')
-    if z.shape != (3, len(c), len(c)) or np.max(abs(z+z.transpose(0, 2, 1))) > 1.e-10:
-        raise ValueError('expected three real antisymmetric AO SOMF matrices')
     states = [SpinState(.5*(na-nb), host(ci), (na, nb), n, energy=r.e_tot,
                         label=f'FIC-{r.method.upper()} {i}')
               for i, (r, (ci, (na, nb))) in enumerate(zip(results, vectors))]
+    return _interaction(states, c, first._mol, first.method, somf_ao, shifts)
+
+
+def _interaction(states, c, mol, method, somf_ao, shifts):
+    from electrolites import qdpt
+    z = real_array(np, host(somf_ao), 'AO SOMF integrals')
+    if z.shape != (3, len(c), len(c)) or np.max(abs(z+z.transpose(0, 2, 1))) > 1.e-10:
+        raise ValueError('expected three real antisymmetric AO SOMF matrices')
     result = qdpt.state_interaction(states, c.T @ z @ c, shifts=shifts)
-    result.core, result.active, result.mol = c[:, :0].copy(), c.copy(), first._mol
-    result.metadata.update(method=first.method, somf='supplied', all_electron_vectors=True)
+    result.core, result.active, result.mol = c[:, :0].copy(), c.copy(), mol
+    result.metadata.update(method=method, somf='supplied', all_electron_vectors=True)
     return result

@@ -80,6 +80,8 @@ and spin-free Hamiltonian, including any density fitting. Independent
 one-root CI calculations do not guarantee orthogonality. For example,
 the LiH DDCI3 benchmark below gives $`|\langle S_0|S_1\rangle|=0.01381`$.
 Raw matrix elements remain well defined. Direct QDPT rejects that pair.
+Use a [spin-free projection](M5_FIC_MRCI_PROJECTED.md) to solve the
+generalized eigenproblem in their span before coupling the states.
 Do not interpret raw dipoles between such states as oscillator strengths.
 
 Both paths require a common geometry, AO basis, electron count, real
