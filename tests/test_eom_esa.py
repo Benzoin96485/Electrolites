@@ -22,7 +22,7 @@ def _determinants(mc, p, s):
     assert_allclose(p['r0'], r0, atol=1.e-13)
     for key, target in [('dm_ij', g), ('dm_ji', h)]:
         for block, expect in zip(s[key], target):
-            assert_allclose(block, expect, atol=1.e-10, rtol=0., err_msg=key)
+            assert_allclose(block, expect, atol=2.e-12, rtol=0., err_msg=key)
 
 
 def _fci(s, singlet):
@@ -123,5 +123,11 @@ def test_unequal_nonhermitian():
     right, left = matrix[:5], np.linalg.inv(matrix).T[:5]
     p = dict(right=right, left=left, r0=-right @ lam)
     i, j = np.triu_indices(5, 1)
+    g, h = eom_ops._pair_densities(mc, p, 5, i, j, np)
+    _determinants(mc, p, dict(initial=i+1, final=j+1, dm_ij=g, dm_ji=h))
+    # An eigensolver may leave a small overlap between distinct roots.
+    # Keep the near-biorthogonal states, without mixing the eigenvectors.
+    p['left'] = left.copy()
+    p['left'][2] += 3.e-9*left[0]
     g, h = eom_ops._pair_densities(mc, p, 5, i, j, np)
     _determinants(mc, p, dict(initial=i+1, final=j+1, dm_ij=g, dm_ji=h))

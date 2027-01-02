@@ -41,6 +41,14 @@ def direct(nmo, nocc, t, lam, right, left, pairs=None):
     assert_allclose(bra @ ket_k, 0, atol=2e-13)
     assert_allclose(bra_k.T @ ket, 0, atol=2e-13)
 
+    if pairs is not None:
+        # Use the fluctuation operator, as in the analytical formula.
+        # The reference bra here has no Lambda de-excitations. Compute
+        # each term in Fock space, including the residual overlap.
+        ref_bra = _exp_action(-T.T, ref, no)
+        overlap = bra_k.T @ ket_k
+        assert_allclose(overlap, left @ right.T, atol=2.e-13)
+
     # [p,q] denotes q^+ p. Keep both off-diagonal blocks.
     forward, reverse = [], []
     for s in (0, 1):
@@ -55,7 +63,7 @@ def direct(nmo, nocc, t, lam, right, left, pairs=None):
                     h[:, i, j] = bra_k.T @ (op @ ket)
                 else:
                     u, v = pairs
-                    elements = bra_k.T @ (op @ ket_k)
+                    elements = bra_k.T @ (op @ ket_k) - overlap * (ref_bra @ (op @ ket))
                     g[:, i, j] = elements[u, v]
                     h[:, i, j] = elements[v, u]
         forward.append(g)
