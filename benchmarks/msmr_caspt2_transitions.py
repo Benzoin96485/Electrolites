@@ -12,10 +12,31 @@ from benchmarks.ms_caspt2_transitions import CASES, _rotation
 from benchmarks.qd_nevpt_core import _embed
 from benchmarks.qd_nevpt_transitions import _all_orders
 from electrolites import mrpt2_ref as det
+from electrolites import nevpt2_density as N
 from electrolites.mrpt2_multistate import MSCASPT2
 
 MODES = {'real': dict(shift=.2), 'imag': dict(shift=.1, imag_shift=.12),
          'diagonal': dict(coupled=False, shift=.2), 'bare': {}}
+
+
+def _direct_columns(cis, ne, dims, raw):
+    """Expand arbitrary joint excitations for small determinant controls."""
+    nc, a = dims['c'], dims['a']
+    n = sum(dims.values())
+    numbers = tuple(k+nc for k in ne)
+    sp = det.FullSpace(n, numbers)
+    z = np.array([det.embed_ci(c, nc, a, ne, n)[0] for c in cis])
+    y = np.zeros_like(z)
+    off = dict(zip('ijtuvab', [0, 0, nc, nc, nc, nc+a, nc+a]))
+    for name, v in raw.items():
+        pq, rs, axes = N.CLASSES[name]
+        for ix in np.ndindex(v.shape[2:]):
+            idx = {name: value+off[name] for name, value in zip(axes, ix)}
+            p, q, r, s = [idx[k] for k in pq+rs]
+            images = sp.apply(p, q, sp.apply(r, s, z))
+            y += np.einsum('ij,jpq->ipq', v[(slice(None), slice(None))+ix], images)
+
+    return z, y, numbers
 
 
 def _basis(refs):
@@ -58,7 +79,7 @@ def _first(refs, options):
     return cols, np.array(corr), len(ff)
 
 
-def _control(ms, opts):
+def _vectors(ms, opts):
     mc = ms.mc
     eri = native._integrals(mc)
     original = [reference(mc, dict(root=j, nfrozen=0), eri)[0] for j in range(len(mc.ci))]
@@ -82,7 +103,12 @@ def _control(ms, opts):
     if np.min(np.diff(e)) < 1.e-7:
         raise ArithmeticError('control requires isolated roots')
     v *= np.sign(np.einsum('ij,ij->j', v, ms.si))
-    return rank, h, e, y @ y.T, _all_orders(z, y, v, mc.mo_coeff, ne)
+    return rank, h, z, y, e, v, ne
+
+
+def _control(ms, opts):
+    rank, h, z, y, e, v, ne = _vectors(ms, opts)
+    return rank, h, e, y @ y.T, _all_orders(z, y, v, ms.mc.mo_coeff, ne)
 
 
 def check(name, mode, *, fitted=False):

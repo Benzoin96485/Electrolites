@@ -2,7 +2,7 @@
 
 `multistate_pt2_spin.spin_tensors` accepts Hermitian QD-NEVPT2
 (SC or FIC) or MS-CASPT2 (MS, XMS, XDW, RMS or MS-K, single
-reference contraction). One solver gives all the mixed roots of a
+reference contraction) and [joint XMS-CASPT2](M5_MSMR_PT2_SPIN.md). One solver gives all the mixed roots of a
 single spin. To couple different spins, pass one solver per spin.
 Use pure highest-weight CAS states, a common array backend and
 energy model, and common frozen, inactive, active and external
@@ -55,9 +55,10 @@ The last two return `gram`, the direct sum of the unmixed $G_A$.
 The rotation in $X_A$ and $Y_A$ is applied only once. These are
 unrelaxed operator definitions for the stored truncated states.
 The choice of amplitudes follows each solver's real, imaginary and
-IPEA settings. The [MS scalar interface](M5_MS_CASPT2_TRANSITIONS.md)
-can optionally refine amplitudes, while spin blocks use the stored
-ones. Corrected orders require `h_class='store'`. `max_memory`
+IPEA settings. Single-reference MS uses the same amplitude refinement
+as the [MS scalar interface](M5_MS_CASPT2_TRANSITIONS.md). Joint
+MS-MR uses the stored amplitudes and requires zero IPEA shift.
+Corrected orders require `h_class='store'`. `max_memory`
 estimates additional workspace in MB. The largest active strings
 have four generators. The implementation contracts the strings and
 external amplitudes without embedding the states in a full MO CI basis.

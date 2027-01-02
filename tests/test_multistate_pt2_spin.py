@@ -135,5 +135,5 @@ def test_limits():
     with pytest.raises(ValueError, match='frozen'):
         run(split)
     x.msmr = True
-    with pytest.raises(NotImplementedError, match='MS-MR'):
+    with pytest.raises(ValueError, match='MS-MR'):
         run(x)

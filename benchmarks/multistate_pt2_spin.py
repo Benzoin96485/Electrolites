@@ -158,6 +158,10 @@ def check(name, fitted, model, backend='cpu', *, probe=False, options=None):
         options = {} if model.startswith('qd-') else dict(shift=.2)
     solvers = [solve(mc, frozen, model, backend, options) for mc in refs]
     vecs = [_vectors(p, model, options) for p in solvers]
+    return _compare(mf, solvers, vecs, probe)
+
+
+def _compare(mf, solvers, vecs, probe):
     targets, roots = _targets(vecs, mf.mo_coeff)
     gram = block_diag(*(y@y.T for _, y, *_ in vecs))
     energies = np.concatenate([v[2] for v in vecs])

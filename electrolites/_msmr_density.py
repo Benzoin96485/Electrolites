@@ -78,37 +78,46 @@ def _raw(p):
             if x.size}
 
 
-def _contract(data, raw, *, linear=False):
+def _contract(data, raw, *, linear=False, other=None, operator=_density_terms):
     """Sum both source axes, including crossed amplitude products."""
     xp, dims = data.xp, data.dims
     m, n = dims['s'], sum(dims[k] for k in 'cav')
     # The reference part of target I has one source, A=I.
-    terms = {'0': xp.eye(m), **raw}
-    gram = xp.zeros((m, m))
-    dm = xp.zeros((m, m, n, n))
-    for p, q in product(terms, repeat=2):
+    bra = {'0': xp.eye(m), **raw}
+    # Spin tensors can have a different number of sources and targets
+    # on the right. Their scalar metric is computed separately.
+    if other is None:
+        ket, jroot, bsource = bra, _J, _B
+        gram = xp.zeros((m, m))
+    else:
+        ket = {'0': xp.eye(dims['r']), **other}
+        jroot, bsource = ('#J', 'r'), ('#B', 'r')
+        gram = None
+    dm = xp.zeros((m, dims[jroot[1]], n, n))
+    for p, q in product(bra, ket):
         left = [_I, _A] if p == '0' else [_I, _A]+C._free(p, 'b')
-        right = [_J, _B] if q == '0' else [_J, _B]+C._free(q, 'k')
-        args = [(left, terms[p]), (right, terms[q])]
+        right = [jroot, bsource] if q == '0' else [jroot, bsource]+C._free(q, 'k')
+        args = [(left, bra[p]), (right, ket[q])]
         if p != '0' and q != '0':
-            M.contract_terms(C._overlap_terms(p, q), [_I, _J], data, args,
-                             gram, pair=(_A, _B))
+            if gram is not None:
+                M.contract_terms(C._overlap_terms(p, q), [_I, jroot], data, args,
+                                 gram, pair=(_A, bsource))
             if linear:
                 continue
         for s, t in product('cav', repeat=2):
             if not dims[s] or not dims[t]:
                 continue
-            op = _density_terms(p, q, s, t)
+            op = operator(p, q, s, t)
             if op:
                 i, j = data.off[s], data.off[t]
                 block = dm[:, :, i:i+dims[s], j:j+dims[t]]
-                M.contract_terms(op, [_I, _J, ('x', s), ('y', t)], data, args,
-                                 block, pair=(_A, _B))
-    return host(dm), host(gram)
+                M.contract_terms(op, [_I, jroot, ('x', s), ('y', t)], data, args,
+                                 block, pair=(_A, bsource))
+    return host(dm), host(gram) if gram is not None else None
 
 
-def state_densities(ms, order, max_memory):
-    p = _check(ms, order, max_memory)
+def _moments(p, order):
+    """Unmixed scalar numerators and metric in the correlated MO frame."""
     m, nc, na = p._nstates, p._data.dims['c'], p.mc.ncas
     n = p.mo_coeff.shape[1]-p.nfrozen
     active = slice(nc, nc+na)
@@ -135,4 +144,9 @@ def state_densities(ms, order, max_memory):
         if (not np.allclose(gram, host(check), atol=2.e-9, rtol=1.e-7)
                 or not np.allclose(np.diag(gram), p.norm_ms, atol=2.e-9, rtol=1.e-7)):
             raise ArithmeticError('MS-MR overlap disagrees with the joint metric')
-    return _mix(ms, order, zero, d, gram, p.nfrozen)
+    return zero, d, gram
+
+
+def state_densities(ms, order, max_memory):
+    p = _check(ms, order, max_memory)
+    return _mix(ms, order, *_moments(p, order), p.nfrozen)

@@ -60,6 +60,9 @@ second-order wavefunction, derivatives and orbital relaxation.
   model. MS-MR densities require zero IPEA shift. The joint IPEA
   convention has no independent property check.
 
+For spin-resolved tensors and coupling different spin manifolds,
+see [joint MS-MR spin operators](M5_MSMR_PT2_SPIN.md).
+
 ## Independent checks
 
 ```sh
