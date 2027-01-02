@@ -43,7 +43,7 @@ def difference(records, order, scale, correlation_only):
 
 
 def compare(key, records, gpu=False, correlation_only=False, *, make_input=geometry,
-            solver=None, auxbasis=None):
+            solver=None, auxbasis=None, c_os=1., c_ss=1.):
     from electrolites import mp2_spatial_raman as mr
 
     from .mp2_vcd import solve
@@ -55,7 +55,8 @@ def compare(key, records, gpu=False, correlation_only=False, *, make_input=geome
     if gpu:
         mf = mf.to_gpu()
     r = mr.kernel(mf, study.Z, v, order=2, polarization=study.FIELD,
-                  frozen=frozen, auxbasis=auxbasis, correlation_only=correlation_only, bond=(0, 1))
+                  frozen=frozen, auxbasis=auxbasis, correlation_only=correlation_only, bond=(0, 1),
+                  c_os=c_os, c_ss=c_ss)
     stats = dict(key=key, gpu=gpu, correlation_only=correlation_only,
                  residual=r.first.residual)
     for degree, name in enumerate(('first', 'second'), 1):

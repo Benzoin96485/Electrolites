@@ -92,8 +92,8 @@ def _assemble(lines, vectors, k):
 
 
 def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen=0,
-           correlation_only=False, auxbasis=None, bond=None, fractional=False, axis=None, origin=None,
-           axis_derivative=None, origin_derivative=None, block_size=1024):
+           correlation_only=False, auxbasis=None, c_os=1., c_ss=1., bond=None, fractional=False,
+           axis=None, origin=None, axis_derivative=None, origin_derivative=None, block_size=1024):
     """Differentiate static MP2 electric density responses along nuclear displacements.
 
     The default computes the full first field response (Raman). Use order=2
@@ -102,6 +102,7 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
     its magnitude. Specify the observing frame as in displacement_motion.
     The detector can move independently of the incident polarization.
     Pass an explicit auxbasis or 'auto' to select the independent MP2 fit.
+    c_os and c_ss weight the opposite-spin and same-spin energies.
     """
     if isinstance(order, bool) or not isinstance(order, Integral) or order not in (1, 2):
         raise ValueError('order must be 1 or 2')
@@ -121,7 +122,7 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
         vectors = polarization[None]/amplitude
     with _origin(mol):
         ref = Cubic(mf, frozen, False, False, work_arrays=32,
-                    interactions=md._fit(mf, auxbasis, bool(len(axes))))
+                    interactions=md._fit(mf, auxbasis, bool(len(axes))), c_os=c_os, c_ss=c_ss)
         xp = ref.xp
         field = xp.asarray(vectors)
         base = xp.stack([md._field(ref, u, order, correlation_only) for u in field])

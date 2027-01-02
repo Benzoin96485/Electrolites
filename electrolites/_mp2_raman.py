@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._mp2_vcd import (
-    _bar,
     _fock,
     _jk,
     _mp2_eri,
@@ -26,10 +25,12 @@ def _comm(a, b):
 class Static(_Response):
     """Orthonormal frame C exp(K). Only rotations between subspaces are solved."""
 
-    def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None):
-        if interactions is not None and (nuclear or hessian):
-            raise NotImplementedError('independent RI fits implemented for density responses only')
-        super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions)
+    def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None,
+                 c_os=1., c_ss=1.):
+        if (nuclear or hessian) and (interactions is not None or c_os != 1. or c_ss != 1.):
+            raise NotImplementedError('independent fits and scaling support density responses only')
+        super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions,
+                         c_os=c_os, c_ss=c_ss)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
         self.full = self.d0+self.relaxed
         self.nuclear = nuclear
@@ -118,7 +119,7 @@ class Static(_Response):
         if eri is not None:
             g += eri
         t = self.amplitudes(self._pair(g), f)
-        x = SimpleNamespace(v=v, z=z, f=f, g=g, t=t, tau=_bar(t), eri=eri)
+        x = SimpleNamespace(v=v, z=z, f=f, g=g, t=t, tau=self.weight(t), eri=eri)
         self._density(x)
         x.d = x.relaxed+_comm(z, self.full)
         if self.nuclear and pair:
@@ -144,7 +145,7 @@ class Static(_Response):
         for lft, rgt in cross:
             rhs += _one_body(lft.f, rgt.t, i, a, xp)
         t = self.amplitudes(rhs, f)
-        xy = SimpleNamespace(z=z, f=f, g=g, t=t, tau=_bar(t))
+        xy = SimpleNamespace(z=z, f=f, g=g, t=t, tau=self.weight(t))
         self._density(xy, cross)
         # Transform the densities back to the original orthonormal basis.
         d = xy.relaxed+_comm(z, self.full)

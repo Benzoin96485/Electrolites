@@ -10,6 +10,8 @@ Use `auxbasis` with [charge transport and static field response](M3_MP2_DENSITY_
 or [spatial Raman and hyper-Raman response](M3_MP2_SPATIAL_RAMAN.md).
 Both the total and `correlation_only=True` options use the same reference
 orbitals and plane motion.
+For SCS, SOS or separate spin components see
+[spin-scaled responses](M3_MP2_SCALED_MOTION.md).
 
 ```python
 import numpy as np

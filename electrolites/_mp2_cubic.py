@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._mp2_raman import Static, _comm
-from ._mp2_vcd import _bar, _fock, _one_body, _rotate
+from ._mp2_vcd import _fock, _one_body, _rotate
 from ._mp2_vcd_hessian import pair_density
 from ._population import host
 
@@ -62,7 +62,7 @@ class Cubic(Static):
         for left, right in ((x, y), (y, x)):
             rhs += 3*_one_body(left.f, right.t, self.i, self.a, xp)
         t = self.amplitudes(rhs, f)
-        third = SimpleNamespace(z=z, g=g, f=f, t=t, tau=_bar(t))
+        third = SimpleNamespace(z=z, g=g, f=f, t=t, tau=self.weight(t))
         self._density(third, [(x, y), (y, x)], multiplicity=3)
         return third
 
