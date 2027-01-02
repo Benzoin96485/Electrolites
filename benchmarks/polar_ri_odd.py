@@ -39,7 +39,7 @@ def delta(mf, omega):
         return fitted.reshape((m.nao,)*4)-m.intor('int2e')
 
 
-def modes(mf):
+def modes(mf, *, odd_correction=None, operators=None):
     """Dense Casida modes in occupied-major order for both spin sectors."""
     m = mf.mol
     restricted = mf.mo_occ.ndim == 1
@@ -65,28 +65,34 @@ def modes(mf):
     blocks = [np.einsum('pa,qi->iapq', c[:, w == 0], c[:, w > 0]).reshape(-1, m.nao, m.nao)
               for c, w in zip(cf, occ)]
     transitions = np.vstack(blocks)
-    j = delta(mf, 0.)
-    even += 2*f*np.einsum('ipq,pqrs,jrs->ij', transitions, j, transitions, optimize=True)
-    if not mf.only_dfj:
-        omega, alpha, hyb = (mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=m.spin)
-                             if hasattr(mf, 'xc') else (0., 1., 1.))
-        k = hyb*j
-        if omega and alpha != hyb:
-            k += (alpha-hyb)*delta(mf, omega)
-        start = 0
-        for t in blocks:
-            idx = slice(start, start+len(t))
-            for mat, sign in [(even, 1), (odd, -1)]:
-                r = t+sign*t.transpose(0, 2, 1)
-                mat[idx, idx] -= np.einsum('ipq,prsq,jrs->ij', t, k, r, optimize=True)
-            start += len(t)
+    if getattr(mf, 'with_df', None) is not None:
+        j = delta(mf, 0.)
+        even += 2*f*np.einsum('ipq,pqrs,jrs->ij', transitions, j, transitions, optimize=True)
+        if not mf.only_dfj:
+            omega, alpha, hyb = (mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=m.spin)
+                                 if hasattr(mf, 'xc') else (0., 1., 1.))
+            k = hyb*j
+            if omega and alpha != hyb:
+                k += (alpha-hyb)*delta(mf, omega)
+            start = 0
+            for t in blocks:
+                idx = slice(start, start+len(t))
+                for mat, sign in [(even, 1), (odd, -1)]:
+                    r = t+sign*t.transpose(0, 2, 1)
+                    mat[idx, idx] -= np.einsum('ipq,prsq,jrs->ij', t, k, r, optimize=True)
+                start += len(t)
+    if odd_correction is not None:
+        odd += odd_correction
     chol = np.linalg.cholesky(odd)
     squared, v = np.linalg.eigh(chol.T @ even @ chol)
 
-    def project(name):
-        return np.einsum('xpq,ipq->xi', m.intor(name, comp=3), transitions)
-    d = project('int1e_r') @ chol @ v
-    p = np.linalg.solve(chol, project('int1e_ipovlp').T).T @ v
+    def project(matrix):
+        return np.einsum('xpq,ipq->xi', matrix, transitions)
+    if operators is None:
+        operators = m.intor('int1e_r', comp=3)
+    d = project(operators) @ chol @ v
+    momentum = project(m.intor('int1e_ipovlp', comp=3))
+    p = np.linalg.solve(chol, momentum.T).T @ v
     return squared, d, p, 2*f
 
 

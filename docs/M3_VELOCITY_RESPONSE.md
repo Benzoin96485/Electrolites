@@ -64,7 +64,73 @@ real and imaginary frequencies down to 1e−10 and a single transition at
 water/STO-3G RHF has diagonal (0.09642, 2.45679, 1.46509) against N = 10.
 Treat basis completeness, nonlocal response terms and choice of
 functional as separate issues from solver residuals. These are canonical
-momentum operators. No current-density extension of meta-GGA is implied.
+momentum operators. The default meta-GGA response uses canonical
+kinetic-energy density.
+
+## Optional meta-GGA current
+
+Use `tau="dobson"` to include the current term in a meta-GGA response.
+The default `tau="canonical"` preserves the previous equations and
+reference comparisons. Both options use the same real ground state.
+
+```python
+from pyscf import dft
+
+ks = dft.RKS(mol, xc="tpss").run(conv_tol=1e-12, conv_tol_grad=1e-8)
+v = mp.velocity_polarizability(ks, .04, tau="dobson")
+a = mp.polarizability(ks, .14j, velocity=True, tau="dobson")
+```
+
+The keyword also applies to `polar_gpu.polarizability` for the dipole
+block. It requires a meta-GGA depending on density, gradient and
+kinetic-energy density. The other reference restrictions remain.
+Conventional, RI-J and RI-JK interactions are supported.
+
+For each spin the [Dobson variable](M3_MP2_MAGNETIC_DH.md)
+$\tilde\tau=\tau-\lvert\mathbf j\rvert^2/(2\rho)$ is invariant when
+a vector potential shifts both the mechanical momentum and the current.
+The terms $\mathbf A\cdot\mathbf j+\rho A^2/2$ cancel in this
+combination. In the fixed electric AO basis only a density response is
+needed. At a real reference the odd perturbation changes the current to
+first order. A static length perturbation has no such term. A momentum
+perturbation and a dynamic length perturbation both involve the odd
+orbital block M. The implementation adds the
+[current kernel](../electrolites/_london_tau.py) to M in the static
+momentum solve and to the antisymmetric density in the dynamic solve.
+
+The [dense calculation](../benchmarks/polar_current.py) builds a
+separate current matrix from products of occupied and virtual orbitals.
+For the transition current
+$\mathbf j_{ia}=\phi_i\nabla\phi_a-\phi_a\nabla\phi_i$ its contribution
+to M for a spin channel is
+
+$$
+-\frac{f}{2}\int \frac{\partial e_{\rm xc}}{\partial\tilde\tau}
+ \frac{\mathbf j_{ia}\cdot\mathbf j_{jb}}{\rho}\,d\mathbf r .
+$$
+
+Use $f=1$ per spin or $f=2$ with the spin-summed density for a
+restricted reference. Diagonalizing the resulting Casida problem
+gives all Cartesian dipole, quadrupole and momentum tensors
+independently of the iterative response. The [tests](../tests/test_polar_current.py)
+also reoptimize complex orbitals with a momentum perturbation at
+0.001 and 0.0005 a.u. on each reference. No response equations are
+used in this second calculation.
+
+For H₂O/TPSS and NH₂/TPSSh and r²SCAN with STO-3G and an unpruned
+(20, 50) grid, the three integral treatments give nine references.
+The density fit uses `weigend`. With the four frequencies below, the
+maximum absolute tensor discrepancy from the dense mode sum is
+$1.46\times10^{-11}$ in atomic units. The static momentum discrepancy
+from complex orbitals is at most $1.23\times10^{-9}$. The largest
+change in the static momentum tensor on switching from canonical
+to Dobson is 0.08279. These comparisons verify the equations on a
+common grid and basis. They do not establish basis convergence.
+
+```sh
+python -m benchmarks.polar_current --method ri-jk --xc tpssh --spin 1
+python -m pytest -q tests/test_polar_current.py tests/test_polar_current_gpu.py
+```
 
 ## Fitted response
 
