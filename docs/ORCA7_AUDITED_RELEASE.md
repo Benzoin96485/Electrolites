@@ -103,6 +103,7 @@ and a reproduction of an experiment are separate claims.
 | Fitted VCD | [RI-J and RI-JK](M3_VCD_RESPONSE.md#fitted-scf) | Independent field and displacement derivatives, with diagnostics on one-electron references and the Coulomb-only Hessian. |
 | Gaussian solvent VCD | [Moving continua](M3_VCD_RESPONSE.md#moving-gaussian-continua) | Twelve displacement and complex-field checks for polar and axial tensors and force constants. |
 | Static dielectric Raman | [Equilibrium polarizability derivatives](M3_VIBRATIONS.md#equilibrium-dielectric-checks) | Twelve independent displacements with three dielectric models and exact or fitted SCF. |
+| Raman with direct exchange and moving grids | [RI-J](M3_VIBRATIONS.md#ri-j-checks) and [KS quadrature motion](M3_VIBRATIONS.md#ks-quadrature-motion) | Fixed and moving quadratures, HF1e and auxiliary metric controls distinguish exchange and grid derivatives. |
 | Scalar ECP VCD | [Valence VCD](M3_VCD_ECP.md), two paths for nonlocal operators and independent complex overlaps | Five native molecules, 29 matched signs. The absolute scale difference is retained. |
 | Correlated vibrational spectra | [MP2 vibrational spectra](M3_MP2_VCD.md), determinant overlaps, 24 peroxide lines and 16 ORCA controls | Closed-shell, conventional in-core MP2. See the London option below. |
 | RI-MP2 VCD | [Common origin and London](M3_MP2_RI_VCD.md), 24 determinant checks and 17 ORCA controls | Closed-shell. Native MP2 frequency and dipole derivatives are available for comparison. Native MP2 VCD was rejected in the tested release. |
