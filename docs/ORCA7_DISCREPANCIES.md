@@ -5652,3 +5652,8 @@ This error was ours. The GPU code for CCSD(T), EOM-CCSD and the DLPNO back-trans
 reaction field from the Fock matrix of a solvated GPU reference. Orbital energies of water were wrong by 29 mEh, and
 (T) by 0.8 µEh. `ccsd_t._fock_mo` now includes the field. Recompute solvated GPU results of these methods
 from earlier versions. `cc_pcm`, `steom_pcm` and `dlpno_pcm` were not affected.
+
+## Gas-phase gradient of a solvated DLPNO solver
+
+This error was ours. The gas-phase DLPNO gradient accepted a solver from `dlpno_pcm` and omitted the solvent
+response, 0.021 Eh/bohr for H₂O. It now raises an error and refers to `dlpno_pcm_grad`.

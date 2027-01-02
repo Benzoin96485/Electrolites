@@ -333,6 +333,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Parametrized CCSD, Brueckner and optimized doubles](docs/M5_PCCSD.md) | `pccsd.kernel` [E] | pCCSD, BCCD, BCCD(T), OOCCD and [OOCCD(T)](docs/M5_COUPLED_PAIR.md) energies with RHF or UHF, exact or fitted integrals |
 | [Coupled-pair shifts](docs/M5_CC_FAMILY.md) | `cc_family.kernel` [E] | ACPF/2, NACPF, NCEPA/1–3, [CPF/1 and NCPF/1–3](docs/M5_COUPLED_PAIR.md) energies for RHF and UHF. CPF/2 and /3 for RHF |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
+| [CC3 response](docs/M3_CC3_RESPONSE.md) | `cc3_response.CC3` [E] | RHF and UHF excitation energies, transition strengths, dynamic polarizabilities and C₆ with fixed orbitals, CPU and CUDA |
 | [CC2, CC3, CCSDT-1 through -4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
 | CCSD on the device, and the (T) correction | `patch_all()` (`fastccsd`), `enable('ccsd_t')` [G+E] | (T) is 7–8x faster, and the whole CCSD(T) is 9–19x faster |
@@ -624,6 +625,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies, gradients and [analytic Hessians](docs/M3_PRESSURE_HESSIAN.md) on CPU and GPU. Retain negative amplitudes by default or set `suppress_negative=True` |
 | [Canonical CCSD in PCM and SMD](docs/M3_CC_PCM.md) | `cc_pcm.CCSD` [E] | RHF or UHF, PTE through PTED, densities, relaxed dipoles and analytic gradients |
 | [DLPNO-CCSD(T) in PCM and SMD](docs/M5_DLPNO_PCM.md) | `dlpno_pcm.kernel` [E] | RHF, ROHF or UHF/QRO, PTE, PTE(S) and PTES, energies only |
+| [DLPNO-CCSD(T) derivatives in solution](docs/M5_DLPNO_PCM_GRAD.md) | `dlpno_pcm_grad` [E] | Closed-shell relaxed densities, dipoles and nuclear gradients in C-PCM and SMD, PTE, PTE(S) and PTES, CPU and GPU |
 | [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
