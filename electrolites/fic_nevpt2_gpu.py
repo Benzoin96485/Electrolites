@@ -58,16 +58,40 @@ class FICNEVPT2(C.CASPT2):
     eigenvalue threshold (raw metric) of the SC projection.  After
     ``kernel``: e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc,
     e_class_sc.
+
+    core_orbitals='fixed' freezes the first nfrozen input orbitals.
+    With 'state', select the lowest nfrozen eigenvectors of this root's
+    entire inactive Fock block. frozen_gap reports the boundary gap in
+    Eh or None if no selection was needed. Requires a full CAS vector.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
-                 auxbasis=None, *, backend='gpu'):
+                 auxbasis=None, *, backend='gpu', core_orbitals='fixed'):
         C.CASPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
         self.backend = backend
+        self.core_orbitals = core_orbitals
+        self.frozen_gap = None
         self.coupled = False
         self.sc_thresh = 1e-10
         self.e_corr_sc = None
         self.e_class_sc = None
+
+    def _transition_settings(self):
+        return super()._transition_settings() + (self.core_orbitals,)
+
+    def canonicalize(self, mo, ci):
+        """Keep the input frozen subspace or select it before freezing."""
+        self.frozen_gap = None
+        first = self.nfrozen
+        if self.core_orbitals == 'state':
+            if type(self) is not FICNEVPT2 or self.fock_dm_ao is not None:
+                raise ValueError("core_orbitals='state' requires full CAS vectors "
+                                 "and the state-specific Fock density")
+            if 0 < first < self.mc.ncore:
+                first = 0
+        elif self.core_orbitals != 'fixed':
+            raise ValueError("core_orbitals must be 'fixed' or 'state'")
+        return self._canonicalize(mo, ci, first)
 
     def _strings(self, ci, n, nelec):
         h, g, _ = self._active_hamiltonian(ci)

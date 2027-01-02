@@ -875,14 +875,27 @@ class QDNEVPT2(_MultiState):
     Pass backend='cpu' for small active spaces. After kernel(), heff_bloch
     is the nonsymmetric Bloch matrix. Use bloch() to obtain both sets of
     eigenvectors separately from the default Hermitian solution.
+
+    core_orbitals='state' selects the frozen orbitals separately for each
+    column, before the perturbative solve. The default 'fixed' uses the
+    first nfrozen input orbitals throughout.
     """
     _single_state = N.FICNEVPT2
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
-                 **options):
-        _MultiState.__init__(self, mc, states, nfrozen, **options)
+                 *, core_orbitals='fixed', **options):
+        _MultiState.__init__(self, mc, states, nfrozen,
+                             core_orbitals=core_orbitals, **options)
         self.contraction = contraction
         self.heff_bloch = None
+
+    @property
+    def core_orbitals(self):
+        return self.options['core_orbitals']
+
+    @core_orbitals.setter
+    def core_orbitals(self, value):
+        self.options['core_orbitals'] = value
 
     def bloch(self, *, max_condition=1.e8):
         """Return the non-Hermitian spectrum of Angeli et al. (2004), Eq. 18.
@@ -898,6 +911,8 @@ class QDNEVPT2(_MultiState):
     def kernel(self):
         self.converged = False
         self.heff_bloch = None
+        if self.core_orbitals == 'state' and self.options.get('fock_dm_ao') is not None:
+            raise ValueError("core_orbitals='state' requires the state-specific Fock density")
         log = logger.new_logger(self)
         roots, cis, e_cas = self._references()
         m = len(roots)
@@ -908,6 +923,10 @@ class QDNEVPT2(_MultiState):
         xp = pts[0].xp
         self.pts = pts
         b = np.zeros((m, m))
+        # Column j lives entirely in the ket's frame. Every CAS bra
+        # doubly occupies the full inactive space, so any orthogonal
+        # change of inactive axes contributes det(U)**2 = 1. No first-
+        # order/first-order overlap enters this effective Hamiltonian.
         for j, pt in enumerate(pts):
             if sc:
                 # -N_e / sum_k D_k v_k^2 per external index set

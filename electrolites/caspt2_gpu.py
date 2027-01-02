@@ -1349,6 +1349,10 @@ class CASPT2(lib.StreamObject):
         rotation (kept as ``_uact``: new active orbitals = old @ _uact).
         Returns (mo, ci, f, h): f the Fock matrix, h the frozen-core
         dressed one-electron integrals (MO basis)."""
+        return self._canonicalize(mo, ci, self.nfrozen)
+
+    def _canonicalize(self, mo, ci, core_start):
+        """Diagonalize the indicated blocks before rebuilding frozen-core h."""
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
@@ -1356,9 +1360,16 @@ class CASPT2(lib.StreamObject):
         mo = mo.copy()
         m_ao = None
         self._uact = np.eye(ncas)
-        for a, b in ((nf, ncore), (ncore, nocc), (nocc, mo.shape[1])):
+        for a, b in ((core_start, ncore), (ncore, nocc), (nocc, mo.shape[1])):
             if b > a and (a != ncore or b != nocc or self.canonical_active):
                 e, u = np.linalg.eigh(f[a:b, a:b])
+                if a < nf:
+                    # A state-specific frozen projector must never split
+                    # a cluster which could be rotated by _orient below.
+                    self.frozen_gap = float(e[nf-a] - e[nf-a-1])
+                    if self.frozen_gap <= 1e-5:
+                        raise ValueError('frozen boundary needs an inactive Fock '
+                                         'gap above 1e-5 Eh for state selection')
                 if np.any(np.diff(e) < 1e-5):
                     # degenerate orbitals in a fixed orientation: the
                     # IPEA shift and SC-NEVPT2 depend on it (N2's delta

@@ -29,7 +29,7 @@ def _model(pt, sc):
     if type(pt) is C.CASPT2:
         return (pt.coupled, pt.shift, pt.imag_shift, pt.ipea, pt.ipea_basis,
                 pt.ipea_density, pt.canonical_active, pt._lindep())
-    return pt.sc_thresh if sc else pt._lindep()
+    return pt.core_orbitals, pt.sc_thresh if sc else pt._lindep()
 
 
 def _validate(pt, first, sc):

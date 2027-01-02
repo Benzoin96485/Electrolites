@@ -185,4 +185,7 @@ diagonalizing the full inactive Fock block for each root and then
 freezing its lowest orbital reduces all eight single-state discrepancies
 to at most 1.01e−10 Eh. This identifies a frozen-space convention
 that reproduces those diagonals. It gives no evidence of a defect in
-the native eigensolver.
+the native eigensolver. The optional
+[state-specific frozen selection](M5_QD_NEVPT_CORE.md) now applies
+that choice to every column, with separate checks of the two QD
+spectra and all-electron transition elements.

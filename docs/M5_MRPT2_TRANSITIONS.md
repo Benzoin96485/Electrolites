@@ -23,6 +23,8 @@ unrelaxed density](M4_NEVPT2_DENSITY.md). These matrix elements omit
 orbital and reference response. For CASPT2-K see its
 [separate interface](M5_CASPT2K_TRANSITIONS.md). For global root
 indices and solver blocks see [mixed-spin roots](M5_MRPT2_SPIN_ROOTS.md).
+For NEVPT2, [state-specific frozen orbitals](M5_QD_NEVPT_CORE.md)
+are supported in raw transitions. SOC still needs a common frozen space.
 
 ## Example
 
