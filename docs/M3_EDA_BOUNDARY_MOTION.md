@@ -83,6 +83,7 @@ are included. No resolved crossing raises an error. Absolute slopes
 at or below `slope_min` also raise. Increase sampling to separate nearby
 roots. Derivatives assume continuous SCF states and simple roots.
 The kernel inherits the all-electron point-nucleus SCF restrictions
-of `displacement_motion.kernel` and requires a vacuum EDA. Pair-resolved
-NOCV derivatives, double hybrids and ECPs are outside this scope.
+of `displacement_motion.kernel` and requires a vacuum EDA. For [paired NOCV subspaces](M3_EDA_SUBSPACE_MOTION.md), set
+`max_groups=None` or request a positive number of groups per channel.
+Double hybrids and ECPs are outside this scope.
 The numerical checks above use CPU calculations.

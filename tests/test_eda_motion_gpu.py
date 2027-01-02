@@ -31,10 +31,16 @@ def test_device(label, xc, counterpoise):
         modes = cp.asarray(v) if gpu else v
         s = eda_motion.response(mf, r, modes)
         f = s.project([.1, .3, .8, .95], bond=(0, 1), fractional=True, channel='spin')
-        g = eda_boundary_motion.kernel(mf, r, (0, 1), modes)
+        g = eda_boundary_motion.kernel(mf, r, (0, 1), modes, max_groups=2)
         return f, g
 
     host, device = run(False), run(True)
+    for a, b in zip(host[1].groups, device[1].groups, strict=True):
+        assert (a.channel, a.indices) == (b.channel, b.indices)
+        np.testing.assert_allclose(a.weight_derivative, b.weight_derivative,
+                                   rtol=0., atol=2.e-6 if xc else 2.e-7)
+        np.testing.assert_allclose(a.profile.derivative.charge, b.profile.derivative.charge,
+                                   rtol=0., atol=2.e-6 if xc else 2.e-7)
     for x, y in zip(host, device, strict=True):
         for stage in (('total', 'pauli', 'orbital') if hasattr(x, 'total')
                       else ('deformation', 'pauli', 'orbital')):
