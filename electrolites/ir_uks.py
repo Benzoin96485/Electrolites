@@ -20,9 +20,11 @@ from functools import reduce
 import numpy as np
 import cupy as cp
 
-from pyscf.data import elements, nist
+from pyscf.data import nist
 from pyscf.hessian import thermo
 from scipy.constants import physical_constants
+
+from ._nuclear_mass import atom_mass_list
 
 LINDEP_THRESHOLD = 1e-7
 
@@ -32,8 +34,7 @@ def _modes(mol, hessian):
     unit2cm = ((hartree_kj * nist.AVOGADRO) ** .5 / (nist.BOHR * 1e-10)
                / (2 * np.pi * nist.LIGHT_SPEED_SI) * 1e-2)
     natm = mol.natm
-    charges = mol.atom_charges()
-    mass = np.array([elements.MASSES[charges[i]] for i in range(natm)])
+    mass = atom_mass_list(mol)
     hm = np.asarray(hessian) / np.sqrt(mass)[:, None, None, None] \
         / np.sqrt(mass)[None, :, None, None]
     TR = thermo._get_TR(mass, mol.atom_coords())

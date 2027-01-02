@@ -210,7 +210,22 @@ def _perturbations(driver, mf, exchange, xp, native, moving):
             raise NotImplementedError('GPU backend lacks grid response')
         driver.grid_response = True
     if (xp is not np and kind == 'MGGA' and mf.mo_occ.ndim == 1 and not moving):
-        from ._mgga_h1 import make_h1
+        from ._mgga_h1 import fixed_grid, make_h1
+        if len(mf.mol._ecpbas):
+            # fixed_grid builds the core directly, bypassing the Hessian
+            # mixin. Keep the contracted scalar derivative in this branch.
+            from pyscf import lib
+            from gpu4pyscf.grad.rhf import get_grad_hcore
+            from ._scalar_ecp import _without_ecp, ecp_derivative_generator
+            bare = lib.view(mf, type(mf))
+            bare.mol = _without_ecp(mf.mol)
+            h1 = get_grad_hcore(bare.Gradients())
+            ecp = ecp_derivative_generator(mf.mol)
+            c = mf.mo_coeff
+            o = c[:, mf.mo_occ > 0]
+            for i in range(mf.mol.natm):
+                h1[i] += c.T @ xp.asarray(ecp(i)) @ o
+            return fixed_grid(mf, exchange, h1=h1), None
         return make_h1(driver, mf, exchange), None
     h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
     if not moving or xp is not np:
@@ -271,17 +286,57 @@ def nuclear_hessian(mf):
     return _compute(mf, True, 1.e-10, 80, 'dobson', True, None, task='hessian')[1]
 
 
+def _pair_virtuals(obj, kind, xp, pcm):
+    """Align the virtual Fock block with the kernel of a two-electron RKS state.
+
+    One real occupied spatial orbital has tau=tau_W. At this boundary
+    (e.g., TPSS correlation) the virtual block can change between the
+    last SCF build and the density used for response, even at negligible
+    occupied gradients. Keep the occupied state exactly. Work only on
+    the private driver, with the solved reaction potential held fixed.
+    """
+    if kind != 'MGGA' or obj.mo_occ.ndim != 1 or obj.mol.nelectron != 2:
+        return None
+    virtual = obj.mo_occ == 0
+    if not bool(virtual.any()):
+        return None
+    c, e = obj.mo_coeff, obj.mo_energy
+    v, ev = c[:, virtual], e[virtual]
+    eo = e[~virtual][0]
+    if not bool(xp.all(xp.isfinite(ev) & (ev > eo))):
+        raise ValueError('positive finite orbital gaps required for orbital response')
+    f = obj.get_fock(dm=obj.make_rdm1())
+    if pcm is not None:
+        f = f+xp.asarray(pcm[0].with_solvent.v)
+    fv = v.T @ f @ v
+    fv = (fv+fv.T)*.5
+    delta = float(abs(fv-xp.diag(ev)).max())
+    if not np.isfinite(delta):
+        raise ValueError('nonfinite virtual Fock matrix')
+    if delta > 1.e-10:
+        # No divisions by virtual-virtual gaps, including exact degeneracies.
+        levels, rotation = xp.linalg.eigh(fv)
+        if not bool(xp.all(xp.isfinite(levels) & (levels > eo))):
+            raise ValueError('positive finite orbital gaps required for orbital response')
+        obj.mo_coeff, obj.mo_energy = c.copy(), e.copy()
+        obj.mo_coeff[:, virtual] = v @ rotation
+        obj.mo_energy[virtual] = levels
+    return delta
+
+
 def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
     from .magnetizability import _reference, _solvent_reference
 
     bare, pcm = _solvent_reference(mf)
     vcd = task == 'vcd'
-    if ecp_path is None and len(bare.mol._ecpbas):
-        if not vcd:
+    ecp = bool(len(bare.mol._ecpbas))
+    if ecp:
+        if vcd and ecp_path is None:
+            raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
+        if task == 'hessian':
             raise NotImplementedError('requires an all-electron reference')
-        raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
     xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path,
-                              allow_df=ecp_path is None)
+                              allow_df=not ecp, scalar_ecp=ecp and not vcd)
     if tau not in ('dobson', 'ms', 'gi'):
         raise ValueError('tau must be dobson, ms or gi')
     if tau != 'dobson' and exchange[-1] != 'MGGA':
@@ -297,13 +352,14 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
     if fitted:
         from ._rij_hessian import copy_fit
         copy_fit(obj, xp)
+    _pair_virtuals(obj, exchange[-1], xp, pcm)
     # Also route pure UKS J-only Hessians around PySCF's UHF
     # with_k=False path, which accesses unallocated exchange arrays.
     pure_uks = xp is np and native and obj.mo_occ.ndim == 2 and not any(exchange[1:3])
     rij = fitted and (getattr(obj, 'only_dfj', False) or pure_uks)
     core = core_only(obj)
     direct = obj.undo_df() if fitted and (rij or core) else obj
-    driver = direct.Hessian() if ecp_path is None else _ecp_driver(obj, xp)
+    driver = _ecp_driver(obj, xp) if ecp else direct.Hessian()
     with _origin(obj.mol):
         if core:
             if xp is not np:

@@ -26,14 +26,17 @@ AU2KHZ = nist.HARTREE2J/nist.PLANCK*1e-3
 PROTON_MASS = nist.PROTON_MASS/nist.E_MASS
 
 
-def _reference(mf, tol, max_cycle, *, ecp_path=None, allow_df=False):
+def _reference(mf, tol, max_cycle, *, ecp_path=None, allow_df=False, scalar_ecp=False):
     """Validate the reference. Return the array module and (omega, alpha, hyb, XC type)."""
     from .multipole import _reference as check
 
     if ecp_path is not None:
         from . import _magnetic_ecp
         _magnetic_ecp.check(mf.mol, ecp_path)
-    xp = check(mf, tol, max_cycle, allow_ecp=ecp_path is not None)
+    elif scalar_ecp:
+        from . import _magnetic_ecp
+        _magnetic_ecp.check_scalar(mf.mol)
+    xp = check(mf, tol, max_cycle, allow_ecp=ecp_path is not None or scalar_ecp)
     if hasattr(mf, 'field_components'):
         raise NotImplementedError('requires an unperturbed reference')
     if getattr(mf, 'with_df', None) is not None and not allow_df:

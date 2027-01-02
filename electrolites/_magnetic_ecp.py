@@ -16,6 +16,11 @@ def check(mol, path):
         raise ValueError("ecp_path must be 'center' or 'straight'")
     if not len(mol._ecpbas):
         raise ValueError('ecp_path requires a scalar molecular ECP')
+    check_scalar(mol)
+
+
+def check_scalar(mol):
+    """Limits shared with nuclear derivatives of the scalar potential."""
     if mol.has_ecp_soc():
         raise NotImplementedError('spin-orbit ECP channels require a spinor treatment')
     if mol._bas[:, gto.ANG_OF].max() > 4 or mol._ecpbas[:, gto.ANG_OF].max() > 5:

@@ -48,8 +48,13 @@ def make_h1(driver, mf, exchange=None):
     return fixed_grid(mf, exchange)
 
 
-def fixed_grid(mf, exchange=None):
-    """Form H1 directly, independent of any temporary driver overrides."""
+def fixed_grid(mf, exchange=None, *, h1=None):
+    """Add fixed-grid XC and JK terms to the core derivative in MO pairs.
+
+    Supplying the core block allows a different scalar ECP derivative
+    without changing the grid optimizer's reference molecule. The supplied
+    buffer is updated in place.
+    """
     from gpu4pyscf.grad.rhf import get_grad_hcore
 
     if mf.do_nlc() or getattr(mf, 'only_dfj', False):
@@ -61,7 +66,8 @@ def fixed_grid(mf, exchange=None):
     if exchange is None:
         exchange = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
     omega, alpha, hyb = exchange[:3]
-    h1 = get_grad_hcore(mf.Gradients())
+    if h1 is None:
+        h1 = get_grad_hcore(mf.Gradients())
     _xc(mf, d, o, h1, array_module(c))
     fit = getattr(mf, 'with_df', None)
     if fit is None:
