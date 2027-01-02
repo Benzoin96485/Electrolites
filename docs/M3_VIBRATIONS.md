@@ -38,12 +38,14 @@ solute. There is no optical local-field factor. This route excludes ECPs,
 X2C, nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
 [ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 The existing GPU `raman_uks.eval_raman_intensity` entry point delegates
-solvent cases to this driver and keeps its vacuum algorithm.
+solvent cases to this driver. In vacuum it keeps its 13-gradient stencil.
+RI-J uses the same field solver and nuclear response as `vibrations.raman`.
 
 - `raman(mf, hessian=h, mass=m)` reuses a Cartesian Hessian. Omit `hessian`
-  to compute the Hessian at the reference geometry. For COSMO, IEF-PCM
-  and SS(V)PE this uses the [VCD nuclear response](M3_VCD.md) including
-  the moving cavity and DFT grid. No magnetic perturbations are solved.
+  to compute the Hessian at the reference geometry. For RI-J, one-electron
+  UHF, COSMO, IEF-PCM and SS(V)PE this uses the
+  [VCD nuclear response](M3_VCD.md) including the moving cavity and DFT
+  grid. No magnetic perturbations are solved.
 - `raman_derivative(mf)` returns only the Cartesian polarizability derivative
   in bohr², ordered by atom, displacement axis and two field axes.
   `raman_modes(mol, h, derivative, mass=m)` can reuse it after isotope changes.
@@ -79,6 +81,18 @@ SS(V)PE the variational AO potential instead contracts with
 (q + Rᵀ K⁻ᵀ v)/2. The initial response uses the same symmetric operator
 on a perturbed surface potential. The driver checks the original charges,
 energy, potential and dielectric against the converged reference.
+
+With RI-J (`density_fit(..., only_dfj=True)`), the energy, gradients and
+Hessian all use fitted J including the auxiliary response and direct K,
+including long-range exchange. On GPU enable `fastdfj` for SCF. For an
+internally computed moving-grid GPU Hessian, set `small_rho_cutoff = 0.`
+before SCF. A supplied Hessian is taken as given.
+
+For one-electron CPU UHF, PySCF's `HF1e` solver diagonalizes the bare core
+even if wrapped in density fitting. Its field derivatives therefore drop
+the fit entirely. Use an iterative `pyscf.scf.uhf.UHF(mol)` for solvent
+SCF or for the one-electron RI-J functional with direct K. These two
+one-electron solvers need not give the same result.
 
 For each projected tensor T in Å²/√amu define a = tr(T)/3 and
 γ² = 3‖T − aI‖²/2. The [ORCA 7 Raman conventions](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
@@ -161,6 +175,33 @@ at step 0.003 from 1.85 × 10⁻⁶ to 9.34 × 10⁻⁸ bohr².
 and supplied Hessian routes. `tests/test_raman_pcm_gpu.py` compares
 derivatives, mode frequencies and activities on the CPU and A100 with
 the 13-gradient stencil.
+
+## RI-J checks
+
+Run `python -m benchmarks.raman_rij --diagnostic`. At four displaced
+geometries the benchmark recomputes the SCF, field response and analytic
+gradient independently. On H₂O, NH₂ and H₃²⁺ the largest differences were
+1.59 × 10⁻⁶ bohr² for the Raman derivative and 2.74 × 10⁻¹⁰ hartree/bohr²
+for H times the displacement direction. Across the four HF water and
+amidogen cases in vacuum and C-PCM, the raw PySCF 2.13.0 fitted Hessian
+was off by 5.14 × 10⁻⁵ to 9.11 × 10⁻⁵ hartree/bohr². It uses fitted
+exchange also for RI-J.
+
+The KS comparison separates two effects. The displaced calculation either
+moves the DFT quadrature with its atoms, or holds all nodes and weights
+fixed. The latter control uses a shorter displacement of 0.000125 bohr
+to resolve near-nucleus variations. On H₂O/PBE0 the largest projected
+motion term is 0.2163 hartree/bohr² on the deliberately coarse 25 × 74
+grid, falling to 1.24 × 10⁻⁴ on 75 × 302 (`--case pbe0 --dense`).
+Against the fixed-grid reference, PySCF's raw errors remain 1.32 × 10⁻⁵
+and 1.31 × 10⁻⁵, respectively. Both the moving- and fixed-grid analytic
+responses match their corresponding displaced gradients within 10⁻⁸.
+
+For H₃²⁺ with `HF1e` and RI-J, run `--case core --step .002`. The
+independent polarizability is a sum over eigenstates of the bare core.
+Previously mixing the iterative RI-J Fock into the field calculation
+gave a projected error of 2.23 × 10⁻⁴ bohr². Keeping the bare Hamiltonian
+reduces it to 1.58 × 10⁻⁹ bohr².
 
 ## ORCA 7.0.0 checks
 
