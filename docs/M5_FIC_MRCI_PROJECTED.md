@@ -35,6 +35,10 @@ so = model.state_interaction(z)
 print(so.energies)
 ```
 
+For a common orbital partition, [the contracted solver](M5_FIC_MRCI_SPIN_PROJECTED.md)
+evaluates the same projection using the CAS vectors and external
+amplitudes directly.
+
 ## What is varied
 
 Each input $`\Psi_i`$ is one independently normalized wavefunction.
