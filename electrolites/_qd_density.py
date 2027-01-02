@@ -110,7 +110,8 @@ def _rotate(d, u):
 
 def _mix(qd, order, zero, d, gram, nf):
     """Rotate orthonormal states, keeping the first-order Gram matrix separate."""
-    first, m = qd.pts[0], len(qd.pts)
+    # MS-MR has one joint amplitude solve for all mixed states.
+    first, m = qd.pts[0], len(qd.e_tot)
     c = first.mo_coeff
     n = c.shape[1]
     if order == 'reference':

@@ -125,7 +125,7 @@ def test_solver_boundaries():
     with pytest.raises(ValueError, match='model'):
         m.state_densities()
     m.msmr = True
-    with pytest.raises(NotImplementedError, match='MS-MR'):
+    with pytest.raises(ValueError, match='MS-MR'):
         m.state_densities()
 
 

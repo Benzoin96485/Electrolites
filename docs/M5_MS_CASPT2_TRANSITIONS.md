@@ -69,8 +69,9 @@ For reference order the H class may be streamed. Other orders need
 stored amplitudes, and `'expanded'` and `'full'` use ordered strings
 with up to four active generators. The additional workspace estimate
 `max_memory` is in MB. Contractions follow the solver backend with
-active strings generated on the host. The shared MS-MR contraction
-is outside this single-reference interface.
+active strings generated on the host. For the joint XMS contraction
+see [MS-MR transitions](M5_MSMR_CASPT2_TRANSITIONS.md), which have
+different storage and accuracy requirements.
 
 ## Validation
 
