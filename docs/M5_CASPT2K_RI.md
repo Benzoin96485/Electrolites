@@ -3,8 +3,9 @@
 The [CASPT2-K response](M5_CASPT2K_ORBITALS.md) accepts one Coulomb
 density fit for the reference and the post-CAS calculation. It
 differentiates the raw three-centre integrals, the Coulomb metric
-and the selected metric projector. RHF and single-state CASSCF
-orbital response use the same fitted integrals as the CI solve.
+and the selected metric projector. RHF, single-state and
+[state-averaged CASSCF](M5_CASPT2K_STATE_AVERAGE.md) orbital
+response use the same fitted integrals as the CI solve.
 
 ## Usage
 
@@ -36,7 +37,8 @@ print(total['total'])              # gradient in hartree/bohr
 ```
 
 The reference fit is detected automatically. Use `'casscf'` for one
-stationary CASSCF state. The default `'casci'` follows only the
+stationary CASSCF state and `'sa-casscf'` for one target root on
+stationary fixed-weight shared orbitals. The default `'casci'` follows only the
 selected CI vector at fixed orbital subspaces. This gives `dB` and
 `dV` for static integral perturbations. Nuclear motion also needs
 the orbital response. The [one-body and effective four-index

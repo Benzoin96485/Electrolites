@@ -1179,6 +1179,11 @@ class CASPT2(lib.StreamObject):
             raise ValueError("backend must be 'cpu' or 'gpu'")
         return cp if self.backend == 'gpu' else np
 
+    @property
+    def nelecas(self):
+        """Active alpha and beta counts for this root."""
+        return self.mc.nelecas
+
     # ---------------------------------------------------- setup
     def _reference(self, mo_coeff=None, ci=None):
         mc = self.mc
@@ -1198,7 +1203,7 @@ class CASPT2(lib.StreamObject):
                 raise ValueError('expected an energy for each root')
             e_ref = energies[self.root]
         mo, ci = np.asarray(host(mo)), np.asarray(host(ci))
-        shape = tuple(comb(mc.ncas, n) for n in mc.nelecas)
+        shape = tuple(comb(mc.ncas, n) for n in self.nelecas)
         if (mo.ndim != 2 or mo.shape[0] != self.mol.nao_nr() or mo.shape[1] < mc.ncore + mc.ncas
                 or np.iscomplexobj(mo) or not np.isfinite(mo).all()):
             raise ValueError('finite real spin-restricted orbitals are needed')
@@ -1210,7 +1215,7 @@ class CASPT2(lib.StreamObject):
     def transition_strings(self, ci_ket):
         """<ci| E..E |ket> (function ``transition_strings``) after ``kernel``;
         ``ci_ket`` in the active orbitals of the reference."""
-        n, nelec = self.mc.ncas, self.mc.nelecas
+        n, nelec = self.mc.ncas, self.nelecas
         ket = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec, self._uact)
         fn = host_transition_strings if self.xp is np else transition_strings
         return fn(self.ci, ket, n, nelec)
@@ -1220,7 +1225,7 @@ class CASPT2(lib.StreamObject):
         operator."""
         mc = self.mc
         if self.fock_dm_ao is None:
-            return fci.direct_spin1.make_rdm1(ci, mc.ncas, mc.nelecas)
+            return fci.direct_spin1.make_rdm1(ci, mc.ncas, self.nelecas)
         ca = mo[:, mc.ncore:mc.ncore + mc.ncas]
         sc = self.mol.intor_symmetric('int1e_ovlp') @ ca
         return sc.T @ self.fock_dm_ao @ sc
@@ -1328,7 +1333,7 @@ class CASPT2(lib.StreamObject):
                 mo[:, a:b] = mo[:, a:b] @ u
                 if a == ncore:
                     ci = fci.addons.transform_ci_for_orbital_rotation(
-                        ci, ncas, mc.nelecas, u)
+                        ci, ncas, self.nelecas, u)
                     self._uact = u
         f, h = self._fock(mo, ci)
         return mo, ci, f, h
@@ -1367,11 +1372,11 @@ class CASPT2(lib.StreamObject):
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
-        nelec = mc.nelecas
         if (not isinstance(nf, (int, np.integer)) or isinstance(nf, bool)
                 or not 0 <= nf <= ncore):
             raise ValueError('nfrozen must lie between zero and ncore')
         mo, ci, e_ref = self._reference(mo_coeff, ci)
+        nelec = self.nelecas
         self._block_cache = {}
         if self.spin_project:
             ci, removed = spin_project(ci, ncas, nelec)

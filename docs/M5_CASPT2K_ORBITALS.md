@@ -11,6 +11,7 @@ perturbation.
 | `'casci'` (default) | Selected CI vector at fixed input orbitals | No |
 | `'rhf'` | Selected CI vector and the canonical closed-shell RHF subspaces | Yes |
 | `'casscf'` | CI vector and orbitals of one stationary CASSCF state | Yes |
+| `'sa-casscf'` | Individual CI vectors and [shared orbitals with fixed state weights](M5_CASPT2K_STATE_AVERAGE.md) | Yes |
 
 The implementation differentiates the [Kollmar et al. energy
 equations](https://doi.org/10.1063/5.0010019) with the
@@ -224,8 +225,8 @@ python -m benchmarks.caspt2k_orbitals --gpu
   of fit groups need separate treatment.
 - Orbital response requires a complete real MO basis. RHF must be
   closed-shell and canonical with separated selected spaces. CASSCF
-  must be unconstrained, single-state and stationary with a canonical
-  inactive split when partially frozen. `gap_tol` also guards the
+  must be unconstrained and stationary for the chosen objective
+  with a canonical inactive split when partially frozen. `gap_tol` also guards the
   orbital equations and selection boundaries.
 - Nuclear gradients use the field-free, point-nucleus all-electron
   Coulomb Hamiltonian in vacuum. They require the original reference
