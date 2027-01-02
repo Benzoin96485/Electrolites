@@ -154,15 +154,17 @@ def _matrices(mol, source):
     return overlap, pair
 
 
-def extract(root, tasks=None):
+def extract(root, tasks=None, *, make_molecule=molecule):
     rows, arrays = {}, {}
     for name, deck in (inputs() if tasks is None else tasks):
         folder = root/name
         out = (folder/'calc.out').read_text()
-        core = 60 if name.startswith('hgh2') else 28
-        if (folder/'calc.inp').read_text() != deck or not all(x in out for x in (
-                'Program Version 7.0.0', f'replacing {core} core electrons', 'ORCA TERMINATED NORMALLY',
-                'SCF CONVERGED AFTER', 'CONVERGENCE OF RESIDUAL NORM')):
+        mol = make_molecule(name)
+        core = mol.atom_nelec_core(0)
+        if ((folder/'calc.inp').read_text() != deck
+                or (core and f'replacing {core} core electrons' not in out)
+                or not all(x in out for x in ('Program Version 7.0.0', 'ORCA TERMINATED NORMALLY',
+                                              'SCF CONVERGED AFTER', 'CONVERGENCE OF RESIDUAL NORM'))):
             raise ValueError(f'incomplete or changed calculation at {name}')
         # ConvCheckMode 0 can stop before every density threshold is met.
         residuals = {label: float(re.search('Last '+label+r'\s*\.\.\.\s+(\S+)', out)[1])
@@ -177,7 +179,6 @@ def extract(root, tasks=None):
             out).groups()
         if root_id != '1':
             raise ValueError('wrong root')
-        mol = molecule(name)
         source = json.loads((folder/'calc.json').read_text())['Molecule']
         s, pair = _matrices(mol, source)
         arrays[name+'_s'] = s

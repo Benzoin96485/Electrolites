@@ -178,7 +178,10 @@ at the selected TD dielectric. The same response gives the spin densities
 and [analytic solvated state gradients](../electrolites/utd_cpcm.py).
 Density fitting, ECPs in solution, X2C, spin-orbit channels, external
 embedding and state-specific solvation are outside this relaxation
-model. Frozen masks must be supplied by the TD object.
+model. A native frozen mask comes from the TD object. The
+[spin-specific window solver](M3_UTD_POPULATION_WINDOW.md) also accepts
+different alpha and beta orbital lists, ranges and pair masks, including
+a selection with no retained excitations of one spin.
 
 GPU4PySCF 1.8.1 has no native frozen TD solver. In the vacuum checks
 below the four frozen controls solve for X and Y on CPU, then use

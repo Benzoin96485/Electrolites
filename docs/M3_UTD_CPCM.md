@@ -122,7 +122,9 @@ Laplacian-dependent XC, spin flip and symmetry-filtered roots are outside
 this implementation. CPU TD windows use the solver's explicit masks.
 The response includes same-occupation rotations at the frozen boundaries
 and all occupied–virtual rotations. GPU4PySCF 1.8.1 lacks a native frozen
-TD solver. The GPU controls use all orbitals.
+TD solver. The GPU controls here use all orbitals. The
+[projected population driver](M3_UTD_POPULATION_WINDOW.md) solves
+spin-specific windows directly on CPU or GPU for fixed-geometry probes.
 
 Use unfrozen linear-response C-PCM with fixed radii and a common SWIG
 or ISWIG surface. Frozen solvent, state-specific relaxation, SMD and

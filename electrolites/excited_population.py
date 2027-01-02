@@ -26,14 +26,20 @@ def _scalar_ecp(td):
 
 def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None,
                  solver='auto'):
-    """Solve a restricted canonical window for densities and populations.
+    """Solve a canonical window for densities and populations.
 
     Pass a fresh TDA or full X,Y driver. Use zero-based absolute orbital
     lists, optionally permuted, or four inclusive OrbWin bounds. A boolean
     pair_mask selects pairs in list order. Ground orbitals remain complete.
+    For UHF and UKS supply an (alpha, beta) pair of lists, masks or
+    OrbWin bounds. None selects the full space of that spin.
     All-electron references support vacuum and LR-C-PCM. Scalar ECPs
     require vacuum and are available only for fixed-geometry properties.
     """
+    if host(td._scf.mo_occ).ndim == 2:
+        from . import _utd_population_window
+        return _utd_population_window.solve(td, occupied, virtual, pair_mask, orbwin, solver,
+                                             scalar_ecp=_scalar_ecp(td))
     from . import td_window_grad
     return td_window_grad._solve_window(td, occupied, virtual, pair_mask, orbwin, solver,
                                         scalar_ecp=_scalar_ecp(td))
@@ -42,18 +48,19 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
 def _window(td, state, relaxed, scalar_ecp):
     """Expand a projected root and retain the actual selection for its adjoint."""
     from ._doubles_window import _SelectedResponse
-    from ._frozen_td import _WindowResponse
+    from ._frozen_td import _SpinWindowResponse, _WindowResponse
 
-    projected = isinstance(td, (_SelectedResponse, _WindowResponse))
-    if getattr(td._scf.mo_occ, 'ndim', None) != 1:
-        if projected:
-            raise NotImplementedError('projected population analysis requires a restricted driver')
-        return td, None, None
+    projected = isinstance(td, (_SelectedResponse, _WindowResponse, _SpinWindowResponse))
     frozen = getattr(td, 'frozen', None)
     # Native fixed-orbital analysis keeps accepting the explicit mask
     # even without a canonical reference or a full-response driver.
     if not projected and (not relaxed or frozen is None or
                           (isinstance(frozen, Integral) and frozen == 0)):
+        return td, None, None
+    if host(td._scf.mo_occ).ndim == 2:
+        if projected:
+            from . import _utd_population_window
+            return _utd_population_window.lift(td, state, scalar_ecp=scalar_ecp)
         return td, None, None
     from . import td_window_grad
     full, active, w, mask = td_window_grad._lift(td, state, scalar_ecp=scalar_ecp)
@@ -109,7 +116,7 @@ def densities(td, state=1, *, relaxed=False):
     the selected TD dielectric without evaluating any nuclear derivatives.
     Vacuum scalar ECPs act on the explicit electrons. No nuclear ECP
     derivatives, core restoration or spin-orbit terms are included.
-    For restricted projected roots, 'window' describes the selected
+    For projected roots, 'window' describes the selected
     pairs. Relaxation also differentiates the canonical selection.
     """
     if not isinstance(relaxed, (bool, np.bool_)):
@@ -141,12 +148,20 @@ def densities(td, state=1, *, relaxed=False):
             orbital_residual, root_residual = r.orbital_residual, r.root_residual
         else:
             from . import _utd_response
-            bare = td
-            if getattr(mf, 'with_solvent', None) is not None:
+            bare, windows = td, None
+            if active is not None:
+                from . import td_window_grad
+                bare, solvent, _ = _utd_response.prepare(td, c, occ, tda, fixed=True)
+                info['canonical_residual'] = td_window_grad._canonical(bare._scf, solvent, 1.e-6)
+                windows = [td_window_grad._Rotations(mask, 1.e-7) for mask in active]
+            elif getattr(mf, 'with_solvent', None) is not None:
                 bare, solvent, _ = _utd_response.prepare(td, c, occ, tda)
             correction, orbital_residual, root_residual = _utd_response.correction(
                 bare, state, c, occ, keep, amplitudes, tda, result, solvent=solvent,
-                scalar_ecp=scalar_ecp)
+                scalar_ecp=scalar_ecp, windows=windows)
+            if windows is not None:
+                info['alpha'], info['beta'] = (w.info for w in windows)
+                info['complement_residual'] = max(w.info['complement_residual'] for w in windows)
         if solvent is not None:
             result['cpcm'] = solvent.details(td, result['transition'].sum(axis=0))
         result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,

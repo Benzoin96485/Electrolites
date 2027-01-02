@@ -89,7 +89,7 @@ def _perturb(mf, probe):
 def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optical=1.3328**2,
           order=11, surface='ISWIG', frozen=None, level=0, roots=4, gpu=False, action=False,
           iterative=False, probe=None, point=False, width_table='jcp2005',
-          switch_cutoff=None, prepare=None):
+          switch_cutoff=None, prepare=None, window=None):
     """Build a fresh solvent, SCF reference and spin-conserving TD problem."""
     hf = method in ('uhf', 'fc')
     if method == 'fc':
@@ -145,7 +145,7 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
             td = TDDFT(mf)
         else:
             td = (mf.TDA if tda else mf.TDHF if hf else mf.TDDFT)()
-    elif (gpu or action) and not (tda or hf or iterative):
+    elif (gpu or action or window is not None) and not (tda or hf or iterative):
         # Keep the full action on pure KS instead of the squared Casida action.
         if gpu:
             from gpu4pyscf.solvent.tdscf.pcm import make_tdscf_object as wrap
@@ -164,6 +164,11 @@ def solve(mol, method='uhf', *, tda=False, equilibrium=False, eps=80.151, optica
     if eps is not None and not equilibrium:
         td.with_solvent.eps = optical
         td.with_solvent.build()
+    if window is not None:
+        if iterative or frozen is not None:
+            raise ValueError('select the projected solver in the window options')
+        td.set(conv_tol=1.e-10, lindep=1.e-18, max_cycle=150)
+        return excited_population.solve_window(td, **window)
     if iterative:
         td.run(conv_tol=1.e-8, lindep=1.e-20 if gpu else 1.e-16, max_cycle=180)
         if len(td.e) != roots or not host(td.converged).all():

@@ -110,6 +110,21 @@ def _lift(td, state, *, scalar_ecp=False):
             check_device(mf._numint, mf.xc, 1)
     if not isinstance(driver, (rhf.TDA, rhf.TDHF)):
         raise NotImplementedError('use a restricted TDA or TDHF/TDDFT driver')
+    x, y = td.xy[state-1]
+    tda = np.isscalar(y) and y == 0
+    if tda != (isinstance(driver, rhf.TDA) and not isinstance(driver, rhf.TDHF)):
+        raise ValueError('TDA or full X,Y amplitudes do not match the response driver')
+    full = copy(driver)
+    full.singlet, full.frozen = td.singlet, None
+    full.e, full.converged = td.e, td.converged
+    full.xy = list(td.xy)
+    full.xy[state-1], active = _expand(w, mask, occ, x, y, tda, xp)
+    return full, active, w, mask
+
+
+def _expand(w, mask, occ, x, y, tda, xp):
+    """Embed one spin channel in full pair order and retain its explicit mask."""
+    no = np.count_nonzero(occ)
     shape = no, len(occ)-no
     pairs = w.pairs(occ)
     active = np.zeros(no*(len(occ)-no), dtype=bool)
@@ -126,16 +141,7 @@ def _lift(td, state, *, scalar_ecp=False):
         full[idx] = a.ravel()
         return full.reshape(shape)
 
-    x, y = td.xy[state-1]
-    tda = np.isscalar(y) and y == 0
-    if tda != (isinstance(driver, rhf.TDA) and not isinstance(driver, rhf.TDHF)):
-        raise ValueError('TDA or full X,Y amplitudes do not match the response driver')
-    full = copy(driver)
-    full.singlet, full.frozen = td.singlet, None
-    full.e, full.converged = td.e, td.converged
-    full.xy = list(td.xy)
-    full.xy[state-1] = (expand(x, 'X'), 0 if tda else expand(y, 'Y'))
-    return full, active.reshape(shape), w, mask
+    return (expand(x, 'X'), 0 if tda else expand(y, 'Y')), active.reshape(shape)
 
 
 def _canonical(mf, solvent, threshold):
@@ -143,13 +149,17 @@ def _canonical(mf, solvent, threshold):
     c = mf.mo_coeff
     xp = array_module(c)
     eps = real_array(xp, mf.mo_energy, 'orbital energies')
-    if eps.shape != (c.shape[1],):
+    if eps.shape != c.shape[:-2]+c.shape[-1:]:
         raise ValueError('expected one energy per canonical orbital')
     f = mf.get_fock()
     if solvent is not None:
-        v = solvent.pcm.v_grids_n + xp.einsum('ijg,ij->g', solvent.b, mf.make_rdm1())
+        dm = mf.make_rdm1()
+        if c.ndim == 3:
+            dm = dm[0]+dm[1]
+        v = solvent.pcm.v_grids_n + xp.einsum('ijg,ij->g', solvent.b, dm)
         f = f - solvent.static*xp.einsum('ijg,g->ij', solvent.b, solvent.solve(v))
-    error = float(abs(c.T @ f @ c - xp.diag(eps)).max())
+    diagonal = xp.eye(c.shape[-1])*eps[..., None, :]
+    error = float(abs(c.swapaxes(-2, -1) @ f @ c - diagonal).max())
     if not error <= threshold:
         raise ValueError(f'canonical Fock residual {error:.3g} exceeds {threshold:.3g}')
     return error
