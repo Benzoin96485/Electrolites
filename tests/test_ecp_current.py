@@ -170,6 +170,7 @@ def test_canonical_control(key):
     assert canonical['f_semiclassical'] < 7.e-6
     assert canonical['f_second_velocity'] < 8.e-6
     assert canonical['R_velocity_cgs'] < .01
+    assert canonical['R_semiclassical_cgs'] < .01
     for path in ('straight', 'center'):
         assert result[path]['f_velocity'] > 1.e-4
         assert_allclose(result[path]['f_length'], canonical['f_length'], atol=1.e-12, rtol=0.)

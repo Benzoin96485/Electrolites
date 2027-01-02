@@ -52,7 +52,8 @@ def collect(root, names):
                                      for gauge in ('ELECTRIC', 'VELOCITY')]
         second = rows('QUADRUPOLE SPECTRUM (Origin Independent, Velocity)')
         wave = rows('ABSORPTION SPECTRUM VIA FULL SEMI-CLASSICAL')
-        if any(not np.array_equal(r[:, 0], length[:, 0]) for r in (velocity, cd, cdv, second, wave)):
+        rot = rows('CD SPECTRUM VIA FULL SEMI-CLASSICAL')
+        if any(not np.array_equal(r[:, 0], length[:, 0]) for r in (velocity, cd, cdv, second, wave, rot)):
             raise ValueError('mismatched transition energies')
         point = re.findall(r'Position of electric origin +\.\.\. +([-\.\d ]+)$', raw, re.M)[-1]
         e = float(re.search(r'E\(SCF\) += +(-?\d+\.\d+) Eh', raw)[1])
@@ -61,7 +62,8 @@ def collect(root, names):
                           f_velocity=velocity[:, 3].tolist(), R_length_cgs=cd[:, 3].tolist(),
                           R_velocity_cgs=cdv[:, 3].tolist(), f_magnetic=(second[:, 4]*1.e-6).tolist(),
                           f_quadrupole_velocity=(second[:, 5]*1.e-6).tolist(),
-                          f_second_velocity=second[:, 6].tolist(), f_semiclassical=wave[:, 3].tolist())
+                          f_second_velocity=second[:, 6].tolist(), f_semiclassical=wave[:, 3].tolist(),
+                          R_semiclassical_cgs=rot[:, 3].tolist())
     return cases
 
 

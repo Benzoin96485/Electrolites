@@ -37,9 +37,11 @@ orbitals).
 For spin-conserving UHF/UKS rotatory strengths use
 ``ops.analyze(td, multipoles=True)`` or ``xas.analyze`` with spin windows.
 
-Not covered here: open-shell and spin-flip states, ADC/EOM states,
-GIAO / London orbitals, magnetic-quadrupole and full semiclassical (FFMIO)
-intensities, and spectra with line shapes beyond :func:`spectrum`.
+For the full semiclassical interaction use ``semiclassical=True``
+with ``ops.analyze``, ``ops.transient`` or ``xas.analyze``, then
+``spectrum(lines, grid_ev, gauge='semiclassical')``. The
+``rotatory_strengths`` driver here is limited to the singlet dipoles
+above.
 
     from electrolites import ecd
     td = mf.TDDFT().set(nstates=10).run()
@@ -142,11 +144,13 @@ def rotatory_strengths(td, origin='charge', states=None, verbose=None):
 
 def spectrum(res, grid_ev, sigma_ev=0.2, gauge='velocity'):
     """Gaussian-broadened ECD spectrum, ``Delta epsilon`` in L mol^-1 cm^-1
-    on ``grid_ev`` (eV), from :func:`rotatory_strengths` output:
+    on ``grid_ev`` (eV), from :func:`rotatory_strengths` or OPS lines.
+    For finite-wavelength ECD use gauge='semiclassical' with plane-wave results.
     ``Delta eps(E) = E / (22.94 * sqrt(pi) * sigma) * sum_n R_n
     exp(-((E - E_n) / sigma)^2)`` with ``E`` in eV and ``R`` in 1e-40 cgs
     (Diedrich and Grimme, JPCA 107, 2524 (2003))."""
     grid = np.asarray(grid_ev, float)
     r = res['R_%s_cgs' % gauge]
-    g = np.exp(-((grid[:, None] - res['e_ev'][None]) / sigma_ev)**2)
+    energy = res['e_ev'] if 'e_ev' in res else res['energy_ev']
+    g = np.exp(-((grid[:, None] - np.asarray(energy)[None]) / sigma_ev)**2)
     return grid / (22.94 * np.sqrt(np.pi) * sigma_ev) * (g @ r)

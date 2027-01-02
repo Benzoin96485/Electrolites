@@ -28,14 +28,19 @@ def collect(root):
         for label, n in [('ABSORPTION', count), ('TRANSIENT ABSORPTION', 10)]:
             if label.startswith('TRANSIENT') and 'DoTrans All' not in deck:
                 continue
-            block = text.split(label+' SPECTRUM VIA FULL SEMI-CLASSICAL', 1)[1]
-            found = re.findall(r'^ +(\d+)-\d+A +-> +(\d+)-\d+A +(.*)$',
-                               '\n'.join(block.splitlines()[:n+5]), re.M)
-            if len(found) != n:
-                raise ValueError(f'missing {key} transitions')
-            result = dict(pairs=[[int(a), int(b)] for a, b, _ in found],
-                          energy_ev=[float(s.split()[0]) for _, _, s in found],
-                          f_semiclassical=[float(s.split()[3]) for _, _, s in found])
+            result = {}
+            for key_out, kind in [('f_semiclassical', label),
+                                  ('R_semiclassical_cgs', label.replace('ABSORPTION', 'CD'))]:
+                block = text.split(kind+' SPECTRUM VIA FULL SEMI-CLASSICAL', 1)[1]
+                found = re.findall(r'^ +(\d+)-\d+A +-> +(\d+)-\d+A +(.*)$',
+                                   '\n'.join(block.splitlines()[:n+5]), re.M)
+                pairs = [[int(a), int(b)] for a, b, _ in found]
+                ev = [float(s.split()[0]) for _, _, s in found]
+                if (len(found) != n or len(set(map(tuple, pairs))) != n
+                        or result.setdefault('pairs', pairs) != pairs
+                        or result.setdefault('energy_ev', ev) != ev):
+                    raise ValueError(f'mismatched {key} transitions for {kind}')
+                result[key_out] = [float(s.split()[3]) for _, _, s in found]
             if label == 'ABSORPTION':
                 data[key] = dict(result, input=deck)
             else:
@@ -67,6 +72,7 @@ def compare(key, ref, gpu=False, points=110, grid=None):
             results.setdefault(path, {})[mode] = dict(
                 energy_ev=float(abs(out['energy_ev'][ix]-native['energy_ev']).max()),
                 difference=float(abs(f-native['f_semiclassical']).max()),
+                R_semiclassical_cgs=float(abs(out['R_semiclassical_cgs'][ix]-native['R_semiclassical_cgs']).max()),
                 higher_orders=float(abs(f-out['f_second_velocity'][ix]).max()))
     return results
 

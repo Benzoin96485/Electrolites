@@ -112,7 +112,8 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
     See docs/M3_UXAS.md for the spin diagnostics and restrictions.
 
     Optional multipoles and semiclassical absorption use the same
-    projected roots. See ops.analyze and docs/M3_OPS.md for conventions.
+    projected roots. Plane waves include the circular difference for
+    initial and transient lines. See ops.analyze and docs/M3_OPS_ECD.md.
     For scalar ECPs set ecp_path as in ops.analyze. Donors must belong
     to explicitly retained shells. No core reconstruction is performed.
 
@@ -135,7 +136,8 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
         spaces, info = _spin_windows(td._scf, no, nmo, orbwin, xasloc, core_fock)
         states = _utd.read(td, utda, root_tol, spaces)
         result = _sticks(td, states, point, multipoles, semiclassical, angular_points,
-                         transient=transient, ecp_path=ecp_path, ecp_grid=ecp_grid)
+                         transient=transient, circular=semiclassical,
+                         ecp_path=ecp_path, ecp_grid=ecp_grid)
         result.update(info)
         return result
     i, j, a, b = _window(orbwin, no, nmo)
@@ -151,6 +153,7 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
                           donors=donors, correction=correction)
     states = _read_roots(roots, occupied, virtual, root_tol)
     result = _sticks(roots, states, point, multipoles, semiclassical, angular_points,
-                     transient=transient, ecp_path=ecp_path, ecp_grid=ecp_grid)
+                     transient=transient, circular=semiclassical,
+                     ecp_path=ecp_path, ecp_grid=ecp_grid)
     result.update(orbwin=(i, j, a, b), solver=roots.solver_used, **info)
     return result

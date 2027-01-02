@@ -13,6 +13,10 @@ For correlated EE-ADC(2) and CVS-EE-ADC(2) roots, see
 For [CIS(D) and double hybrids](M3_DH_TD_STRENGTH.md) the same optical
 operators use the parent transition density at two excitation energies.
 
+Set `semiclassical=True` to obtain both absorption and
+[finite-wavelength natural circular dichroism](M3_OPS_ECD.md).
+This includes transitions between excited states.
+
 ## Water example
 
 ```python
@@ -53,6 +57,7 @@ s = ops.spectrum(core, grid, model='semiclassical', fwhm_ev=.8)
 | `second` | `f_second_length`, `f_second_velocity` | Combined plus both signed interference terms |
 | `adjusted` | `f_adjusted` | Combined length strength minimized over origins for each root |
 | `semiclassical` | `f_semiclassical` | Unexpanded transverse plane wave |
+| Circular difference | `df_semiclassical`, `R_semiclassical`, `R_semiclassical_cgs` | Left minus right and the corresponding rotatory strengths |
 
 `gauge='length'` or `'velocity'` selects the column for the first three
 models. The last two have a single definition and ignore that selector.

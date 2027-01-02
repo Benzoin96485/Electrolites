@@ -154,5 +154,16 @@ def test_gpu_strengths(spin):
             opts = dict(ecp_path=path, semiclassical=True, angular_points=26)
             a, b = [func(td, **opts) for td in (cpu, gpu)]
             assert b['backend'] == 'gpu'
-            for key in ('f_semiclassical', 'f_velocity'):
+            for key in ('f_semiclassical', 'f_velocity', 'R_semiclassical', 'df_semiclassical'):
                 assert_allclose(a[key], b[key], atol=1.e-8, rtol=0.)
+
+
+def test_chiral_core():
+    import json
+    from benchmarks import ecp_wave as bench
+    ref = json.loads(bench.DATA.read_text())['iooh_loc0']
+    errors = bench.compare('iooh_loc0', ref)
+    assert errors['canonical']['ground']['R_semiclassical_cgs'] < 1.e-5
+    assert errors['canonical']['pairs']['R_semiclassical_cgs'] < .001
+    for path in ('straight', 'center'):
+        assert .75 < errors[path]['pairs']['R_semiclassical_cgs'] < .80

@@ -1,0 +1,818 @@
+{
+  "rhf_val_tda": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  DoTrans All\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.64767227,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        7.034998,
+        8.328552,
+        9.538335,
+        10.083853,
+        11.577313
+      ],
+      "f_semiclassical": [
+        0.02697153023437,
+        0.01896035326555,
+        0.01383854486752,
+        0.0392386653317,
+        0.04195828275162
+      ],
+      "R_velocity_cgs": [
+        -21.6969,
+        25.40309,
+        -38.24771,
+        48.3088,
+        -68.07051
+      ],
+      "R_semiclassical_cgs": [
+        -21.69716,
+        25.40352,
+        -38.24766,
+        48.30832,
+        -68.06919
+      ]
+    },
+    "transient": {
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "energy_ev": [
+        0.545518,
+        1.209784,
+        1.293554,
+        1.493459,
+        1.755301,
+        2.038977,
+        2.503337,
+        3.048855,
+        3.248761,
+        4.542314
+      ],
+      "f_semiclassical": [
+        0.02507223098789,
+        0.00274906495768,
+        0.01572304536477,
+        0.00253405061389,
+        0.05530242080528,
+        0.02671011526617,
+        0.063182695717,
+        0.00376278777508,
+        0.02136909382244,
+        0.00249549310614
+      ],
+      "R_velocity_cgs": [
+        -105.62416,
+        -0.26947,
+        116.73176,
+        9.93545,
+        10.9406,
+        129.38285,
+        -27.22561,
+        2.1372,
+        2.33569,
+        0.79127
+      ],
+      "R_semiclassical_cgs": [
+        -105.62425,
+        -0.26947,
+        116.73185,
+        9.93544,
+        10.94061,
+        129.38288,
+        -27.22563,
+        2.1372,
+        2.33569,
+        0.79127
+      ]
+    }
+  },
+  "rhf_val_td": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.64767227,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        6.834693,
+        8.141591,
+        9.483797,
+        10.022832,
+        11.51748
+      ],
+      "f_semiclassical": [
+        0.00319691632459,
+        0.01543772817377,
+        0.01029931464756,
+        0.02894753014339,
+        0.05942290980152
+      ],
+      "R_velocity_cgs": [
+        -8.05281,
+        11.60614,
+        -27.29251,
+        39.25599,
+        -87.11874
+      ],
+      "R_semiclassical_cgs": [
+        -8.05317,
+        11.60671,
+        -27.29254,
+        39.25562,
+        -87.11714
+      ]
+    }
+  },
+  "rhf_core_tda": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,1,-1,-1\n  DoTrans All\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.64767227,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        546.720486,
+        546.754707,
+        552.645426,
+        552.909112,
+        559.821108
+      ],
+      "f_semiclassical": [
+        0.16833045535755,
+        0.00587728675268,
+        0.04663838257737,
+        0.04542225181319,
+        0.00286776205027
+      ],
+      "R_velocity_cgs": [
+        0.23769,
+        -0.23626,
+        -0.23093,
+        0.22812,
+        0.00349
+      ],
+      "R_semiclassical_cgs": [
+        0.23363,
+        -0.23223,
+        -0.22697,
+        0.22419,
+        0.0034
+      ]
+    },
+    "transient": {
+      "pairs": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "energy_ev": [
+        0.034221,
+        0.263686,
+        5.890719,
+        5.92494,
+        6.154405,
+        6.188626,
+        6.911996,
+        7.175682,
+        13.066401,
+        13.100622
+      ],
+      "f_semiclassical": [
+        5.475463307e-05,
+        8.585964e-08,
+        0.0116885856054,
+        0.00630572875282,
+        0.00659011963922,
+        0.01203836593969,
+        0.0119199365281,
+        4.663746e-08,
+        0.0030042046829,
+        0.00565899222359
+      ],
+      "R_velocity_cgs": [
+        -0.00128,
+        0.00046,
+        0.20714,
+        0.02407,
+        0.00498,
+        0.15373,
+        -1.1401,
+        -1e-05,
+        0.2392,
+        0.44634
+      ],
+      "R_semiclassical_cgs": [
+        -0.00128,
+        0.00046,
+        0.20714,
+        0.02407,
+        0.00497,
+        0.15373,
+        -1.1401,
+        -1e-05,
+        0.2392,
+        0.44633
+      ]
+    }
+  },
+  "rhf_core_td": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.64767227,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        546.718392,
+        546.752513,
+        552.643642,
+        552.907325,
+        559.821025
+      ],
+      "f_semiclassical": [
+        0.1688885881989,
+        0.00592099977502,
+        0.04682285364606,
+        0.04560479841918,
+        0.00287662476279
+      ],
+      "R_velocity_cgs": [
+        0.23798,
+        -0.23656,
+        -0.23086,
+        0.22815,
+        0.0035
+      ],
+      "R_semiclassical_cgs": [
+        0.23391,
+        -0.23253,
+        -0.2269,
+        0.22423,
+        0.00341
+      ]
+    }
+  },
+  "uhf_val_tda": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  OrbWin[1] = 0,-1,-1,-1\n  DoTrans All\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.255079251,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        2.69711,
+        3.841185,
+        5.895707,
+        6.350174,
+        6.839042
+      ],
+      "f_semiclassical": [
+        9.398896388e-05,
+        0.00207405846061,
+        0.0056411218938,
+        0.00957410443378,
+        0.00183663686617
+      ],
+      "R_velocity_cgs": [
+        -7.23584,
+        -2.82451,
+        -20.71939,
+        15.01566,
+        4.2622
+      ],
+      "R_semiclassical_cgs": [
+        -7.23582,
+        -2.82451,
+        -20.71977,
+        15.01601,
+        4.26246
+      ]
+    },
+    "transient": {
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "energy_ev": [
+        0.454467,
+        0.488868,
+        0.943335,
+        1.144075,
+        2.054521,
+        2.508988,
+        2.997856,
+        3.198597,
+        3.653064,
+        4.141932
+      ],
+      "f_semiclassical": [
+        0.00292718499404,
+        0.00040363000464,
+        0.00116194768905,
+        0.00011760076088,
+        0.00049346036702,
+        0.00183055468147,
+        0.00352909833019,
+        0.00250990950287,
+        0.00048006279574,
+        0.00073320763562
+      ],
+      "R_velocity_cgs": [
+        0.2932,
+        -7.13712,
+        -0.55018,
+        -0.81382,
+        -1.59415,
+        -7.69474,
+        -1.80533,
+        -6.03006,
+        2.44397,
+        -0.02905
+      ],
+      "R_semiclassical_cgs": [
+        0.2932,
+        -7.13713,
+        -0.55018,
+        -0.81382,
+        -1.59415,
+        -7.69474,
+        -1.80534,
+        -6.0302,
+        2.44404,
+        -0.02905
+      ]
+    }
+  },
+  "uhf_val_td": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,-1,-1,-1\n  OrbWin[1] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.255079251,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        2.488238,
+        3.449231,
+        5.148204,
+        5.717809,
+        6.281096
+      ],
+      "f_semiclassical": [
+        0.00695825325535,
+        9.79682977e-06,
+        0.00272185352375,
+        0.0006047523441,
+        0.00116391025348
+      ],
+      "R_velocity_cgs": [
+        -3.22862,
+        -0.27853,
+        5.79361,
+        1.03979,
+        2.88645
+      ],
+      "R_semiclassical_cgs": [
+        -3.22859,
+        -0.27854,
+        5.79359,
+        1.0394,
+        2.88726
+      ]
+    }
+  },
+  "uhf_core_tda": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,1,-1,-1\n  OrbWin[1] = 0,1,-1,-1\n  DoTrans All\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.255079251,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        536.660471,
+        540.218452,
+        544.82194,
+        547.84695,
+        551.8154
+      ],
+      "f_semiclassical": [
+        0.05942049697321,
+        0.02612725244285,
+        0.07626284675336,
+        0.02822661207083,
+        0.0116161970355
+      ],
+      "R_velocity_cgs": [
+        0.00499,
+        0.00012,
+        -0.00011,
+        0.00027,
+        0.00223
+      ],
+      "R_semiclassical_cgs": [
+        0.00489,
+        0.00011,
+        -0.00011,
+        0.00026,
+        0.00219
+      ]
+    },
+    "transient": {
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "energy_ev": [
+        3.02501,
+        3.55798,
+        3.96845,
+        4.603488,
+        6.99346,
+        7.628499,
+        8.161469,
+        11.186479,
+        11.596949,
+        15.154929
+      ],
+      "f_semiclassical": [
+        2.6072227e-07,
+        1.6572e-08,
+        3.84468e-09,
+        2.91960837e-06,
+        0.00022006206232,
+        3.6844e-09,
+        3.214327e-08,
+        0.00303544234092,
+        0.0005768041662,
+        2.762009e-08
+      ],
+      "R_velocity_cgs": [
+        -1e-05,
+        0.0,
+        -0.0,
+        4e-05,
+        0.00395,
+        -0.0,
+        0.0,
+        0.43233,
+        -0.00556,
+        -0.0
+      ],
+      "R_semiclassical_cgs": [
+        -1e-05,
+        0.0,
+        -0.0,
+        4e-05,
+        0.00395,
+        -0.0,
+        0.0,
+        0.43229,
+        -0.00555,
+        -0.0
+      ]
+    }
+  },
+  "uhf_core_td": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  DoFullSemiclassical true\n  OrbWin[0] = 0,1,-1,-1\n  OrbWin[1] = 0,1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nO 0 0 1.452\nH .953 0 -.16\nH -.37 .90 1.599\n*\n",
+    "scf": -150.255079251,
+    "ground": {
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "energy_ev": [
+        536.659091,
+        540.215798,
+        544.819448,
+        547.845034,
+        551.814547
+      ],
+      "f_semiclassical": [
+        0.05953471677544,
+        0.02621003054599,
+        0.07655012057682,
+        0.02830151508088,
+        0.01165152003319
+      ],
+      "R_velocity_cgs": [
+        0.0049,
+        0.00012,
+        -0.00011,
+        0.00027,
+        0.00223
+      ],
+      "R_semiclassical_cgs": [
+        0.00481,
+        0.00011,
+        -0.00011,
+        0.00026,
+        0.00219
+      ]
+    }
+  }
+}
