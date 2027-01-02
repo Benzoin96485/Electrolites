@@ -147,7 +147,11 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
 - Converged molecular UHF and UKS with LDA, GGA, global and range-separated hybrids. Real orbitals.
 - London g uses the same functionals on CPU and GPU, including range-separated
   exchange, with conventional, RI-J and RI-JK references. No VV10 or implicit solvent.
-- Refused: ROHF/ROKS, meta-GGA, X2C and external fields for g, ECPs for g and for the hyperfine
+- The g and hyperfine responses also support [meta-GGAs](#meta-gga-current)
+  with density, gradient and kinetic-energy density. This extension excludes
+  implicit solvent, nonlocal correlation, Laplacian dependence and negative range separation.
+  Zero-field splitting retains the LDA, GGA and hybrid limit.
+- Refused: ROHF/ROKS, X2C and external fields for g, ECPs for g and for the hyperfine
   coupling of the ECP nucleus. SOMF needs a spin–orbit ECP elsewhere.
 - PySCF returns `HF1e` for one-electron UHF. The core Fock enters both
   the stationarity check and the response, including for RI-J and RI-JK.
@@ -155,6 +159,56 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
 - This module omits picture-change effects and property gradients.
   For correlated g see [RI-MP2 and double hybrids](M3_MP2_MAGNETIC.md)
   and [coupled-cluster response](../electrolites/cc_magnetic.py).
+
+## Meta-GGA current
+
+`g_tensor`, `hyperfine_soc` and `hyperfine_gauge` use the
+[spin-resolved Dobson variable](M3_MP2_MAGNETIC_DH.md)
+$\tilde\tau_s=\tau_s-|\mathbf j_s|^2/(2\rho_s)$ with real reference
+orbitals. The first derivative of the current with respect to the
+imaginary density generates a response potential. In a London basis
+the magnetic phases also change the current at fixed AO density.
+[The grid code](../electrolites/_london_tau.py) handles both contributions.
+The common-origin Zeeman, spin–orbit and local nuclear operators leave
+the basis fixed and require only the induced term. In `hyperfine_gauge`
+this response enters the exchange correction for `gauge_2e=True` and
+`soc="exact"`.
+
+The [XC energy check](../benchmarks/epr_current.py) applies a magnetic
+field $b$ and changes the spin density matrices to $P_s+i u D_s$ with
+$D_s$ antisymmetric. It evaluates the full complex phases, mechanical
+momenta and currents on the UKS grid. Differences at 0.002 and 0.001
+a.u. measure $\partial_b\partial_u E_\mathrm{xc}$ and
+$\partial_u^2 E_\mathrm{xc}$ independently. The largest absolute
+errors for the two derivatives are $1.44\times10^{-9}$ and
+$2.02\times10^{-9}$ in atomic units.
+
+The [finite-field tests](../tests/test_epr_current.py) reoptimize
+complex orbitals under the field and two different SOC perturbations
+at 0.0005 and 0.00025 a.u. The latter perturbations are amplified by
+$10^4$ before differentiation. Both checks use the NH₂ doublet in
+STO-3G and a small (20, 50) grid for numerical verification.
+The six cases cover conventional TPSS and TPSSh, RI-J TPSS, RI-JK
+r²SCAN and both fitting choices for a hybrid with 60% exact exchange,
+40% TPSS exchange and 70% TPSS correlation. The following errors are
+maxima for one perturbation direction and all three output axes.
+
+| Observable | Largest absolute difference |
+|---|---:|
+| SOC part of London g | 8.42e-5 ppm |
+| SOC part of common-origin g | 8.12e-5 ppm |
+| Nitrogen SOC hyperfine | 3.17e-9 MHz |
+| Induced exchange in its gauge correction | 3.04e-9 MHz |
+
+The tests also check rigid translation, the zero-correlation
+limit of the RI-MP2 response, and CPU/A100 agreement.
+These comparisons isolate the response equations on the same small
+grid. A converged property calculation needs a basis and grid study.
+
+```sh
+python -m benchmarks.epr_current --method ri-jk --xc r2scan
+python -m pytest -q tests/test_epr_current.py tests/test_epr_current_gpu.py
+```
 
 ## Fitted London g
 

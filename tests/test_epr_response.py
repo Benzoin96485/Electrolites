@@ -303,7 +303,7 @@ def test_unsupported():
     with pytest.raises(ValueError, match='formula'):
         epr.zfs(run(CH2, 2, 'HF'), formula='x')
     with pytest.raises(NotImplementedError, match='meta-GGA'):
-        epr.hyperfine_soc(run(NH2, 1, 'tpss'))
+        epr.zfs(run(CH2, 2, 'tpss'))
     with pytest.raises(NotImplementedError, match='UHF'):
         epr.g_tensor(scf.ROHF(mf.mol).run())
     with pytest.raises(NotImplementedError, match='hcore'):

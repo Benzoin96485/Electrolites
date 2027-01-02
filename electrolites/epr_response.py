@@ -11,7 +11,9 @@
 The spin-orbit operator is the effective one-electron SOMF operator of
 :mod:`electrolites.somf`, H_SO = sum_k (i z_k) s_k with real antisymmetric
 z_k. Imaginary perturbations leave the density of an LDA or GGA functional
-unchanged, so exact exchange alone couples the response equations.
+unchanged, so exact exchange alone couples the response equations. For
+meta-GGA g and hyperfine tensors the current dependence of Dobson's
+kinetic-energy density adds a second coupling term.
 Definitions, signs and validation: docs/M3_EPR_RESPONSE.md.
 """
 from dataclasses import dataclass
@@ -90,7 +92,7 @@ class ZFS:
 # Reference
 # ---------------------------------------------------------------------------
 
-def _reference(mf, min_spin=1):
+def _reference(mf, min_spin=1, *, allow_mgga=False):
     """Array module, (hyb, omega, long-range excess) and S of a valid reference."""
     mol = mf.mol
     if hasattr(mol, 'lattice_vectors') or not mf.istype('UHF'):
@@ -104,10 +106,21 @@ def _reference(mf, min_spin=1):
     hyb, omega, excess = 1., 0., 0.
     if hasattr(mf, 'xc'):
         ni = mf._numint
-        if ni._xc_type(mf.xc) not in ('LDA', 'GGA', 'HF'):
-            raise NotImplementedError('LDA, GGA and their hybrids only: meta-GGA '
-                                      'functionals need a current-dependent tau')
+        kind = ni._xc_type(mf.xc)
+        if kind == 'MGGA' and allow_mgga:
+            from pyscf.dft import libxc
+
+            if libxc.needs_laplacian(mf.xc) or mf.do_nlc():
+                raise NotImplementedError('meta-GGA EPR needs density, gradient and tau only')
+            if getattr(mf, 'with_solvent', None) is not None:
+                raise NotImplementedError('meta-GGA EPR with implicit solvent')
+        elif kind == 'MGGA':
+            raise NotImplementedError('meta-GGA spin-flip response for zero-field splitting')
+        elif kind not in ('LDA', 'GGA', 'HF'):
+            raise NotImplementedError('unsupported EPR exchange-correlation functional')
         omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
+        if kind == 'MGGA' and omega < 0:
+            raise NotImplementedError('negative range separation')
         excess = alpha - hyb if omega else 0.
     xp = array_module(mf.mo_coeff[0])
     f = stationary_fock(mf, xp)
@@ -192,7 +205,12 @@ def _response(mf, f1, xp, tol, max_cycle, sb=None):
     # An odd (antisymmetric) density has identically zero direct Coulomb
     # potential. A fitted JK builder may instead double one triangle.
     from .nmr import magnetic_kernel
-    kernel = magnetic_kernel(mf)
+
+    tau = None
+    if hasattr(mf, 'xc') and mf._numint._xc_type(mf.xc) == 'MGGA':
+        from ._london_tau import LondonTau
+        tau = LondonTau(mf, xp)
+    kernel = magnetic_kernel(mf, tau)
     u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
                               kernel=kernel)
     out = []
@@ -317,6 +335,8 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
     """g matrix of a converged UHF/UKS reference.
 
     The SCF response uses conventional, RI-J or RI-JK interactions.
+    Meta-GGAs use the current-corrected kinetic-energy density in both
+    the fixed-density London source and the induced field.
     The separate SOMF and gauge operators retain their selected definitions.
 
     origin : 'charge' (centre of the electronic charge), 'spin', 'nuclear',
@@ -330,7 +350,7 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
     g_factor : free-electron value. All relativistic terms scale with
         g_factor/2. Use 2. for the pure Breit-Pauli prefactors.
     """
-    xp, (hyb, omega, excess), spin = _reference(mf)
+    xp, (hyb, omega, excess), spin = _reference(mf, allow_mgga=True)
     mol = mf.mol
     if mol.has_ecp():
         raise NotImplementedError('the gauge correction of an ECP is not available')
@@ -402,7 +422,7 @@ def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
     every nucleus. ``g_factors`` maps an atom index or an element symbol to
     g_N, as in :func:`electrolites.efg_hfc.hfc`. ``soc`` as in :func:`g_tensor`.
     """
-    xp, _, spin = _reference(mf)
+    xp, _, spin = _reference(mf, allow_mgga=True)
     atoms, isotopes, gn = _nuclei(mf.mol, atoms, g_factors)
     z = _spin_orbit(mf, *_densities(mf), soc)
     d, residual = _response(mf, .5*z, xp, conv_tol, max_cycle)
@@ -489,7 +509,7 @@ def hyperfine_gauge(mf, atoms=None, *, charges=None, gauge_2e=False, soc='exact'
         of its exchange. Meant for nuclei outside the electron density.
     grid : (radial, angular) points per atom.
     """
-    xp, _, spin = _reference(mf)
+    xp, _, spin = _reference(mf, allow_mgga=True)
     mol = mf.mol
     if mol.has_ecp():
         raise NotImplementedError('the gauge correction of an ECP is not available')
