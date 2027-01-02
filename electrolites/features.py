@@ -595,8 +595,12 @@ register('ormas', 'ormas',
          doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci_spin_projected', 'fic_mrci_spin_projected',
+         doc='[H07, H13] Nonorthogonal projected spin interactions and magnetic operators.')
 register('fic_mrci_projected', 'fic_mrci_projected',
          doc='[H07, I03] Nonorthogonal FIC-CI projections and spin-orbit state interaction')
+register('fic_mrci_spin', 'fic_mrci_spin',
+         doc='[H07, H13] Direct FIC-MRCI and DDCI3 transition spin and orbital tensors.')
 register('fic_mrci_transitions', 'fic_mrci_transitions',
          doc='[H07, I03] Transition spin densities and spin-orbit state interaction for FIC-MRCI and DDCI3')
 register('fic_mrci_response', 'fic_mrci_response',
@@ -606,6 +610,8 @@ register('fic_mrci', 'fic_mrci',
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
+register('fic_nevpt_spin', 'fic_nevpt_spin',
+         doc='[H06, H13] Direct FIC-NEVPT spin transitions from truncated wavefunctions.')
 register('fic_nevpt_transitions', 'fic_nevpt_transitions',
          doc='[H06, I03] Spin-resolved transitions between normalized FIC-NEVPT wave functions')
 register('fic_nevpt', 'fic_nevpt',
@@ -937,6 +943,8 @@ register('chiroptical', 'chiroptical',
 register('asa', 'asa',
          doc='[roadmap G14] Absorption band fitting and joint absorption and resonance '
              'Raman excitation profile fitting with optional GPU quadrature.')
+register('scf_raman', 'scf_raman',
+         doc='[I13] Analytic static SCF Raman tensors and activities.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')
