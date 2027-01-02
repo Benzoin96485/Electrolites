@@ -67,8 +67,12 @@ zero. For a real or purely imaginary `freq` in atomic units, the response
 uses the time-even part of the [molecular equations](M3_MULTIPOLE_RESPONSE.md).
 The time-odd part has no diagonal density. The unperturbed atomic moments
 are independent of frequency. Dynamic response requires a converged
-all-electron molecular vacuum reference. Avoid resonances. See also
-[velocity response](M3_VELOCITY_RESPONSE.md).
+molecular vacuum reference. Both all-electron and [scalar ECP
+calculations](M3_ATOMIC_RESPONSE_ECP.md) are supported. Avoid resonances.
+For meta-GGAs, `tau='dobson'` includes the spin current in dynamic
+response as in [velocity response](M3_VELOCITY_RESPONSE.md). With calibrated
+weights, `tail_bounds=True` requests componentwise sensitivity intervals
+for the moments and their derivatives.
 
 ## Static validation
 

@@ -1,0 +1,194 @@
+{
+  "I-80": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 151 1\nH 0 0 0 NewGTO S 1 1 80 1.0 P 1 1 80 1.0 end\nH 0 0 1.5 NewGTO S 1 1 1600 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 1600 1.0 end\nI 7.08 0 0 NewGTO S 1 1 1600 1.0 end\nI -7.08 -0 -0 NewGTO S 1 1 1600 1.0 end\nI 0 8.74 0 NewGTO S 1 1 1600 1.0 end\nI -0 -8.74 -0 NewGTO S 1 1 1600 1.0 end\nI 0 0 9.86 NewGTO S 1 1 1600 1.0 end\nI -0 -0 -9.86 NewGTO S 1 1 1600 1.0 end\n*\n",
+    "residual": 1.5701e-16,
+    "analytic": [
+      [
+        0.0001446071019740727,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.00014460606695907083,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0001446150047435085
+      ]
+    ],
+    "atomic": [
+      0.0001279309011937106,
+      8.33362280339508e-06,
+      8.333622803395112e-06,
+      5.9466579969364196e-09,
+      5.9466579428977855e-09,
+      -2.0714183663023434e-11,
+      -2.07141836630201e-11,
+      -1.411469175852702e-10,
+      -1.411468937979462e-10
+    ]
+  },
+  "I-320": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 151 1\nH 0 0 0 NewGTO S 1 1 320 1.0 P 1 1 320 1.0 end\nH 0 0 1.5 NewGTO S 1 1 6400 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 6400 1.0 end\nI 7.08 0 0 NewGTO S 1 1 6400 1.0 end\nI -7.08 -0 -0 NewGTO S 1 1 6400 1.0 end\nI 0 8.74 0 NewGTO S 1 1 6400 1.0 end\nI -0 -8.74 -0 NewGTO S 1 1 6400 1.0 end\nI 0 0 9.86 NewGTO S 1 1 6400 1.0 end\nI -0 -0 -9.86 NewGTO S 1 1 6400 1.0 end\n*\n",
+    "residual": 1.5701e-16,
+    "analytic": [
+      [
+        9.38777166712024e-06,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        9.387767305023017e-06,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        9.38780497161958e-06
+      ]
+    ],
+    "atomic": [
+      8.370670823401259e-06,
+      5.082986603157109e-07,
+      5.082986603157548e-07,
+      3.6158699773273254e-10,
+      3.6158699325016253e-10,
+      -1.3928338755430158e-12,
+      -1.3928338755434428e-12,
+      -8.642400083786706e-12,
+      -8.642400848956526e-12
+    ]
+  },
+  "I-1280": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 151 1\nH 0 0 0 NewGTO S 1 1 1280 1.0 P 1 1 1280 1.0 end\nH 0 0 1.5 NewGTO S 1 1 25600 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 25600 1.0 end\nI 7.08 0 0 NewGTO S 1 1 25600 1.0 end\nI -7.08 -0 -0 NewGTO S 1 1 25600 1.0 end\nI 0 8.74 0 NewGTO S 1 1 25600 1.0 end\nI -0 -8.74 -0 NewGTO S 1 1 25600 1.0 end\nI 0 0 9.86 NewGTO S 1 1 25600 1.0 end\nI -0 -0 -9.86 NewGTO S 1 1 25600 1.0 end\n*\n",
+    "residual": 1.5701e-16,
+    "analytic": [
+      [
+        5.983109765820185e-07,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        5.983109588636219e-07,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        5.983111118610145e-07
+      ]
+    ],
+    "atomic": [
+      5.347173774363486e-07,
+      3.1868005223972395e-08,
+      3.186800522397389e-08,
+      2.2652868887700802e-11,
+      2.2652868330877313e-11,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "Te-80": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 145 1\nH 0 0 0 NewGTO S 1 1 80 1.0 P 1 1 80 1.0 end\nH 0 0 1.5 NewGTO S 1 1 1600 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 1600 1.0 end\nTe 7.08 0 0 NewGTO S 1 1 1600 1.0 end\nTe -7.08 -0 -0 NewGTO S 1 1 1600 1.0 end\nTe 0 8.74 0 NewGTO S 1 1 1600 1.0 end\nTe -0 -8.74 -0 NewGTO S 1 1 1600 1.0 end\nTe 0 0 9.86 NewGTO S 1 1 1600 1.0 end\nTe -0 -0 -9.86 NewGTO S 1 1 1600 1.0 end\n*\n",
+    "residual": 3.1402e-16,
+    "analytic": [
+      [
+        0.00014460706961997715,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.00014460607600573543,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.00014461502805336848
+      ]
+    ],
+    "atomic": [
+      0.00012792361719016372,
+      8.333147008624205e-06,
+      8.333147008624244e-06,
+      9.756045403659127e-09,
+      9.756045403659092e-09,
+      2.8408905045200086e-10,
+      2.84089050452002e-10,
+      -1.3754058157252858e-10,
+      -1.375405871794806e-10
+    ]
+  },
+  "Te-320": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 145 1\nH 0 0 0 NewGTO S 1 1 320 1.0 P 1 1 320 1.0 end\nH 0 0 1.5 NewGTO S 1 1 6400 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 6400 1.0 end\nTe 7.08 0 0 NewGTO S 1 1 6400 1.0 end\nTe -7.08 -0 -0 NewGTO S 1 1 6400 1.0 end\nTe 0 8.74 0 NewGTO S 1 1 6400 1.0 end\nTe -0 -8.74 -0 NewGTO S 1 1 6400 1.0 end\nTe 0 0 9.86 NewGTO S 1 1 6400 1.0 end\nTe -0 -0 -9.86 NewGTO S 1 1 6400 1.0 end\n*\n",
+    "residual": 1.0991e-32,
+    "analytic": [
+      [
+        9.38777153076397e-06,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        9.387767343150668e-06,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        9.387805069848882e-06
+      ]
+    ],
+    "atomic": [
+      8.370223147318746e-06,
+      5.082714699270492e-07,
+      5.08271469927037e-07,
+      5.938614503253017e-10,
+      5.938614503252763e-10,
+      1.716040035325698e-11,
+      1.7160400353260454e-11,
+      -8.441657375516833e-12,
+      -8.441661563691582e-12
+    ]
+  },
+  "Te-1280": {
+    "input": "! RHF def2-SVP NoRI NoCOSX HCore NoAutoStart VeryTightSCF Hirshfeld Bohrs\n%method AngularGrid 3 IntAcc 5.0 Z_Solver DIIS Z_Tol 1e-10 end\n%elprop Polar true PolarAtom true Tol 1e-11 Origin 0.0,0.0,0.0 end\n* xyz 145 1\nH 0 0 0 NewGTO S 1 1 1280 1.0 P 1 1 1280 1.0 end\nH 0 0 1.5 NewGTO S 1 1 25600 1.0 end\nH 0 0 -1.5 NewGTO S 1 1 25600 1.0 end\nTe 7.08 0 0 NewGTO S 1 1 25600 1.0 end\nTe -7.08 -0 -0 NewGTO S 1 1 25600 1.0 end\nTe 0 8.74 0 NewGTO S 1 1 25600 1.0 end\nTe -0 -8.74 -0 NewGTO S 1 1 25600 1.0 end\nTe 0 0 9.86 NewGTO S 1 1 25600 1.0 end\nTe -0 -0 -9.86 NewGTO S 1 1 25600 1.0 end\n*\n",
+    "residual": 0.0,
+    "analytic": [
+      [
+        5.983109760281542e-07,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        5.983109590184926e-07,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        5.983111122600097e-07
+      ]
+    ],
+    "atomic": [
+      5.346892565525799e-07,
+      3.1866329256363896e-08,
+      3.1866329256363446e-08,
+      3.721435621265528e-11,
+      3.721435621265356e-11,
+      1.0733322482176995e-12,
+      1.073332248217794e-12,
+      0.0,
+      0.0
+    ]
+  }
+}

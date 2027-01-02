@@ -4771,6 +4771,23 @@ three issues in `orca_magrelax`.
   mechanism for grid sensitivity. The treatment of near cancellation
   inside the executable is unknown.
 
+## Atomic electric response with effective cores
+
+The [ORCA 7.0.0 grid checks](M3_ATOMIC_RESPONSE_ECP.md#native-grid-controls)
+separate two effects. On RbH the largest discrepancy between the
+`PolarAtom` sum and the molecular tensor falls from 0.00652 to 3.91×10⁻⁷ a.u.
+as `IntAcc` rises from 6.5 to 64 without pruning. On HI and TeH₂⁺
+two grids agree on the molecular response to 1.61×10⁻⁹ a.u. while single
+atomic entries change by over 0.0015 a.u.
+
+[Localized two-electron probes](M3_ATOMIC_RESPONSE_ECP.md#sign-of-the-tail)
+have a nonnegative local isotropic response. Several distant I and Te
+entries are negative. Their ratios to H reproduce independent single-electron
+Hirshfeld measurements to 2.40×10⁻⁹ for the three negative entries.
+This supports signed outer tails as one source of sensitivity. It does
+not uniquely attribute the molecular partition differences. Electrolites
+uses nonnegative fractions and reports the sensitivity separately.
+
 ## Double-hybrid EDA-NOCV
 
 [Matched RI calculations](M3_EDA_DH.md#orca-method-and-grid-controls)
