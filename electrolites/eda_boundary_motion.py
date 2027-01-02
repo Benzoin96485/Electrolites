@@ -31,6 +31,8 @@ class Result:
     pauli: motion.Motion
     orbital: motion.Motion
     channel: str
+    groups: tuple = ()
+    unresolved: motion.Motion | None = None
 
     @property
     def distances(self):
@@ -63,7 +65,7 @@ def _point(mol, dm, ddm, directions, points, normal, velocity):
 
 def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
            slope_min=1.e-10, channel='total', grid_response=True, tol=1.e-10,
-           max_cycle=100, block_size=1024):
+           max_cycle=100, block_size=1024, max_groups=0, degeneracy_tol=1.e-7):
     """Follow simple crossings of unorthogonalized fragment densities.
 
     Supply the original SCF and its `eda_nocv.eda` result. Each selected atom
@@ -75,8 +77,9 @@ def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
     The returned deformation, Pauli and orbital profiles use the specified
     channel (total, alpha, beta or spin). The boundary is always located
     using both spins of each fragment. Every stage follows that same plane.
-    No derivative of an individual NOCV pair or decomposition energy is
-    implied. The minimum absolute line slope is in electrons/bohr⁴.
+    Use `max_groups=None` or a positive group count per channel to follow
+    the NOCV subspaces on that same boundary. Energy derivatives are outside
+    this calculation. The minimum absolute line slope is in electrons/bohr⁴.
     """
     if (not isinstance(slope_min, Real) or isinstance(slope_min, bool)
             or not np.isfinite(slope_min) or slope_min < 0.):
@@ -110,6 +113,8 @@ def kernel(mf, res, atoms, directions=None, *, samples=129, density_min=1.e-12,
         raise ArithmeticError('ill-conditioned density crossing. Inspect the two line profiles')
     dz = (d2-d1)/slope
     drho = .5*(d1+d2+(s1+s2)*dz)
-    profiles = state._project(z, frame, channel, block_size, plane_velocity=dz)
+    profiles = state._project(z, frame, channel, block_size, max_groups, degeneracy_tol,
+                              plane_velocity=dz)
     return Result(atoms, points, velocity+dz[..., None]*normal, rho, drho, slope,
-                  profiles.total, profiles.pauli, profiles.orbital, channel)
+                  profiles.total, profiles.pauli, profiles.orbital, channel,
+                  profiles.groups, profiles.unresolved)

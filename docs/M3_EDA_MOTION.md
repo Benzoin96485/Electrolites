@@ -102,5 +102,6 @@ displaced geometries.
 The scope is real all-electron molecular HF/KS in vacuum, on a continuous
 SCF branch. Each fragment and the adduct must be converged. Response
 matrices and the final projection are on the host. Device SCFs retain
-their orbital response backend. Energy derivatives, correlated densities,
-and individual NOCV pair derivatives are separate problems.
+their orbital response backend. The [NOCV group response](M3_EDA_SUBSPACE_MOTION.md) is available with
+`max_groups=None` or a positive group limit. Energy derivatives and
+correlated densities are outside the scope of this interface.

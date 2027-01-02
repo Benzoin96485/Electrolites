@@ -4,10 +4,11 @@ from dataclasses import dataclass, replace
 import numpy as np
 from pyscf import gto
 
+from . import _eda_subspace as spectral
 from . import displacement_motion as motion
 from ._population import array_module, host
 
-__all__ = ['kernel', 'response', 'Matrices', 'Response', 'Analysis']
+__all__ = ['kernel', 'response', 'Matrices', 'Response', 'Analysis', 'Group']
 
 
 @dataclass(frozen=True)
@@ -24,12 +25,31 @@ class Matrices:
 
 
 @dataclass(frozen=True)
+class Group:
+    """One inseparable NOCV group and the motion of its weighted density.
+
+    Occupations are nonnegative transfer numbers in electrons. Their sum
+    is differentiable even for a degenerate group. The gap is the smallest
+    distance to the omitted signed eigenvalues, infinite for a full space.
+    For channel='spin' the beta profile enters with a minus sign.
+    """
+    channel: str
+    indices: tuple
+    occupations: np.ndarray
+    weight_derivative: np.ndarray
+    profile: motion.Motion
+    gap: float
+
+
+@dataclass(frozen=True)
 class Analysis:
     """Profiles on the same planes. Total is the sum of Pauli and orbital."""
     total: motion.Motion
     pauli: motion.Motion
     orbital: motion.Motion
     channel: str
+    groups: tuple = ()
+    unresolved: motion.Motion | None = None
 
 
 def _channel(a, channel):
@@ -53,31 +73,56 @@ class Response:
     orthogonal: Matrices
     adduct: Matrices
     residual: float
+    occupations: tuple
 
     def project(self, distances, *, bond=None, fractional=False, axis=None, origin=None,
-                axis_derivative=None, origin_derivative=None, channel='total', block_size=1024):
+                axis_derivative=None, origin_derivative=None, channel='total', block_size=1024,
+                max_groups=0, degeneracy_tol=1.e-7):
         """Resolve the electronic deformation in an explicit or bond-following frame.
 
         Distances are in bohr unless `fractional=True` specifies fractions of
         the instantaneous bond length. See `displacement_motion.project` for
         the frame convention. The spin channel is alpha minus beta.
+
+        Set `max_groups=None` to resolve every reported NOCV group, or
+        supply an integer limit per spin channel. Grouping follows
+        `eda_channels.analyze`. The unresolved profile includes all omitted
+        contributions and the derivative of any zero-occupation subspace.
         """
         frame = motion._frame(self.mol, self.directions, bond, origin, axis,
                               origin_derivative, axis_derivative, fractional)
-        return self._project(distances, frame, channel, block_size)
+        return self._project(distances, frame, channel, block_size, max_groups, degeneracy_tol)
 
-    def _project(self, distances, frame, channel, block_size, plane_velocity=None):
-        def step(end, start):
-            dm = _channel(end.density, channel)-_channel(start.density, channel)
-            ddm = _channel(end.derivative, channel)-_channel(start.derivative, channel)
+    def _project(self, distances, frame, channel, block_size, max_groups, degeneracy_tol,
+                 plane_velocity=None):
+        spectral.validate(max_groups, degeneracy_tol)
+
+        def project(dm, ddm):
             line = motion._motion(self.mol, dm, ddm, distances, self.directions, frame,
                                   block_size, residual=self.residual, plane_velocity=plane_velocity)
             # The nuclei are common to both states of each deformation.
             return replace(line, dipole=-line.derivative.first_moment)
 
-        return Analysis(step(self.adduct, self.promolecule),
-                        step(self.orthogonal, self.promolecule),
-                        step(self.adduct, self.orthogonal), channel)
+        def difference(end, start):
+            dm = _channel(end.density, channel)-_channel(start.density, channel)
+            ddm = _channel(end.derivative, channel)-_channel(start.derivative, channel)
+            return dm, ddm
+
+        total = project(*difference(self.adduct, self.promolecule))
+        pauli = project(*difference(self.orthogonal, self.promolecule))
+        dm, ddm = difference(self.adduct, self.orthogonal)
+        orbital = project(dm, ddm)
+        groups = []
+        if max_groups != 0:
+            for term in spectral.resolve(self, channel, max_groups, degeneracy_tol):
+                sign = -1 if channel == 'spin' and term.channel == 'beta' else 1
+                dm -= sign*term.density
+                ddm -= sign*term.derivative
+                line = project(sign*term.density, sign*term.derivative)
+                groups.append(Group(term.channel, term.indices, term.occupations,
+                                    term.weight_derivative, line, term.gap))
+        return Analysis(total, pauli, orbital, channel, tuple(groups),
+                        project(dm, ddm) if groups else orbital)
 
 
 def _overlap_derivative(mol, v):
@@ -168,7 +213,9 @@ def _solve(mf, res, v, grid_response, tol, max_cycle, sample=None):
     change = np.stack([_orthogonal(s, ds, x, dx, co)
                        for x, dx, co in zip(promolecule, dp, c, strict=True)])
     return Response(mol, v, s, ds, Matrices(promolecule, dp), Matrices(p, change),
-                    Matrices(d, dd), residual)
+                    Matrices(d, dd), residual,
+                    tuple((key, host(val['eigenvalues']).copy())
+                          for key, val in res['nocv'].items()))
 
 
 def response(mf, res, directions=None, *, grid_response=True, tol=1.e-10, max_cycle=100):
@@ -184,11 +231,12 @@ def response(mf, res, directions=None, *, grid_response=True, tol=1.e-10, max_cy
 
 def kernel(mf, res, distances, directions=None, *, bond=None, fractional=False, axis=None,
            origin=None, axis_derivative=None, origin_derivative=None, channel='total',
-           grid_response=True, tol=1.e-10, max_cycle=100, block_size=1024):
+           grid_response=True, tol=1.e-10, max_cycle=100, block_size=1024,
+           max_groups=0, degeneracy_tol=1.e-7):
     """Compute Pauli and orbital charge response for fixed or moving planes."""
     state = response(mf, res, directions, grid_response=grid_response, tol=tol,
                      max_cycle=max_cycle)
     return state.project(distances, bond=bond, fractional=fractional, axis=axis,
                          origin=origin, axis_derivative=axis_derivative,
                          origin_derivative=origin_derivative, channel=channel,
-                         block_size=block_size)
+                         block_size=block_size, max_groups=max_groups, degeneracy_tol=degeneracy_tol)
