@@ -5723,3 +5723,12 @@ are 12.40 cm⁻¹ apart, which means g = 0.664. The Landé factor of ²P₃/₂ 
 We keep L + g_e S. A spin-only operator reproduces the high-spin driver. With the general-spin driver the plane-wave MCD
 agrees within 4e-6 of the peak, except for the two-electron mean field with closed-to-virtual states (2e-3) and GeH₂ `+-` with
 these states (9e-3). Both are open. See [M3_ROCIS_MCD.md](M3_ROCIS_MCD.md).
+
+## RIXS of ROCIS states with SOC
+
+In the SOC scattering file of ORCA 7.0.0 the imaginary part of the xx product copies the real part, and the last column sums
+Re² − Im², so it can be negative. The products also keep a phase of the intermediate level, which must cancel in
+⟨f|D|V⟩⟨V|D|i⟩. A missing complex conjugation of one factor would give this. Whether `orca_mapspc` corrects for it was not tested.
+See also [Negative SOC direct term](#negative-soc-direct-term). The direct maps of the original driver agree with ours within 8e-7
+of the peak. The general-spin driver has other dipoles, which changes its maps by 1 to 5 %, and by 38 % for CH. The cause
+is open. See [M3_ROCIS_GENERAL_RIXS.md](M3_ROCIS_GENERAL_RIXS.md).
