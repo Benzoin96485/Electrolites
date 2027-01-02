@@ -23,7 +23,8 @@ activities (Angstrom^4/amu) and depolarisation ratios as GPU4PySCF's.
 
     freq, act, depol = electrolites.raman_uks.eval_raman_intensity(mf)
 
-For equilibrium solvent and RI-J use the shared CPU/GPU field solver. The
+For KS, equilibrium solvent and RI-J use the shared CPU/GPU field solver
+with moving KS quadrature in both gradients and force constants. The
 vibrations.raman interface also exposes mass overrides and Stokes weights.
 """
 import numpy as np
@@ -44,7 +45,8 @@ def polarizability_derivative(mf, dE=2.5e-3, conv_tol=1e-10,
                               first_order_guess=True):
     """d alpha / dR, (natm, 3, 3, 3): (atom, displacement, alpha_xy)."""
     _check(mf)
-    if getattr(mf, 'with_solvent', None) is not None or getattr(mf, 'only_dfj', False):
+    if (hasattr(mf, 'xc') or getattr(mf, 'with_solvent', None) is not None
+            or getattr(mf, 'only_dfj', False)):
         from . import _raman
         da, cycles, _ = _raman.derivative(
             _raman.reference(mf, gaussian=True), dE, False, conv_tol=conv_tol,
@@ -130,11 +132,8 @@ def eval_raman_intensity(mf, hessian=None):
         return freq, result['activity'], result['depolarization']
     mol = mf.mol
     if hessian is None:
-        if getattr(mf, 'only_dfj', False):
-            from ._vcd import nuclear_hessian
-            hessian = nuclear_hessian(mf)
-        else:
-            hessian = mf.Hessian().kernel()
+        from . import _raman
+        hessian = _raman.hessian(mf, mf)
     hessian = cp.asnumpy(cp.asarray(hessian))
     info = thermo.harmonic_analysis(mol, hessian)
     mode = info['norm_mode']

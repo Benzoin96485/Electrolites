@@ -67,6 +67,18 @@ def reference(mf, *, gaussian=False):
     return obj
 
 
+def hessian(mf, obj):
+    """Use the same force model for field and nuclear perturbations."""
+    pcm = getattr(mf, 'with_solvent', None)
+    if (hasattr(mf, 'xc') or getattr(mf, 'only_dfj', False) or mf.mol.nelectron == 1
+            or (pcm is not None and pcm.method.upper() not in ('C-PCM', 'CPCM'))):
+        # The native CPU KS driver holds its integration grid fixed.
+        # Keep the original stationary field for solution validation.
+        from ._vcd import nuclear_hessian
+        return nuclear_hessian(mf)
+    return obj.Hessian().kernel()
+
+
 def _fixed_cavity(pcm, xp):
     """Reuse Gaussian PCM integrals and factorization on a private fixed cavity."""
     from scipy.linalg import lu_factor, lu_solve
