@@ -415,24 +415,41 @@ class _Response:
         moment = xp.asarray(charges @ mol.atom_coords())-xp.einsum('pq,xpq->x', d, dip)
         if not electric_only:
             moment_exp = moment + xp.einsum('pq,xpq->x', d-self.density, dip)
+            if self.ecp_path is not None:
+                from ._ecp_current import moments
+                current, first, _ = moments(mol, origin, self.ecp_path, gauge == 'common')
             if gauge == 'london':
                 centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
                 odd, connection = self._london(r, centers)
             else:
                 with mol.with_common_orig(origin):
                     b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+                if self.ecp_path is not None:
+                    # The current integrates from ket to bra. Divide
+                    # the Hamiltonian derivative by i, reversing the path.
+                    i, j = [1, 2, 0], [2, 0, 1]
+                    b -= .5*xp.asarray(first[i, j]-first[j, i])
                 odd = [self.field(op, True) for op in c.T @ b @ c]
         ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
         # <p|-grad|q> equals <grad p|q>.
         efield = [self.field(op, False) for op in dip]
         if not electric_only:
-            odd.extend(self.field(op, True) for op in c.T @ (-ds) @ c)
+            momentum = -ds
+            if self.ecp_path is not None:
+                # p/i = -grad, plus [V, r]. Keep the derivative of the
+                # overlap (ds) separate from the physical velocity.
+                momentum -= xp.asarray(current)
+            odd.extend(self.field(op, True) for op in c.T @ momentum @ c)
         dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, n, n)
         dr = dr.transpose(1, 0, 3, 2)
         ip = None
         if self.interactions is None:
             ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
         grad = scf.RHF(mol).nuc_grad_method()
+        if self.ecp_path is not None:
+            from pyscf import lib
+            from ._scalar_ecp import ScalarECPGrad
+            lib.set_class(grad, (ScalarECPGrad, type(grad)))
         hd = grad.hcore_generator(mol)
         gradient = xp.asarray(grad.grad_nuc())
         for atom, (p, q) in enumerate(slices):
@@ -468,4 +485,6 @@ class _Response:
             data.update(apt_velocity=host(velocity), aat=host(axial),
                         apt_expectation=host(expectation), dipole_expectation=host(moment_exp),
                         gauge=gauge, norm_squared=float(self.norm2))
+            if self.ecp_path is not None:
+                data.update(ecp_path=self.ecp_path, velocity_convention='nonlocal')
         return data

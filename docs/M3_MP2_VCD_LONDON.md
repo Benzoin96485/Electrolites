@@ -5,7 +5,9 @@ accept `gauge='london'` on the
 CPU and GPU. Use the `expectation` spectrum to pair the magnetic response
 of the normalized first-order wavefunction with the electric response
 of that same state. Both the electric and magnetic responses are analytic.
-The force constants remain energy derivatives.
+The force constants remain energy derivatives. [Scalar ECPs](M3_MP2_ECP_VCD.md)
+use an explicit path for the magnetic perturbation and a nonlocal
+correction to the velocity.
 
 ```python
 from benchmarks.mp2_vcd import reference, MASS

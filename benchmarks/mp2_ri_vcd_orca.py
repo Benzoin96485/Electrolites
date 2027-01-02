@@ -50,12 +50,12 @@ REJECTIONS = {
 }
 
 
-def extract(root):
+def extract(root, *, decks=inputs):
     """Check input and version, preserving both diagnostics and numerical controls."""
     from .vibrations import hessian_data
 
     cases = {}
-    for key, deck in inputs():
+    for key, deck in decks():
         path = root/key
         text = (path/'calc.out').read_text()
         code = int((path/'status').read_text())
