@@ -175,7 +175,7 @@ class _MultiState(lib.StreamObject):
             self._rotated_root = roots[0]
         return roots, self._project(cis), e_cas
 
-    def _single(self, cls, root=None, ci=None, fock_dm_ao=None):
+    def _single(self, cls, root=None, ci=None, fock_dm_ao=None, *, reference_energy=None):
         if root is None:
             root = self._rotated_root
         pt = cls(self.mc, nfrozen=self.nfrozen, root=root)
@@ -184,7 +184,10 @@ class _MultiState(lib.StreamObject):
         for k, v in self.options.items():
             setattr(pt, k, v)
         pt.fock_dm_ao = fock_dm_ao
-        pt.kernel(ci=ci)
+        if reference_energy is None:
+            pt.kernel(ci=ci)
+        else:
+            pt.kernel(ci=ci, _reference_energy=reference_energy)
         return pt
 
     def _project(self, cis):
@@ -364,13 +367,13 @@ class MSCASPT2(_MultiState):
             ca = np.asarray(mc.mo_coeff)[:, ncore:ncore + n]
             dms = [ca @ fci.direct_spin1.make_rdm1(c, n, nelec) @ ca.T
                    for c in cis]
-            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=sum(
-                w[k, j] * dms[j] for j in range(m)))
-                for k, c in enumerate(cis)]
+            pts = [self._single(C.CASPT2, ci=c, reference_energy=h0[k, k],
+                                fock_dm_ao=sum(w[k, j] * dms[j] for j in range(m)))
+                   for k, c in enumerate(cis)]
         elif self.xms:
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
-            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=dm_ao)
-                   for c in cis]
+            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=dm_ao, reference_energy=h0[k, k])
+                   for k, c in enumerate(cis)]
         else:
             h0 = np.diag(e_cas)
             cls = C.CASPT2

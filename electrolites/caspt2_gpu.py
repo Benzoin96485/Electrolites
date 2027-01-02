@@ -1706,7 +1706,7 @@ class CASPT2(lib.StreamObject):
         return out
 
     @_pooled
-    def kernel(self, mo_coeff=None, ci=None):
+    def kernel(self, mo_coeff=None, ci=None, *, _reference_energy=None):
         log = logger.new_logger(self)
         t0 = time.perf_counter()
         tm = self.timing
@@ -1714,6 +1714,9 @@ class CASPT2(lib.StreamObject):
         self.cycles, self.residual_norm = 0, None
         self._resid = None
         self._prepare(mo_coeff, ci, log)
+        if _reference_energy is not None:
+            # Rotated XMS/XDW columns have no individual input root energy.
+            self.e_ref = float(_reference_energy)
         t1 = time.perf_counter()
         subs = self._subs = self._subspaces()
         tm['metric'] = time.perf_counter() - t1
