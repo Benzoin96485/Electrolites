@@ -236,6 +236,11 @@ grid points, atomic partitions and the corresponding CPKS source.
 [Moving KS-3c Hessians and IR spectra](M6_KS_3C_HESSIAN.md)
 covers the checked response, independent gradient stencil, scalar
 ECP and fitted-exchange tests and ORCA 7 vibrational results.
+For static spectra, `mf.raman_response()` differentiates the
+polarizability analytically. `mf.raman()` projects it onto modes of the
+full 3c Hessian. [Static 3c Raman spectra](M6_3C_RAMAN.md) includes
+displaced controls, the sensitivity of AgH to quadrature and an ORCA
+7.0.0 integral-mode failure in the HF-3c property calculation.
 
 In a separate fixed-grid (70, 302) check the CPU and A100 Hessians differ
 by 1.78e−5 for water with B3LYP-3c and by 1.08e−4 for open-shell NH₂ with

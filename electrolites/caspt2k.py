@@ -129,6 +129,18 @@ class CASPT2K(C.CASPT2):
         self.min_denominator = None
         self.class_a_lower_bound = None
 
+    @property
+    def nelecas(self):
+        """Select the correct determinant sector for state_average_mix_."""
+        from pyscf.mcscf.addons import StateAverageMixFCISolver
+
+        if isinstance(getattr(self.mc, 'fcisolver', None), StateAverageMixFCISolver):
+            from electrolites._nevpt2_states import root_vector
+            if not isinstance(self.root, (int, np.integer)) or isinstance(self.root, bool):
+                raise ValueError('root is outside the supplied CI vectors')
+            return root_vector(self.mc, self.root)[1]
+        return super().nelecas
+
     def _strings(self, ci, n, nelec):
         if self.active_basis not in ('natural', 'canonical', 'reference'):
             raise ValueError("active_basis must be 'natural', 'canonical' or 'reference'")
@@ -168,7 +180,7 @@ class CASPT2K(C.CASPT2):
         return C._model_blocks(cls, data, C._fock_terms, float(st['F',]))
 
     def _response_settings(self):
-        return (self.nfrozen, self.root, self.backend, self.coupled, self.shift,
+        return (self.nfrozen, self.root, tuple(self.nelecas), self.backend, self.coupled, self.shift,
                 self.imag_shift, self.treg, self.active_basis, self.canonical_active,
                 self._lindep(), self.pcg_tol())
 
@@ -196,10 +208,12 @@ class CASPT2K(C.CASPT2):
         """One- and two-electron energy derivatives with reference response.
 
         'casci' keeps the input MOs fixed. 'rhf' follows RHF orbital spaces
-        and 'casscf' follows a stationary single-state CASSCF. The latter
-        two also provide nuclear gradients. Use exact integrals or the
-        same Coulomb fit throughout the reference and perturbation.
-        See M5_CASPT2K_ORBITALS.md and M5_CASPT2K_RI.md.
+        and 'casscf' follows a stationary single-state CASSCF. 'sa-casscf'
+        follows a stationary state average with fixed weights, differentiating
+        the energy of the selected state. All orbital-relaxed modes provide
+        nuclear gradients. Use exact integrals or the same Coulomb fit
+        throughout. See M5_CASPT2K_ORBITALS.md, M5_CASPT2K_RI.md and
+        M5_CASPT2K_STATE_AVERAGE.md.
         """
         from electrolites.caspt2k_orbitals import IntegralDerivatives
         return IntegralDerivatives(self, reference, gap_tol=gap_tol, metric_tol=metric_tol,
@@ -226,7 +240,7 @@ class CASPT2K(C.CASPT2):
             # Rayleigh quotient. Count each spatial eigenvalue twice.
             energies = np.repeat(np.linalg.eigvalsh(self.fock_plus), 2)
             offset = float(self._sector['+'][1]['F',])
-            n = sum(self.mc.nelecas) + 1
+            n = sum(self.nelecas) + 1
             self.class_a_lower_bound = float(energies[:n].sum() - offset - max(self._eps[0]))
             if gaps['A'] < self.class_a_lower_bound - 1.e-6:
                 C.logger.warn(self, 'CASPT2-K: class A minimum %.9g Eh below the F+ bound '

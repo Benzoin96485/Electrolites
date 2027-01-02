@@ -121,7 +121,7 @@ def fit_control(small):
     return dict(backend=deviation(h, apt), short=deviation(r['hessian'], r['dipole_derivative']))
 
 
-def separate_fits(mf):
+def split_reference(mf):
     """CPU control matching GPU4PySCF's separate full and long-range fits."""
     if mf.method_3c != 'HSE-3c' or getattr(mf, 'with_df', None) is None:
         raise ValueError('requires a fitted CPU HSE-3c reference')
@@ -142,8 +142,14 @@ def separate_fits(mf):
     trial.kernel(dm0=dm)
     if not trial.converged:
         raise RuntimeError('full minus long-range SCF failed')
+    return trial, float(offset)
+
+
+def separate_fits(mf):
+    """CPU moving Hessian with separate full and long-range exchange fits."""
+    trial, offset = split_reference(mf)
     h, apt, residual = _full_minus_lr_hessian(trial)
-    return dict(hessian=h, dipole=apt, energy=trial.e_tot, offset=float(offset),
+    return dict(hessian=h, dipole=apt, energy=trial.e_tot, offset=offset,
                 response=residual)
 
 

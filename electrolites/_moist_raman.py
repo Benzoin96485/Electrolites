@@ -116,7 +116,7 @@ def _solve(mf, response, interface, kind, xp, tol, max_cycle, size, contour=None
     f2 = f2+_xc_source(mf, kind, dm, first, xp, size)
     if contour is not None:
         f2 += xp.asarray(contour['fock2'])[:, None]
-    else:
+    elif interface is not None or getattr(mf, 'with_pressure', None) is not None:
         f2 += medium.nonlinear(mf, interface, dm.sum(axis=0), first.sum(axis=1))[:, None]
     sources = []
     for i, (o, v, u) in enumerate(zip(co, cv, us)):
@@ -171,10 +171,12 @@ def _integrals(mf, dm, first, second, weighted, exchange):
     return out
 
 
-def calculate(mf, response, interface, tol, max_cycle, size, *, contour=None):
+def calculate(mf, response, interface, tol, max_cycle, size, *, contour=None, exchange=None):
     """Differentiate the analytic force twice, with all spatial terms."""
     xp = array_module(mf.mo_coeff)
-    kind, exchange = _td_response._functional(mf)
+    kind, terms = _td_response._functional(mf)
+    if exchange is None:
+        exchange = terms
     dm, first, second, weighted, residual = _solve(
         mf, response, interface, kind, xp, tol, max_cycle, size, contour)
     bare = scf.bare(mf)
@@ -188,9 +190,7 @@ def calculate(mf, response, interface, tol, max_cycle, size, *, contour=None):
     if contour is not None:
         grad += contour['gradient2']
         grad += np.einsum('axij,tij->tax', contour['fock1'], host(densities[2]))
-    elif mf.with_solvent.radii is None:
-        grad += medium.gradient(mf, interface, *densities)
-    else:
+    elif getattr(getattr(mf, 'with_solvent', None), 'radii', None) is not None:
         from . import _draco_field
         fixed, radial, jac = _draco_field.gradient(mf.with_solvent, *densities)
         grad += fixed
@@ -198,6 +198,8 @@ def calculate(mf, response, interface, tol, max_cycle, size, *, contour=None):
         result.update(fixed_radii=-_tensor(grad), radius_derivative=-_tensor(radial),
                       radius_jacobian=jac, radius_response=-_tensor(contribution))
         grad += contribution
+    elif getattr(mf, 'with_solvent', None) is not None or getattr(mf, 'with_pressure', None) is not None:
+        grad += medium.gradient(mf, interface, *densities)
     if not np.isfinite(grad).all():
         raise FloatingPointError('nonfinite static Raman derivative')
     beta = -host(xp.einsum('xij,tij->tx', response['int_r'], second.sum(axis=1)))

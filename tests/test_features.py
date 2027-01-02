@@ -159,6 +159,7 @@ drivers = {
     'dlpno_ump2': 'DLPNO_UMP2',
     'cosx': 'cosx',
     'cosx_mp2': 'cosx_mp2',
+    'composite_3c_raman': 'raman',
     'composite_3c_hessian': 'kernel',
     'composite_3c': 'composite',
     'mp2_dynamic': 'polarizability', 'nearir_xtb': 'force_field',
