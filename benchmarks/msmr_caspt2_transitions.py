@@ -33,7 +33,7 @@ def _basis(refs):
     return np.vstack(rows), np.array(idx)
 
 
-def _first(refs, options):
+def _systems(refs, options):
     """Apply the common Fock Hamiltonian in the union of the excited spaces."""
     f = np.mean([r.fock for r in refs], axis=0)
     sp = refs[0].full_space()
@@ -44,7 +44,7 @@ def _first(refs, options):
     shift, imag = options.get('shift', 0.), options.get('imag_shift', 0.)
     diag = np.where(idx[:, None] == idx, ff, 0.)
     h0 = ff if options.get('coupled', True) else diag
-    cols, corr = [], []
+    systems = []
     for r in refs:
         f0 = np.vdot(f, r.dm1)
         v = z @ sp.apply_2e(r.h1, r.eri, r.c0).ravel()
@@ -52,17 +52,24 @@ def _first(refs, options):
         lhs = a+shift*eye
         if imag:
             lhs += imag**2*np.linalg.inv(diag+(shift-f0)*eye)
+        systems.append((lhs, v, a, diag+(shift-f0)*eye))
+    return z, systems
+
+
+def _first(refs, options):
+    z, systems = _systems(refs, options)
+    cols, corr = [], []
+    for r, (lhs, v, a, _) in zip(refs, systems, strict=True):
         x = np.linalg.solve(lhs, -v)
         corr.append(np.vdot(x, 2*v+a @ x))
         cols.append((x @ z).reshape(r.c0.shape))
-    return cols, np.array(corr), len(ff)
+    return cols, np.array(corr), len(z)
 
 
-def _control(ms, opts):
+def _rotated(ms):
     mc = ms.mc
     eri = native._integrals(mc)
     original = [reference(mc, dict(root=j, nfrozen=0), eri)[0] for j in range(len(mc.ci))]
-    ne, n = original[0].nelec, original[0].norb
     u = _rotation(original, ms)
     h = u.T @ np.diag(mc.e_tot) @ u
     refs = []
@@ -71,6 +78,13 @@ def _control(ms, opts):
         child.ci = sum(v*c for v, c in zip(u[:, j], mc.ci))
         child.e_tot = h[j, j]
         refs.append(reference(child, dict(nfrozen=ms.nfrozen), eri)[0])
+    return original, refs, u, h
+
+
+def _control(ms, opts):
+    mc = ms.mc
+    original, refs, u, h = _rotated(ms)
+    ne, n = original[0].nelec, original[0].norb
     cols, corr, rank = _first(refs, opts)
     y = np.array([_embed(x, np.eye(n), ne, ms.nfrozen).ravel() for x in cols])
     z = u.T @ np.array([r.c0.ravel() for r in original])

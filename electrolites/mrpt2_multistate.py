@@ -472,6 +472,7 @@ class _MSMR(C.CASPT2):
     def kernel(self, cis):
         self.converged = False
         self.cycles, self.residual_norm = 0, None
+        self.signed_steps = self.relative_residual_norm = None
         log = logger.new_logger(self)
         if self.ipea:
             log.warn('IPEA shift with the MS-MR contraction: own definition '
@@ -536,12 +537,11 @@ class _MSMR(C.CASPT2):
         t1 = time.perf_counter()
         e0 = cp.asarray(self.e0_act)[:, None, None]
         dn = [s.D[None] - e0 for s in subs]
-        den = []
-        for d in dn:
-            d = d + self.shift
-            if self.imag_shift:
-                d = d + self.imag_shift ** 2 / d
-            den.append(d)
+        den = [d + self.shift for d in dn]
+        self._den_scale(den)
+        if self.imag_shift:
+            den = [d + self.imag_shift ** 2 / d for d in den]
+            self._den_scale(den)
         vr = vt
         e_hd = None
         if hb is not None and self.coupled:
@@ -599,7 +599,9 @@ class _MSMR(C.CASPT2):
         self.e_corr_ms = np.array(e2)
         self.norm_ms = norm
         self.b = b
-        self.converged = bool(self.converged and np.isfinite(b).all())
+        if not np.isfinite(b).all() or not np.isfinite(norm).all():
+            self.converged = False
+            raise FloatingPointError('nonfinite MS-MR energy or wavefunction norm')
         tm['total'] = time.perf_counter() - t0
         for nn in range(m):
             log.info('MS-MR state %d  E2 = %.12f  (CASPT2-D %.12f)', nn,
@@ -609,12 +611,11 @@ class _MSMR(C.CASPT2):
         return b
 
     # ---------------------------------------------------- pieces
-    @staticmethod
-    def _dot(a, b):
+    def _dot(self, a, b):
         """Per state N: sum over sub-cases of a[N] . b[N]."""
-        out = 0.
+        out = self.xp.zeros(self._nstates)
         for p, q in zip(a, b):
-            out = out + cp.sum(p * q, axis=(1, 2))
+            out += (p * q).sum(axis=(1, 2))
         return out
 
     def _energies_ms(self, subs, vt, x, dn):
@@ -780,48 +781,109 @@ class _MSMR(C.CASPT2):
                 self._h_back_ms(hb, u, a0, a1, masks, sigs)
         return [cp.matmul(s.W.T, self._ugather(sigs, s)) for s in subs]
 
+    def _den_scale(self, den):
+        """Guard inversions, including the denominator of an imaginary shift."""
+        xp = self.xp
+        extrema = [(xp.min(abs(d)), xp.max(abs(d))) for d in den if d.size]
+        if not extrema:
+            return 1.
+        bounds = C.host(xp.stack([xp.stack(pair) for pair in extrema]))
+        scale = max(1., bounds[:, 1].max())
+        if not np.isfinite(bounds).all():
+            raise FloatingPointError('nonfinite MS-MR denominator')
+        if bounds[:, 0].min() <= 64 * np.finfo(float).eps * scale:
+            raise np.linalg.LinAlgError('singular MS-MR denominator: check level shifts')
+        return scale
+
     def _pcg_ms(self, subs, vt, den, x, log):
-        """``_pcg`` for every state at once (own step lengths each)."""
+        """Solve each shifted column using its own signed PCG ratios.
+
+        Excited-state A and its class preconditioner may be indefinite.
+        Negative curvature alone does not imply a vanishing pivot.
+        """
+        self.converged = False
+        tol = MS_CONV_TOL if self.conv_tol is None else self.conv_tol
+        C._check_pcg(self.max_cycle, tol)
+        xp = self.xp
+        scale = self._den_scale(den)
+        eps = 64 * np.finfo(float).eps
+
         def apply(c):
             out = self._sigma_coupling(subs, c)
             return [o + d * ci for o, d, ci in zip(out, den, c)]
 
         def col(v):
-            return cp.asarray(v)[:, None, None]
-        ax = apply(x)
-        r = [-v - a for v, a in zip(vt, ax)]
-        z = [ri / d for ri, d in zip(r, den)]
-        p = [zi.copy() for zi in z]
-        rz = cp.asnumpy(self._dot(r, z))
-        bnorm = np.sqrt(cp.asnumpy(self._dot(vt, vt)))
-        tol = MS_CONV_TOL if self.conv_tol is None else self.conv_tol
-        C._check_pcg(self.max_cycle, tol)
-        self.converged = False
+            return xp.asarray(v)[:, None, None]
+
+        def norm(a, what='residual'):
+            value = np.sqrt(C.host(self._dot(a, a)))
+            if not np.isfinite(value).all():
+                raise FloatingPointError(f'nonfinite MS-MR PCG {what}')
+            return value
+
+        def pivot(a, b):
+            ab, aa, bb = C.host(xp.stack((self._dot(a, b), self._dot(a, a),
+                                         self._dot(b, b))))
+            if not np.isfinite([ab, aa, bb]).all():
+                raise FloatingPointError('nonfinite MS-MR PCG product')
+            return ab, aa, np.sqrt(aa) * np.sqrt(bb)
+
+        def residual():
+            return [-v - a for v, a in zip(vt, apply(x))]
+
+        bnorm = np.maximum(norm(vt, 'right-hand side'), 1.e-30)
+        self.signed_steps = np.zeros(self._nstates, dtype=int)
+        prev = p = None
+        r = residual()
         for it in range(self.max_cycle + 1):
-            rn = np.sqrt(cp.asnumpy(self._dot(r, r)))
+            rn = norm(r)
             log.debug('  PCG %3d  |r| = %s', it, rn)
-            active = rn >= tol * np.maximum(bnorm, 1e-30)
-            if np.isfinite(rn).all() and not np.any(active):
-                self.converged = True
-                log.info('MS-MR CASPT2 PCG converged in %d iterations', it)
+            active = rn / bnorm >= tol
+            if not np.any(active) or it == self.max_cycle:
+                if it:
+                    # Certify the actual equations, restarting if roundoff
+                    # spoiled the recursive residual and steps remain.
+                    p, r = None, residual()
+                    rn = norm(r)
+                    active = rn / bnorm >= tol
+                if not np.any(active):
+                    self.converged = True
+                    log.info('MS-MR CASPT2 PCG converged in %d iterations', it)
+                    break
+                if it == self.max_cycle:
+                    break
+            z = [ri / d for ri, d in zip(r, den)]
+            rz, _, rz_scale = pivot(r, z)
+            if np.any(active & (abs(rz) <= eps * rz_scale)):
+                log.warn('MS-MR PCG breakdown in r^T z at step %d', it)
+                rn = norm(residual())
                 break
-            if it == self.max_cycle or not np.isfinite(rn).all():
-                log.warn('MS-MR CASPT2 PCG not converged: |r| = %s', rn)
-                break
+            if p is None:
+                p = z
+            else:
+                beta = col(np.divide(rz, prev, out=np.zeros_like(rz), where=active))
+                p = [zi + beta * pi for zi, pi in zip(z, p)]
+            prev = rz
+            del z
             ap = apply(p)
-            pap = cp.asnumpy(self._dot(p, ap))
-            alpha = col(np.where(active & (pap > 0), rz / np.where(pap > 0, pap, 1),
-                                 0.))
+            pap, pp, pap_scale = pivot(p, ap)
+            if np.any(active & (abs(pap) <= eps * np.maximum(pap_scale, scale * pp))):
+                log.warn('MS-MR PCG breakdown in p^T A p at step %d', it)
+                rn = norm(residual())
+                break
+            self.signed_steps += active & ((rz < 0.) | (pap < 0.))
+            alpha = col(np.divide(rz, pap, out=np.zeros_like(rz), where=active))
             x = [xi + alpha * pi for xi, pi in zip(x, p)]
             r = [ri - alpha * a for ri, a in zip(r, ap)]
-            z = [ri / d for ri, d in zip(r, den)]
-            rz_new = cp.asnumpy(self._dot(r, z))
-            beta = col(np.where(rz > 0, rz_new / np.where(rz > 0, rz, 1),
-                                0.))
-            p = [zi + beta * pi for zi, pi in zip(z, p)]
-            rz = rz_new
+            del ap
+        if not self.converged:
+            log.warn('MS-MR CASPT2 PCG not converged: |r| = %s', rn)
+        if np.any(self.signed_steps):
+            log.warn('MS-MR PCG steps with negative products per state: %s. '
+                     'Check for intruders and assess level shifts.', self.signed_steps)
         self.cycles = it
         self.residual_norm = rn.copy()
+        self.relative_residual_norm = rn / bnorm
         return x
 
     # ------------------------------------------------ the H class by blocks
@@ -861,6 +923,9 @@ class _MSMR(C.CASPT2):
                 del r
             D = [cp.where(p, d + off, 1.) for p, d in
                  zip(hb.present(masks), hb.energies(a0, a1, masks))]
+            if rhs and raws is None:
+                # Denominators are identical across all later Schur products.
+                self._den_scale([d + self.shift for d in D])
             yield a0, a1, masks, cv, cr, va, D
 
     def _h_energy_ms(self, cv, u, D):
