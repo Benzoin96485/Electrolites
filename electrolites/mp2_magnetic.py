@@ -298,7 +298,7 @@ def _prepare(mf, options, tol, max_cycle, *, london=False, spin=False):
     st = _setup(mf, options, tol, max_cycle)
     if spin and (st.restricted or st.mol.spin < 1):
         raise ValueError('EPR parameters need a UHF or UKS reference with unpaired electrons')
-    _, _, rsh, _ = nmr._prepare(st.mf, tol, max_cycle, london=london, allow_df=not spin)
+    _, _, rsh, _ = nmr._prepare(st.mf, tol, max_cycle, london=london, allow_df=True)
     fitted = _London(st.mol, st.auxbasis, st.xp)
     return st, rsh, fitted, _relax(st, fitted)
 

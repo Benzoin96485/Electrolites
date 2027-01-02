@@ -242,20 +242,16 @@ def shielding(mf, atoms=None, *, points=None, magnetization='point', tol=1e-10,
                 orbital_gradient=ref.grad, backend='cpu' if ref.xp is np else 'gpu')
 
 
-def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
-    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
+def _london_source(mf, xp, kind, rsh, block_size, f1_pcm=None):
+    """Fixed-density London source for NMR and EPR, including all SCF fit terms."""
     from ._vcd import _fock
 
     mol = mf.mol
     omega, alpha, hyb = rsh
-    orbitals = _orbitals(mf, xp)
-    co, cv, _, restricted, fac = orbitals
-    occ, energy = host(mf.mo_occ), xp.asarray(mf.mo_energy)
-    if restricted:
-        occ, energy = occ[None], energy[None]
     slices = mol.aoslice_by_atom()[:, 2:]
     centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
     dm = xp.asarray(mf.make_rdm1())
+    restricted = dm.ndim == 2
     if restricted:
         dm = dm[None]
     jk = None
@@ -273,6 +269,17 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None)
         tau = LondonTau(mf, xp, block_size)
         f1 = f1+tau.fock()
     s1 = -xp.asarray(mol.intor_asymmetric('int1e_igovlp', 3))
+    return f1, s1, tau
+
+
+def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
+    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
+    orbitals = _orbitals(mf, xp)
+    co, cv, _, restricted, fac = orbitals
+    occ, energy = host(mf.mo_occ), xp.asarray(mf.mo_energy)
+    if restricted:
+        occ, energy = occ[None], energy[None]
+    f1, s1, tau = _london_source(mf, xp, kind, rsh, block_size, f1_pcm)
     oo = [-.5*(o.T @ s1 @ o) for o in co]
     rhs = [v.T @ (f @ o - (s1 @ o)*e[w > 0])
            for o, v, f, e, w in zip(co, cv, f1, energy, occ)]

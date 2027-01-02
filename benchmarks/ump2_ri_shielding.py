@@ -15,8 +15,8 @@ NH2 = 'N .1 0 0; H 0 -1.51 1.13; H .19 1.51 1.13'
 AUX = 'def2-svp-ri'
 
 
-def energy(mf, h, s, j, k, g, frozen=0):
-    """Full complex four-index MO transformation after reoptimizing both spins."""
+def orbitals(mf, h, s, j, k):
+    """Optimize complex UHF with independent Coulomb and exchange integrals."""
     dm = mf.make_rdm1().astype(complex)
     diis = lib.diis.DIIS()
     occ = mf.mol.nelec
@@ -34,7 +34,14 @@ def energy(mf, h, s, j, k, g, frozen=0):
             break
     else:
         raise RuntimeError(f'complex UHF failed to converge, {residual:.1e}')
-    hf = .5*np.trace(dm.sum(0) @ h).real+mf.mol.energy_nuc()
+    return dm, orb
+
+
+def energy(mf, h, s, j, k, g, frozen=0):
+    """Full complex four-index MO transformation after reoptimizing both spins."""
+    occ = mf.mol.nelec
+    dm, orb = orbitals(mf, h, s, j, k)
+    hf = .5*np.trace(dm @ h, axis1=-2, axis2=-1).sum().real+mf.mol.energy_nuc()
     hf += .5*sum(e[:n].sum() for (e, c), n in zip(orb, occ))
     out = np.array([hf, 0., 0.])
     rng = np.random.default_rng(113)
