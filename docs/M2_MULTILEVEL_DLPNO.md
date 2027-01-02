@@ -79,7 +79,8 @@ ORCA. Pair-specific rules require iterative LMP2. Uniform RHF CC calculations al
 with semicanonical PNOs. See [multi-level gradients](DLPNO_FRAGMENT_GRADIENT.md)
 for the analytic RHF MP2 and CCSD response, and the high-spin
 ROHF/QRO MP2 and [CCSD](DLPNO_FRAGMENT_UCC.md) adjoints.
-All these derivatives require iterative LMP2. RHF supports [on-demand RI
+RHF MP2 also has [second derivatives and IR](DLPNO_MP2_FRAGMENT_SECOND.md)
+for a dense RI parent. All these derivatives require iterative LMP2. RHF supports [on-demand RI
 fragment energies](DLPNO_FRAGMENT_LOCAL.md) and their matched adjoints.
 Open shells require the standard integral backend. Per-fragment frozen cores,
 mixing MP2-only pairs into CC and unrestricted doubles without QROs

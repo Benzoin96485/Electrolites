@@ -77,7 +77,9 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     Open-shell singles remain global. The open-shell adjoint supports
     fragment gradients, including the requested singles correction.
     Closed-shell fragment gradients are available via direct response
-    or a local adjoint.
+    or a local adjoint. The dense RHF energy also supports second
+    derivatives with fixed pair selections. See dlpno_field for
+    fragment-resolved Hessians and infrared tensors.
 
     For standalone RHF fragment energies and gradients,
     ``mp2_convention='gross_unordered'`` uses signed gross Mulliken

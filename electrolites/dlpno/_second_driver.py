@@ -8,7 +8,9 @@ from .orbital_response import validate_reference
 from .reference_cpu import boys_curvature
 
 
-def prepare(parent, backend, energy_tolerance):
+def prepare(parent, backend, energy_tolerance, *, resolve_pairs=False):
+    if not isinstance(resolve_pairs, (bool, np.bool_)):
+        raise ValueError('resolve_pairs must be a boolean')
     if backend not in ('numpy', 'cupy'):
         raise ValueError("backend must be 'numpy' or 'cupy'")
     if not np.isfinite(energy_tolerance) or energy_tolerance < 0:
@@ -19,8 +21,6 @@ def prepare(parent, backend, energy_tolerance):
         if not getattr(parent, '_standalone_mp2', False):
             raise NotImplementedError('second response requires standalone DLPNO-MP2')
         if parent.solver is None:
-            if parent.opts.get('fragments') is not None:
-                raise NotImplementedError('second response requires standalone MP2 without fragments')
             if parent.mf.mol.spin or getattr(parent.mf.mo_occ, 'ndim', 0) != 1:
                 raise NotImplementedError('second response requires a closed-shell RHF reference')
             # Follow the same localized solution as the energy driver.
@@ -30,8 +30,17 @@ def prepare(parent, backend, energy_tolerance):
         base = parent.solver
     else:
         base = parent
-    if getattr(base, 'stop_after', None) != 'mp2' or getattr(base, 'fragment_plan', None) is not None:
-        raise NotImplementedError('second response requires standalone MP2 without fragments')
+    if getattr(base, 'stop_after', None) != 'mp2':
+        raise NotImplementedError('second response requires standalone MP2')
+    if hasattr(base, 'local_integrals') or hasattr(base, 'local_ri_options'):
+        raise NotImplementedError('second response requires dense correlation integrals')
+    plan = getattr(base, 'fragment_plan', None)
+    if plan is not None:
+        from .fragments import FragmentPlan
+        if not isinstance(plan, FragmentPlan) or plan.subsystem is not None:
+            raise NotImplementedError('second response requires an ordinary MP2 fragment plan')
+    elif resolve_pairs:
+        raise ValueError('resolve_pairs requires an MP2 fragment parent')
     validate_reference(base)
     if not base.e:
         base.kernel()
@@ -45,9 +54,12 @@ def prepare(parent, backend, energy_tolerance):
     return base, orbitals
 
 
-def curvature(base, orbitals, direction, backend, tolerance, info):
+def curvature(base, orbitals, direction, backend, tolerance, info, *, resolve_pairs=False):
     response = SecondMP2(base, orbitals, direction, backend)
-    terms = response.kernel()
+    terms = response.kernel(resolve_pairs=resolve_pairs)
+    if getattr(base, 'fragment_plan', None) is not None:
+        from .fragment_response import check_terms
+        check_terms(response, tolerance)
     info.update(response.diagnostics, localization=orbitals.boys_info)
     delta = {k: float(x.v if isinstance(x, Jet) else x)-base.e[k] for k, x in terms.items()}
     delta['lmp2'] = float(sum(terms.values()).v) - base.e['lmp2']
@@ -59,6 +71,14 @@ def curvature(base, orbitals, direction, backend, tolerance, info):
     hess = {k: float(x.h) if isinstance(x, Jet) else 0. for k, x in terms.items()}
     if not np.all(np.isfinite([*grad.values(), *hess.values()])):
         raise RuntimeError('nonfinite MP2 curvature')
+    if resolve_pairs:
+        for k in terms:
+            first = response.fragment_derivatives[k]
+            second = response.fragment_curvatures[k]
+            if not (np.isfinite(first).all() and np.isfinite(second).all()):
+                raise RuntimeError('nonfinite fragment curvature')
+            grad['pair', k] = first
+            hess['pair', k] = second
     return grad, hess
 
 
@@ -72,18 +92,25 @@ def from_directions(n, evaluate):
             diagnostics.append(info)
             for k, value in h.items():
                 if k not in hessian:
-                    hessian[k] = np.empty((n, n))
-                    gradient[k] = np.empty(n)
+                    hessian[k] = np.empty(np.shape(value)+(n, n))
+                    gradient[k] = np.empty(np.shape(value)+(n,))
                 a = hessian[k]
                 if i == j:
-                    a[i, i] = value
-                    gradient[k][i] = d[k]
+                    a[..., i, i] = value
+                    gradient[k][..., i] = d[k]
                 else:
-                    a[i, j] = a[j, i] = .5*(value - a[i, i] - a[j, j])
-    return gradient, hessian, diagnostics
+                    a[..., i, j] = a[..., j, i] = .5*(value - a[..., i, i] - a[..., j, j])
+
+    def split_pairs(values):
+        return {key[1]: values.pop(key) for key in list(values)
+                if isinstance(key, tuple) and key[0] == 'pair'} or None
+
+    pair_gradients = split_pairs(gradient)
+    pair_components = split_pairs(hessian)
+    return gradient, hessian, diagnostics, pair_gradients, pair_components
 
 
-def nuclear(base, orbitals, directions, fields, backend, energy_tolerance):
+def nuclear(base, orbitals, directions, fields, backend, energy_tolerance, *, resolve_pairs=False):
     """Coordinate Hessian with optional simultaneous electric perturbations."""
     from types import SimpleNamespace
     from ._second_integrals import Interactions, OneElectron
@@ -120,7 +147,8 @@ def nuclear(base, orbitals, directions, fields, backend, energy_tolerance):
         b, m = jk.correlation.along(v)
         direction = SimpleNamespace(ds=(ds, d2s), dc=(dc, d2c), dl=(dl, d2l),
                                     dr=(dr, d2r), df=(df1, df2), db=(b.d, b.h), dm=(m.d, m.h))
-        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info)
+        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info,
+                         resolve_pairs=resolve_pairs)
         # Stationary HF. Differentiate both the density and the
         # energy-weighted density multiplying the overlap derivative.
         de = orbitals.occupied_derivative(dc, df1, ds)

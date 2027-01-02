@@ -79,7 +79,7 @@ class PairVariables:
         f = tangent if derivative else primal
         return np.concatenate([_host(f(x)).ravel() for x in part])
 
-    def assign(self, vector):
+    def assign(self, vector, *, second=False):
         s, offset = self.state, 0
         if self.cc:
             for x in s.T1:
@@ -96,7 +96,10 @@ class PairVariables:
             else:
                 length = x.size
                 d = vector[offset:offset + length].reshape(x.shape).copy()
-            x.d = s.xp.asarray(d)
+            if second:
+                x.h = s.xp.asarray(d)
+            else:
+                x.d = s.xp.asarray(d)
             q = s.pl.ji[p]
             if p != q:
                 s.T[q] = x.T
@@ -252,7 +255,7 @@ class ResponseDLPNO(RefDLPNO):
         self._t1_fock()
         return self._R2(), self._R1()
 
-    def _respond(self, cc):
+    def _respond(self, cc, *, second=False):
         variables = PairVariables(self, cc)
         residual = self._cc_residual if cc else self._mp2_residual
         size = sum(variables.sizes)
@@ -281,11 +284,31 @@ class ResponseDLPNO(RefDLPNO):
         self.diagnostics['ccsd' if cc else 'mp2'] = dict(
             response_residual=error, primal_residual=primal_error, variables=size)
 
-    def lmp2_iterations(self):
+        if second:
+            # An individual MP2 pair energy is not stationary with
+            # respect to the coupled amplitudes. With T' installed and
+            # T'' initially zero the residual curvature is the complete
+            # source term. The Jacobian and preconditioner are unchanged.
+            def second_residual():
+                r, _ = residual()
+                return variables.pack([x.h for x in r])
+
+            rhs = -second_residual()
+            d2t, status = gmres(operator, rhs, M=pre, atol=1.e-11, rtol=1.e-13,
+                                restart=min(size, 40), maxiter=100)
+            # Applying the first-order operator overwrote the tangents.
+            variables.assign(dt)
+            variables.assign(d2t, second=True)
+            error = float(np.max(abs(second_residual())))
+            if status or not np.isfinite(error) or error > 1.e-8:
+                raise RuntimeError(f'MP2 second response failed, status={status}, residual={error}')
+            self.diagnostics['mp2']['second_residual'] = error
+
+    def lmp2_iterations(self, *, second=False):
         state = self._primal_state()
         RefDLPNO.lmp2_iterations(state)
         self.T = [self._dual(x) for x in state.T]
-        self._respond(cc=False)
+        self._respond(cc=False, second=second)
         eij = self.numeric.array([np.sum(k * (2 * t - t.T)) for k, t in zip(self.K, self.T)])
         self.e_lmp2 = np.sum(eij)
         return eij
