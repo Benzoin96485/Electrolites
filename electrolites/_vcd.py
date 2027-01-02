@@ -330,11 +330,8 @@ def _compute(mf, native, tol, max_cycle, tau, grid_response, ecp_path, *, task):
     bare, pcm = _solvent_reference(mf)
     vcd = task == 'vcd'
     ecp = bool(len(bare.mol._ecpbas))
-    if ecp:
-        if vcd and ecp_path is None:
-            raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
-        if task == 'hessian':
-            raise NotImplementedError('requires an all-electron reference')
+    if ecp and vcd and ecp_path is None:
+        raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
     xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path,
                               allow_df=not ecp, scalar_ecp=ecp and not vcd)
     if tau not in ('dobson', 'ms', 'gi'):

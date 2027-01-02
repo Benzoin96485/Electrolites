@@ -334,6 +334,8 @@ def raman_derivative(mf, *, step=.004, extrapolate=True, max_cycle=100):
     Uses 25 gradients at two field steps, or 13 with extrapolate=False.
     C-PCM, COSMO, IEF-PCM and SS(V)PE use equilibrium solvent response.
     C-PCM accepts conventional SCF with td_point_potential.attach.
+    Scalar ECPs require direct SCF in vacuum or Gaussian C-PCM. For
+    polarizable ECP systems check smaller field steps. See M3_VIBRATIONS.
     """
     from . import _raman
 
@@ -380,8 +382,9 @@ def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
     Supply a Hessian to reuse existing vibrational modes. Otherwise compute
     the Hessian of the same reference, including the matched point or
     Gaussian surface potentials in C-PCM. KS force derivatives include the
-    moving quadrature in both the field and Hessian steps. Results are
-    returned on the host.
+    moving quadrature in both the field and Hessian steps. Scalar ECPs
+    require direct SCF in vacuum or Gaussian C-PCM. Results are returned
+    on the host.
     """
     from . import _raman
 

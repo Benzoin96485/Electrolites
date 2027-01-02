@@ -23,7 +23,7 @@ activities (Angstrom^4/amu) and depolarisation ratios as GPU4PySCF's.
 
     freq, act, depol = electrolites.raman_uks.eval_raman_intensity(mf)
 
-For KS, equilibrium solvent and RI-J use the shared CPU/GPU field solver
+KS, equilibrium solvent, scalar ECP and RI-J use the shared field solver
 with moving KS quadrature in both gradients and force constants. The
 vibrations.raman interface also exposes mass overrides and Stokes weights.
 """
@@ -46,7 +46,7 @@ def polarizability_derivative(mf, dE=2.5e-3, conv_tol=1e-10,
     """d alpha / dR, (natm, 3, 3, 3): (atom, displacement, alpha_xy)."""
     _check(mf)
     if (hasattr(mf, 'xc') or getattr(mf, 'with_solvent', None) is not None
-            or getattr(mf, 'only_dfj', False)):
+            or getattr(mf, 'only_dfj', False) or len(mf.mol._ecpbas)):
         from . import _raman
         da, cycles, _ = _raman.derivative(
             _raman.reference(mf, ground_state=True), dE, False, conv_tol=conv_tol,
@@ -122,7 +122,7 @@ def eval_raman_intensity(mf, hessian=None):
     """(frequencies cm^-1, Raman activities Angstrom^4/amu, depolarisation
     ratios), RHF/RKS or UHF/UKS."""
     _check(mf)
-    if getattr(mf, 'with_solvent', None) is not None:
+    if getattr(mf, 'with_solvent', None) is not None or len(mf.mol._ecpbas):
         from .vibrations import raman
         result = raman(mf, hessian=hessian)
         polarizability_derivative.cycles = result['cycles']
