@@ -730,6 +730,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Fitted magnetic shielding](docs/M3_MP2_MAGNETIC.md#fitted-shielding) | `mp2_magnetic.shielding` [E] | RI-J and RI-JK London response on restricted and unrestricted HF and KS references. Point and Gaussian probes. |
 | [MP2 orbital magnetizability](docs/M3_MP2_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel` [E] | Closed-shell response at a common origin, including RI, frozen-core and spin-scaled options. |
 | [MP2 London orbitals](docs/M3_MP2_LONDON_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel(mf, gauge='london')` [E] | Gauge-origin independent magnetic curvature including moving basis and fit contributions. |
+| [Scalar ECP magnetizability](docs/M3_MP2_ECP_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel` [E] | London phases on both nonlocal paths for closed-shell MP2 with conventional or fitted interactions |
 | [MP2 rotational tensors](docs/M3_MP2_ROTATION.md) | `mp2_rotation.spin_rotation` and `rotational_g` [E] | London or common origin, optional RI and frozen core, adjustable masses and spin scaling. |
 | [MP2 shielding and NICS](docs/M3_MP2_SHIELDING.md) | `mp2_shielding.kernel` and `.nics` [E] | London or common gauge, separate reference and correlation fits, user probes and ring scans. |
 | [Finite magnetic moments](docs/M3_MP2_GAUSSIAN_MOMENTS.md#orbital-shielding-and-spin-rotation) | `mp2_shielding`, `mp2_rotation.spin_rotation` [E] | Gaussian magnetic probe in London and common gauges, with a point-nucleus mechanical rotation term. |
