@@ -1,0 +1,1714 @@
+{
+  "hio_tda": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .13 0 1.91\nH .85 .31 2.32\n*\n",
+    "origin": [
+      0.038563,
+      0.004103,
+      0.431985
+    ],
+    "scf": -371.972339864,
+    "energy_ev": [
+      546.97987,
+      553.247784,
+      563.448695,
+      564.686955,
+      565.548885
+    ],
+    "f_length": [
+      0.060794156,
+      0.040372335,
+      0.017024438,
+      0.073305447,
+      0.0234991
+    ],
+    "f_velocity": [
+      0.057475556,
+      0.039851318,
+      0.014900518,
+      0.066862323,
+      0.021458896
+    ],
+    "transient": {
+      "energy_ev": [
+        0.861929,
+        1.23826,
+        2.100189,
+        6.267913,
+        10.200912,
+        11.439171,
+        12.301101,
+        16.468825,
+        17.707085,
+        18.569014
+      ],
+      "f_length": [
+        4.0211e-05,
+        0.005427578,
+        0.006838896,
+        0.0049568,
+        0.009826306,
+        0.032522583,
+        0.031241165,
+        0.014463403,
+        0.194470727,
+        0.219014489
+      ],
+      "f_velocity": [
+        0.002699709,
+        0.138019849,
+        0.34177234,
+        0.092282548,
+        0.004252063,
+        2.37e-07,
+        0.019047994,
+        0.003698418,
+        0.028845737,
+        0.020190981
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "hio_td": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-4\n  RTol 5.e-7\nend\n* xyz 0 1\nI 0 0 0\nO .13 0 1.91\nH .85 .31 2.32\n*\n",
+    "origin": [
+      0.038563,
+      0.004103,
+      0.431985
+    ],
+    "scf": -371.972339864,
+    "energy_ev": [
+      546.978238,
+      553.246056,
+      563.448434,
+      564.685982,
+      565.548404
+    ],
+    "f_length": [
+      0.060595943,
+      0.040210944,
+      0.016968186,
+      0.073202713,
+      0.023287819
+    ],
+    "f_velocity": [
+      0.057665481,
+      0.04003118,
+      0.014936841,
+      0.067091326,
+      0.02137879
+    ]
+  },
+  "iooh_tda": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+    "origin": [
+      0.308294,
+      0.096906,
+      0.880293
+    ],
+    "scf": -446.660371164,
+    "energy_ev": [
+      546.609103,
+      552.860798,
+      557.792952,
+      565.86559,
+      567.836568
+    ],
+    "f_length": [
+      0.09647732,
+      0.047907317,
+      0.004690301,
+      0.040745209,
+      0.050988912
+    ],
+    "f_velocity": [
+      0.088413581,
+      0.047016831,
+      0.00448681,
+      0.036497851,
+      0.044931209
+    ],
+    "transient": {
+      "energy_ev": [
+        1.970978,
+        4.932154,
+        6.251695,
+        8.072638,
+        10.043616,
+        11.183849,
+        13.004792,
+        14.975769,
+        19.256487,
+        21.227464
+      ],
+      "f_length": [
+        0.09597597,
+        0.003677013,
+        0.006620776,
+        0.015387005,
+        0.030525183,
+        0.181796298,
+        0.030667253,
+        0.131298871,
+        0.020095865,
+        0.004135315
+      ],
+      "f_velocity": [
+        0.014966412,
+        0.002565383,
+        0.026845859,
+        0.021187547,
+        0.001939903,
+        0.045394609,
+        0.002869036,
+        0.056335875,
+        0.003612627,
+        0.013998213
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "iooh_td": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-4\n  RTol 5.e-7\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+    "origin": [
+      0.308294,
+      0.096906,
+      0.880293
+    ],
+    "scf": -446.660371164,
+    "energy_ev": [
+      546.606925,
+      552.859018,
+      557.792831,
+      565.865023,
+      567.835816
+    ],
+    "f_length": [
+      0.096160255,
+      0.047702303,
+      0.004674489,
+      0.040661879,
+      0.050733424
+    ],
+    "f_velocity": [
+      0.088729891,
+      0.047150365,
+      0.004498772,
+      0.03660489,
+      0.044939907
+    ]
+  },
+  "iooh_loc0": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  XASLoc[0] = 0,1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+    "origin": [
+      0.308294,
+      0.096906,
+      0.880293
+    ],
+    "scf": -446.660371164,
+    "energy_ev": [
+      547.953145,
+      548.7129,
+      560.140202,
+      565.108333,
+      566.442913
+    ],
+    "f_length": [
+      0.095521087,
+      0.051784415,
+      0.001497362,
+      0.013837675,
+      0.067636484
+    ],
+    "f_velocity": [
+      0.088113968,
+      0.048891803,
+      0.001505204,
+      0.011830092,
+      0.060380313
+    ],
+    "transient": {
+      "energy_ev": [
+        0.759755,
+        1.334581,
+        4.968131,
+        6.302711,
+        11.427302,
+        12.187057,
+        16.395432,
+        17.155188,
+        17.730013,
+        18.489768
+      ],
+      "f_length": [
+        0.008317829,
+        0.006364626,
+        0.147461671,
+        0.019968635,
+        0.001523164,
+        0.027735068,
+        0.013877564,
+        0.011604735,
+        0.217091842,
+        9.368e-05
+      ],
+      "f_velocity": [
+        0.742926099,
+        0.166900704,
+        0.025943258,
+        0.001862083,
+        0.003190354,
+        0.011810232,
+        0.001550168,
+        0.001326283,
+        0.036820068,
+        0.000357675
+      ],
+      "pairs": [
+        [
+          1,
+          2
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "iooh_loc1": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  XASLoc[0] = 0,1\n  DoTrans All\n  OrbWin[0] = 1,1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+    "origin": [
+      0.308294,
+      0.096906,
+      0.880293
+    ],
+    "scf": -446.660371164,
+    "energy_ev": [
+      546.424655,
+      552.675248,
+      557.610687,
+      565.6812,
+      567.651452
+    ],
+    "f_length": [
+      0.094861023,
+      0.04794712,
+      0.004683186,
+      0.040897197,
+      0.051000617
+    ],
+    "f_velocity": [
+      0.087027302,
+      0.047074821,
+      0.004472365,
+      0.036636811,
+      0.044973836
+    ],
+    "transient": {
+      "energy_ev": [
+        1.970252,
+        4.935439,
+        6.250594,
+        8.070513,
+        10.040765,
+        11.186032,
+        13.005952,
+        14.976204,
+        19.256546,
+        21.226798
+      ],
+      "f_length": [
+        0.095909885,
+        0.003667703,
+        0.006630635,
+        0.015383682,
+        0.030559098,
+        0.181828353,
+        0.030684672,
+        0.131275185,
+        0.020100723,
+        0.004133831
+      ],
+      "f_velocity": [
+        0.014954949,
+        0.002560805,
+        0.026847622,
+        0.021189061,
+        0.001940121,
+        0.045386532,
+        0.002871045,
+        0.056304084,
+        0.003612354,
+        0.013998735
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "io_tda": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.14177
+    ],
+    "f_length": [
+      0.059259893,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.011270508
+    ],
+    "f_velocity": [
+      0.055999333,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.008960345
+    ],
+    "transient": {
+      "energy_ev": [
+        1.247709,
+        3.299321,
+        9.840841,
+        13.140162,
+        14.124149,
+        15.371858,
+        17.42347,
+        18.671179,
+        27.264311,
+        28.512021
+      ],
+      "f_length": [
+        0.11640443,
+        0.23743826,
+        0.000917302,
+        3.041e-05,
+        0.001652111,
+        0.002967478,
+        0.004292945,
+        0.000694795,
+        0.00409286,
+        0.000498626
+      ],
+      "f_velocity": [
+        4.2229e-05,
+        2.3226e-05,
+        0.017576006,
+        0.000537178,
+        0.000927346,
+        0.007095686,
+        0.008872074,
+        0.001918525,
+        0.012775273,
+        3.085e-06
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "io_td": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.62828,
+      545.468681,
+      548.768258,
+      562.893411,
+      564.141259
+    ],
+    "f_length": [
+      0.059143215,
+      0.016246857,
+      0.048865196,
+      0.002811381,
+      0.011248102
+    ],
+    "f_velocity": [
+      0.056118688,
+      0.015700545,
+      0.046858018,
+      0.002314114,
+      0.008987598
+    ]
+  },
+  "teo_tda": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 3\nTe .04 .1 -.2\nO .1 -.3 1.62\n*\n",
+    "origin": [
+      0.088222,
+      0.104756,
+      0.005243
+    ],
+    "scf": -341.72923187,
+    "energy_ev": [
+      536.500866,
+      547.667013,
+      549.461993,
+      550.342819,
+      561.381378
+    ],
+    "f_length": [
+      0.056979485,
+      0.01077071,
+      0.018025408,
+      0.043755626,
+      0.003724557
+    ],
+    "f_velocity": [
+      0.05384851,
+      0.010424569,
+      0.017042832,
+      0.041861145,
+      0.003113751
+    ],
+    "transient": {
+      "energy_ev": [
+        0.880826,
+        1.794979,
+        2.675806,
+        11.038558,
+        11.166147,
+        11.919385,
+        12.961127,
+        13.714364,
+        13.841953,
+        24.880512
+      ],
+      "f_length": [
+        0.000417701,
+        0.006556114,
+        0.153691719,
+        0.000576987,
+        0.003503998,
+        0.216020106,
+        0.0,
+        0.000935032,
+        0.000377995,
+        0.024718387
+      ],
+      "f_velocity": [
+        0.012436983,
+        0.096796144,
+        5.771e-06,
+        0.00018885,
+        0.022755915,
+        0.042068111,
+        0.0,
+        0.016970042,
+        0.001423275,
+        0.007764584
+      ],
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "teo_td": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 3\nTe .04 .1 -.2\nO .1 -.3 1.62\n*\n",
+    "origin": [
+      0.088222,
+      0.104756,
+      0.005243
+    ],
+    "scf": -341.72923187,
+    "energy_ev": [
+      536.499439,
+      547.665201,
+      549.461473,
+      550.34132,
+      561.380805
+    ],
+    "f_length": [
+      0.05686659,
+      0.010739573,
+      0.017987724,
+      0.043622494,
+      0.003715782
+    ],
+    "f_velocity": [
+      0.053964146,
+      0.010454802,
+      0.017082512,
+      0.042000999,
+      0.003120723
+    ]
+  },
+  "hio_td10": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 10\n  MaxDim 16\n  MaxIter 24\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .13 0 1.91\nH .85 .31 2.32\n*\n",
+    "origin": [
+      0.038563,
+      0.004103,
+      0.431985
+    ],
+    "scf": -371.972339864,
+    "energy_ev": [
+      546.978238,
+      553.246056,
+      563.448434,
+      564.685982,
+      565.548404,
+      567.364152,
+      567.688389,
+      568.543127,
+      568.730238,
+      569.298614
+    ],
+    "f_length": [
+      0.060602451,
+      0.040218424,
+      0.016987774,
+      0.073139982,
+      0.023450419,
+      0.041903078,
+      0.008578349,
+      0.002018865,
+      0.003355281,
+      0.000275823
+    ],
+    "f_velocity": [
+      0.05767145,
+      0.040032113,
+      0.014953471,
+      0.067030391,
+      0.021523458,
+      0.037397531,
+      0.006560732,
+      0.002238562,
+      0.002552693,
+      0.000251598
+    ]
+  },
+  "iooh_td10": {
+    "input": "! RHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 10\n  MaxDim 16\n  MaxIter 24\n  TDA false\n  Triplets false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nI 0 0 0\nO .2 0 1.89\nO 1.36 .43 2.58\nH 1.12 1.31 2.95\n*\n",
+    "origin": [
+      0.308294,
+      0.096906,
+      0.880293
+    ],
+    "scf": -446.660371164,
+    "energy_ev": [
+      546.606922,
+      552.859017,
+      557.79283,
+      565.864998,
+      567.835813,
+      570.153273,
+      571.401314,
+      571.895303,
+      572.377138,
+      572.605614
+    ],
+    "f_length": [
+      0.096160622,
+      0.047741458,
+      0.004675978,
+      0.040654821,
+      0.050860139,
+      0.037708544,
+      0.007868797,
+      0.000568058,
+      0.004764897,
+      0.004565873
+    ],
+    "f_velocity": [
+      0.088726412,
+      0.047199785,
+      0.004500043,
+      0.036598989,
+      0.045063023,
+      0.034157364,
+      0.007492262,
+      0.000477286,
+      0.004271663,
+      0.004572851
+    ]
+  },
+  "io_tda5": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.14177
+    ],
+    "f_length": [
+      0.059259893,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.011270508
+    ],
+    "f_velocity": [
+      0.055999333,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.008960345
+    ]
+  },
+  "io_tda6": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 6\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.009099,
+      564.14177
+    ],
+    "f_length": [
+      0.059259894,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.007612997,
+      0.011270508
+    ],
+    "f_velocity": [
+      0.055999335,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.007075975,
+      0.008960345
+    ]
+  },
+  "io_tda8": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 8\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.009099,
+      564.14177,
+      565.126523,
+      566.161629
+    ],
+    "f_length": [
+      0.059259894,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.007612169,
+      0.011270508,
+      0.028281466,
+      0.061997195
+    ],
+    "f_velocity": [
+      0.055999335,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.007075218,
+      0.008960345,
+      0.025297718,
+      0.055770963
+    ]
+  },
+  "io_tda12": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 12\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.009099,
+      564.14177,
+      565.126523,
+      566.161629,
+      567.625736,
+      568.060822,
+      568.733879,
+      569.172191
+    ],
+    "f_length": [
+      0.059259894,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.007612169,
+      0.011270508,
+      0.028281466,
+      0.061997233,
+      0.020051,
+      0.004134131,
+      0.002426745,
+      0.00141768
+    ],
+    "f_velocity": [
+      0.055999335,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.007075218,
+      0.008960345,
+      0.025297718,
+      0.055770995,
+      0.018254293,
+      0.00331336,
+      0.001734416,
+      0.001537202
+    ]
+  },
+  "io_tda16": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 16\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.009099,
+      564.14177,
+      565.126523,
+      566.161629,
+      567.625736,
+      568.060822,
+      568.733879,
+      569.172191,
+      569.25604,
+      569.395168,
+      569.922476,
+      569.924194
+    ],
+    "f_length": [
+      0.059259894,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.007612169,
+      0.011270508,
+      0.028281466,
+      0.061997233,
+      0.020051,
+      0.004134131,
+      0.002426745,
+      0.00141768,
+      0.003187255,
+      0.008332791,
+      0.0,
+      1.55e-07
+    ],
+    "f_velocity": [
+      0.055999335,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.007075218,
+      0.008960345,
+      0.025297718,
+      0.055770995,
+      0.018254293,
+      0.00331336,
+      0.001734416,
+      0.001537202,
+      0.003304114,
+      0.006648751,
+      0.0,
+      1.72e-07
+    ]
+  },
+  "io_tdazero": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n%elprop\n  Origin 0.,0.,0.\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.14177
+    ],
+    "f_length": [
+      0.059259893,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.011270508
+    ],
+    "f_velocity": [
+      0.055999333,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.008960345
+    ],
+    "transient": {
+      "energy_ev": [
+        1.247709,
+        3.299321,
+        9.840841,
+        13.140162,
+        14.124149,
+        15.371858,
+        17.42347,
+        18.671179,
+        27.264311,
+        28.512021
+      ],
+      "f_length": [
+        0.163174667,
+        0.355448011,
+        0.000917302,
+        3.041e-05,
+        0.002238908,
+        0.002991947,
+        0.004281901,
+        0.001247737,
+        0.00409286,
+        0.000498626
+      ],
+      "f_velocity": [
+        4.2229e-05,
+        2.3226e-05,
+        0.017576006,
+        0.000537178,
+        0.000927346,
+        0.007095686,
+        0.008872074,
+        0.001918525,
+        0.012775273,
+        3.085e-06
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "io_tdashift": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n%elprop\n  Origin 0.7,-0.9,0.6\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      1.322808,
+      -1.700754,
+      1.133836
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.629749,
+      545.47059,
+      548.769911,
+      562.89406,
+      564.14177
+    ],
+    "f_length": [
+      0.059259893,
+      0.01629444,
+      0.04901991,
+      0.002818659,
+      0.011270508
+    ],
+    "f_velocity": [
+      0.055999333,
+      0.015654303,
+      0.046696534,
+      0.002309586,
+      0.008960345
+    ],
+    "transient": {
+      "energy_ev": [
+        1.247709,
+        3.299321,
+        9.840841,
+        13.140162,
+        14.124149,
+        15.371858,
+        17.42347,
+        18.671179,
+        27.264311,
+        28.512021
+      ],
+      "f_length": [
+        0.128508672,
+        0.29702028,
+        0.000917302,
+        3.0411e-05,
+        0.001724981,
+        0.002932895,
+        0.004309381,
+        0.001303529,
+        0.00409286,
+        0.000498626
+      ],
+      "f_velocity": [
+        4.2229e-05,
+        2.3226e-05,
+        0.017576006,
+        0.000537178,
+        0.000927346,
+        0.007095686,
+        0.008872074,
+        0.001918525,
+        0.012775273,
+        3.085e-06
+      ],
+      "pairs": [
+        [
+          4,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "io_td6": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 6\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.62828,
+      545.468681,
+      548.768258,
+      562.893411,
+      564.008049,
+      564.141259
+    ],
+    "f_length": [
+      0.059143214,
+      0.016246857,
+      0.048865196,
+      0.002811381,
+      0.007594926,
+      0.011248102
+    ],
+    "f_velocity": [
+      0.056118688,
+      0.015700545,
+      0.046858018,
+      0.002314114,
+      0.007090226,
+      0.008987598
+    ]
+  },
+  "io_td8": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 8\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.62828,
+      545.468681,
+      548.768258,
+      562.893411,
+      564.008049,
+      564.141259,
+      565.124927,
+      566.160719
+    ],
+    "f_length": [
+      0.059143214,
+      0.016246857,
+      0.048865196,
+      0.002811381,
+      0.007594949,
+      0.011248102,
+      0.028172219,
+      0.061864487
+    ],
+    "f_velocity": [
+      0.056118688,
+      0.015700545,
+      0.046858018,
+      0.002314114,
+      0.007090246,
+      0.008987598,
+      0.025412288,
+      0.055909153
+    ]
+  },
+  "io_td12": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 12\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.62828,
+      545.468681,
+      548.768258,
+      562.893411,
+      564.008049,
+      564.141259,
+      565.124927,
+      566.160719,
+      567.625401,
+      568.060276,
+      568.732341,
+      569.172158
+    ],
+    "f_length": [
+      0.059143214,
+      0.016246857,
+      0.048865196,
+      0.002811381,
+      0.007594949,
+      0.011248102,
+      0.028172219,
+      0.061864487,
+      0.019998228,
+      0.004120653,
+      0.002418581,
+      0.001413672
+    ],
+    "f_velocity": [
+      0.056118688,
+      0.015700545,
+      0.046858018,
+      0.002314114,
+      0.007090246,
+      0.008987598,
+      0.025412288,
+      0.055909153,
+      0.018301011,
+      0.00331954,
+      0.001739519,
+      0.001540232
+    ]
+  },
+  "io_td16": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 16\n  MaxDim 16\n  MaxIter 180\n  TDA false\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 2\nI .22 .4 .1\nO .36 .25 1.95\n*\n",
+    "origin": [
+      0.44536,
+      0.724154,
+      0.580385
+    ],
+    "scf": -371.35237044,
+    "energy_ev": [
+      535.62828,
+      545.468681,
+      548.768258,
+      562.893411,
+      564.008049,
+      564.141259,
+      565.124927,
+      566.160719,
+      567.625401,
+      568.060276,
+      568.732341,
+      569.172158,
+      569.255968,
+      569.394669,
+      569.922476,
+      569.924192
+    ],
+    "f_length": [
+      0.059143214,
+      0.016246857,
+      0.048865196,
+      0.002811381,
+      0.007594949,
+      0.011248102,
+      0.028172219,
+      0.061864487,
+      0.019998228,
+      0.004120653,
+      0.002418581,
+      0.001413672,
+      0.003177874,
+      0.008318314,
+      0.0,
+      1.51e-07
+    ],
+    "f_velocity": [
+      0.056118688,
+      0.015700545,
+      0.046858018,
+      0.002314114,
+      0.007090246,
+      0.008987598,
+      0.025412288,
+      0.055909153,
+      0.018301011,
+      0.00331954,
+      0.001739519,
+      0.001540232,
+      0.003310797,
+      0.006672986,
+      0.0,
+      1.7e-07
+    ]
+  },
+  "teo_tdazero": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n%elprop\n  Origin 0.,0.,0.\nend\n* xyz 0 3\nTe .04 .1 -.2\nO .1 -.3 1.62\n*\n",
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "scf": -341.72923187,
+    "energy_ev": [
+      536.500866,
+      547.667013,
+      549.461993,
+      550.342819,
+      561.381378
+    ],
+    "f_length": [
+      0.056979485,
+      0.01077071,
+      0.018025408,
+      0.043755626,
+      0.003724557
+    ],
+    "f_velocity": [
+      0.05384851,
+      0.010424569,
+      0.017042832,
+      0.041861145,
+      0.003113751
+    ],
+    "transient": {
+      "energy_ev": [
+        0.880826,
+        1.794979,
+        2.675806,
+        11.038558,
+        11.166147,
+        11.919385,
+        12.961127,
+        13.714364,
+        13.841953,
+        24.880512
+      ],
+      "f_length": [
+        0.000417701,
+        0.006556114,
+        0.151993212,
+        0.000571237,
+        0.003503998,
+        0.216020106,
+        0.0,
+        0.00093219,
+        0.000377995,
+        0.024718387
+      ],
+      "f_velocity": [
+        0.012436983,
+        0.096796144,
+        5.771e-06,
+        0.00018885,
+        0.022755915,
+        0.042068111,
+        0.0,
+        0.016970042,
+        0.001423275,
+        0.007764584
+      ],
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  },
+  "teo_tdashift": {
+    "input": "! UHF def2-SVP VeryTightSCF NoCOSX NoFrozenCore NoAutoStart DefGrid3 NoRI\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 5\n  MaxDim 16\n  MaxIter 180\n  TDA true\n  DCorr 0\n  DecomposeFosc true\n  OrbWin[1] = 0,0,-1,-1\n  DoTrans All\n  OrbWin[0] = 0,0,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n%elprop\n  Origin 0.7,-0.9,0.6\nend\n* xyz 0 3\nTe .04 .1 -.2\nO .1 -.3 1.62\n*\n",
+    "origin": [
+      1.322808,
+      -1.700754,
+      1.133836
+    ],
+    "scf": -341.72923187,
+    "energy_ev": [
+      536.500866,
+      547.667013,
+      549.461993,
+      550.342819,
+      561.381378
+    ],
+    "f_length": [
+      0.056979485,
+      0.01077071,
+      0.018025408,
+      0.043755626,
+      0.003724557
+    ],
+    "f_velocity": [
+      0.05384851,
+      0.010424569,
+      0.017042832,
+      0.041861145,
+      0.003113751
+    ],
+    "transient": {
+      "energy_ev": [
+        0.880826,
+        1.794979,
+        2.675806,
+        11.038558,
+        11.166147,
+        11.919385,
+        12.961127,
+        13.714364,
+        13.841953,
+        24.880512
+      ],
+      "f_length": [
+        0.000417701,
+        0.006556114,
+        0.447048324,
+        0.002475428,
+        0.003503998,
+        0.216020106,
+        0.0,
+        0.000684438,
+        0.000377995,
+        0.024718387
+      ],
+      "f_velocity": [
+        0.012436983,
+        0.096796144,
+        5.771e-06,
+        0.00018885,
+        0.022755915,
+        0.042068111,
+        0.0,
+        0.016970042,
+        0.001423275,
+        0.007764584
+      ],
+      "pairs": [
+        [
+          3,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ]
+      ]
+    }
+  }
+}
