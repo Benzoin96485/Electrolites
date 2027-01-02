@@ -173,9 +173,11 @@ def _reference(mf):
         raise ValueError('the reference must be converged')
     if hasattr(mol, 'lattice_vectors') or not (mf.istype('RHF') or mf.istype('UHF')) or mf.istype('ROHF'):
         raise NotImplementedError('requires a molecular RHF/RKS or UHF/UKS reference')
-    if (mol.cart or mol.has_ecp() or getattr(mol, 'pseudo', None) or np.any(mol.atom_charges() == 0)
+    if (mol.cart or getattr(mol, 'pseudo', None) or np.any(mol.atom_charges() == 0)
             or any(getattr(mf, k, None) is not None for k in ('with_x2c', 'mm_mol'))):
-        raise NotImplementedError('requires a spherical all-electron molecule without X2C or MM charges')
+        raise NotImplementedError('requires spherical molecular AOs without X2C, MM charges or pseudopotentials')
+    if mol.has_ecp_soc():
+        raise NotImplementedError('spin-orbit ECPs require spinor transition operators')
     occ, energy = host(mf.mo_occ), host(mf.mo_energy)
     restricted = occ.ndim == 1
     full = 2. if restricted else 1.
@@ -380,6 +382,8 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
     keeps occupied MOs down to LUMO - mo_window and virtual MOs up to
     HOMO + mo_window. parameters overrides the published (ax, alpha, beta).
     singlet=False gives RHF/RKS triplets.
+    With a scalar ECP, hardness uses the chemical element. The velocity
+    strengths use canonical momentum, omitting the nonlocal commutator.
 
     For converged C-PCM or COSMO references pass solvent='orbitals'.
     Polarization enters through the SCF orbital energies and coefficients
@@ -422,4 +426,8 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
 
     result = ops._properties(mf.mol, host(e), point, xp, contract, None, multipoles, False, None)
     result.update(**info, x=host(x), y=host(y), tda=bool(tda))
+    if len(mf.mol._ecpbas):
+        result['ecp_core_electrons'] = np.array(
+            [mf.mol.atom_nelec_core(i) for i in range(mf.mol.natm)])
+        result['velocity_convention'] = 'canonical'
     return result

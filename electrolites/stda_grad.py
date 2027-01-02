@@ -222,6 +222,21 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
     del record
     field = _static_field(mf, xp, max_memory) if solvent is not None else None
     d0, diff, w, res = _relax(bare, xp, spins, s, metric, tol, max_cycle, field)
+    if len(mol._ecpbas):
+        # Evaluate the conventional HF/KS terms with effective charges.
+        # Keep both ground and total ECP derivatives on one contraction
+        # convention across CPU and GPU. The input SCF remains intact.
+        from pyscf import lib
+        from ._scalar_ecp import _without_ecp, ecp_derivative_generator
+        ecp = ecp_derivative_generator(mol)
+        bare = lib.view(bare, type(bare))
+        bare.mol = _without_ecp(mol)
+        if kind and xp is not np:
+            # GPU4PySCF caches the original Mole by identity. Build the
+            # temporary view's AO evaluator without replacing the SCF cache.
+            bare._numint = lib.view(bare._numint, type(bare._numint))
+            bare._numint.build(bare.mol, bare.grids.coords)
+        td = bare.TDA()
     # No exact TD transition-density term. The model's charge contractions
     # enter through the orbital source, metric and gamma derivatives.
     zero = xp.zeros_like(d0)
@@ -237,7 +252,18 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
         g = bare.nuc_grad_method()
         if kind:
             g.grid_response = grid_response
+            if grid_response and xp is np and len(mol._ecpbas):
+                from ._ecp_grid import response_grid
+                g.grids = response_grid(mf.grids)
         ground = host(g.kernel())
+    if len(mol._ecpbas):
+        dms = np.stack((host(d0), host(d0+diff)))
+        if not restricted:
+            dms = dms.sum(axis=1)
+        for i in range(mol.natm):
+            g0, ge = np.einsum('xij,kji->kx', ecp(i), dms)
+            ground[i] += g0
+            grad[i] += ge
     if field is not None:
         d, r = (d0, diff) if restricted else (d0.sum(axis=0), diff.sum(axis=0))
         terms = field.first(d, r, xp.zeros_like(d), components=True, split=True)

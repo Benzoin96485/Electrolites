@@ -177,7 +177,8 @@ terms in those contractions are therefore zero.
   stays on one branch.
 * Use a tightly converged, complete, real canonical spherical molecular
   SCF with integer occupations. `canonical_tol` defaults to 1e−6 Eh.
-  No density fitting, ECP, X2C, dispersion correction, mixed
+  [Scalar ECPs](M6_STDA_ECP.md) include moving potentials.
+  No density fitting, spin–orbit ECPs, X2C, dispersion correction, mixed
   quantum/classical charges or periodic reference. HF and semilocal
   XC or its supported hybrid combinations use the existing gradient
   drivers. These require third XC derivatives, no Laplacian dependence
