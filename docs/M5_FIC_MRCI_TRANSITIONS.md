@@ -36,6 +36,10 @@ zeeman = so.zeeman()
 levels = so.magnetic_response(200., [.23, -.31, .78]).levels_eh
 ```
 
+For systems with common orbital subspaces there is also a
+[contracted spin interface](M5_FIC_MRCI_SPIN.md), including the
+option of MRCI+Q energy diagonals.
+
 ## Conventions
 
 For each state the normalized wavefunction is

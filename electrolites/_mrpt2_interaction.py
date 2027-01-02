@@ -164,7 +164,7 @@ def _table(cols, dims, xp, order, *, raw=False):
         for j in range(i+1):
             ov, g = spin._checked_pair(dims, xp, a, cols[j], order)
             if not raw and abs(ov-float(i == j)) > _TOL:
-                raise ValueError('state interaction requires orthogonal normalized PT2 columns')
+                raise ValueError('state interaction requires orthogonal normalized contracted states')
             out.overlaps[i, j] = out.overlaps[j, i] = ov
             out.blocks[i, j] = g
             out.blocks[j, i] = g.transpose(1, 0, 3, 2)

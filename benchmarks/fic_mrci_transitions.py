@@ -54,7 +54,7 @@ def references(name, fitted, rotated=True):
     return controls
 
 
-def _state(control, method):
+def _state(control, method, *, davidson=False):
     """Independent dense root in an SVD basis, with the raw CAS vector first."""
     sp, x, dims = control.basis
     size = len(x)-(dims['H'] if method == 'ddci3' else 0)
@@ -69,7 +69,12 @@ def _state(control, method):
     a, b = [cistring.make_strings(range(sp.norb), k) for k in sp.nelec]
     state = {(int(p) << sp.norb) | int(q): ci[i, j]
              for i, p in enumerate(a) for j, q in enumerate(b)}
-    return e[root]+mc.energy_nuc(), state
+    shift = 0.
+    if davidson:
+        if method != 'mrci':
+            raise ValueError('the Davidson correction requires MRCI')
+        shift = (1.-u[0, root]**2)*(e[root]-h[0, 0])
+    return e[root]+shift+mc.energy_nuc(), state
 
 
 def _apply(code, p, q):
