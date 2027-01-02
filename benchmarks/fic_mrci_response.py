@@ -65,6 +65,14 @@ class Comparison:
             raise ArithmeticError('contracted rank changed at perturbed field')
         out = []
         for method in methods:
+            if method == 'mrci+q':
+                # Recompute the normalized reference weight independently
+                # at every point, directly on the unshifted Hamiltonian.
+                energy, vectors = np.linalg.eigh(matrix)
+                weights = vectors[0]**2
+                k = int(np.argmax(weights))
+                out.append(energy[k]+(1.-weights[k])*(energy[k]-matrix[0, 0]))
+                continue
             n = len(matrix)-(dims['H'] if method == 'ddci3' else 0)
             corr, _ = _solve(matrix[:n, :n], self.factors[method], 'reference')
             out.append(matrix[0, 0]+corr)
