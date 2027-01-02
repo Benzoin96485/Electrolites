@@ -230,6 +230,8 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tau='canonical',
     For meta-GGAs, tau='dobson' corrects the kinetic-energy density for
     the spin current. This affects momentum terms and dynamic length
     response. The default is canonical kinetic-energy density.
+    In a one-electron system, iterative UHF with fitted J and direct K
+    includes the residual J-K response. HF1e uses the bare core.
     The first tensor index labels the measured moment, the second the field.
     The origin is a fixed point in bohr, by default the applied field origin
     or coordinate zero. Use frequencies away from response poles.
