@@ -18,6 +18,7 @@ from benchmarks.fic_mrci_transitions import (
     operators,
     references,
 )
+from electrolites import fic_mrci_spin_projected as spin
 from electrolites import somf
 from electrolites.fic_mrci_projected import project
 
@@ -46,9 +47,9 @@ def _reference(controls, raw):
     return overlap, hamiltonian, coeff, energies
 
 
-def check(controls, method, backend='cpu', probe=False):
+def check(controls, method, backend='cpu', probe=False, *, contracted=False):
     roots = [p.solve(method, backend) for p in controls]
-    result = project(roots)
+    result = spin.project(roots) if contracted else project(roots)
     raw = [_state(p, method)[1] for p in controls]
     s, h, c, e = _reference(controls, raw)
     c *= np.sign(np.diag(result.coefficients.T @ s @ c))
@@ -98,13 +99,15 @@ if __name__ == '__main__':
     parser.add_argument('--fit', action='store_true')
     parser.add_argument('--probe', action='store_true')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--contracted', action='store_true')
     args = parser.parse_args()
     for case in args.case or CASES:
-        controls = references(case, args.fit)
+        controls = references(case, args.fit, rotated=not args.contracted)
         for method in METHODS:
-            roots, out, _, errors = check(controls, method, 'gpu' if args.gpu else 'cpu', args.probe)
+            roots, out, _, errors = check(controls, method, 'gpu' if args.gpu else 'cpu',
+                                           args.probe, contracted=args.contracted)
             print(case, method, 'S01', out.overlap[0, 1], 'H01', out.hamiltonian[0, 1],
                   'change', out.energies[:2]-np.diag(out.hamiltonian)[:2],
-                  'errors', errors, flush=True)
+                  'errors', errors.tolist(), flush=True)
             if not np.all(errors < 1.e-7):
                 raise ArithmeticError('inconsistent projection')
