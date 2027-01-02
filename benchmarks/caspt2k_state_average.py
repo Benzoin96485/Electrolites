@@ -131,15 +131,13 @@ def _displaced(mc, system, mol, h, g):
     return out, min(overlaps)
 
 
-class Control:
-    def __init__(self, name, fitted=False, backend='cpu'):
+class Fields:
+    """Common fixed-weight ensembles, displaced orbitals and field directions."""
+
+    def __init__(self, name, fitted):
         self.system = CASES[name]
         self.name, self.fitted = name, fitted
         mc = self.mc = reference(name, fitted)
-        self.options = dict(self.system.options, shift=.18, imag_shift=.12)
-        self.pts = [solve(mc, backend, root=i, **self.options) for i in range(len(mc.ci))]
-        self.props = [pt.integral_derivatives('sa-casscf') for pt in self.pts]
-        self.ranks = [sum(s.rank*s.next for s in pt._subs) for pt in self.pts]
         if fitted:
             self.aux = mc.with_df.auxmol
             self.b = ri._three(mc.mol, self.aux)
@@ -148,22 +146,12 @@ class Control:
             self.g = ri.four_index(self.b, self.v, self.rank)
         else:
             self.g = mc.mol.intor('int2e', aosym='s1')
-        err = self.energy(mc, self.g)-[pt.e_tot for pt in self.pts]
-        if np.max(abs(err)) > 1.e-9:
-            raise ArithmeticError(f'inconsistent central energies {err}')
-        self.error = err
 
-    def energy(self, mc, g):
-        values = []
+    def states(self, mc):
         for i, spin in enumerate(self.system.spins):
-            state = SimpleNamespace(mol=mc.mol, ncas=mc.ncas, ncore=mc.ncore,
-                                    nelecas=_ne(spin), mo_coeff=mc.mo_coeff, ci=mc.ci[i],
-                                    e_tot=mc.e_states[i], get_hcore=mc.get_hcore)
-            e, rank = determinants(state, self.options, g)
-            if rank != self.ranks[i]:
-                raise ArithmeticError('displaced contraction rank changed')
-            values.append(e)
-        return np.array(values)
+            yield SimpleNamespace(mol=mc.mol, ncas=mc.ncas, ncore=mc.ncore,
+                                  nelecas=_ne(spin), mo_coeff=mc.mo_coeff, ci=mc.ci[i],
+                                  e_tot=mc.e_states[i], get_hcore=mc.get_hcore)
 
     def at(self, kind, field):
         mol = self.mc.mol
@@ -206,15 +194,17 @@ class Control:
             for e in np.eye(x.size):
                 yield 'geometry', e.reshape(x.shape), .0005
 
-    def check(self, kind, op, step):
+    def check(self, kind, op, step, **flags):
         def analytic(p):
             if kind == 'one':
-                return p.one_body(op, ao_repr=True)
+                return p.one_body(op, ao_repr=True, **flags)
             if kind == 'two':
-                return p.two_body(op, ao_repr=True)
+                return p.two_body(op, ao_repr=True, **flags)
             if kind == 'geometry':
-                return np.sum(p.nuclear_gradient()*op)
-            return np.sum(p.fitting_derivatives()[int(kind == 'metric')]*op)
+                derivative = p.nuclear_gradient(**flags)
+            else:
+                derivative = p.fitting_derivatives(**flags)[int(kind == 'metric')]
+            return np.tensordot(derivative, op, axes=op.ndim)
 
         def slope(t):
             plus, a = self.at(kind, t*op)
@@ -226,6 +216,29 @@ class Control:
         fine, b = slope(.5*step)
         errors = np.array([coarse, fine, (4.*fine-coarse)/3.])-values
         return values, errors, min(a, b)
+
+
+class Control(Fields):
+    def __init__(self, name, fitted=False, backend='cpu'):
+        super().__init__(name, fitted)
+        mc = self.mc
+        self.options = dict(self.system.options, shift=.18, imag_shift=.12)
+        self.pts = [solve(mc, backend, root=i, **self.options) for i in range(len(mc.ci))]
+        self.props = [pt.integral_derivatives('sa-casscf') for pt in self.pts]
+        self.ranks = [sum(s.rank*s.next for s in pt._subs) for pt in self.pts]
+        err = self.energy(mc, self.g)-[pt.e_tot for pt in self.pts]
+        if np.max(abs(err)) > 1.e-9:
+            raise ArithmeticError(f'inconsistent central energies {err}')
+        self.error = err
+
+    def energy(self, mc, g):
+        values = []
+        for i, state in enumerate(self.states(mc)):
+            e, rank = determinants(state, self.options, g)
+            if rank != self.ranks[i]:
+                raise ArithmeticError('displaced contraction rank changed')
+            values.append(e)
+        return np.array(values)
 
 
 if __name__ == '__main__':
