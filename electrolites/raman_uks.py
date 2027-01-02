@@ -49,7 +49,7 @@ def polarizability_derivative(mf, dE=2.5e-3, conv_tol=1e-10,
             or getattr(mf, 'only_dfj', False)):
         from . import _raman
         da, cycles, _ = _raman.derivative(
-            _raman.reference(mf, gaussian=True), dE, False, conv_tol=conv_tol,
+            _raman.reference(mf, ground_state=True), dE, False, conv_tol=conv_tol,
             conv_tol_grad=conv_tol_grad, max_cycle=max_cycle, first_order_guess=first_order_guess)
         polarizability_derivative.cycles = cycles
         return da

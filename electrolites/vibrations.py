@@ -263,10 +263,11 @@ def raman_derivative(mf, *, step=.004, extrapolate=True, max_cycle=100):
 
     Uses 25 gradients at two field steps, or 13 with extrapolate=False.
     C-PCM, COSMO, IEF-PCM and SS(V)PE use equilibrium solvent response.
+    C-PCM accepts conventional SCF with td_point_potential.attach.
     """
     from . import _raman
 
-    obj = _raman.reference(mf, gaussian=True)
+    obj = _raman.reference(mf, ground_state=True)
     return _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)[0]
 
 
@@ -307,13 +308,14 @@ def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
     """Static harmonic Raman activities for RHF/RKS and UHF/UKS, in vacuum or PCM.
 
     Supply a Hessian to reuse existing vibrational modes. Otherwise compute
-    the Hessian of the same reference. KS force derivatives include the
+    the Hessian of the same reference, including the matched point or
+    Gaussian surface potentials in C-PCM. KS force derivatives include the
     moving quadrature in both the field and Hessian steps. Results are
     returned on the host.
     """
     from . import _raman
 
-    obj = _raman.reference(mf, gaussian=True)
+    obj = _raman.reference(mf, ground_state=True)
     if hessian is None:
         hessian = _raman.hessian(mf, obj)
     da, cycles, residual = _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)
