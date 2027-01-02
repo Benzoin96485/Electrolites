@@ -134,13 +134,8 @@ class CCSD(lib.StreamObject):
         return False, last
 
 
-def prepare(solvated, nroots=5, **options):
-    """steom.prepare for a converged CCSD object of this module.
-
-    The amplitudes are those of its coupling scheme. The transformed
-    Hamiltonian contains the field of the SCF density only. The options are
-    those of steom.prepare.
-    """
+def _prepare(build, solvated, nroots, options):
+    """build(cc, nroots, **options) with the Fock matrix in the field of the SCF density."""
     if not isinstance(solvated, CCSD):
         raise TypeError('give a CCSD object of steom_pcm')
     if not solvated.converged:
@@ -151,15 +146,27 @@ def prepare(solvated, nroots=5, **options):
     # the device intermediates build their Fock matrix from cc._scf
     reference = solvated._scf if solvated.gpu else solvated.cc._scf
     with lib.temporary_env(solvated.cc, _scf=reference):
-        model = steom.prepare(solvated.cc, nroots, **options)
+        return build(solvated.cc, nroots, **options)
+
+
+def prepare(solvated, nroots=5, **options):
+    """steom.prepare for a converged CCSD object of this module.
+
+    The amplitudes are those of its coupling scheme. The transformed
+    Hamiltonian contains the field of the SCF density only. The options are
+    those of steom.prepare.
+    """
+    model = _prepare(steom.prepare, solvated, nroots, options)
     model.field = solvated.field
     return model
 
 
 def _with_eps(field, eps):
-    """The same cavity with another dielectric constant."""
-    if type(field.pcm).__name__ != 'PCM':
-        raise NotImplementedError('a second dielectric constant needs a PCM model, not SMD')
+    """The same cavity with another dielectric constant.
+
+    SMD takes its radii from the solvent, not from eps. The CDS energy does
+    not depend on the density and is not part of the linear field.
+    """
     if not eps >= 1:
         raise ValueError('the dielectric constant must be at least 1')
     new = copy.copy(field)
@@ -183,11 +190,18 @@ def shifts(model, result, eps=None):
     field = model.field if eps is None else _with_eps(model.field, eps)
     cc, xp = model._cc, field.xp
     c = xp.asarray(cc.mo_coeff)[:, xp.asarray(host(cc.get_frozen_mask()))]
-    no, out = cc.t1.shape[0], []
-    occ, vir = c[:, :no], c[:, no:]
-    for v in result.vectors:
+    return _response(field, _differences(c, result.vectors, xp))
+
+
+def _differences(c, vectors, xp):
+    """AO difference density of each normalized matrix of singles."""
+    no = vectors.shape[1]
+    for v in vectors:
         v = xp.asarray(v)
-        hole, part = occ @ v, vir @ v.T
-        p = part @ part.T - hole @ hole.T
-        out.append(.5 * float((field.linear(p) * p).sum()))
-    return np.array(out)
+        hole, part = c[:, :no] @ v, c[:, no:] @ v.T
+        yield part @ part.T - hole @ hole.T
+
+
+def _response(field, densities):
+    """1/2 Tr P B[P] in Eh for AO densities P."""
+    return np.array([.5 * float((field.linear(p) * p).sum()) for p in densities])

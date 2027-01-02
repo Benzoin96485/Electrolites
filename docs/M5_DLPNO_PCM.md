@@ -150,7 +150,8 @@ singles terms in µEh, this work / ORCA:
 
 ## Limits
 
-* Energies only: no densities, gradients, local EOM or STEOM in solution. `pted` raises an error.
+* Energies only: no densities or gradients. Local STEOM and EOM use these amplitudes in
+  [M3_LOCAL_EXCITED_PCM](M3_LOCAL_EXCITED_PCM.md). `pted` raises an error.
 * References: converged molecular RHF, high-spin ROHF or UHF with real orbitals and integer occupations.
   KS, GHF, X2C, QM/MM, periodic systems, fragments and frozen solvent fields are refused.
 * For a UHF reference the limit is the canonical CCSD of the QRO determinant, not of

@@ -175,7 +175,11 @@ def _fock_mo(mycc, mo):
     if getattr(mf, 'device', 'cpu') != 'gpu':
         mf = mf.to_gpu()
     dm = mf.make_rdm1(cp.asarray(mf.mo_coeff), cp.asarray(mf.mo_occ))
-    fao = mf.get_hcore() + mf.get_veff(mf.mol, dm)
+    veff = mf.get_veff(mf.mol, dm)
+    fao = cp.asarray(mf.get_hcore()) + veff
+    # a solvated SCF keeps its reaction field apart from the two-electron part
+    if getattr(veff, 'v_solvent', None) is not None:
+        fao = fao + cp.asarray(veff.v_solvent)
     return mo.T @ cp.asarray(fao) @ mo
 
 
