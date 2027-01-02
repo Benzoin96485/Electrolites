@@ -7,6 +7,7 @@ from pyscf.data import nist
 from . import magnetizability as hf
 from . import mp2_magnetizability as mag
 from .mp2_shielding import _response
+from ._mp2_nuclear_probe import exponents
 from ._nuclear_response import _origin
 from ._population import host
 
@@ -14,14 +15,16 @@ __all__ = ['spin_rotation', 'rotational_g']
 
 
 def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, frozen=0, auxbasis=None,
-                  c_os=1., c_ss=1., gauge='london'):
+                  c_os=1., c_ss=1., gauge='london', magnetization='point'):
     """Return C in kHz for H = sum I_K C_K J, plus shieldings in ppm.
 
     Each tensor places the nuclear spin or moment first. The second
     index is rotation for C, field for shielding. The London gauge is
     the default. With gauge='common' each site uses the field-independent
     basis with the gauge origin fixed at that nucleus. Both routes
-    subtract the diamagnetic shielding about the nucleus.
+    subtract the diamagnetic shielding about the nucleus. The electronic
+    magnetization probes follow mp2_shielding.kernel. The nuclear part
+    uses point charges and moments.
 
     Use real canonical RHF orbitals. A correlation auxiliary basis
     selects RI-MP2 with optional RI-J or RI-JK SCF. Leading core orbitals
@@ -37,17 +40,20 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, frozen=0, auxbas
         raise ValueError('atoms must be zero-based indices of this molecule')
     atoms = list(map(int, atoms))
     isotope, g = hf._g_factors(m, atoms, g_factors)
+    zeta = exponents(m, magnetization, 'magnetization')[atoms]
     mass, center, inverse, constants = hf._inertia(m, mass)
     with _origin(m):
         coords = m.atom_coords()[atoms]
         origin = None if gauge == 'london' else coords
-        r, values = _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss, local=True)
+        r, values = _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss,
+                              local=True, zeta=zeta)
     total, scf, dia, dia_scf = values.swapaxes(2, 3)*nist.ALPHA**2
     result = hf._spin_rotation(m, atoms, isotope, g, mass, center, inverse, constants,
                                total, dia, r.residual, 'cpu' if r.xp is np else 'gpu')
     scale = g[:, None, None]*hf.AU2KHZ/hf.PROTON_MASS
     el = -scale*((scf-dia_scf) @ inverse)
-    result.update(gauge=gauge, shielding_dia=dia*1.e6, shielding_scf=scf*1.e6,
+    result.update(gauge=gauge, magnetization_exponents=zeta,
+                  shielding_dia=dia*1.e6, shielding_scf=scf*1.e6,
                   shielding_corr=(total-scf)*1.e6, electronic_scf=el,
                   electronic_corr=result['electronic']-el, e_corr=r.emp2, frozen=r.frozen,
                   c_os=r.c_os, c_ss=r.c_ss, canonical_residual=r.canonical)
