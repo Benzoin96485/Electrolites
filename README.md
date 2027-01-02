@@ -740,6 +740,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Static dielectric Raman](docs/M3_VIBRATIONS.md#equilibrium-dielectric-checks) | `vibrations.raman_derivative` [E] | Differentiate a moving Gaussian COSMO, IEF-PCM or SS(V)PE cavity with direct or fitted SCF. |
 | [Point-solute Raman](docs/M3_VIBRATIONS.md#point-solute-c-pcm) | `vibrations.raman` [E] | Equilibrium C-PCM with point-solute integrals and internal or supplied Hessian. |
 | [SCF infrared spectra](docs/M3_SCF_IR.md) | `vibrations.ir_tensors`, `ir`, `ir_modes` [E] | Atomic polar tensors and mode intensities with internal or supplied force constants. |
+| [Scalar ECP infrared spectra](docs/M3_SCF_IR.md#scalar-ecps-and-partial-isotope-substitution) | `vibrations.ir` [E] | Valence response and isotope masses, including [two-electron RKS meta-GGA checks](docs/M3_SCF_IR.md#two-electron-meta-gga-response). |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [Fitted VCD](docs/M3_VCD_RESPONSE.md#fitted-scf) | `vibrations.vcd` [E] | RI-J and RI-JK electric and magnetic responses, including moving quadrature and Gaussian C-PCM for all-electron solutes. |

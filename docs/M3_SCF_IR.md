@@ -162,7 +162,7 @@ Na (0.14, −0.19, 0.11), H (−0.30, 0.12, 2.00), H (0.40, −0.20, 2.10).
 The raw table then assigns 1.008 amu to sodium instead of 22.98976928.
 Holding the Cartesian Hessian and APT fixed, that changes the largest
 absolute frequency and intensity differences to 404.18 cm⁻¹ and
-604.12 km/mol. This is a diagnostic geometry, not a predicted spectrum.
+604.12 km/mol. This geometry was chosen for the mass diagnostic.
 
 Both the `vibrations` mode projector and `ir_uks._modes` now use an
 element-based ECP lookup on a private copy. The resulting frequencies
@@ -173,6 +173,15 @@ ghost sites retain their mass semantics, and `vibrations` still requires
 positive masses. The correction is local to callers of
 `electrolites._nuclear_mass.atom_mass_list`. It leaves the original
 molecule, electronic charges and upstream routines unchanged.
+
+**Rechecking saved spectra.** For a scalar ECP calculation, check the
+masses in older `ir_uks` results and in `vibrations` runs with partial
+isotope specifications. A saved Cartesian Hessian and atomic polar
+tensor suffice to repeat the mass projection with `ir_modes`. Supply
+the complete mass vector if it is known. For a two-electron RKS
+meta-GGA calculation, also repeat the electronic response as described
+below if the final virtual block changed. Remassing alone leaves the
+force constants and dipole derivatives unchanged.
 
 ## Two-electron meta-GGA response
 
