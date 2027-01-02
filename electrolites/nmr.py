@@ -144,7 +144,7 @@ def _prepare(mf, tol, max_cycle, *, london, fock=None, allow_df=False):
 
 
 def _magnetic_reference(mf, tol, max_cycle, *, london):
-    """Keep the variational C-PCM Fock for the reference and its London derivative."""
+    """Keep the variational PCM Fock for the reference and its London derivative."""
     fock = f1 = None
     pcm = getattr(mf, 'with_solvent', None)
     if pcm is not None:
@@ -231,7 +231,8 @@ def shielding(mf, atoms=None, *, points=None, magnetization='point', tol=1e-10,
     coordinates in bohr, which need neither basis functions nor grid points.
     Meta-GGAs use Dobson's gauge-invariant kinetic energy density. For open
     shells this excludes the temperature-dependent spin part. Equilibrium
-    C-PCM includes the phase derivative of the self-consistent field.
+    C-PCM, COSMO, IEF-PCM and SS(V)PE include the phase derivative of
+    the self-consistent field. Point-solute sampling requires C-PCM.
     Conventional, RI-J and RI-JK SCF references are supported.
 
     magnetization is 'point' (default), 'charge' for the nuclear charge
@@ -571,7 +572,8 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, magnetization='poi
     reduced coupling K in 1e19 T^2/J, in total and for each of the terms
     dso, pso, fc, sd and the traceless fc_sd cross term. For open shells the
     spin terms are the longitudinal response of the M_S = S determinant.
-    Equilibrium C-PCM includes the charge response to the spin perturbation.
+    Equilibrium C-PCM, COSMO, IEF-PCM and SS(V)PE include the charge
+    response to the spin perturbation. Point-solute sampling requires C-PCM.
     Use conventional, RI-J or RI-JK SCF and a point or fixed Gaussian
     magnetic moment at each site. magnetization follows shielding and
     applies to all terms. magnetization_exponents lists every atom's

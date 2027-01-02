@@ -64,7 +64,7 @@ def test_reject_frozen_unconverged_and_inconsistent_fields(calculate):
     mf = _wet(mol)
     pcm = mf.with_solvent
     pcm.method = 'IEF-PCM'
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(ValueError, match='dielectric'):
         calculate(mf)
     pcm.method = 'C-PCM'
     pcm.frozen = True

@@ -34,10 +34,10 @@ def finite_moments(m, density, level=4, step=.003):
                 fc_sd=cross+reverse, ab=cross, ba=reverse)
 
 
-def check(only=False, spin=1, cavity='vacuum', *, level=4, step=.003, gpu=False):
-    mf = solve(only, spin, cavity)
+def check(only=False, spin=1, cavity='vacuum', *, level=4, step=.003, gpu=False, method='C-PCM'):
+    mf = solve(only, spin, cavity, method=method)
     m = mf.mol
-    j = fitted(m, mf.with_df.auxbasis)
+    j = m.intor('int2e') if only is None else fitted(m, mf.with_df.auxbasis)
     k = m.intor('int2e') if only else j
     reaction = _reaction(mf, m, cavity)(np.eye(m.nao))
     dm = np.asarray(mf.make_rdm1(), dtype=complex)
@@ -48,7 +48,7 @@ def check(only=False, spin=1, cavity='vacuum', *, level=4, step=.003, gpu=False)
     def density(op):
         return _density(m, dm, h+op, s, j, k, reaction)
     ref = finite_moments(m, density, level, step)
-    active = solve(only, spin, cavity, True) if gpu else mf
+    active = solve(only, spin, cavity, True, method=method) if gpu else mf
     x = nmr.spin_spin(active, pairs=[(0, 1)], magnetization=dict(enumerate(WIDTHS)), tol=1.e-11)
     out = dict(only_dfj=only, spin=spin, cavity=cavity, level=level, step=step, gpu=gpu)
     for term, value in ref.items():
