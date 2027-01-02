@@ -1212,6 +1212,21 @@ class CASPT2(lib.StreamObject):
             raise ValueError('expected a finite real normalized full CAS CI vector')
         return np.asarray(mo, dtype=float), np.asarray(ci, dtype=float, order='C'), e_ref
 
+    def _transition_settings(self):
+        return (self.nfrozen, self.root, tuple(self.nelecas), self.backend, self.coupled,
+                self.shift, self.imag_shift, self.ipea, self.ipea_basis, self.ipea_density,
+                self.canonical_active, self._lindep(), self.pcg_tol(),
+                getattr(self, 'sc_thresh', None), self.fock_dm_ao is not None)
+
+    def transition(self, other, *, kind='fic', max_memory=2000.):
+        """Normalized one-body moments for two single-state PT2 solutions.
+
+        The current result supplies the bra. For FICNEVPT2 use kind='sc'
+        for both strongly contracted states. See docs/M5_MRPT2_TRANSITIONS.md.
+        """
+        from electrolites.mrpt2_transitions import transition
+        return transition(self, other, kind=kind, max_memory=max_memory)
+
     def transition_strings(self, ci_ket):
         """<ci| E..E |ket> (function ``transition_strings``) after ``kernel``;
         ``ci_ket`` in the active orbitals of the reference."""
@@ -1747,6 +1762,8 @@ class CASPT2(lib.StreamObject):
         self.norm = float(sum(self.xp.sum(a * a) for a in x)) + norm_h
         self.e_tot = self.e_ref + self.e_corr
         self.amplitudes = x
+        if type(self) is CASPT2:
+            self._transition_input = self._transition_settings()
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) E2 = %.12f', cls, ORCA_NAMES[cls],

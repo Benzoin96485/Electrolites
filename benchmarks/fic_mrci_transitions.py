@@ -137,7 +137,8 @@ def operators(mf, vectors, z):
     return h, mu, magnetic
 
 
-def soc_test(mf, singlet, triplet, states, z, shifts=None, *, solve=state_interaction):
+def soc_test(mf, singlet, triplet, states, z, shifts=None, *, solve=state_interaction,
+             energies=None):
     """Check all four components of the explicit singlet-triplet model."""
     t0 = _lower(triplet, len(mf.mo_coeff))
     vectors = (singlet, triplet, t0, _lower(t0, len(mf.mo_coeff)))
@@ -147,7 +148,9 @@ def soc_test(mf, singlet, triplet, states, z, shifts=None, *, solve=state_intera
     err_h = np.max(abs(h-so.soc))
     err_mu = np.max(abs(mu-v @ so.dipole(np.zeros(3)) @ v.conj().T))
     err_g = np.max(abs(magnetic-v @ so.zeeman(np.zeros(3)) @ v.conj().T))
-    energies = np.array([s.e_tot for s in states])+so.shifts
+    if energies is None:
+        energies = [s.e_tot for s in states]
+    energies = np.asarray(energies)+so.shifts
     h += np.diag(np.repeat(energies-energies.min(), [1, 3]))
     field = np.array([.23, -.31, .78])
     applied = h + (nist.BOHR_MAGNETON/nist.HARTREE2J)*np.einsum('x,xij->ij', field, magnetic)

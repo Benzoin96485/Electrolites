@@ -334,6 +334,16 @@ class Density(_Observables):
         return self.dm1s_ao.sum(axis=0)
 
 
+def _sc_amplitudes(pt):
+    """One projection along H|0> per set of external orbitals."""
+    xp = pt.xp
+    for s, v in zip(pt._subs_sc, pt._vt_sc):
+        nrm, den = xp.sum(v * v, axis=0), xp.sum(s.D * v * v, axis=0)
+        ok = nrm > 1e-30
+        factor = xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.)
+        yield s, v * factor
+
+
 def _raw_amplitudes(pt, kind='fic'):
     """First-order amplitudes and squared norm on the solver backend."""
     if kind not in ('fic', 'sc'):
@@ -350,13 +360,9 @@ def _raw_amplitudes(pt, kind='fic'):
             pt._scatter(raw, s, s.W @ x)
     else:
         norm = 0.
-        for s, v in zip(pt._subs_sc, pt._vt_sc):
-            # one function per set of external orbitals, along V
-            nrm, den = xp.sum(v * v, axis=0), xp.sum(s.D * v * v, axis=0)
-            ok = nrm > 1e-30
-            factor = xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.)
-            norm += xp.sum(nrm * factor**2)
-            pt._scatter(raw, s, s.W @ (v * factor))
+        for s, x in _sc_amplitudes(pt):
+            norm += xp.sum(x * x)
+            pt._scatter(raw, s, s.W @ x)
     return {k: x.reshape(caspt2_gpu._shape(k, pt._data.dims))
             for k, x in raw.items()}, float(norm)
 
