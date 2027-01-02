@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import _td_grid, dkh_hfc
+from . import _dkh_hfc_current, _td_grid, dkh_hfc
 from ._efg_hfc_grad import _directions
 from ._nuclear_response import _coupled, _origin
 from ._polar_response import _bare_hf_response, _orbitals
@@ -17,7 +17,7 @@ def _t(a):
     return a.swapaxes(-1, -2)
 
 
-def _xc_first(mf, kind, dm, axes, moving, xp):
+def _xc_first(mf, kind, dm, axes, moving, xp, odd, kspin):
     """Unrestricted fixed-density Fock derivative including the grid motion."""
     mol = mf.mol
     labels = np.repeat(np.arange(mol.natm), np.diff(mol.aoslice_by_atom()[:, 2:], axis=1).ravel())
@@ -44,13 +44,20 @@ def _xc_first(mf, kind, dm, axes, moving, xp):
         raw = rho[:, 0] if kind == 'LDA' else rho
         v, f = mf._numint.eval_xc_eff(mf.xc, raw, deriv=2, xctype=kind, spin=1)[1:3]
         v = v.reshape(rho.shape)
-        f = f.reshape(2*len(a), 2*len(a), -1)
-        dv = xp.einsum('ijg,djg->dig', f, dr.reshape(len(axes), 2*len(a), -1))
+        if kind == 'MGGA':
+            total = rho[:, 0].sum(axis=0)
+            f = xp.where(xp.isfinite(f) | (total > 1.e-12), f, 0.)
+        nvar = rho.shape[1]
+        f = f.reshape(2*nvar, 2*nvar, -1)
+        dv = xp.einsum('ijg,djg->dig', f, dr.reshape(len(axes), 2*nvar, -1))
         du = dv.reshape(dr.shape)*w
         if moving:
             du += v*dw[:, None, None]
         for s in range(2):
             out[s] += _potential(a, da, v[s]*w, du[:, s])[1]
+            if kind == 'MGGA':
+                kspin[s] += _dkh_hfc_current.explicit(
+                    odd[s], a, da, rho[s, 0], dr[:, s, 0], v[s, 4]*w, du[:, s, 4], xp)
     return out
 
 
@@ -129,7 +136,7 @@ def _explicit(driver, helper, kind, dm, odd, axes, moving, single):
     direct, exchange = _eri(driver, dm, odd, axes, xp)
     direct += df
     if kind != 'HF':
-        direct += _xc_first(driver, kind, dm, axes, moving, xp)
+        direct += _xc_first(driver, kind, dm, axes, moving, xp, odd, exchange)
     return ds, direct, exchange
 
 
@@ -242,7 +249,17 @@ def _evaluate(driver, model, sites, dm, kind, spaces, source, solve, axes,
         solvent, kernel = _cavity(driver, field, dm, axes, xp)
         df += solvent
     frames, error = _relax(driver, helper, spaces, ds, df, single, tol, max_cycle, kernel)
-    dspin = _density(frames[0][0], co[0]) - _density(frames[1][0], co[1])
+    first = [_density(frame[0], o) for frame, o in zip(frames, co)]
+    dspin = first[0]-first[1]
+    if kind == 'MGGA':
+        # At fixed AO basis, vary the ratio v_tau/rho through the
+        # relaxed ground-state density, including the overlap response.
+        from ._london_tau import LondonTau
+        current = LondonTau(driver, xp)
+        for i in range(len(axes)):
+            density = xp.stack([x[i] for x in first])
+            kspin[:, i] += current.kernel(density, odd, london=False)
+    del first
     spin = dm[0]-dm[1]
     result = np.empty((len(sites), 3, len(axes), 3, 3))
     for site, atom in enumerate(sites):
