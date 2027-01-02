@@ -6,7 +6,8 @@ matrices. The **derivative** includes the change of both regularized
 Koopmans fits. This choice has a measurable consequence even in a
 spatially constant field. The trace can differ from the number of
 electrons. Use the **expectation** for the charge distribution of a
-normalized state.
+normalized state. For matrix elements between two such states, see
+[transition densities and SOC](M5_CASPT2K_TRANSITIONS.md).
 
 | `kind` | Definition |
 |---|---|

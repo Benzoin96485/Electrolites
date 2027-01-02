@@ -184,6 +184,15 @@ class CASPT2K(C.CASPT2):
                 self.imag_shift, self.treg, self.active_basis, self.canonical_active,
                 self._lindep(), self.pcg_tol())
 
+    def transition(self, other, *, max_memory=2000.):
+        """Raw transition from the normalized reference plus first-order vector.
+
+        Use after converging both kernels with the H class stored.
+        The current state supplies the bra. See docs/M5_CASPT2K_TRANSITIONS.md.
+        """
+        from electrolites.caspt2k_transitions import transition
+        return transition(self, other, max_memory=max_memory)
+
     def fixed_reference_properties(self, *, fixed_space=False):
         """Analytic one-electron response at fixed input orbitals and CAS vector.
         fixed_space=True also freezes the retained contracted span under

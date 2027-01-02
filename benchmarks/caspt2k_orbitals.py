@@ -38,8 +38,8 @@ def molecule(name):
     raise KeyError(name)
 
 
-def determinants(mc, options, eri=None):
-    """Build the perturbed Hamiltonian on all correlated determinants."""
+def determinants(mc, options, eri=None, *, state=False):
+    """Build the perturbed Hamiltonian and optionally the normalized first-order state."""
     root, f = options.get('root', 0), options['nfrozen']
     mo, n, nc = mc.mo_coeff, mc.ncas, mc.ncore-f
     ci = mc.ci[root] if isinstance(mc.ci, (list, tuple)) else mc.ci
@@ -80,7 +80,13 @@ def determinants(mc, options, eri=None):
     if options.get('imag_shift'):
         lhs += options['imag_shift']**2*np.linalg.inv(diag+shift)
     x = np.linalg.solve(lhs, -rhs)
-    return e0 + (2.*rhs+a @ x) @ x, len(rhs)
+    energy = e0 + (2.*rhs+a @ x) @ x
+    if state:
+        rows = r.vectors()
+        basis = np.concatenate([w[k].T @ rows[k] for k in det.CLASSES])
+        psi = r.c0.ravel()+x @ basis
+        return energy, len(rhs), r, (psi/np.linalg.norm(psi)).reshape(r.c0.shape)
+    return energy, len(rhs)
 
 
 def check(mc, reference, options, pt, derivatives, kind, op, step):
