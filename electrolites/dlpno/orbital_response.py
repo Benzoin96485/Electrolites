@@ -179,10 +179,20 @@ class RHFResponse:
         self.rotation = self.c[:, nc:self.co.shape[1]].T @ self.s @ self.l
         with mol.with_common_orig((0., 0., 0.)):
             self.r = mol.intor('int1e_r', comp=3)
-        hess = self.mf.Hessian()
-        if hasattr(hess, 'auxbasis_response'):
-            hess.auxbasis_response = 2
-        self.f1 = hess.make_h1(self.mf.mo_coeff, self.mf.mo_occ)
+        if getattr(self.mf, 'only_dfj', False):
+            # The DF Hessian also fits exchange in PySCF 2.13. Start from
+            # the exact derivative and replace just the Coulomb operator.
+            from .._rij_hessian import copy_fit, replace_coulomb
+            fitted = self.mf.copy()
+            copy_fit(fitted, np)
+            hess = fitted.undo_df().Hessian()
+            self.f1 = hess.make_h1(self.mf.mo_coeff, self.mf.mo_occ)
+            replace_coulomb(fitted, hess, self.f1, np, False)
+        else:
+            hess = self.mf.Hessian()
+            if hasattr(hess, 'auxbasis_response'):
+                hess.auxbasis_response = 2
+            self.f1 = hess.make_h1(self.mf.mo_coeff, self.mf.mo_occ)
         self.int3c = df.incore.aux_e2(mol, reference.auxmol, 'int3c2e')
         self.metric = reference.auxmol.intor('int2c2e')
         self.hf_gradient = self.mf.nuc_grad_method().kernel()
