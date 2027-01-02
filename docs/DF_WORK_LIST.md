@@ -614,11 +614,11 @@ XC-and-VV10 sweep, which `_DFHF.get_veff` was keeping it off.
 def2-SVP — 1.67 s against 3.46 s on penicillin V — and loses from taxol up:
 22.73 against **14.98** s at 113 atoms and 300.5 against **64.1** s at 284.
 
-**Left open**, stated in `docs/README_fastdfj.md` §6: the **gradient** of an
-`only_dfj` object is still the full-DF derivative, because nothing in
-`df/grad/` reads the flag, and the module warns once rather than pretending
-otherwise.  Making it consistent needs the exchange term from `fastejk` and a
-Coulomb term GPU4PySCF has only for the cderi route.
+[RI-J gradients](M2_MP2_RIJ_GRAD.md) now use a fitted Coulomb term
+and four-center exchange on bare RHF, UHF, RKS and UKS references.
+RI-MP2 and high-spin ROMP2 retain direct exchange in the potential
+derivative and orbital response. Separate ROHF gradients, other
+SCF wrappers and RI-J Hessians remain outside this implementation.
 
 **And one thing this closes rather than opens.**  W9 asks about the pure-
 functional Coulomb engine; the same measurement now sizes it.

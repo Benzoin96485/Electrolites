@@ -323,6 +323,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 |---|---|---|
 | MP2 one-particle density and frozen natural orbitals | `enable('mp2_rdm')` [E] | — |
 | DF-MP2 relaxed density and gradient: RHF, hybrid RKS or UHF reference, frozen core, SCS | `enable('dfmp2_grad')` [E] | 12–58x PySCF's DF relaxed density and 18–113x its conventional MP2 gradient. The UHF case is 43x faster |
+| [RI-J gradients with direct exchange](docs/M2_MP2_RIJ_GRAD.md) | `patch("fastdfj")` and `enable("dfmp2_grad")` [E] | GPU SCF gradients on bare RHF, UHF, RKS or UKS references, plus RI-MP2 and high-spin ROMP2 derivatives. |
 | High-spin ROHF-MP2 (RMP2): energy, relaxed density, gradient | `electrolites.dfromp2` [E] | Energies agree with ORCA 6.1.1 to 1e-9. The Cu macrocycle²⁺/def2-TZVP gradient takes 50.6 s |
 | Double hybrids: 25 named functionals with GGA, meta-GGA and range-separated parents, RKS and UKS, with gradients | `electrolites.dhdft.DoubleHybrid` [E] | Energies agree with ORCA 6.1.1. The UKS gradient takes 21–29 s on the Cu macrocycle²⁺ |
 | [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients with [equilibrium PCM and SMD](docs/M3_RPA_PCM.md) and [GPU grid derivatives](docs/M3_RPA_GRID.md). Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
