@@ -92,14 +92,24 @@ def _host(x):
     return x.get() if hasattr(x, 'get') else x
 
 
-def _enhancement(s, nu, coeffs, floor):
-    """HJS Eqs. 36–44. No Libxc exchange code is evaluated here."""
-    a, b, d = .757211, -.106364, .609650
+HJS_LDA = (.757211, -.106364, -.118649, .609650)
+
+
+def _zeta(s, coeffs, denominator=1.):
+    """s² H(s) from Table S1, prior to a numerical lower bound."""
     num = np.polynomial.polynomial.polyval(s, coeffs[:6])
-    den = np.polynomial.polynomial.polyval(s, [1., *coeffs[6:]])
-    z = np.maximum(s**4*num/den, floor)
+    den = np.polynomial.polynomial.polyval(s, [denominator, *coeffs[6:]])
+    # In the no-unit-term probe the limit at zero is also zero.
+    return np.divide(s**4*num, den, out=np.zeros_like(s, dtype=np.result_type(s, float)),
+                     where=den != 0.)
+
+
+def _enhancement(s, nu, coeffs, floor, *, lda=HJS_LDA, denominator=1.):
+    """HJS Eqs. 36–44. No Libxc exchange code is evaluated here."""
+    a, b, c0, d = lda
+    z = np.maximum(_zeta(s, coeffs, denominator), floor)
     lmb, eta = d+z, a+z
-    cf = -.118649 - s*s/(27*(1+s*s/4)) - z/2
+    cf = c0 - s*s/(27*(1+s*s/4)) - z/2
     eg = (-2/5*cf*lmb - 4/15*b*lmb**2 - 6/5*a*lmb**3
           - 4/5*lmb**3.5*(np.sqrt(np.pi)+3*(np.sqrt(z)-np.sqrt(eta))))
     rz, re, rl = np.sqrt(z+nu**2), np.sqrt(eta+nu**2), np.sqrt(lmb+nu**2)
@@ -108,6 +118,14 @@ def _enhancement(s, nu, coeffs, floor):
             - 8/9*eg/lmb**3*(1-15/8*u+5/4*u**3-3/8*u**5)
             + 2*nu*(rz-re) + 2*xlogy(z, (nu+rz)/(nu+rl))
             - 2*xlogy(eta, (nu+re)/(nu+rl)))
+
+
+def _pbe(n, k, s, reference):
+    gamma = (1-np.log(2))/np.pi**2
+    t2 = (s*k)**2*np.pi/(4*k)
+    u = dft.libxc.eval_xc(','+reference, n, deriv=0)[0]
+    q = .03/gamma*t2/np.expm1(-u/gamma)
+    return u + gamma*np.log1p(.03/gamma*t2*(1+q)/(1+q+q*q))
 
 
 def exchange(level):
@@ -139,20 +157,13 @@ def exchange(level):
     response = sum(abs(delta(coeffs+p)-delta(coeffs-p))/2 for p in 5e-11*np.eye(15))
     px = 1 + 1.0245 - 1.0245/(1 + 10/81*s*s/1.0245)
 
-    def correlation(ref):
-        gamma = (1-np.log(2))/np.pi**2
-        t2 = (s*k)**2*np.pi/(4*k)
-        u = dft.libxc.eval_xc(','+ref, n, deriv=0)[0]
-        q = .03/gamma*t2/np.expm1(-u/gamma)
-        return u + gamma*np.log1p(.03/gamma*t2*(1+q)/(1+q+q*q))
-
-    ec = correlation('PW_MOD')
+    ec = _pbe(n, k, s, 'PW_MOD')
     libxc = dft.libxc.eval_xc(mf.xc, rho, deriv=0)[0]
     return dict(case='frozen_density', level=level,
                 analytic_minus_libxc=np.sum(we*base+w*(ec-libxc)),
                 no_zeta_floor=delta(floor=0.), hjs_half_last_digit=response,
                 full_modified_pbe=np.sum(we*(px-full)),
-                pw_instead_of_pwmod=np.sum(w*(correlation('PW')-ec)))
+                pw_instead_of_pwmod=np.sum(w*(_pbe(n, k, s, 'PW')-ec)))
 
 
 def gradient(name, level, gpu):
