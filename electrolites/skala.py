@@ -7,18 +7,28 @@ Microsoft CPU and CUDA TorchScript checkpoints are separate. See docs/M6_SKALA.m
 from numbers import Integral
 
 import numpy as np
-from pyscf import dft, lib, scf
+from pyscf import dft, gto, lib, scf
 from pyscf.grad import rhf as rhf_grad, uhf as uhf_grad
 
 from . import _skala
+from ._scalar_ecp import ScalarECPGrad
 
 
 def _validate(mol):
     if getattr(mol, 'dimension', 0) or mol.symmetry or mol.cart:
         raise ValueError('Skala requires a nonperiodic, nonsymmetry-adapted spherical basis')
-    if (not mol.natm or mol.nao_nr() == 0 or getattr(mol, '_ecp', {}) or
-            getattr(mol, '_pseudo', {}) or np.any(mol.atom_charges() <= 0)):
-        raise ValueError('Skala expects all-electron molecules without ghost centers')
+    if (not mol.natm or mol.nao_nr() == 0 or getattr(mol, '_pseudo', {})
+            or np.any(mol.atom_charges() <= 0)):
+        raise ValueError('Skala requires real atoms without ghosts or pseudopotentials')
+    # Skala 1.1 covers H-Xe in training. Its model inputs do not include
+    # nuclear charges or a core-density term. Limit core replacement to
+    # the def2 family checked with the published model and native driver.
+    for i in np.unique(mol._ecpbas[:, gto.ATOM_OF]):
+        symbol = mol.atom_pure_symbol(i)
+        ecp = mol._ecp.get(mol.atom_symbol(i), mol._ecp.get(symbol))
+        if (not 37 <= gto.charge(symbol) <= 54 or mol.atom_nelec_core(i) != 28
+                or ecp != gto.basis.load_ecp('def2-svp', symbol)):
+            raise ValueError('Skala accepts only scalar def2-ECP with 28 core electrons for Rb-Xe')
     if not np.isfinite(mol.atom_coords()).all():
         raise ValueError('non-finite nuclear coordinates')
 
@@ -43,6 +53,10 @@ class _KS:
         super().__init__(mol, xc='Skala-1.1')
         self._model, self.device = _skala.load(checkpoint, device)
         self.block_size, self.with_d3 = int(block_size), with_d3
+        if len(mol._ecpbas):
+            # Avoid a loss of electron count in older MINAO projections
+            # onto ECP orbitals. Explicit user guesses remain available.
+            self.init_guess = 'atom'
         self.small_rho_cutoff = 0
         self.grids.level = int(level)
         self.grids.alignment = 1
@@ -202,7 +216,7 @@ class _UKS(_KS, dft.uks.UKS):
                             max_memory=max_memory)
 
 
-class _Grad:
+class _Grad(ScalarECPGrad):
     def kernel(self, *args, **kwargs):
         if self.mol is not self.base.mol or not self.base.converged:
             raise RuntimeError('a converged Skala SCF is required for the nuclear gradient')
@@ -247,6 +261,7 @@ def ks(mol, checkpoint, *, device='cpu', level=3, with_d3=True, unrestricted=Non
     The default is RKS for spin zero, UKS otherwise. device='cuda' offloads
     the XC calculation. block_size bounds AO work arrays, leaving the neural
     model's nonlocal receptive field intact. D3(BJ) is included by default.
+    Rb-Xe may use explicit 28-electron scalar def2-ECPs. See M6_SKALA_ECP.md.
     """
     if unrestricted is None:
         unrestricted = bool(mol.spin)

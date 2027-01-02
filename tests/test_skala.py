@@ -91,6 +91,52 @@ def test_ks_scanner_stationarity(probe, spin):
         mf.nuc_grad_method().kernel()
 
 
+def test_skala_scalar_ecp_support(probe):
+    from pyscf.data.elements import ELEMENTS
+    for z in range(37, 55):
+        atom = ELEMENTS[z]
+        mol = gto.M(atom=f'{atom}1 0 0 0', spin=z % 2, basis='def2-svp',
+                    ecp={atom: 'def2-tzvp'}, verbose=0)
+        mf = skala.ks(mol, None, with_d3=False)
+        assert mf.init_guess == 'atom'
+        assert mol.atom_charge(0) == z-28
+    # Reject another core, including modified coefficients at unchanged core size.
+    ecp = gto.basis.load_ecp('def2-svp', 'I')
+    ecp[1][0][1][2][0][1] += .001
+    for atom, potential in [('I', ecp), ('Au', 'def2-svp'), ('Cl', 'lanl2dz')]:
+        bad = gto.M(atom=f'{atom} 0 0 0', spin=1, basis='def2-svp',
+                    ecp={atom: potential}, verbose=0)
+        with pytest.raises(ValueError, match='def2-ECP'):
+            skala.ks(bad, None)
+        with pytest.raises(ValueError, match='def2-ECP'):
+            mf.reset(bad)
+    ghost = gto.M(atom='Ghost-H 0 0 0; H 1 0 0', spin=1, verbose=0)
+    with pytest.raises(ValueError, match='ghost'):
+        skala.ks(ghost, None)
+
+
+@pytest.mark.parametrize('atom,spin', [('Cd 0 0 0; H 1.85 .12 -.07', 1),
+                                       ('Ag 0 0 0; H 1.68 .06 .13', 0)])
+def test_ecp_xc_pullback(probe, atom, spin):
+    mol = gto.M(atom=atom, spin=spin, basis='def2-svp',
+                ecp={atom.split()[0]: 'def2-svp'}, verbose=0)
+    mf = skala.ks(mol, None, with_d3=False, level=0)
+    q = mol.atom_charges()
+    dm = mf.get_init_guess(key=mf.init_guess)
+    total = dm.sum(0) if spin else dm
+    assert abs(np.sum(total*mf.get_ovlp()) - mol.nelectron) < 1.e-10
+    _, grad = mf.xc_energy(dm, nuclear=True)
+    np.testing.assert_array_equal(mol.atom_charges(), q)
+    np.testing.assert_array_equal(mf.grids.mol.atom_charges(), q)
+    np.testing.assert_allclose(grad.sum(0), 0., atol=2.e-12)
+    step = 2.e-5
+    dr = np.zeros((2, 3))
+    dr[1, 0] = step
+    ep, em = [mf.reset(mol.set_geom_(mol.atom_coords()+v, unit='Bohr', inplace=False))
+              .xc_energy(dm)[0] for v in (dr, -dr)]
+    assert abs((ep-em)/(2*step) - grad[1, 0]) < 2.e-8
+
+
 def test_input_checks(probe):
     m = molecule()
     for options in (dict(block_size=0), dict(level=1.5), dict(with_d3=1)):

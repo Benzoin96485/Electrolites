@@ -8,11 +8,13 @@ from numbers import Integral, Real
 from typing import NamedTuple
 
 import numpy as np
+from pyscf import gto, lib
 from pyscf.data import nist
 from pyscf.hessian import rhf, uhf
 
 from ._nuclear_response import _nuclear, _origin
 from ._polar_response import _orbitals
+from ._scalar_ecp import ScalarECPHess
 from ._skala_moving_grid import explicit_xc
 from .skala_response import _reference
 
@@ -34,7 +36,9 @@ def _dispersion(mol):
     # cutoffs for coordination and pair dispersion, respectively.
     if any(np.min(abs(lengths-r)) < 1.e-7 for r in (40., 60.)):
         raise ValueError('D3(BJ) is not differentiable at a real-space cutoff')
-    numbers = torch.tensor(mol.atom_charges(), dtype=torch.long, device='cpu')
+    # Dispersion uses the physical element. Nuclear dipoles below use the
+    # effective charge of each explicitly represented core instead.
+    numbers = torch.tensor([gto.charge(s) for s in mol.elements], dtype=torch.long, device='cpu')
     if int(numbers.max()) > 103:
         raise NotImplementedError('tad-dftd3 requires Z <= 103')
     with torch.enable_grad():
@@ -156,6 +160,8 @@ def _calculate(mf, dm, tol, max_cycle):
         return xc+disp, _fixed_dipole(mol, dm), xc, disp, None
     ref = rhf if dm.ndim == 2 else uhf
     driver = ref.Hessian(mf)
+    if len(mol._ecpbas):
+        driver = lib.set_class(driver, (ScalarECPHess, type(driver)))
     core, j, _ = ref._partial_hess_ejk(driver, max_memory=mf.max_memory, with_k=False)
     solution = _solve_nuclear(mf, dm, mixed, tol, max_cycle)
     relax, apt = _relax(mol, dm, solution)

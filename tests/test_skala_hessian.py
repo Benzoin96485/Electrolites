@@ -46,7 +46,7 @@ def test_dispersion(monkeypatch):
         _dispersion(mol)
 
 
-@pytest.mark.parametrize('atom', ['Li 0 .1 0', 'He 0 .1 .2; H .2 -.1 1'])
+@pytest.mark.parametrize('atom', ['Li 0 .1 0', 'He 0 .1 .2; H .2 -.1 1', 'Xe 0 0 0; H 1.6 .1 .2'])
 def test_charge_sum_rule(monkeypatch, atom):
     torch = pytest.importorskip('torch')
 
@@ -57,7 +57,9 @@ def test_charge_sum_rule(monkeypatch, atom):
             return .0001*(f['grid_weights']*value*(-r.square().sum(1)).exp()).sum()
 
     monkeypatch.setattr(_skala, 'load', lambda *_: (Model(), torch.device('cpu')))
-    mol = gto.M(atom=atom, charge=1, basis='6-31g', verbose=0)
+    heavy = atom.startswith('Xe')
+    mol = gto.M(atom=atom, charge=1, basis='def2-svp' if heavy else '6-31g',
+                ecp={'Xe': 'def2-svp'} if heavy else {}, verbose=0)
     mf = skala.ks(mol, None, level=0, with_d3=False)
     mf.conv_tol, mf.conv_tol_grad = 1.e-11, 1.e-8
     mf.kernel()
@@ -73,6 +75,19 @@ def test_charge_sum_rule(monkeypatch, atom):
         out = mf.ir(tol=1.e-10)
         apt = out['dipole_derivative']
         assert len(out['frequency']) == 1 and out['response_residual'] < 1.e-9
+        if heavy:
+            assert mol.atom_charge(0) == 26
+            g = mf.nuc_grad_method().kernel()
+            step = .0001
+            dr = np.zeros((2, 3))
+            dr[1, 0] = step
+            scan = mf.nuc_grad_method().as_scanner()
+            ep, gp = scan(mol.set_geom_(mol.atom_coords()+dr, unit='Bohr', inplace=False))
+            assert scan.converged
+            em, gm = scan(mol.set_geom_(mol.atom_coords()-dr, unit='Bohr', inplace=False))
+            assert scan.converged
+            assert abs((ep-em)/(2*step)-g[1, 0]) < 1.e-6
+            np.testing.assert_allclose((gp-gm)/(2*step), out['hessian'][1, :, 0], atol=2.e-6, rtol=0)
     np.testing.assert_allclose(apt.sum(0), np.eye(3), atol=1.e-9, rtol=0)
 
 

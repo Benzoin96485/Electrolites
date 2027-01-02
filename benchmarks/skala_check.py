@@ -14,6 +14,9 @@ from pyscf import gto
 MOLECULES = [
     ('water', 'O 0 0 0; H .961 0 .015; H -.251 .927 -.06', 0),
     ('amidogen', 'N 0 0 0; H 1.021 .03 0; H -.285 .996 .055', 1)]
+ECP_MOLECULES = [
+    ('HI', 'I 0 0 0; H 1.68 .06 .13', 0),
+    ('CdH', 'Cd 0 0 0; H 1.85 .12 -.07', 1)]
 DIGEST = '0c8432ac3f03c8f1276372df9aca5b7ee7f8939d47a8789eb158976e89aa0606'
 
 
@@ -35,7 +38,7 @@ def calculation(mol, level, options, model):
         d3 = obj.get_dispersion()
     obj.conv_tol = 1.e-8
     obj.conv_tol_grad = 1.e-6
-    dm = obj.get_init_guess()
+    dm = obj.get_init_guess(key='atom' if options.def2_ecp else obj.init_guess)
     v = obj.get_veff(mol, dm)
     energy = obj.kernel(dm0=dm)
     if not obj.converged:
@@ -59,6 +62,8 @@ def calculation(mol, level, options, model):
                 energies.append(float(obj.kernel(dm0=dm)))
                 if not obj.converged:
                     raise RuntimeError(f'failed displacement {h} for {mol.atom}')
+                if obj.grids.size != result['ngrid']:
+                    raise RuntimeError('a displacement changed the number of grid points')
             result['central'].append([step, *energies])
     return result
 
@@ -71,6 +76,8 @@ def main():
     p.add_argument('--device', default='cpu', choices=('cpu', 'cuda'))
     p.add_argument('--levels', nargs='+', type=int, default=(0, 1, 2, 3))
     p.add_argument('--fd', action='store_true', help='also check reoptimized SCF at three step sizes')
+    p.add_argument('--def2-ecp', action='store_true', help='check HI and doublet CdH')
+    p.add_argument('--basis', choices=('def2-svp', 'def2-tzvp'), default='def2-svp')
     options = p.parse_args()
     if options.reference and options.device != 'cpu':
         p.error('the independent reference uses the CPU checkpoint')
@@ -78,13 +85,19 @@ def main():
     packages = ['torch', 'pyscf'] + (['skala', 'dftd3'] if options.reference else ['pyscf-dispersion'])
     results = {}
     for level in options.levels:
-        for name, atom, spin in MOLECULES:
-            mol = gto.M(atom=atom, spin=spin, basis='def2-svp', verbose=0)
+        for name, atom, spin in (ECP_MOLECULES if options.def2_ecp else MOLECULES):
+            ecp = {atom.split()[0]: options.basis} if options.def2_ecp else {}
+            mol = gto.M(atom=atom, spin=spin, basis=options.basis, ecp=ecp, verbose=0)
             case = calculation(mol, level, options, model)
+            if options.def2_ecp:
+                case.update(charges=mol.atom_charges().tolist(), electrons=mol.nelectron,
+                            core=mol.atom_nelec_core(0))
             results[f'{name}-{level}'] = case
             print(name, level, case['energy'], case['cycles'], flush=True)
     data = dict(versions={p: version(p) for p in packages}, device=options.device,
-                reference=options.reference, basis='def2-svp', cases=results)
+                reference=options.reference, basis=options.basis, cases=results)
+    if options.def2_ecp:
+        data.update(guess='atom')
     options.out.write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
 
 
