@@ -1,12 +1,15 @@
 """Two-electron and orbital response for CASPT2-K on small molecules.
 
 The differentiable reference is a fixed-orbital CASCI, a CASCI in canonical
-RHF subspaces or a stationary CASSCF state. See docs/M5_CASPT2K_ORBITALS.md.
+RHF subspaces or a stationary CASSCF state. See M5_CASPT2K_ORBITALS.md
+for exact integrals and M5_CASPT2K_RI.md for the common-fit derivative.
 """
 from types import SimpleNamespace
 
 import numpy as np
+from pyscf.mcscf.df import _DFCAS
 
+from electrolites import _dcdcas_df as fitting
 from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
 from electrolites import caspt2k_response as response
@@ -15,6 +18,36 @@ from electrolites.caspt2k_casci import CASCIProperties, _Relaxation
 from electrolites.fic_mrci import _Strings
 
 __all__ = ['IntegralDerivatives']
+
+
+def _check_fit(mc, reference):
+    """Require one co-moving Coulomb fit throughout the differentiated state."""
+    obj = getattr(mc, 'with_df', None)
+    if not isinstance(mc, _DFCAS) or obj is None or obj.mol is not mc.mol:
+        raise NotImplementedError('use a fitted CAS reference or use exact integrals throughout')
+    if reference == 'rhf' and getattr(mc._scf, 'with_df', None) is not obj:
+        raise ValueError('RHF and CASCI must share the same density fit')
+    if getattr(mc, 'only_dfj', False) or getattr(mc._scf, 'only_dfj', False):
+        raise NotImplementedError('both Coulomb and exchange must use the common fit')
+    mol, aux = mc.mol, obj.auxmol
+    if (aux is None or mol.omega or aux.omega or mol.cart != aux.cart
+            or not np.array_equal(mol.atom_charges(), aux.atom_charges())
+            or not np.allclose(mol.atom_coords(), aux.atom_coords(), rtol=0., atol=1.e-12)):
+        raise NotImplementedError('a full-range atom-centred co-moving auxiliary basis is required')
+    return obj
+
+
+def _fit(pt, obj, info):
+    """Check the full PT integral tensor against the response fit, including frozen MOs."""
+    c = pt.mo_coeff
+    fit = fitting.Fit(pt.xp, obj, c, info)
+    n = c.shape[1]
+    lmo = pt._data.L.gdf.lmo(c, c).reshape(n*n, -1)
+    residual = float(abs(lmo @ lmo.T - fit.g.reshape(n*n, n*n)).max())
+    if not residual < 1.e-8:
+        raise ValueError('CASPT2-K and CAS reference use different fitted integrals')
+    info['pt_integral_residual'] = residual
+    return fit
 
 
 class _PairRelaxation(_Relaxation):
@@ -69,7 +102,7 @@ class _PairRelaxation(_Relaxation):
             out += mean_field(np, df, df) + 2.*mean_field(np, correlated, df)
         return orbitals._sym8(out)
 
-    def orbital_changes(self, name, gap_tol, density, gamma):
+    def orbital_changes(self, name, gap_tol, density, gamma, fitted_eri):
         """Use the shared RHF or CASSCF orbital Hessian and its adjoint."""
         pt = self.pt
         # The shared FIC routines operate on energy increments. Supply
@@ -85,7 +118,8 @@ class _PairRelaxation(_Relaxation):
             return np.stack([array[0], np.zeros_like(array[0]), array[1]-array[0]])
 
         return orbitals.orbital_response(state, pt.mc, name, self.inverse, gap_tol,
-                                         increments(density), increments(gamma))
+                                         increments(density), increments(gamma),
+                                         fitted_eri=fitted_eri)
 
 
 class IntegralDerivatives(CASCIProperties):
@@ -114,16 +148,21 @@ class IntegralDerivatives(CASCIProperties):
         self.mol = pt.mol.copy()
 
     def _densities(self, pt):
+        self._ri = self._df = self._ri_parts = self.df_info = None
         if pt._data.L is not None:
-            raise NotImplementedError('integral derivatives require exact two-electron integrals')
+            self._df = _check_fit(pt.mc, self.reference)
+            self.df_info = {}
         if self.reference != 'casci' and pt.active_basis == 'reference' and pt.mc.ncas > 1:
             raise ValueError("choose active_basis='natural' or 'canonical' for orbital relaxation")
         gap_tol, _, max_memory = self._params
         m = max(pt.mo_coeff.shape)
         # Order-batched ERIs, increments and optional orbital-Hessian work.
         pair_mb = (12 if self.reference == 'casci' else 40)*m**4*8.e-6
+        if self._df is not None:
+            pair_mb += fitting.extra_mb(pt.mc)
         if pair_mb >= max_memory:
             raise MemoryError(f'pair response needs about {pair_mb:.1f} MB before CASCI work')
+        fit = None if self._df is None else _fit(pt, self._df, self.df_info)
         motion = _PairRelaxation(pt, gap_tol, self._params[1], max_memory-pair_mb)
         d0, derivative, expectation, norm = response._densities(pt, False, motion)
         self.casci_gap, self.metric_margin = motion.gap, motion.margin
@@ -138,10 +177,12 @@ class IntegralDerivatives(CASCIProperties):
             density[:, :f, :f] = 2.*np.eye(f)
             density[:, f:, f:] = [d0, derivative]
             delta, self.orbital_gap, pair, weighted = motion.orbital_changes(
-                self.reference, gap_tol, density, gamma)
+                self.reference, gap_tol, density, gamma, None if fit is None else fit.g)
             self._change = delta.sum(0)
             self._gamma += pair.sum(0)
             self._weighted = weighted.sum(0)
+        if fit is not None:
+            self._ri = fit.derivative(pt.xp.asarray(.5*self._gamma), self.df_info)
         return d0, derivative, expectation, norm
 
     def eri_density(self, ao_repr=False):
@@ -161,17 +202,44 @@ class IntegralDerivatives(CASCIProperties):
             raise ValueError('expected eightfold-symmetric chemists integrals')
         return .5*np.einsum('...ijkl,ijkl->...', op, self.eri_density(ao_repr))
 
+    def fitting_derivatives(self):
+        """AO dE/dB and dE/dV for raw (P|ij) and (P|Q), auxiliary index first."""
+        if self._ri is None:
+            raise ValueError('fitting derivatives require a density-fitted energy')
+        return host(self._ri.gamma).copy(), -.5*host(self._ri.lam)
+
+    def _check_reference(self):
+        if self._df is not None and _check_fit(self._mc, self.reference) is not self._df:
+            raise ValueError('the density fit changed after the response solve')
+        nuclear._reference(self.mol, self.reference, self._mc, fit=self._df)
+
+    def _fitting_terms(self):
+        if self._ri_parts is None:
+            self._ri_parts = self._ri.terms(self.mol, range(self.mol.natm))
+        return self._ri_parts
+
+    def fitting_gradient_components(self):
+        """The primary, auxiliary and Coulomb metric parts of the RI gradient."""
+        if self._ri is None:
+            raise ValueError('fitting derivatives require a density-fitted energy')
+        self._check_reference()
+        return {k: host(a).copy() for k, a in self._fitting_terms().items()}
+
     def nuclear_gradient(self, *, components=False):
         """Total gradient in Eh/bohr. Requires orbital response and vacuum integrals."""
-        nuclear._reference(self.mol, self.reference, self._mc)
+        self._check_reference()
         if not np.allclose(self._weighted, self._weighted.T, rtol=0., atol=1.e-7):
             raise ArithmeticError('orbital stationarity failed in the CASPT2-K gradient')
         xp = self._xp
         c = xp.asarray(self.mo_coeff)
         d = c @ xp.asarray(self.make_rdm1()) @ c.T
         w = c @ xp.asarray(response._sym(self._weighted)) @ c.T
-        pair = nuclear._transform(xp, c, xp.asarray(self._gamma[None]))
-        terms = nuclear._contract(xp, self.mol, d[None], pair, w[None])
+        pair = fitted = None
+        if self._ri is None:
+            pair = nuclear._transform(xp, c, xp.asarray(self._gamma[None]))
+        else:
+            fitted = sum(self._fitting_terms().values())[None]
+        terms = nuclear._contract(xp, self.mol, d[None], pair, w[None], fitted_two=fitted)
         parts = {k: value[0] for k, value in terms.items()}
         total = sum(parts.values())
         if not np.isfinite(total).all():

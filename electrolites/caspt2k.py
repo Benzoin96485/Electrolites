@@ -197,7 +197,9 @@ class CASPT2K(C.CASPT2):
 
         'casci' keeps the input MOs fixed. 'rhf' follows RHF orbital spaces
         and 'casscf' follows a stationary single-state CASSCF. The latter
-        two also provide nuclear gradients. See M5_CASPT2K_ORBITALS.md.
+        two also provide nuclear gradients. Use exact integrals or the
+        same Coulomb fit throughout the reference and perturbation.
+        See M5_CASPT2K_ORBITALS.md and M5_CASPT2K_RI.md.
         """
         from electrolites.caspt2k_orbitals import IntegralDerivatives
         return IntegralDerivatives(self, reference, gap_tol=gap_tol, metric_tol=metric_tol,

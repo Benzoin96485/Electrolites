@@ -84,7 +84,7 @@ def _orbital_gradient(h, g, d, gamma):
     return 2 * (a - a.swapaxes(1, 2))
 
 
-def _integrals(r, mc):
+def _integrals(r, mc, fitted_eri=None):
     f, c = r.nfrozen, r.mo_coeff
     data = r._space.data
     if mc is None or mc.mol.nao != c.shape[0] or c.shape[1] != c.shape[0] or (
@@ -94,7 +94,8 @@ def _integrals(r, mc):
     s = mc.mol.intor_symmetric('int1e_ovlp')
     _check_close(c.T @ s @ c, np.eye(len(c)), 'orthonormal MO basis')
     h = c.T @ mc.get_hcore() @ c
-    g = ao2mo.full(mc.mol, c, compact=False).reshape((len(c),)*4)
+    g = (ao2mo.full(mc.mol, c, compact=False).reshape((len(c),)*4)
+         if fitted_eri is None else host(fitted_eri))
     df = np.zeros_like(h)
     df[:f, :f] = 2 * np.eye(f)
     gf = _jk(np, g, df)
@@ -105,12 +106,12 @@ def _integrals(r, mc):
     return h, g, s
 
 
-def _rhf(r, mc, h, g, s, gradient, gap_tol):
+def _rhf(r, mc, h, g, s, gradient, gap_tol, *, fit=None):
     """Eliminate canonical inter-subspace rotations, then solve adjoint CPHF."""
     mf, c = mc._scf, r.mo_coeff
     n = len(c)
     if not isinstance(mf, scf.hf.RHF) or mf.mol.spin or hasattr(mf, 'xc') or (
-            getattr(mf, 'with_df', None) is not None or not mf.converged
+            getattr(mf, 'with_df', None) is not fit or not mf.converged
             or np.asarray(mf.mo_coeff).shape != c.shape or np.iscomplexobj(mf.mo_coeff)
             or not np.isin(mf.mo_occ, [0, 2]).all()):
         raise ValueError('orbital response requires a converged real closed-shell RHF reference')
@@ -272,8 +273,9 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     return change, gap, _sym8(pair)
 
 
-def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma):
-    h, g, s = _integrals(r, mc)
+def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma, *, fitted_eri=None):
+    """A fitted caller supplies the verified MO integrals of the common fit."""
+    h, g, s = _integrals(r, mc, fitted_eri)
     weighted = _weighted(h, g, density, gamma)
     gradient = 2 * (weighted - weighted.swapaxes(1, 2))
     for part in (slice(0, r.nfrozen), slice(r.nfrozen, mc.ncore),
@@ -282,6 +284,7 @@ def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma):
     if reference == 'casscf':
         dm, gap, pair = _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent)
     else:
-        dm, gap, pair = _rhf(r, mc, h, g, s, gradient, gap_tol)
+        fit = None if fitted_eri is None else mc.with_df
+        dm, gap, pair = _rhf(r, mc, h, g, s, gradient, gap_tol, fit=fit)
     # Preserve the relaxed overlap multiplier without keeping or rebuilding g.
     return dm, gap, pair, weighted + _weighted(h, g, dm, pair)
