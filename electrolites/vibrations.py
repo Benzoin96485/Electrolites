@@ -313,8 +313,9 @@ def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
 
     obj = _raman.reference(mf, gaussian=True)
     if hessian is None:
-        if (getattr(mf, 'with_solvent', None) is not None
-                and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM')):
+        if (getattr(mf, 'only_dfj', False) or mf.mol.nelectron == 1 or
+                (getattr(mf, 'with_solvent', None) is not None
+                 and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM'))):
             from ._vcd import nuclear_hessian
             hessian = nuclear_hessian(mf)
         else:
