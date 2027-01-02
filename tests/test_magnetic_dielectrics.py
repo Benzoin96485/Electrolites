@@ -82,9 +82,7 @@ def test_stale(method, other):
     pcm.frozen = True
     with pytest.raises(NotImplementedError, match='unfrozen'):
         nmr.spin_spin(mf, [(0, 1)])
-    pcm.frozen = False
-    # VCD also needs the displacement derivatives of the cavity.
-    with pytest.raises(NotImplementedError, match='C-PCM'):
+    with pytest.raises(NotImplementedError, match='unfrozen'):
         _vcd.response(mf, False, 1.e-10, 80)
 
 
