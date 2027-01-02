@@ -31,15 +31,19 @@ print(r["frequency"], r["activity"], r["depolarization"], r["stokes"])
 ```
 
 Use a converged, real, integer-occupation molecular RHF/RKS or UHF/UKS
-reference in vacuum or unfrozen C-PCM. The calculation uses equilibrium
-solvent response on a private driver. It excludes ECPs, X2C, nonlocal XC,
-external fields and embedded point charges. The example uses the Gaussian
+reference in vacuum or unfrozen C-PCM, COSMO, IEF-PCM or SS(V)PE. Set
+`mf.with_solvent.method` before running SCF. The calculation uses static
+equilibrium response on a private driver. The electric field couples to the
+solute. There is no optical local-field factor. This route excludes ECPs,
+X2C, nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
 [ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 The existing GPU `raman_uks.eval_raman_intensity` entry point delegates
 solvent cases to this driver and keeps its vacuum algorithm.
 
 - `raman(mf, hessian=h, mass=m)` reuses a Cartesian Hessian. Omit `hessian`
-  to run the backend Hessian at the reference geometry.
+  to compute the Hessian at the reference geometry. For COSMO, IEF-PCM
+  and SS(V)PE this uses the [VCD nuclear response](M3_VCD.md) including
+  the moving cavity and DFT grid. No magnetic perturbations are solved.
 - `raman_derivative(mf)` returns only the Cartesian polarizability derivative
   in bohr², ordered by atom, displacement axis and two field axes.
   `raman_modes(mol, h, derivative, mass=m)` can reuse it after isotope changes.
@@ -64,9 +68,17 @@ Check step sensitivity for soft or nearly degenerate systems.
 `cycles` counts the initial SCF iterations per field. Additional iterations
 refine the maximum absolute AO commutator element to 2 × 10⁻¹¹ before final
 diagonalization. `residual` gives the largest such value across the fields.
-Unconverged fields raise. The driver reuses the C-PCM factorization and caches
+Unconverged fields raise. The driver reuses the PCM factorization and caches
 the surface integrals when they fit within both 64 MiB and 10% of the
 molecule's memory budget. Larger systems use the backend's blocked contractions.
+
+COSMO, IEF-PCM and SS(V)PE accept direct, RI-J or RI-JK SCF, Gaussian
+SWIG or ISWIG surfaces and a stored surface factorization. The gradient
+requires the forward charge q = K⁻¹ R v at each field. For IEF-PCM and
+SS(V)PE the variational AO potential instead contracts with
+(q + Rᵀ K⁻ᵀ v)/2. The initial response uses the same symmetric operator
+on a perturbed surface potential. The driver checks the original charges,
+energy, potential and dielectric against the converged reference.
 
 For each projected tensor T in Å²/√amu define a = tr(T)/3 and
 γ² = 3‖T − aI‖²/2. The [ORCA 7 Raman conventions](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
@@ -124,6 +136,31 @@ frequencies define aᵢ = recoil/νᵢ with the default recoil of 15.8 cm⁻¹.
   including weak pairs. Multiply `pvdos`, `one_phonon` and `two_phonon` by
   1000 to compare with the corresponding printed ORCA columns. Mode analysis
   and spectral assembly run on the CPU.
+
+## Equilibrium dielectric checks
+
+Run `python -m benchmarks.raman_pcm` for the COSMO, IEF-PCM and SS(V)PE
+checks. At each displacement the benchmark rebuilds the molecule, cavity
+and SCF solution, then solves the linear response with the native solvent
+operator. It compares a fourth-order displacement difference of this
+polarizability with the same direction contracted against the full Raman
+derivative. This comparison tests the field-force formulation independently
+of the PCM charge cache.
+
+The 12 H₂O and NH₂ cases use STO-3G, ε = 5, a surface of order 11 and
+the Weigend auxiliary basis for fitted cases. The nine HF cases cover
+each combination of model and fit. PBE, TPSSh and CAM-B3LYP add moving
+grid and exchange tests. The maximum discrepancy was 1.44 × 10⁻⁶ bohr²
+at the default field step and 1.89 × 10⁻⁶ bohr² at `--step .003`. The
+maximum translation sum at the default step was 6.77 × 10⁻⁹ bohr².
+Smaller field steps amplify residual SCF noise. In a CPU check of
+`COSMO-ri-j`, `IEF-PCM-ri-j` and `SS(V)PE-direct`, tightening the internal
+commutator threshold from 2 × 10⁻¹¹ to 2 × 10⁻¹³ lowered the maximum error
+at step 0.003 from 1.85 × 10⁻⁶ to 9.34 × 10⁻⁸ bohr².
+`tests/test_raman_pcm.py` compares both charge solutions and the internal
+and supplied Hessian routes. `tests/test_raman_pcm_gpu.py` compares
+derivatives, mode frequencies and activities on the CPU and A100 with
+the 13-gradient stencil.
 
 ## ORCA 7.0.0 checks
 

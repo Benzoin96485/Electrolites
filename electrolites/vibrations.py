@@ -262,11 +262,11 @@ def raman_derivative(mf, *, step=.004, extrapolate=True, max_cycle=100):
     """Cartesian d alpha / d R in bohr², ordered (atom, xyz, field, field).
 
     Uses 25 gradients at two field steps, or 13 with extrapolate=False.
-    A C-PCM reference uses static equilibrium solvent response.
+    C-PCM, COSMO, IEF-PCM and SS(V)PE use equilibrium solvent response.
     """
     from . import _raman
 
-    obj = _raman.reference(mf)
+    obj = _raman.reference(mf, gaussian=True)
     return _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)[0]
 
 
@@ -304,16 +304,21 @@ def raman_modes(mol, hessian, derivative, *, mass=None, laser_nm=None, temperatu
 
 def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
           max_cycle=100, laser_nm=None, temperature=298.15):
-    """Static harmonic Raman activities for RHF/RKS and UHF/UKS, in vacuum or C-PCM.
+    """Static harmonic Raman activities for RHF/RKS and UHF/UKS, in vacuum or PCM.
 
     Supply a Hessian to reuse existing vibrational modes. Otherwise compute
     the Hessian of the same reference. Results are returned on the host.
     """
     from . import _raman
 
-    obj = _raman.reference(mf)
+    obj = _raman.reference(mf, gaussian=True)
     if hessian is None:
-        hessian = obj.Hessian().kernel()
+        if (getattr(mf, 'with_solvent', None) is not None
+                and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM')):
+            from ._vcd import nuclear_hessian
+            hessian = nuclear_hessian(mf)
+        else:
+            hessian = obj.Hessian().kernel()
     da, cycles, residual = _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)
     result = raman_modes(mf.mol, hessian, da, mass=mass, laser_nm=laser_nm, temperature=temperature)
     result.update(derivative=da, cycles=cycles, residual=residual,
