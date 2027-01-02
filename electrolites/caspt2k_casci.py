@@ -236,6 +236,7 @@ class _Relaxation(MetricResponse):
             self.transition += weight*(o+o.T)
         for block in self.blocks:
             self.gradient += 2.*weight*block.pullback(rho)
+        return q
 
     def correction(self, derivative, fit, adjoints):
         """Return the additional active density from the same-spin multiplier."""
@@ -252,6 +253,7 @@ class _Relaxation(MetricResponse):
             gd += _occupation_adjoint(d, host(self.f[a, a]), u, torque, axes)
         # Reverse K- = -D h - g.(<E E> - delta D), K+ = 2 f + K-.
         z = gradients[1][0] + gradients[-1][0]
+        self.fock_adjoint, self.kminus_adjoint = gf, z
         d2 = -np.einsum('tu,uvwx->tvwx', z, self.ga)
         gd -= z @ self.ha + np.einsum('tvvx->tx', d2)
         gee += d2
