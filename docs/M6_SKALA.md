@@ -51,9 +51,10 @@ returns the **explicit XC derivative at fixed AO density** along with
 the XC energy. For optimization use the full gradient after convergence.
 `with_d3=False` omits the dispersion energy and force together.
 `level` selects PySCF quadrature and `block_size` bounds AO work arrays.
-The code supports real, all-electron molecules in a spherical basis
-without ghosts, periodicity or point-group symmetry. Only exact J is
-supported. See the [response controls](M6_SKALA_RESPONSE.md) for induced
+The code supports real molecular densities in a spherical basis
+without ghosts, periodicity or point-group symmetry. Both all-electron
+calculations and [scalar def2-ECPs on Rb–Xe](M6_SKALA_ECP.md) are available.
+Supply ECPs explicitly in the PySCF molecule. Only exact J is supported. See the [response controls](M6_SKALA_RESPONSE.md) for induced
 potentials, static and dynamic polarizability, adiabatic TDA and full Casida
 roots. The [TDA](M6_SKALA_TDA_GRADIENTS.md) and [full Casida](M6_SKALA_CASIDA_GRADIENTS.md) drivers give
 excited-state gradients, relaxed permanent dipoles and state matching.

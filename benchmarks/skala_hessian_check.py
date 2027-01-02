@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from pyscf import gto
 
-from benchmarks.skala_check import MOLECULES, reference_model
+from benchmarks.skala_check import ECP_MOLECULES, MOLECULES, reference_model
 
 
 def _scf(mol, opts, level, model, dm=None):
@@ -88,9 +88,13 @@ def main():
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--levels', type=int, nargs='+', default=[0, 1])
     parser.add_argument('--reference', action='store_true')
+    parser.add_argument('--def2-ecp', action='store_true',
+                        help='check HI and doublet CdH against reoptimized gradients and dipoles')
     opts = parser.parse_args()
     if opts.reference and opts.device != 'cpu':
         parser.error('use the Microsoft CPU environment for --reference')
+    if opts.def2_ecp and opts.reference:
+        parser.error('use native ECP gradients for this check, see M6_SKALA_ECP.md')
     model = reference_model(opts.checkpoint) if opts.reference else None
     dependencies = (['skala', 'dftd3'] if opts.reference else
                     ['pyscf-dispersion', 'tad-dftd3', 'tad-mctc'])
@@ -98,15 +102,16 @@ def main():
                 reference=opts.reference, device=opts.device, basis='def2-svp', cases={})
     for level in opts.levels:
         cases = MOLECULES + ([('carbon', 'C 0 0 0', 2)] if level == 0 else [])
-        for name, atom, spin in cases:
-            mol = gto.M(atom=atom, basis=data['basis'], spin=spin, verbose=0)
+        for name, atom, spin in (ECP_MOLECULES if opts.def2_ecp else cases):
+            ecp = {atom.split()[0]: data['basis']} if opts.def2_ecp else {}
+            mol = gto.M(atom=atom, basis=data['basis'], spin=spin, ecp=ecp, verbose=0)
             mf = _scf(mol, opts, level, model)
             print(name, level, mf.e_tot, flush=True)
             row = dict(atom=atom, spin=spin, level=level, ngrid=int(mf.grids.size),
                        energy=float(mf.e_tot), gradient=mf.nuc_grad_method().kernel().tolist())
-            if opts.reference:
+            if opts.reference or opts.def2_ecp:
                 row.update(_differences(mf, opts, level, model))
-            else:
+            if not opts.reference:
                 row.update(_analytic(mf))
                 print('    residual', row['response_residual'], row.get('frequency'), flush=True)
             data['cases'][f'{name}-{level}'] = row
