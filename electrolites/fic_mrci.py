@@ -301,6 +301,22 @@ class FICResult(_State):
     _factor: float = 1.
     _dm0: np.ndarray = field(default=None, repr=False)
     target: str = 'reference'
+    thresh: float = 1.e-6
+    _projected_ref: float = field(default=None, repr=False)
+    _mol: object = field(default=None, repr=False)
+    _density_fit: object = field(default=None, repr=False)
+
+    def properties(self, reference='fixed', *, gap_tol=1.e-7, metric_tol=1.e-10,
+                   max_memory=2000.):
+        """Total functional derivatives with fixed orbitals for small molecules.
+
+        'fixed' keeps the CAS vector fixed. 'casci' includes its response,
+        including the moving contracted basis. The Davidson correction is
+        excluded. See docs/M5_FIC_MRCI_RESPONSE.md.
+        """
+        from electrolites.fic_mrci_response import IntegralDerivatives
+        return IntegralDerivatives(self, reference, gap_tol=gap_tol,
+                                   metric_tol=metric_tol, max_memory=max_memory)
 
     @property
     def class_dimensions(self):
@@ -510,7 +526,8 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
         log.warn('FIC-%s did not converge: residual %.2e', method, res)
     c0 = 1. / (1. + float(x @ x))
     out = FICResult(method, conv, e_ref, e, c0, cycle, space.size, res, mo, nfrozen,
-                    space, x, factor, dm0, target)
+                    space, x, factor, dm0, target, thresh=float(thresh),
+                    _projected_ref=e0, _mol=mc.mol.copy(), _density_fit=density_fit)
     log.note('FIC-%s E = %.10f  E_c = %.10f  reference weight %.4f', method, out.e_tot, e, c0)
     return out
 
