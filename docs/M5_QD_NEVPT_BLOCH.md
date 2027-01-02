@@ -5,6 +5,8 @@ energies. After convergence, `pt.heff_bloch` contains the original
 nonsymmetric matrix. `pt.bloch()` solves it separately, using the
 same contracted wavefunctions. Both modes support strongly
 contracted (`'sc'`) and fully internally contracted (`'fic'`) inputs.
+The Hermitian solution also provides [state and transition
+densities](M5_QD_NEVPT_TRANSITIONS.md).
 
 ## Example
 

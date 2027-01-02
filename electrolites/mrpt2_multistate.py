@@ -897,6 +897,15 @@ class QDNEVPT2(_MultiState):
     def core_orbitals(self, value):
         self.options['core_orbitals'] = value
 
+    def state_densities(self, order='reference', *, max_memory=2000.):
+        """Spin-summed densities and transitions after Hermitian QD mixing.
+
+        Use 'reference', 'first', 'expanded' or 'full'. Requires full CAS
+        vectors. See docs/M5_QD_NEVPT_TRANSITIONS.md.
+        """
+        from electrolites.qd_nevpt_density import state_densities
+        return state_densities(self, order=order, max_memory=max_memory)
+
     def bloch(self, *, max_condition=1.e8):
         """Return the non-Hermitian spectrum of Angeli et al. (2004), Eq. 18.
 
@@ -955,4 +964,5 @@ class QDNEVPT2(_MultiState):
         energies = self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)
         if self.converged:
             self.heff_bloch = np.diag(e_cas) + b
+            self._density_input = self.contraction, tuple(roots)
         return energies
