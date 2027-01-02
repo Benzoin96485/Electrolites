@@ -4,13 +4,16 @@ Perturbation series with Dyall's zeroth-order Hamiltonian in the space of
 |0> and E_pq E_rs |0>. The basis, metric and <P|H|Q> are those of
 ``fic_mrci``. Energies are in hartree. See docs/M5_FIC_NEVPT.md.
 """
+from copy import copy
 from dataclasses import dataclass, field
 from numbers import Integral
 
 import numpy as np
 from pyscf.lib import logger
+from pyscf.mcscf.addons import StateAverageMixFCISolver
 
 from electrolites import fic_mrci as F
+from electrolites._nevpt2_states import root_vector
 from electrolites._population import host
 
 __all__ = ['fic_nevpt', 'NEVPTResult']
@@ -37,6 +40,7 @@ class NEVPTResult(F._State):
     _mol: object = field(default=None, repr=False)
     thresh: float = field(default=1e-6, repr=False)
     _density_fit: object = field(default=None, repr=False)
+    root: int = 0
 
     # make_rdm1 is the expectation value of the normalized wave function
     _factor = 1.
@@ -101,14 +105,26 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
     quadruple excitations. mc, root, nfrozen, thresh and backend are those
     of ``fic_mrci``. The active space is never changed. To use one
     Coulomb fit throughout, pass density_fit=mc.with_df explicitly.
-    See docs/M5_FIC_NEVPT_RI.md for integral and nuclear derivatives.
+    The global root index also selects the electron sector of a
+    state_average_mix_ reference. See docs/M5_FIC_NEVPT_RI.md and
+    docs/M5_FIC_NEVPT_STATE_AVERAGE.md for analytic derivatives.
     """
     if not isinstance(order, Integral) or order < 2:
         raise ValueError('order must be an integer of at least 2')
     xp = F._check(mc, thresh, backend, max_cas, density_fit=density_fit)
     log = logger.new_logger(mc)
+    nroots = len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1
+    if not isinstance(root, Integral) or isinstance(root, bool) or not 0 <= root < nroots:
+        raise ValueError('root is outside the supplied CASCI vectors')
+    reference = mc
+    if isinstance(getattr(mc, 'fcisolver', None), StateAverageMixFCISolver):
+        # Resolve the global root before selecting its determinant sector.
+        # Keep the shared CASSCF object's electron counts unchanged.
+        _, counts = root_vector(mc, root)
+        reference = copy(mc)
+        reference.nelecas = counts
     data, mo, (ec, ev), dm0, e0, e_ref, _ = F._setup(
-        mc, root, nfrozen, xp, density_fit=density_fit)
+        reference, root, nfrozen, xp, density_fit=density_fit)
     space = F._Space(data, thresh, ec, ev)
     e, x, gap = np.zeros(order + 1), xp.zeros(0), np.inf
     if space.size:
@@ -124,4 +140,4 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
         log.warn('FIC-NEVPT: the last terms of the series grow, it may diverge')
     return NEVPTResult(int(order), e_ref, e, bool(renormalize), 1. / (1. + float(x @ x)),
                        space.size, gap, mo, nfrozen, space, x, dm0, e0, mc.mol.copy(),
-                       thresh=float(thresh), _density_fit=density_fit)
+                       thresh=float(thresh), _density_fit=density_fit, root=int(root))

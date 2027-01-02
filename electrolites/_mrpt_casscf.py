@@ -1,8 +1,7 @@
-"""Orbital adjoint for one CASPT2-K state on a fixed-weight SA-CASSCF.
+"""Same-spin CASCI inverse and fixed-weight SA-CASSCF orbital adjoint.
 
-The selected-state derivative is already relaxed in the CAS eigenvector.
-Each root contributes to the reduced orbital Hessian and the pullback
-of the common orbital stationarity conditions.
+All input density pairs include the selected CAS vector's response.
+Each root contributes to one reduced orbital Hessian for all orders.
 """
 from dataclasses import dataclass
 from math import comb
@@ -10,14 +9,44 @@ from types import SimpleNamespace
 
 import numpy as np
 from pyscf import fci
+from pyscf.fci import direct_spin1, spin_op
 from pyscf.mcscf import addons
 from pyscf.mcscf.mc1step import CASSCF
+from scipy import linalg
 
 from electrolites import _fic_nevpt_orbitals as orb
 from electrolites._nevpt2_states import root_vector
-from electrolites.caspt2k_casci import _resolvent
 from electrolites.fic_nevpt_relax import _check_close, _jk, _sym
 from electrolites.mrpt2_ref import FullSpace
+
+
+def _resolvent(h, g, ci, nelec, gap_tol):
+    """Inverse of H-E in the spin block orthogonal to the selected state."""
+    n, k = len(h), ci.size
+    c = ci.ravel()
+    addr, matrix = direct_spin1.pspace(h, g, n, nelec, np=k)
+    order = np.argsort(addr)
+    matrix = matrix[np.ix_(order, order)]
+    e = c @ matrix @ c
+    residual = np.linalg.norm(matrix @ c-e*c)
+    if abs(c @ c-1.) > 1.e-9 or residual > 1.e-8:
+        raise ValueError('expected a converged CASCI eigenstate of the PT integrals, '
+                         f'residual {residual:.3g} Eh')
+    s2 = np.array([spin_op.contract_ss(a, n, nelec).ravel()
+                   for a in np.eye(k).reshape((k,)+ci.shape)])
+    spin = c @ s2 @ c
+    if np.linalg.norm(s2 @ c-spin*c) > 1.e-8:
+        raise ValueError('expected a spin eigenstate')
+    w, u = np.linalg.eigh(s2)
+    v = u[:, abs(w-spin) < 1.e-7]
+    v = v @ linalg.null_space((c @ v)[None])
+    w, u = np.linalg.eigh(v.T @ matrix @ v)
+    w -= e
+    gap = np.min(abs(w), initial=np.inf)
+    if gap <= gap_tol:
+        raise ValueError(f'near-degenerate same-spin CASCI roots, gap {gap:.3g} Eh')
+    basis = v @ u
+    return (basis/w) @ basis.T, gap
 
 
 def weights(mc):
@@ -57,17 +86,19 @@ class _Root:
     mx: np.ndarray = None
 
 
-def _roots(pt, motion, s, gap_tol):
+def _roots(r, mc, selected, inverse, gap, s, gap_tol):
     """Express every input CI vector in the solved target's active MO frame."""
-    mc = pt.mc
+    string = r._space.data.string
     nc, na = mc.ncore, mc.ncas
     active = slice(nc, nc+na)
-    u = mc.mo_coeff.T @ s @ pt.mo_coeff
-    group = np.repeat(np.arange(4), [pt.nfrozen, nc-pt.nfrozen, na, len(u)-nc-na])
+    u = mc.mo_coeff.T @ s @ r.mo_coeff
+    group = np.repeat(np.arange(4), [r.nfrozen, nc-r.nfrozen, na, len(u)-nc-na])
     if (not np.allclose(u.T @ u, np.eye(len(u)), atol=1.e-9, rtol=0.)
             or np.max(abs(u[group[:, None] != group[None, :]]), initial=0.) > 1.e-9):
         raise ValueError('the state average must use the same orbital subspaces')
     roots = []
+    if not 0 <= selected < len(mc.ci):
+        raise ValueError('target root missing from the supplied state average')
     for i, w in enumerate(weights(mc)):
         ci, ne = root_vector(mc, i)
         if (ci.shape != tuple(comb(na, k) for k in ne)
@@ -75,16 +106,18 @@ def _roots(pt, motion, s, gap_tol):
                 or abs(np.linalg.norm(ci)-1.) > 1.e-9):
             raise ValueError('finite real full CI vectors are required for each state')
         ci = fci.addons.transform_ci_for_orbital_rotation(ci, na, ne, u[active, active])
-        if i == pt.root:
-            if min(np.linalg.norm(ci-pt.ci), np.linalg.norm(ci+pt.ci)) > 1.e-8:
+        if i == selected:
+            target = string._half[()]
+            if (ne != tuple(string.sp.nelec) or
+                    min(np.linalg.norm(ci-target), np.linalg.norm(ci+target)) > 1.e-8):
                 raise ValueError('the selected CI state changed after the energy solve')
-            inverse, gap = motion.inverse, motion.gap
+            ri, gi = inverse, gap
         else:
-            inverse, gap = _resolvent(motion.ha, motion.ga, ci, ne, gap_tol)
+            ri, gi = _resolvent(string.h, string.g, ci, ne, gap_tol)
         for previous in roots:
             if previous.space.nelec == ne and abs(np.vdot(previous.ci, ci)) > 1.e-8:
                 raise ValueError('the state average requires orthogonal roots in each spin sector')
-        roots.append(_Root(w, FullSpace(na, ne), ci, inverse, gap))
+        roots.append(_Root(w, FullSpace(na, ne), ci, ri, gi))
     return roots
 
 
@@ -110,18 +143,18 @@ def _split(fock, gradient, frozen, gap_tol):
     if np.min(abs(gap)) <= gap_tol:
         raise ValueError('near-degenerate orbitals across the state-averaged frozen boundary')
     w = np.zeros_like(gradient)
-    g = gradient[f:len(fock), :f]
-    w[f:len(fock), :f] = uc @ ((uc.T @ g @ uf)/gap) @ uf.T
+    g = gradient[:, f:len(fock), :f]
+    w[:, f:len(fock), :f] = uc @ ((uc.T @ g @ uf)/gap) @ uf.T
     return _sym(w)
 
 
-def solve(pt, motion, state, gap_tol, density, gamma, fitted_eri):
-    """Pull a target density pair through all state-averaged orbital equations."""
-    mc = pt.mc
-    view = SimpleNamespace(mol=mc.mol, ncore=mc.ncore, ncas=mc.ncas, nelecas=pt.nelecas,
-                           get_hcore=mc.get_hcore, energy_nuc=mc.energy_nuc)
-    h, g, s = orb._integrals(state, view, fitted_eri)
-    roots = _roots(pt, motion, s, gap_tol)
+def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri):
+    """Pull one or more target derivatives through a shared orbital adjoint."""
+    view = SimpleNamespace(mol=mc.mol, ncore=mc.ncore, ncas=mc.ncas,
+                           nelecas=r._space.data.string.sp.nelec, get_hcore=mc.get_hcore,
+                           energy_nuc=mc.energy_nuc)
+    h, g, s = orb._integrals(r, view, fitted_eri)
+    roots = _roots(r, mc, selected, inverse, gap, s, gap_tol)
     n, nc, na = len(h), mc.ncore, mc.ncas
     active = slice(nc, nc+na)
     core = np.zeros_like(h)
@@ -137,28 +170,34 @@ def solve(pt, motion, state, gap_tol, density, gamma, fitted_eri):
     stationary = float(np.max(abs(torque)))
     if stationary > 1.e-8:
         raise ValueError(f'state-averaged orbitals are not stationary ({stationary:.3g} Eh)')
-    motion.sa_info = dict(weights=np.array([r.weight for r in roots]),
-                          nelecas=tuple(r.space.nelec for r in roots),
-                          gaps=np.array([r.gap for r in roots]), stationarity=stationary)
+    info = dict(weights=np.array([r.weight for r in roots]),
+                nelecas=tuple(r.space.nelec for r in roots),
+                gaps=np.array([r.gap for r in roots]), stationarity=stationary)
 
     # The target CAS energy is generally not stationary on shared orbitals.
-    # Keep it in the adjoint source along with the correlation increment.
-    delta, change = np.zeros_like(h), np.zeros_like(g)
-    gradient = orb._orbital_gradient(h, g, density[1], gamma[1])[0]
-    if 0 < pt.nfrozen < nc:
+    # Preserve its source even when the energy increments are differentiated
+    # individually. All orders share the same ensemble Hessian.
+    delta, change = np.zeros_like(density), np.zeros_like(gamma)
+    gradient = orb._orbital_gradient(h, g, density, gamma)
+
+    def transitions(root, source):
+        for i, bra in enumerate(-2.*root.weight * source @ root.inverse):
+            dd, dp = _transition(root, bra, core, active)
+            delta[i] += dd
+            change[i] += dp
+
+    if 0 < r.nfrozen < nc:
         fock = h+_jk(np, g, mean)
-        w = _split(fock[:nc, :nc], gradient, pt.nfrozen, gap_tol)
+        w = _split(fock[:nc, :nc], gradient, r.nfrozen, gap_tol)
         delta += w
         change += 2.*orb._mean_field(np, w, mean)
-        gw = _jk(np, g, w)[active, active]
+        gw = _jk(np, g, w)[:, active, active]
         for root in roots:
-            rhs = root.space.apply_1e(gw, root.ci).ravel()
-            dd, dp = _transition(root, -2.*root.weight*root.inverse @ rhs, core, active)
-            delta += dd
-            change += dp
-        gradient += orb._orbital_gradient(h, g, delta, orb._sym8(change))[0]
+            rhs = np.array([root.space.apply_1e(a, root.ci).ravel() for a in gw])
+            transitions(root, rhs)
+        gradient += orb._orbital_gradient(h, g, delta, orb._sym8(change))
     group = np.repeat(np.arange(3), [nc, na, n-nc-na])
-    _check_close(gradient[group[:, None] == group[None, :]], 0., 'orbital gauge', 2.e-7)
+    _check_close(gradient[:, group[:, None] == group[None, :]], 0., 'orbital gauge', 2.e-7)
     p, q = np.where(np.tril(group[:, None] != group[None, :], k=-1))
     hess = np.zeros((len(p), len(p)))
     for root in roots:
@@ -171,16 +210,13 @@ def solve(pt, motion, state, gap_tol, density, gamma, fitted_eri):
             root.mx[:, j] = root.space.apply_2e(da, dg[(active,)*4], root.ci).ravel()
     for root in roots:
         hess -= 2.*root.weight*root.mx.T @ root.inverse @ root.mx
-    adj, gap = orb._adjoint(hess, gradient[p, q][None], gap_tol, 'SA-CASSCF')
-    k = np.zeros_like(h)
-    k[p, q], k[q, p] = adj[0], -adj[0]
+    adj, gap = orb._adjoint(hess, gradient[:, p, q], gap_tol, 'SA-CASSCF')
+    k = np.zeros_like(density)
+    k[:, p, q], k[:, q, p] = adj, -adj
     for root in roots:
-        bra = -2.*root.weight*root.inverse @ root.mx @ adj[0]
-        dd, dp = _transition(root, bra, core, active)
-        delta += dd
-        change += dp
+        transitions(root, adj @ root.mx.T)
     delta += k @ mean-mean @ k
-    change += 4.*np.einsum('it,tqrs->iqrs', k, pair)
+    change += 4.*np.einsum('ait,tqrs->aiqrs', k, pair)
     change = orb._sym8(change)
-    weighted = orb._weighted(h, g, density[1]+delta, gamma[1]+change)
-    return delta[None], gap, change[None], weighted
+    weighted = orb._weighted(h, g, density+delta, gamma+change)
+    return delta, gap, change, weighted, info

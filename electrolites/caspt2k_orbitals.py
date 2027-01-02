@@ -9,10 +9,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from electrolites import _caspt2k_state_average as ensemble
 from electrolites import _dcdcas_df as fitting
 from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
+from electrolites import _mrpt_casscf as ensemble
 from electrolites import caspt2k_response as response
 from electrolites._mrpt_ri import check_fit
 from electrolites._population import host, real_array
@@ -100,7 +100,10 @@ class _PairRelaxation(_Relaxation):
                                 _space=SimpleNamespace(data=data))
 
         if name == 'sa-casscf':
-            return ensemble.solve(pt, self, state, gap_tol, density, gamma, fitted_eri)
+            *result, self.sa_info = ensemble.solve(
+                state, pt.mc, pt.root, self.inverse, self.gap, gap_tol,
+                density[1:], gamma[1:], fitted_eri)
+            return result
 
         def increments(array):
             return np.stack([array[0], np.zeros_like(array[0]), array[1]-array[0]])

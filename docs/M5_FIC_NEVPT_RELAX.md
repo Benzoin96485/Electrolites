@@ -10,10 +10,11 @@ follows the chosen CASCI eigenvector at fixed orbital subspaces. Existing
 | `relaxed()` | One isolated CASCI root at fixed orbital subspaces |
 | `relaxed('rhf', mc=mc)` | A CASCI root in [canonical RHF subspaces](#following-canonical-rhf-subspaces) |
 | `relaxed('casscf', mc=mc)` | [One stationary CASSCF state](#single-state-casscf-response), with a [canonical split](#partially-frozen-inactive-core-after-casscf) for partially frozen inactive orbitals |
+| `relaxed('sa-casscf', mc=mc)` | [Shared CASSCF orbitals](M5_FIC_NEVPT_STATE_AVERAGE.md) with fixed state weights and a state-averaged canonical core split |
 
 Every choice supports one-electron operators and
 [real two-electron integral variations](#static-derivative-with-respect-to-the-eris).
-The `rhf` and `casscf` choices also support
+The `rhf`, `casscf` and `sa-casscf` choices also support
 [analytic nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) including the
 basis overlap derivative and nuclear repulsion.
 The determinant-space adjoint targets small systems. Inspect
@@ -327,8 +328,9 @@ optimize in CASSCF, including any inactive orbitals excluded from
 FIC-NEVPT. Freezing a proper subset of the inactive core in
 FIC-NEVPT requires canonically separated subspaces of the
 selected-state Fock matrix, as described below.
-State averages and constrained orbital optimizations are outside this
-response.
+For fixed-weight state averages use
+[`'sa-casscf'`](M5_FIC_NEVPT_STATE_AVERAGE.md). Constrained orbital
+optimizations are outside both responses.
 
 The reference equations use the orbital and CI blocks of
 [Sun, Yang and Chan, arXiv:1610.08394, pp. 4–5, Eqs. (14)–(23)](https://arxiv.org/pdf/1610.08394#page=4).

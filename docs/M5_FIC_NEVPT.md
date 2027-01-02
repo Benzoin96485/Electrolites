@@ -68,6 +68,8 @@ for the same normalized state as `result.make_rdm1()`.
 `result.properties().relaxed()` additionally differentiates the CASCI
 root and retained contracted directions. [Static relaxation](M5_FIC_NEVPT_RELAX.md)
 also includes selected orbital responses and ERI derivatives.
+[State-averaged CASSCF orbitals](M5_FIC_NEVPT_STATE_AVERAGE.md)
+can be reoptimized at fixed weights for a single target energy.
 [Common-fit RI-FIC-NEVPT](M5_FIC_NEVPT_RI.md) adds raw three-centre
 and metric derivatives and fitted nuclear gradients.
 
@@ -250,7 +252,8 @@ establishing the internal choices of every ORCA run.
   with CASSCF orbitals satisfying the generalized Brillouin condition.
 - [Static relaxed densities](M5_FIC_NEVPT_RELAX.md) are available for isolated
   roots. [Analytic nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) follow
-  canonical RHF orbitals or one unconstrained stationary CASSCF state.
+  canonical RHF orbitals or unconstrained stationary CASSCF orbitals
+  for one state or a fixed-weight average.
 - The projected denominator must be invertible. A small-gap warning does
   not guarantee a convergent series or resolve a reference degeneracy.
 

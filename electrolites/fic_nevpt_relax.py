@@ -337,10 +337,17 @@ class _Response:
     weighted: np.ndarray | None
     fitting: object | None = None
     df_info: dict | None = None
+    sa_info: dict | None = None
 
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     pairs = pairs or reference != 'casci'
+    if reference == 'sa-casscf':
+        from electrolites import _mrpt_casscf as ensemble
+        extra = ensemble.extra_mb(mc)
+        if extra >= max_memory:
+            raise MemoryError(f'state-average response needs about {extra:.1f} MB before FIC work')
+        max_memory -= extra
     _check_size(r, max_memory, pairs, r.order)
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
@@ -404,11 +411,16 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
         info = {}
         fit = Fit(xp, r._density_fit, r.mo_coeff, info)
         _check_close(fit.g[(slice(f, None),)*4], data.eri, 'stored fitted ERIs')
+    sa_info = None
     if reference != 'casci':
-        from electrolites._fic_nevpt_orbitals import orbital_response
-        orbital, orbital_gap, change, weighted = orbital_response(
-            r, mc, reference, resolvent, gap_tol, density, gamma,
-            fitted_eri=None if fit is None else fit.g)
+        fitted = None if fit is None else fit.g
+        if reference == 'sa-casscf':
+            orbital, orbital_gap, change, weighted, sa_info = ensemble.solve(
+                r, mc, r.root, resolvent, gap, gap_tol, density, gamma, fitted)
+        else:
+            from electrolites._fic_nevpt_orbitals import orbital_response
+            orbital, orbital_gap, change, weighted = orbital_response(
+                r, mc, reference, resolvent, gap_tol, density, gamma, fitted_eri=fitted)
         density += orbital
         gamma += change
     if pairs and not np.all(np.isfinite(gamma)):
@@ -417,7 +429,7 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
     if fit is not None:
         ri = fit.derivative(xp.asarray(.5*gamma), info)
-    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info)
+    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info, sa_info)
 
 
 class RelaxedProperties(Properties):
@@ -431,8 +443,8 @@ class RelaxedProperties(Properties):
 
     def __init__(self, result, gap_tol, metric_tol, max_memory, reference='casci', mc=None):
         super().__init__(result)
-        if reference not in ('casci', 'rhf', 'casscf'):
-            raise ValueError("reference must be 'casci', 'rhf' or 'casscf'")
+        if reference not in ('casci', 'rhf', 'casscf', 'sa-casscf'):
+            raise ValueError("reference must be 'casci', 'rhf', 'casscf' or 'sa-casscf'")
         if (reference == 'casci') != (mc is None):
             raise ValueError("provide the matching mc only for orbital response")
         for name, value in zip(('gap_tol', 'metric_tol', 'max_memory'),
@@ -456,6 +468,14 @@ class RelaxedProperties(Properties):
     def metric_margin(self):
         """Smallest distance of a raw overlap eigenvalue to the rank cutoff."""
         return self._response().margin
+
+    @property
+    def sa_info(self):
+        """Ensemble weights, electron sectors, CAS gaps and orbital residual."""
+        info = self._response().sa_info
+        if info is None:
+            return None
+        return {k: x.copy() if isinstance(x, np.ndarray) else x for k, x in info.items()}
 
     @property
     def orbital_gap(self):
@@ -496,6 +516,10 @@ class RelaxedProperties(Properties):
         from electrolites._fic_nevpt_nuclear import _reference
         r = self._result
         reference, mc = self._options[-2:]
+        if reference == 'sa-casscf':
+            from electrolites._mrpt_casscf import weights
+            if not np.array_equal(weights(mc), self._response().sa_info['weights']):
+                raise ValueError('the CASSCF state weights changed after the response solve')
         if r._density_fit is not None and mc is not None:
             from electrolites._mrpt_ri import check_fit
             if check_fit(mc, reference) is not r._density_fit:

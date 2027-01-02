@@ -36,21 +36,26 @@ class Control(Fields):
 
     def energy(self, m, g):
         r = self.result
-        e0, h, d = _determinant_blocks(m, g, r, self.options.get('root', 0))
-        radius = .4
-        samples = []
-        for z in radius*np.exp(2j*np.pi*np.arange(32)/32):
-            energy, x = _point(h, d, z, r.renormalize)
-            if r.renormalize:
-                # Recover the small root with the stationary Rayleigh quotient.
-                # The continued operator is complex symmetric, so transpose
-                # without conjugating. This is important for sixth-order fields.
-                y = np.r_[1., x]
-                energy = (z*(y @ h @ y) + (1.-z)*(x @ d @ x))/(y @ y)
-            samples.append(energy)
-        result = _coefficients(samples, radius, r.order)
-        result[0] += e0
-        return result
+        return coefficients(m, g, r, self.options.get('root', 0))
+
+
+def coefficients(m, g, r, root=0):
+    """Extract each energy coefficient from an independent finite-coupling solve."""
+    e0, h, d = _determinant_blocks(m, g, r, root)
+    radius = .4
+    samples = []
+    for z in radius*np.exp(2j*np.pi*np.arange(32)/32):
+        energy, x = _point(h, d, z, r.renormalize)
+        if r.renormalize:
+            # Recover the small root with the stationary Rayleigh quotient.
+            # The continued operator is complex symmetric, so transpose
+            # without conjugating. This is important for sixth-order fields.
+            y = np.r_[1., x]
+            energy = (z*(y @ h @ y) + (1.-z)*(x @ d @ x))/(y @ y)
+        samples.append(energy)
+    result = _coefficients(samples, radius, r.order)
+    result[0] += e0
+    return result
 
 
 def run(name, backend, cartesian=False):
