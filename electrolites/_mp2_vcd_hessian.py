@@ -85,6 +85,10 @@ class Curvature:
 
         mol, c, xp = self.r.mol, self.r.c, self.r.xp
         hess = scf.RHF(mol).Hessian()
+        if self.r.ecp_path is not None:
+            from pyscf import lib
+            from ._scalar_ecp import ScalarECPHess
+            lib.set_class(hess, (ScalarECPHess, type(hess)))
         core = hess.hcore_generator(mol)
         out = xp.asarray(hess.hess_nuc(mol))
         dm = c @ self.d @ c.T

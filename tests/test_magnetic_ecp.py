@@ -29,11 +29,12 @@ def molecule(*, cart=False, small=False, local=False, spin=0, shift=None):
     return gto.M(atom=atom, unit='bohr', spin=spin, basis=basis, ecp=ecp, cart=cart, verbose=0)
 
 
-def field_ecp(mol, field, path, nrad=96, nang=302):
+def field_ecp(mol, field, path, nrad=96, nang=302, *, origin=None, vector=None):
     """Project independent bra/ket directions at common radius onto P_l.
 
     Integrate exp(i integral A.dl) along the indicated segments. No
     ECP integral engine, raised monomials or phase derivatives are used.
+    Set origin for a common gauge, or vector for a constant potential.
     """
     atoms = mol.atom_coords()
     centers = atoms[[a[0] for a in mol.ao_labels(fmt=None)]]
@@ -55,14 +56,18 @@ def field_ecp(mol, field, path, nrad=96, nang=302):
 
         def segment(a, b):
             # Integral from x to y is (B cross x).(y-x)/2.
-            return .5*np.einsum('...i,...i->...', np.cross(field, a), b-a)
+            start = a if origin is None else a-origin
+            return .5*np.einsum('...i,...i->...', np.cross(field, start), b-a)
 
         # Bound the angular-pair workspace independently of the radial grid.
         for lo in range(0, nrad, 8):
             block = slice(lo, lo+8)
             points = c + r[block, None, None]*u
             ao = mol.eval_gto('GTOval', points.reshape(-1, 3)).reshape(-1, nang, mol.nao)
-            ao = ao*np.exp(-.5j*(np.cross(centers, points[:, :, None]) @ field))
+            if origin is None:
+                ao = ao*np.exp(-.5j*(np.cross(centers, points[:, :, None]) @ field))
+            if vector is not None:
+                ao = ao*np.exp(1j*(points @ vector))[:, :, None]
             start, stop = points[:, :, None], points[:, None, :]
             if path == 'center':
                 phase = segment(start, c) + segment(c, stop)
