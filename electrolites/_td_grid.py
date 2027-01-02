@@ -15,10 +15,11 @@ def _blocks(mf, xp, size, moving):
         raise NotImplementedError('moving grids require atomic centers and quadrature weights')
     if moving and xp is np:
         from pyscf.grad.rks import grids_response_cc
+        from ._ecp_grid import response_grid
         # PySCF reconstructs the atomic quadratures in their unsorted order.
         # Match to the actual SCF grid, allowing density pruning and padding.
         from scipy.spatial import cKDTree
-        for a, (coords, w, dw) in enumerate(grids_response_cc(grids)):
+        for a, (coords, w, dw) in enumerate(grids_response_cc(response_grid(grids))):
             take = np.flatnonzero(grids.atm_idx == a)
             if not len(take):
                 continue

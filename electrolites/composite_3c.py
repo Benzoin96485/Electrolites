@@ -648,6 +648,16 @@ class _Composite:
 class _CompositeGrad:
     __name_mixin__ = 'Composite3c'
 
+    def get_veff(self, *args, **kwargs):
+        if (len(self.mol._ecpbas) and getattr(self, 'grid_response', False)
+                and hasattr(self, 'grids') and hasattr(self, 'hcore_generator')):
+            from ._ecp_grid import response_grid
+            # Resolve the grid at evaluation time, including after a scan.
+            driver = lib.view(self, type(self))
+            driver.grids = response_grid(self.grids if self.grids is not None else self.base.grids)
+            return super(_CompositeGrad, driver).get_veff(*args, **kwargs)
+        return super().get_veff(*args, **kwargs)
+
     def get_dispersion(self, *args, **kwargs):
         return correction_gradient(self.mol, self.base.method_3c)
 

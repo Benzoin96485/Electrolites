@@ -308,7 +308,8 @@ def _xc_cross(mf, d0, p, grid_response):
     nvar = {'LDA': 1, 'GGA': 4, 'MGGA': 5}[xctype]
     loc = mol.ao_loc_nr()
     if grid_response:
-        blocks = g.grids_response_cc(grids)
+        from ._ecp_grid import response_grid
+        blocks = g.grids_response_cc(response_grid(grids))
     else:
         if grids.coords is None:
             grids.build()
