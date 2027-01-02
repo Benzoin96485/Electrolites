@@ -62,9 +62,11 @@ def four_index(b, v, rank):
     return (raw.T @ z).reshape((b.shape[1],)*4)
 
 
-def _displaced(mc, reference, root, mol, g):
+def _displaced(mc, reference, root, mol, g, h=None):
     """All reference equations see the independently assembled AO ERIs."""
     mf = scf.RHF(mol)
+    if h is not None:
+        mf.get_hcore = lambda *args: h
     mf._eri = ao2mo.restore(8, g, mol.nao)
     mf.direct_scf = False
     cross = gto.intor_cross('int1e_ovlp', mc.mol, mol)
@@ -87,27 +89,24 @@ def _displaced(mc, reference, root, mol, g):
     return m, ov
 
 
-class Control:
-    """Check independent primary, auxiliary and metric contributions."""
+class Fields:
+    """Rebuild RI energies and derivatives for a scalar or an order series."""
 
-    def __init__(self, mc, reference, options, backend='cpu'):
-        self.mc, self.name, self.options = mc, reference, options
-        self.pt = solve(mc, backend, **options)
-        self.p = self.pt.integral_derivatives(reference)
-        self.size = sum(s.rank*s.next for s in self.pt._subs)
-        self.aux = mc.with_df.auxmol
-        self.b, self.v = _three(mc.mol, self.aux), _metric(self.aux)
-        self.rank = mc.with_df.get_naoaux()
-        e, size = determinants(mc, options, four_index(self.b, self.v, self.rank))
-        self.error = e-self.pt.e_tot
-        if abs(self.error) > 1.e-9 or size != self.size:
-            raise ArithmeticError('inconsistent zero-field energy or rank')
+    def prepare(self, *, one_body=False, **flags):
+        self.aux = self.mc.with_df.auxmol
+        self.b, self.v = _three(self.mc.mol, self.aux), _metric(self.aux)
+        self.rank = self.mc.with_df.get_naoaux()
         self.gradients = {}
-        if reference != 'casci':
-            self.gradients = self.p.fitting_gradient_components()
-            self.gradients['geometry'] = self.p.nuclear_gradient()
+        if self.name != 'casci':
+            self.gradients = self.p.fitting_gradient_components(**flags)
+            self.gradients['geometry'] = self.p.nuclear_gradient(**flags)
+
+        self.raw_derivatives = self.p.fitting_derivatives(**flags)
+        self.one = self.p.make_rdm1(ao_repr=True, **flags) if one_body else None
 
     def directions(self, cartesian=False):
+        if self.one is not None:
+            yield 'one', one.external_operator(self.mc), .0002
         rng = np.random.default_rng(317)
         for kind, tensor in [('raw', self.b), ('metric_field', self.v)]:
             a = rng.normal(size=tensor.shape)
@@ -123,7 +122,10 @@ class Control:
 
     def at(self, kind, field):
         mol, b, v = self.mc.mol, self.b, self.v
-        if kind == 'raw':
+        h = None
+        if kind == 'one':
+            h = self.mc.get_hcore()+field
+        elif kind == 'raw':
             b = b+field
         elif kind == 'metric_field':
             v = v+field
@@ -141,16 +143,13 @@ class Control:
         else:
             raise ValueError(kind)
         g = four_index(b, v, self.rank)
-        m, ov = _displaced(self.mc, self.name, self.options.get('root', 0), mol, g)
-        e, size = determinants(m, self.options, g)
-        if size != self.size:
-            raise ArithmeticError('the contraction rank changed under perturbation')
-        return e, ov
+        m, ov = _displaced(self.mc, self.name, self.options.get('root', 0), mol, g, h)
+        return self.energy(m, g), ov
 
     def check(self, kind, direction, step):
-        d = self.p.fitting_derivatives()
-        target = dict(raw=d[0], metric_field=d[1], **self.gradients)[kind]
-        slope = np.sum(target*direction)
+        d = self.raw_derivatives
+        target = dict(one=self.one, raw=d[0], metric_field=d[1], **self.gradients)[kind]
+        slope = np.sum(target*direction, axis=tuple(range(-direction.ndim, 0)))
         slopes, overlaps = [], []
         for h in (step, step/2.):
             high, low = [self.at(kind, t*direction) for t in (h, -h)]
@@ -159,6 +158,26 @@ class Control:
         slopes.append((4.*slopes[1]-slopes[0])/3.)
         return slope, np.asarray(slopes)-slope, min(overlaps)
 
+
+class Control(Fields):
+    """Check independent primary, auxiliary and metric contributions."""
+
+    def __init__(self, mc, reference, options, backend='cpu'):
+        self.mc, self.name, self.options = mc, reference, options
+        self.pt = solve(mc, backend, **options)
+        self.p = self.pt.integral_derivatives(reference)
+        self.size = sum(s.rank*s.next for s in self.pt._subs)
+        self.prepare()
+        e, size = determinants(mc, options, four_index(self.b, self.v, self.rank))
+        self.error = e-self.pt.e_tot
+        if abs(self.error) > 1.e-9 or size != self.size:
+            raise ArithmeticError('inconsistent zero-field energy or rank')
+
+    def energy(self, m, g):
+        e, size = determinants(m, self.options, g)
+        if size != self.size:
+            raise ArithmeticError('the contraction rank changed under perturbation')
+        return e
 
 def run(name, backend, cartesian=False):
     c = Control(molecule(name), *CASES[name], backend=backend)

@@ -68,6 +68,8 @@ for the same normalized state as `result.make_rdm1()`.
 `result.properties().relaxed()` additionally differentiates the CASCI
 root and retained contracted directions. [Static relaxation](M5_FIC_NEVPT_RELAX.md)
 also includes selected orbital responses and ERI derivatives.
+[Common-fit RI-FIC-NEVPT](M5_FIC_NEVPT_RI.md) adds raw three-centre
+and metric derivatives and fitted nuclear gradients.
 
 ## Checks against the original definitions
 
@@ -240,7 +242,8 @@ establishing the internal choices of every ORCA run.
 - One root at a time. There is no coupling between roots, no transition density and
   no spin-orbit coupling.
 - Complete active spaces only, `max_cas = 8`. All molecular-orbital integrals are
-  held in memory. Density-fitted references raise an error.
+  held in memory. Density-fitted references require an explicit
+  [common fit](M5_FIC_NEVPT_RI.md) via `density_fit=mc.with_df`.
 - The series can diverge. No resummation or level shift is applied. A warning is
   given if the last terms grow or the smallest zeroth-order gap is below 0.05 Eh.
 - Additivity was checked only through fourth order on singlet fragments

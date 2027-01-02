@@ -7,34 +7,17 @@ for exact integrals and M5_CASPT2K_RI.md for the common-fit derivative.
 from types import SimpleNamespace
 
 import numpy as np
-from pyscf.mcscf.df import _DFCAS
 
 from electrolites import _dcdcas_df as fitting
 from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
 from electrolites import caspt2k_response as response
+from electrolites._mrpt_ri import check_fit
 from electrolites._population import host, real_array
 from electrolites.caspt2k_casci import CASCIProperties, _Relaxation
 from electrolites.fic_mrci import _Strings
 
 __all__ = ['IntegralDerivatives']
-
-
-def _check_fit(mc, reference):
-    """Require one co-moving Coulomb fit throughout the differentiated state."""
-    obj = getattr(mc, 'with_df', None)
-    if not isinstance(mc, _DFCAS) or obj is None or obj.mol is not mc.mol:
-        raise NotImplementedError('use a fitted CAS reference or use exact integrals throughout')
-    if reference == 'rhf' and getattr(mc._scf, 'with_df', None) is not obj:
-        raise ValueError('RHF and CASCI must share the same density fit')
-    if getattr(mc, 'only_dfj', False) or getattr(mc._scf, 'only_dfj', False):
-        raise NotImplementedError('both Coulomb and exchange must use the common fit')
-    mol, aux = mc.mol, obj.auxmol
-    if (aux is None or mol.omega or aux.omega or mol.cart != aux.cart
-            or not np.array_equal(mol.atom_charges(), aux.atom_charges())
-            or not np.allclose(mol.atom_coords(), aux.atom_coords(), rtol=0., atol=1.e-12)):
-        raise NotImplementedError('a full-range atom-centred co-moving auxiliary basis is required')
-    return obj
 
 
 def _fit(pt, obj, info):
@@ -150,7 +133,7 @@ class IntegralDerivatives(CASCIProperties):
     def _densities(self, pt):
         self._ri = self._df = self._ri_parts = self.df_info = None
         if pt._data.L is not None:
-            self._df = _check_fit(pt.mc, self.reference)
+            self._df = check_fit(pt.mc, self.reference)
             self.df_info = {}
         if self.reference != 'casci' and pt.active_basis == 'reference' and pt.mc.ncas > 1:
             raise ValueError("choose active_basis='natural' or 'canonical' for orbital relaxation")
@@ -209,7 +192,7 @@ class IntegralDerivatives(CASCIProperties):
         return host(self._ri.gamma).copy(), -.5*host(self._ri.lam)
 
     def _check_reference(self):
-        if self._df is not None and _check_fit(self._mc, self.reference) is not self._df:
+        if self._df is not None and check_fit(self._mc, self.reference) is not self._df:
             raise ValueError('the density fit changed after the response solve')
         nuclear._reference(self.mol, self.reference, self._mc, fit=self._df)
 

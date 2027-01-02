@@ -372,8 +372,8 @@ response formula is assumed. The manual lists reference [491] as
 in preparation.
 
 The interface is limited to order three and above. It assumes a real
-single CAS root, exact integrals, invertible projected gaps and a fixed
-retained metric space. There is no response to a rank change, orbital
+single CAS root, exact integrals or a [common density fit](M5_FIC_NEVPT_RI.md),
+invertible projected gaps and a fixed retained metric space. There is no response to a rank change, orbital
 optimization, CAS root mixing, basis motion or a geometry displacement.
 Rotations are allowed within each of the frozen, correlated-core,
 active and virtual spaces provided the reference and retained subspace

@@ -75,6 +75,12 @@ def _check_size(r, max_memory, pairs):
              + (24 * ci.size + 6*m) * nraw + 14 * (m+1) * n**4)
     if pairs:
         words += (12 * (m+1) + 8) * (n+r.nfrozen)**4
+        if r._density_fit is not None:
+            aux = r._density_fit.auxmol
+            if aux is None:
+                raise ValueError('the auxiliary basis changed after the energy solve')
+            p, nao = aux.nao, r.mo_coeff.shape[0]
+            words += (14 + 6*(m+1))*p*nao**2 + (10 + 5*(m+1))*p*p
     mb = words * 8e-6
     if mb > max_memory:
         raise MemoryError(f'small-system FIC response needs about {mb:.1f} MB for '
@@ -291,6 +297,8 @@ class _Response:
     orbital_gap: float | None
     pair: np.ndarray | None
     weighted: np.ndarray | None
+    fitting: object | None = None
+    df_info: dict | None = None
 
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
@@ -358,17 +366,29 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     if pairs:
         from electrolites._fic_nevpt_orbitals import _two_body
         gamma = _two_body(r, q, one, norms, delta, cv, z, embed, links, density)
+    fit = info = ri = None
+    if pairs and r._density_fit is not None:
+        from electrolites._dcdcas_df import Fit
+        from electrolites._mrpt_ri import check_fit
+        if mc is not None and check_fit(mc, reference) is not r._density_fit:
+            raise ValueError('the CAS reference and FIC-NEVPT energy must share one fit')
+        info = {}
+        fit = Fit(xp, r._density_fit, r.mo_coeff, info)
+        _check_close(fit.g[(slice(f, None),)*4], data.eri, 'stored fitted ERIs')
     if reference != 'casci':
         from electrolites._fic_nevpt_orbitals import orbital_response
         orbital, orbital_gap, change, weighted = orbital_response(
-            r, mc, reference, resolvent, gap_tol, density, gamma)
+            r, mc, reference, resolvent, gap_tol, density, gamma,
+            fitted_eri=None if fit is None else fit.g)
         density += orbital
         gamma += change
     if pairs and not np.all(np.isfinite(gamma)):
         raise ArithmeticError('nonfinite two-electron derivative')
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
-    return _Response(density, gap, margin, orbital_gap, gamma, weighted)
+    if fit is not None:
+        ri = fit.derivative(xp.asarray(.5*gamma), info)
+    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info)
 
 
 class RelaxedProperties(Properties):
@@ -391,7 +411,7 @@ class RelaxedProperties(Properties):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
         self._options = gap_tol, metric_tol, max_memory, reference, mc
-        self._cache = None
+        self._cache = self._ri_parts = None
 
     def _response(self, pairs=False):
         if self._cache is None or (pairs and self._cache.pair is None):
@@ -422,6 +442,48 @@ class RelaxedProperties(Properties):
             dm = dm.sum(axis=0)
         c = self._result.mo_coeff
         return c @ dm @ c.T if ao_repr else dm
+
+    @property
+    def df_info(self):
+        """Fit dimensions, gap and consistency checks, or None for exact integrals."""
+        if self._result._density_fit is None:
+            return None
+        return self._response(pairs=True).df_info.copy()
+
+    def _fitting(self):
+        if self._result._density_fit is None:
+            raise ValueError('fitting derivatives require a density-fitted energy')
+        return self._response(pairs=True).fitting
+
+    def fitting_derivatives(self, *, by_order=False):
+        """Raw dE/dB and dE/dV for (P|ij) and (P|Q), optionally by order."""
+        fit = self._fitting()
+        db, dv = fit.gamma, fit.lam
+        if not by_order:
+            db, dv = db.sum(0), dv.sum(0)
+        return host(db).copy(), -.5*host(dv)
+
+    def _nuclear_reference(self):
+        from electrolites._fic_nevpt_nuclear import _reference
+        r = self._result
+        reference, mc = self._options[-2:]
+        if r._density_fit is not None and mc is not None:
+            from electrolites._mrpt_ri import check_fit
+            if check_fit(mc, reference) is not r._density_fit:
+                raise ValueError('the density fit changed after the energy solve')
+        _reference(r._mol, reference, mc, fit=r._density_fit)
+
+    def _fitting_terms(self):
+        if self._ri_parts is None:
+            mol = self._result._mol
+            self._ri_parts = self._fitting().terms(mol, range(mol.natm))
+        return self._ri_parts
+
+    def fitting_gradient_components(self, *, by_order=False):
+        """Primary, auxiliary and metric terms of the two-body gradient in Eh/bohr."""
+        self._nuclear_reference()
+        return {k: host(x if by_order else x.sum(0)).copy()
+                for k, x in self._fitting_terms().items()}
 
     def nuclear_gradient(self, *, by_order=False, components=False):
         """Analytic Cartesian energy gradient in Eh/bohr for RHF or CASSCF.

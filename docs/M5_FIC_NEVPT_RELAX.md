@@ -227,7 +227,8 @@ print(p.dipole(), p.orbital_gap)
 ```
 
 The original complete, real, closed-shell RHF reference must be converged
-with exact integrals. The code rebuilds its Fock matrix, verifies
+with exact integrals or the [same density fit as the CAS
+reference](M5_FIC_NEVPT_RI.md). The code rebuilds its Fock matrix, verifies
 canonicity and matches its orbital projectors to the frozen, correlated
 core, active and virtual subspaces. Internal rotations of each subspace
 are allowed, including rotations between occupied and unoccupied
@@ -289,8 +290,8 @@ A finite gap alone does not establish RHF stability.
 The pair density contractions run on the selected backend. The
 full-MO ERIs, orbital gradient, RHF Hessian and its diagonalization use
 the host. This adds order $O((m+1)n_\mathrm{MO}^4)$ working storage
-including frozen orbitals. This orbital path excludes density fitting
-and unrestricted Hartree–Fock references.
+including frozen orbitals. Unrestricted Hartree–Fock references
+remain outside this orbital path.
 
 ### Checks
 

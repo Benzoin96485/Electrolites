@@ -72,7 +72,7 @@ def _contract(xp, mol, density, pair, weighted, *, fitted_two=None):
 
 def nuclear_gradient(properties, *, by_order, components):
     r = properties._result
-    _reference(r._mol, *properties._options[-2:])
+    properties._nuclear_reference()
     response = properties._response(pairs=True)
     # After all orbital constraints have been eliminated, rotations of the
     # complete orthonormal frame cannot change any energy increment.
@@ -86,8 +86,14 @@ def nuclear_gradient(properties, *, by_order, components):
     c = xp.asarray(r.mo_coeff)
     dm = c @ xp.asarray(density) @ c.T
     weighted = c @ xp.asarray(_sym(a)) @ c.T
-    pair = _transform(xp, c, xp.asarray(gamma))
-    parts = _contract(xp, r._mol, dm, pair, weighted)
+    pair = fitted = None
+    if response.fitting is None:
+        pair = _transform(xp, c, xp.asarray(gamma))
+    else:
+        fitted = sum(properties._fitting_terms().values())
+        if not by_order:
+            fitted = fitted.sum(0, keepdims=True)
+    parts = _contract(xp, r._mol, dm, pair, weighted, fitted_two=fitted)
     if not by_order:
         parts = {key: value[0] for key, value in parts.items()}
     total = sum(parts.values())
