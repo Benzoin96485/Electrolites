@@ -98,5 +98,8 @@ def test_solvated_reciprocity_and_cache():
     with pytest.raises(ValueError):
         hf.analyze(mf)
     pcm.method = 'IEF-PCM'
-    with pytest.raises(NotImplementedError, match='C-PCM'):
+    with pytest.raises(ValueError, match='PCM'):
+        hf.gradients(mf)
+    pcm.method = 'unknown'
+    with pytest.raises(NotImplementedError, match='PCM'):
         hf.gradients(mf)

@@ -135,29 +135,31 @@ def _explicit(driver, helper, kind, dm, odd, axes, moving, single):
 
 def _cavity(driver, field, dm, axes, xp):
     """Fixed-density derivative and induced field of the scalar reaction potential."""
-    from ._tda_cpcm import Field, _check
+    from ._tda_cpcm import Field
 
-    if not isinstance(field, Field):
-        # Point charges already supplied a checked Field in _validate.
-        pcm = field
-        static = _check(pcm, driver.mol, type(pcm))
-        field = Field(pcm, static, static, False)
-        if field.workspace(False) > driver.max_memory:
-            raise MemoryError('C-PCM derivative workspace exceeds max_memory')
-        if xp is not np:
-            from ._tda_gpu import check_memory
-            check_memory(field.workspace(False))
-        field.build()
+    n = driver.mol.nao
+    if isinstance(field, Field):
+        # The point-solute C-PCM route already built these in _validate.
+        first, response = field.fock1(), field.response
+    else:
+        # Native Gaussian PCM differentiates the symmetrized charges
+        # including both K and R, which need not be symmetric.
         charge = dm.sum(axis=0)
-        empty = xp.zeros_like(charge)
-        field.first(charge, empty, empty)
+        if xp is np:
+            from pyscf.solvent.hessian.pcm import analytical_grad_vmat
+            first = analytical_grad_vmat(field, charge)
+        else:
+            from gpu4pyscf.solvent.hessian.pcm import analytical_grad_vmat
+            # Request all AO columns. SOC also requires the virtual block.
+            first = analytical_grad_vmat(field, charge, xp.eye(n), xp.ones(n))
+        response = field._B_dot_x
     vacuum = driver.gen_response(hermi=1)
 
     def kernel(delta):
-        return vacuum(delta) + field.response(delta.sum(axis=0))
+        return vacuum(delta) + response(delta.sum(axis=0))
 
     return xp.einsum('dx,xij->dij', xp.asarray(axes.reshape(len(axes), -1)),
-                     field.fock1()), kernel
+                     first.reshape(-1, n, n)), kernel
 
 
 def _relax(driver, helper, spaces, ds, df, single, tol, max_cycle, kernel):

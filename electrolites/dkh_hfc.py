@@ -150,8 +150,8 @@ def _prepare(mf, atoms, picture_change, conv_tol, max_cycle):
     if getattr(mf, 'with_df', None) is not None and mol.omega:
         raise NotImplementedError('requires a Coulomb density-fitting reference')
     pcm = getattr(mf, 'with_solvent', None)
-    if pcm is not None and getattr(pcm, 'method', '').upper() not in ('C-PCM', 'CPCM'):
-        raise NotImplementedError('only equilibrium C-PCM is supported')
+    # _validate checks the Gaussian PCM model and handles point-solute
+    # C-PCM separately. Both see the static reaction field in the gaps.
     sites = list(range(mol.natm)) if atoms is None else list(atoms)
     if not sites or any(not isinstance(k, Integral) or isinstance(k, bool)
                         or not 0 <= k < mol.natm or mol.atom_charge(k) <= 0 for k in sites):
@@ -185,7 +185,8 @@ def analyze(mf, atoms=None, *, picture_change=None, magnetization='charge', g_fa
     """Spin, explicit mixed and orbital terms in MHz on a scalar DKH determinant.
 
     Use a converged all-electron DKH1 or DKH2 UHF or UKS reference in
-    vacuum or equilibrium C-PCM. Direct, RI-J and RI-JK responses follow
+    vacuum or equilibrium C-PCM, COSMO, IEF-PCM or SS(V)PE. Point-solute
+    sampling requires direct C-PCM. Direct, RI-J and RI-JK responses follow
     the reference interaction. picture_change=1 on DKH2 lowers all
     operator orders together while preserving the SCF orbitals.
     `soc` solves three equations

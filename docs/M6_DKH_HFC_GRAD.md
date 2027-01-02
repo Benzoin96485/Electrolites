@@ -4,7 +4,8 @@
 [one-electron DKH model](M6_DKH_HFC.md) on a scalar UHF or UKS determinant.
 It includes the spin term, explicit mixed derivative and spin-orbit (SOC)
 relaxation against the nucleus–orbit (NOC) operator. Both `analyze` and
-`gradients` support vacuum and equilibrium C-PCM.
+`gradients` support vacuum and equilibrium C-PCM, COSMO, IEF-PCM or
+SS(V)PE on SWIG and ISWIG surfaces.
 
 ```python
 import numpy as np
@@ -53,7 +54,7 @@ gaps and an independent uncontracted basis. The SCF interaction can be
 direct, RI-J or RI-JK in vacuum or with Gaussian sampling of the solute
 potential. Point sampling requires the direct C-PCM route.
 HF, LDA, GGA and global and range-separated GGA hybrids are supported.
-For a one-electron solution in C-PCM use iterative `scf.uhf.UHF` to
+For a one-electron solution in PCM use iterative `scf.uhf.UHF` to
 converge the reaction field. In vacuum `HF1e` and one-electron UHF
 with a shared J/K interaction use the core spectrum. Iterative UHF with
 RI-J and direct exchange retains the residual J−K. A frozen or
@@ -116,6 +117,43 @@ are allowed. Host libcint supplies the one-electron derivatives.
 With GPU4PySCF the transformations, orbital solves, XC and J/K
 derivatives run on device. The operator derivatives are evaluated in
 batches of up to three displacements. Public result arrays are on host.
+
+## Equilibrium solvent response
+
+Choose the model before SCF with, for example,
+`mf.with_solvent.set(method="IEF-PCM", eps=12., lebedev_order=17)`.
+The [scalar PCM validation](M6_SCALAR_PCM_GRAD.md) rebuilds a private
+reaction field and checks the energy and orbital stationarity.
+Use a differentiable cavity. Frozen charges and GPU low-memory PCM
+matrices are unsupported. The [point-solute](../electrolites/scalar_point_potential.py)
+C-PCM route retains its separate operator derivatives.
+
+For Gaussian sampling, write $q=M\phi$ with
+$M=(K^{-1}R+R^TK^{-T})/2$. The fixed-density derivative includes the
+derivatives of the cavity, the solute potential $\phi$ and both PCM
+matrices $K,R$. Only the symmetric response acts on the real,
+spin-summed change of density. The orbital hyperfine derivative also
+uses virtual–virtual rotations, so the native PCM routine must return
+the full AO matrix. On GPU its MO projection is supplied the identity
+and all columns. Both magnetic solves still use only exchange for the
+induced potential.
+
+```sh
+python -m benchmarks.dkh_hfc_pcm
+python -m pytest -q tests/test_dkh_hfc_pcm{,_gpu}.py
+```
+
+Nine [displacement controls](../benchmarks/dkh_hfc_pcm.py) cover the
+three additional models with direct, RI-J and RI-JK references,
+including fixed XC quadrature, CAM-B3LYP and one-electron UHF.
+The NH₂/6-31G tests use $c=17$ a.u. and the finite-charge model below.
+A five-point derivative uses steps of 0.001 bohr or 0.0005 with a
+fixed XC grid. The maxima in MHz/bohr are 1.10e−7 for spin,
+6.28e−10 for the mixed term, 5.74e−9 for orbital response and
+1.11e−7 for the sum. The largest difference from the separate
+spin derivative is 6.61e−7 MHz/bohr for IEF-PCM with RI-JK
+CAM-B3LYP. The [auxiliary subspace check](#auxiliary-basis-response)
+explains the analogous vacuum and C-PCM difference.
 
 ## Auxiliary basis response
 

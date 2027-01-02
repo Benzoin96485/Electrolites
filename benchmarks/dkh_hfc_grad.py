@@ -30,13 +30,16 @@ KEYS = ('A_spin', 'A_mixed', 'A_orb', 'A_model')
 
 
 def solve(t=0., *, method='dkh2', xc='HF', finite=True, solvent=None, surface='ISWIG',
-          gpu=False, fixed=None, single=False, fit=False, only_dfj=False):
+          gpu=False, fixed=None, single=False, fit=False, only_dfj=False, pcm='C-PCM',
+          eps=80.151, outer=False):
     prepare = None
     if solvent == 'point':
-        prepare = partial(scalar_point_potential.attach, lebedev_order=11,
+        if pcm != 'C-PCM':
+            raise ValueError('point sampling requires C-PCM')
+        prepare = partial(scalar_point_potential.attach, lebedev_order=11, eps=eps,
                           surface_discretization_method=surface)
     return sc.solve(t, method=method, xc=xc, finite=finite, gpu=gpu, fixed=fixed,
-                    pcm='C-PCM' if solvent else None, surface=surface,
+                    pcm=pcm if solvent else None, surface=surface, eps=eps, outer=outer,
                     prepare=prepare, single=single, fit=fit, only_dfj=only_dfj,
                     direct_scf=(xc == 'camb3lyp' and (not gpu or not fit)))
 

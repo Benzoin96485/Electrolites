@@ -24,9 +24,9 @@ print(a['A_orb'][0], a['A_mixed'][0], a['A_iso'][0])
 ```
 
 Use a converged all-electron `scalar_rel` DKH1 or DKH2 UHF or UKS
-reference in vacuum or equilibrium C-PCM. HF and LDA,
-GGA, global and range-separated
-hybrid KS kernels are supported. The calculation needs integer occupations,
+reference in vacuum or equilibrium C-PCM, COSMO, IEF-PCM or SS(V)PE.
+HF, LDA, GGA, global and range-separated hybrid KS kernels are
+supported. The calculation needs integer occupations,
 real orbitals and positive excitation gaps. In vacuum a one-electron
 `HF1e`, direct UHF or RI-JK UHF reference uses the core spectrum
 and a zero induced kernel. Iterative RI-J UHF retains the residual
@@ -54,7 +54,8 @@ Degenerate references require a different treatment.
   `gpu4pyscf.dft.UKS` before applying `scalar_relativistic`.
 * [`dkh_hfc.gradients`](M6_DKH_HFC_GRAD.md) gives analytic nuclear
   derivatives of all three terms in MHz/bohr. See the same page for
-  the equilibrium C-PCM reference and cavity response.
+  the [equilibrium PCM response](M6_DKH_HFC_GRAD.md#equilibrium-solvent-response).
+  Point sampling of the solute potential currently requires direct C-PCM.
 * Use direct SCF, RI-J or RI-JK. For a fitted calculation attach
   `density_fit(auxbasis=..., only_dfj=...)` after the scalar Hamiltonian.
   Both orbital solve orders use exchange alone for the antisymmetric
