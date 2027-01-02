@@ -2433,6 +2433,15 @@ of the RHF source hypothesis reproduces the relaxed charge and spin
 differences within 9.19e−10 e on the independent NH₂ test. The production
 driver uses the derivative checked against both uniform and local fields.
 
+[NH₂ nuclear displacements](M3_UTD_WINDOW_GRAD.md#orca-nuclear-displacements)
+test the same four UHF windows with 80 additional ORCA jobs. All
+spin-density overlaps exceed 0.9999957. The largest discrepancy from
+the nuclear energy slopes is 0.0048781 Eh/bohr for ORCA EnGrad and
+1.28e−7 Eh/bohr for the full canonical response. Propagating the same
+spin source hypothesis to the overlap and integral terms predicts all
+36 printed gradient components to 8.80e−10 Eh/bohr. This links the
+gradient and density evidence without uniquely identifying the cause.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested

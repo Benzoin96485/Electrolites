@@ -74,7 +74,7 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
 
 
 def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
-             max_cycle=80, root_tol=1.e-6):
+             max_cycle=80, root_tol=1.e-6, selection=None, max_memory=None):
     """First-order iterative reference, including the vacuum limit."""
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
@@ -87,10 +87,19 @@ def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
     if len(c) != 2:
         raise NotImplementedError('use spin-conserving unrestricted TDA or TD')
     bare, solvent, work = _utd_response.prepare(
-        td, c, occ, tda, block_size=block_size, max_cycle=max_cycle, derivatives=True)
+        td, c, occ, tda, block_size=block_size, max_cycle=max_cycle, derivatives=True,
+        max_memory=max_memory)
+    windows, info = None, {}
+    if selection is not None:
+        from . import _utd_population_window
+        active, info, gap_tol, canonical_tol = selection
+        windows = _utd_population_window.rotations(bare._scf, solvent, active, info,
+                                                   gap_tol, canonical_tol)
     z, residual, err, w = _utd_response.correction(
         bare, state, c, occ, keep, amps, tda, fixed, solvent=solvent, derivatives=True,
-        block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol)
+        block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol, windows=windows)
+    if windows is not None:
+        _utd_population_window.describe(info, windows)
     ground = fixed['ground']
     diff = fixed['difference']+z
     t = fixed['transition']
@@ -110,7 +119,7 @@ def _analyze(td, state, *, grid_response=True, block_size=512, tol=1.e-10,
                 orbital_response=z, orbital_residual=residual, root_residual=err,
                 state=int(state), tda=tda, backend=fixed['backend'], excitation=excitation,
                 energy=float(td._scf.e_tot)+excitation, workspace_mb=work,
-                cpcm=details)
+                cpcm=details, **info)
 
 
 def _contract(bare, ground, diff, t, w, block_size, grid_response):

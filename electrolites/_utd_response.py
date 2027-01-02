@@ -141,8 +141,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
             or getattr(mf, 'with_solvent', None) is not None
             or tuple(occ.sum(axis=1)) != mf.mol.nelec):
         raise NotImplementedError('requires molecular all-electron UHF or UKS')
-    if windows is not None and (derivatives or not keep.all()):
-        raise NotImplementedError('window populations require full spin amplitudes at fixed geometry')
+    if windows is not None and not keep.all():
+        raise NotImplementedError('projected adjoints require full spin amplitudes')
     energy = _td_response._energy(td, state)
     kind, exchange = _td_response._functional(mf)
     xp = array_module(c)
@@ -231,6 +231,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
         # The symmetric part of the derivative with respect to orbital
         # columns multiplies -dS. Include the occupied and virtual gap
         # blocks, the relaxed charge response, and both transition channels.
+        # Keep the same-occupation rotations in total and in f0. The
+        # unprojected column derivatives also retain the excluded rows.
         total = densities['unrelaxed'] + z + frozen
         ct = c.swapaxes(1, 2)
         weighted = (c*eps[:, None, :]) @ ct @ mf.get_ovlp() @ total
