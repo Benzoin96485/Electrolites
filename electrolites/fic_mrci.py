@@ -10,6 +10,7 @@ See docs/M5_FIC_MRCI.md and docs/M5_FIC_DDCI3.md.
 import functools
 import itertools
 from dataclasses import dataclass, field
+from math import comb
 
 import numpy as np
 from pyscf import ao2mo, scf
@@ -17,6 +18,7 @@ from pyscf.fci import direct_spin1
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
+from electrolites._nevpt2_states import root_vector
 from electrolites._population import host
 from electrolites.frozen_core import check_frozen
 from electrolites.mrpt2_ref import FullSpace
@@ -305,18 +307,20 @@ class FICResult(_State):
     _projected_ref: float = field(default=None, repr=False)
     _mol: object = field(default=None, repr=False)
     _density_fit: object = field(default=None, repr=False)
+    root: int = 0
 
     def properties(self, reference='fixed', *, mc=None, davidson=False, gap_tol=1.e-7,
                    metric_tol=1.e-10, max_memory=2000.):
         """Total functional derivatives for small molecules.
 
         'fixed' keeps the CAS vector fixed. 'casci' includes its response,
-        including the moving contracted basis. 'rhf' and 'casscf' also
-        follow the orbitals and allow nuclear gradients. Supply mc for
-        these two modes. Set davidson=True for derivatives of MRCI
+        including the moving contracted basis. 'rhf', 'casscf' and
+        'sa-casscf' also follow the orbitals and allow nuclear gradients.
+        Supply mc for these modes. The latter uses fixed ensemble weights
+        and follows one target. Set davidson=True for derivatives of MRCI
         e_tot + e_davidson, including changes in the reference weight.
-        See docs/M5_FIC_MRCI_RESPONSE.md, docs/M5_FIC_MRCI_ORBITALS.md
-        and docs/M5_FIC_MRCI_DAVIDSON.md.
+        See docs/M5_FIC_MRCI_RESPONSE.md, docs/M5_FIC_MRCI_ORBITALS.md,
+        docs/M5_FIC_MRCI_STATE_AVERAGE.md and docs/M5_FIC_MRCI_DAVIDSON.md.
         """
         from electrolites.fic_mrci_response import IntegralDerivatives
         return IntegralDerivatives(self, reference, mc=mc, davidson=davidson,
@@ -356,16 +360,19 @@ def _check(mc, thresh, backend, max_cas, *, density_fit=None):
 def _setup(mc, root, nfrozen, xp, *, density_fit=None):
     """Canonical orbitals, integrals and strings for one CASCI root."""
     from electrolites.caspt2_gpu import spin_project
-    ncore, ncas, nelecas = int(mc.ncore), int(mc.ncas), tuple(int(k) for k in mc.nelecas)
+    ncore, ncas = int(mc.ncore), int(mc.ncas)
+    # Resolve the child solver's spin sector for a global mixed-state index.
+    ci, nelecas = root_vector(mc, root)
     mo = np.asarray(mc.mo_coeff)
     if mo.ndim != 2 or np.iscomplexobj(mo):
         raise ValueError('restricted real orbitals are required')
     if not 0 <= nfrozen <= ncore:
         raise ValueError('nfrozen must lie between 0 and ncore')
-    ci = mc.ci[root] if isinstance(mc.ci, (list, tuple)) else mc.ci
-    if ci is None or (root and not isinstance(mc.ci, (list, tuple))):
-        raise ValueError('the requested CASCI root is not available')
-    ci = spin_project(np.asarray(ci), ncas, nelecas)[0]
+    shape = tuple(comb(ncas, count) for count in nelecas)
+    if (ci.shape not in (shape, (shape[0]*shape[1],)) or np.iscomplexobj(ci)
+            or not np.isfinite(ci).all() or np.linalg.norm(ci) == 0.):
+        raise ValueError('expected a finite nonzero full CI vector in the selected spin sector')
+    ci = spin_project(ci.reshape(shape), ncas, nelecas)[0]
     ci = np.ascontiguousarray(ci / np.linalg.norm(ci))
     act = mo[:, ncore:ncore + ncas]
     dmc = 2 * mo[:, :ncore] @ mo[:, :ncore].T
@@ -468,7 +475,8 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
     thresh removes directions of the overlap of E_pq E_rs |0>. conv_tol
     bounds the residual norm. The energy error is quadratic in that
     norm. backend='gpu' contracts with CuPy. root selects the CAS
-    state |0>. target='reference' follows
+    state |0> in global CI order and its spin sector, including for a
+    state_average_mix_ reference. target='reference' follows
     the largest weight of |0> in the iterative subspace. target='lowest'
     follows its lowest Ritz root for MRCI or DDCI3. A root decoupled from
     |0> cannot be targeted by this reference-based iteration.
@@ -531,7 +539,7 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
     c0 = 1. / (1. + float(x @ x))
     out = FICResult(method, conv, e_ref, e, c0, cycle, space.size, res, mo, nfrozen,
                     space, x, factor, dm0, target, thresh=float(thresh),
-                    _projected_ref=e0, _mol=mc.mol.copy(), _density_fit=density_fit)
+                    _projected_ref=e0, _mol=mc.mol.copy(), _density_fit=density_fit, root=int(root))
     log.note('FIC-%s E = %.10f  E_c = %.10f  reference weight %.4f', method, out.e_tot, e, c0)
     return out
 
