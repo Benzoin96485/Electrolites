@@ -26,8 +26,9 @@ print(stda_grad.analyze(mf, state=1, **opts)['gradient'])
 `velocity` and `f_velocity` use the canonical momentum operator throughout
 the native comparison. The output records `velocity_convention` as
 `'canonical'`. These quantities omit the commutator with the nonlocal
-potential. No restored core, spin–orbit correction or validation of
-higher multipoles is implied.
+potential. To include the [nonlocal current](M3_ECP_CURRENT.md), specify
+`ecp_path='center'` or `'straight'`. No core reconstruction or spin–orbit
+correction is applied.
 
 ## Orbital controls
 
