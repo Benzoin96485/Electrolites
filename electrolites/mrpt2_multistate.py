@@ -315,7 +315,11 @@ class MSCASPT2(_MultiState):
         dm1 = sum(fci.direct_spin1.make_rdm1(c, n, nelec) for c in cis)
         dm1 /= len(cis)
         dm_ao = ca @ dm1 @ ca.T
-        pt = C.CASPT2(mc, nfrozen=self.nfrozen, root=self._rotated_root)
+        # XMS must diagonalize the same state-averaged Fock operator
+        # used to define H0, including explicit integral overrides.
+        pt = C.CASPT2(mc, nfrozen=self.nfrozen, root=self._rotated_root,
+                      density_fit=self.options.get('density_fit'),
+                      auxbasis=self.options.get('auxbasis'))
         pt.backend = self.options.get('backend', 'gpu')
         pt.fock_dm_ao = dm_ao
         f, _ = pt._fock(np.asarray(mc.mo_coeff), cis[0])
