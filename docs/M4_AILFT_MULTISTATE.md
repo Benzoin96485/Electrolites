@@ -1,7 +1,7 @@
 # Ligand-field theory from multistate second-order Hamiltonians
 
 [M4_AILFT.md](M4_AILFT.md) puts state-specific NEVPT2 energies on the diagonal
-of the CASCI eigenbasis. Here the ligand-field Hamiltonian of one d or f shell is
+of the CASCI eigenbasis. Here a one-, two- or three-shell Hamiltonian is
 fitted to an effective Hamiltonian with couplings between the CASCI roots:
 QD-NEVPT2, or DCD-CAS(2). The code is
 [ailft_multistate.py](../electrolites/ailft_multistate.py). The
@@ -89,6 +89,53 @@ Use `python -m benchmarks.ailft_integrals` for these comparisons.
 The example is a control in a minimal basis. Selecting the triplet
 alone leaves some individual parameters undetermined. Use both spin
 sectors when comparing all parameters.
+
+## Complete spaces with more than one shell
+
+`multistate(mf, field, model='dcd-cas2')` accepts the output of
+`ailft_shells.two_shell` or `ailft_three.three_shell` computed with the same
+reference, orbitals and integral options. Use `model='qd-nevpt2'` for the
+coupled and diagonal fits. Both calls use the existing dressing equations.
+The tests here concern the integrals and fit only. They do not resolve
+the dependence on the choice of degenerate QD roots.
+
+For each included spin, subtract the bare matrix in the spin basis from
+the dressed one. Lift this correction into the $M=S$ determinant space,
+using the permutation from PySCF string addresses to the shell order.
+Add its projections to the right hand side and to the target norm of
+the least squares fit. This leaves the ranks and linear dependencies of
+the field operators unchanged. The energies on `q.fit` are eigenvalues
+of the target without the core, even for a nonzero fit residual.
+
+- Supply one complete CAS block and all roots of each chosen spin. The
+  default `dense_limit=2000` counts determinants per spin projection.
+  Restricted occupations and disconnected subspaces are rejected.
+- By default only the intra-shell monopoles are fixed at the orbital
+  integrals. To keep the original constraints use `fixed=field.casci.fixed`.
+  A sequence fixes named parameters at their integral values and a
+  dictionary specifies the values. Check the rank before using parameters.
+
+`python -m benchmarks.ailft_multishell` builds each column independently
+with PySCF's determinant Hamiltonian and solves the dense linear system
+by least squares. For two electrons on asymmetric s+p, s+d and s+p+d
+models with external orbitals, all 13, 26 and 59 free parameters agree to
+$1.92\\times10^{-13}$ Eh for both models. The recovered target spectra
+agree to $1.67\\times10^{-13}$ Eh. The largest off-diagonal coupling
+is 0.155 Eh. Tests also cover the zero-external DCD limit, changes of
+root order and sign, deficient rank and a fitted FIC calculation on A100.
+
+For a core-containing example run `vf3()` from the same benchmark.
+The default weight criterion did not select a 4s-like canonical
+virtual in distorted VF₃/STO-3G. We project the V 4s AO onto the
+complement of the core and 3d shell (norm 0.5494), normalize it and
+supply its column explicitly. The 21 singlet and 15 triplet roots give
+the following fits in hartree. The last column compares the parameters
+to the dense solve. The matrix RMS measures the error of the field model.
+
+| Model | F0sd | F2dd | F4dd | Matrix RMS | Max parameter difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DCD-CAS(2) | 0.445694 | 0.236462 | 0.170643 | 0.003531 | 2.89e-15 |
+| QD-SC-NEVPT2 | 0.509207 | 0.235086 | 0.174701 | 0.003553 | 3.56e-15 |
 
 ## Definition
 
@@ -237,7 +284,7 @@ Largest differences of `replay` from ORCA, in hartree, $V$ without its trace:
 
 ## Limits
 
-- One shell with a minimal active space and a closed-shell core. Exact and
+- One d or f shell or a complete two- or three-shell space with a closed-shell core. Exact and
   density-fitted integrals support nonrelativistic and spin-free one-electron
   X2C Hamiltonians. No spinor or two-electron picture change is included.
   ECP references were not tested.
@@ -250,7 +297,7 @@ Largest differences of `replay` from ORCA, in hartree, $V$ without its trace:
 - QD-NEVPT2 with strong contraction also depends on the orientation of degenerate core and virtual orbitals
   ([MRPT2_PLAN.md](MRPT2_PLAN.md)).
 - The bias correction of DCD-CAS(2) is an expansion and becomes large for high roots.
-- $F^0$ is that of the CASCI. The trace of $V$ contains the correlation energy.
+- In the one-shell fit $F^0$ is that of the CASCI. The trace of $V$ contains the correlation energy.
 - The spin-orbit constant is that of `ailft`.
 
 ## Sources
