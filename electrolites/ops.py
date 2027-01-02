@@ -59,44 +59,53 @@ def _adjusted(e, d, v, q, m, origin, *, groups=None):
     return origin+shift, scale*terms[:, :3].sum(axis=1), scale*terms[:, 3:].sum(axis=1)
 
 
-def _expansion(result, q, a, octupole, b, *, adjusted_groups=None):
+def _expansion(result, q, a, octupole, b, *, adjusted_groups=None, paired=False):
     """Isotropic strengths through second order in the photon wave vector.
 
     a_ij and b_ijk are the antisymmetrized r_i grad_j and r_i r_j grad_k
     matrix elements. Only two traces of the latter enter the average.
+    Paired moments stack forward and transposed reverse transitions.
     """
     e, d, v = result['energy'], result['dipole'], result['velocity']
     m = _axial(a)
     qv = a+a.swapaxes(1, 2)
     scale = ALPHA**2*e
 
-    def quadrupole(t):
-        return scale*(abs(_traceless(t))**2).sum(axis=(1, 2))/20
+    def product(left, right):
+        if not paired:
+            return _dot(left, right)
+        n = len(e)
+        return .5*(_dot(left[:n], right[n:])+_dot(left[n:], right[:n]))
 
-    fm = scale*_dot(m, m)/6
-    fq = quadrupole(e[:, None, None]*q)
+    def quadrupole(t):
+        traceless = _traceless(t).reshape(len(t), 9)
+        return scale*product(traceless, traceless)/20
+
+    fm = scale*product(m, m)/6
+    fq = e**2*quadrupole(q)
     fp = quadrupole(qv)
     # The rank-three terms include the dipole interference with both
     # electric octupole and magnetic quadrupole, with their signs intact.
     u = np.einsum('niik->nk', b)
     t = np.einsum('niki->nk', b)
-    f_do = -2/45*scale*e**2*_dot(d, np.einsum('niik->nk', octupole))
-    f_po = -2/45*scale*_dot(v, u+2*t)
-    f_dm = 2/9*scale*e*_dot(d, t-u)
-    f_pm = 2/9*scale*_dot(v, t-u)
-    origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'], groups=adjusted_groups)
+    f_do = -2/45*scale*e**2*product(d, np.einsum('niik->nk', octupole))
+    f_po = -2/45*scale*product(v, u+2*t)
+    f_dm = 2/9*scale*e*product(d, t-u)
+    f_pm = 2/9*scale*product(v, t-u)
+    if not paired:
+        origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'], groups=adjusted_groups)
+        result.update(adjusted_origin=origin, f_adjusted_magnetic=adj_m,
+                      f_adjusted_quadrupole=adj_q, f_adjusted=result['f_length']+adj_m+adj_q)
     fl = result['f_length']+fm+fq
     fv = result['f_velocity']+fm+fp
     # m here is <r x grad>, the negative of Im <L> in ecd.py.
-    result['R_length'] = .5*_dot(d, m)
-    result['R_velocity'] = .5*_dot(v, m)/e
+    result['R_length'] = .5*product(d, m)
+    result['R_velocity'] = .5*product(v, m)/e
     for gauge in ('length', 'velocity'):
         result['R_'+gauge+'_cgs'] = result['R_'+gauge]*AU2CGS_R
     result.update(angular_momentum=m, quadrupole_length=q, quadrupole_velocity=qv,
                   f_magnetic=fm, f_quadrupole_length=fq, f_quadrupole_velocity=fp,
                   f_combined_length=fl, f_combined_velocity=fv,
-                  adjusted_origin=origin, f_adjusted_magnetic=adj_m,
-                  f_adjusted_quadrupole=adj_q, f_adjusted=result['f_length']+adj_m+adj_q,
                   f_do=f_do, f_dm=f_dm, f_po=f_po, f_pm=f_pm,
                   f_second_length=fl+f_do+f_dm, f_second_velocity=fv+f_po+f_pm)
 
@@ -111,10 +120,10 @@ def _wave_step(mol):
 def _wave_limit(mol, density, xp):
     """Velocity and its first spatial moment in the AO Fourier kernel's frame."""
     def evaluate(tag):
-        return xp.asarray(mol.intor(tag).reshape(-1, density.size)) @ density
+        return xp.asarray(mol.intor(tag).reshape(-1, mol.nao**2)) @ density
 
     with mol.with_common_orig((0., 0., 0.)):
-        return -evaluate('int1e_ipovlp'), evaluate('int1e_irp').reshape(3, 3)
+        return -evaluate('int1e_ipovlp'), evaluate('int1e_irp').reshape(3, 3, *density.shape[1:])
 
 
 def _wave_amplitude(mol, directions, k, density, xp, step, limit):
@@ -135,7 +144,11 @@ def _wave_amplitude(mol, directions, k, density, xp, step, limit):
     # Separate the quadratures *before* contracting a possibly complex D.
     v, a = limit
     n = xp.asarray(directions)
-    first = xp.cross(n, 1j*k*v+k*k*(n @ a)).T
+    if density.ndim == 1:
+        first = xp.cross(n, 1j*k*v+k*k*(n @ a)).T
+    else:
+        first = xp.stack([xp.cross(n, 1j*k*v[:, i]+k*k*(n @ a[:, :, i])).T
+                          for i in range(density.shape[1])], axis=2)
     x = (k/step)**2
     amplitude = first*((1-x)*(1-x/4)*(1-x/9))
     weights = (x*(4-x)*(9-x)/24, -x*(1-x)*(9-x)/60, x*(1-x)*(4-x)/360)
@@ -144,7 +157,7 @@ def _wave_amplitude(mol, directions, k, density, xp, step, limit):
     return amplitude
 
 
-def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, current=None):
+def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, current=None, dual=None):
     """Isotropic finite-wavelength strengths from transverse plane waves."""
     from pyscf.dft.LebedevGrid import MakeAngularGrid
 
@@ -163,6 +176,8 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, curre
     for n, omega in enumerate(e):
         k = ALPHA*omega
         density = transition_density(n).ravel()
+        if dual is not None:
+            density = xp.stack((density, dual(n).ravel()), axis=1)
         limit = _wave_limit(mol, density, xp) if k < step else None
         total = xp.zeros(())
         if circular:
@@ -172,12 +187,22 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, curre
             amplitude = _wave_amplitude(mol, directions[sl], k, density, xp, step, limit)
             if current is not None:
                 amplitude += current.amplitude(n, directions[sl], k, density)
-            total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
+            if dual is None:
+                total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
+                if circular:
+                    cross = 2*xp.cross(amplitude.real.T, amplitude.imag.T)
+            else:
+                # Cross the two ordered transition amplitudes. A branch
+                # with an almost dark left or right moment keeps its sign.
+                left, right = amplitude[:, :, 0], amplitude[:, :, 1]
+                total += (left.conj()*right).real.sum(axis=0) @ weights[sl]
+                if circular:
+                    cross = (xp.cross(left.real.T, right.imag.T)
+                             + xp.cross(right.real.T, left.imag.T))
             if circular:
-                # n . Im(A* x A) is unchanged by the common phase and
+                # n . Im(A* x B) is unchanged by the common phase and
                 # 90-degree transverse rotation of the Fourier kernel.
-                cross = xp.cross(amplitude.real.T, amplitude.imag.T)
-                difference += 2*(normals[sl]*cross).sum(axis=1) @ weights[sl]
+                difference += (normals[sl]*cross).sum(axis=1) @ weights[sl]
         f[n] = total/(omega*k*k)
         if circular:
             df[n] = difference/(omega*k*k)
@@ -263,9 +288,7 @@ def _read_roots(roots, occupied, virtual, root_tol):
     return _utd.States((ch,), e, tda, err)
 
 
-def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
-                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None, ecp_grid=None):
-    """Contract fixed AO operators once, even when two energies label each root."""
+def _moments(mol, point, contract, multipoles):
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
     v = contract(-mol.intor('int1e_ipovlp', comp=3), True)
@@ -275,12 +298,18 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
             ints = mol.intor(tag, comp=3**rank)
             if odd:
                 ints = .5*(ints-ints.transpose(0, 2, 1))
-            return contract(ints, odd).reshape((len(e),)+(3,)*rank)
+            return contract(ints, odd).reshape((len(d),)+(3,)*rank)
 
         with mol.with_common_orig(point):
             tensors = (moment('int1e_rr', 2), moment('int1e_irp', 2, True),
                        moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
+    return d, v, tensors
 
+
+def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
+                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None, ecp_grid=None):
+    """Contract fixed AO operators once, even when two energies label each root."""
+    d, v, tensors = _moments(mol, point, contract, multipoles)
     current = None
     nonlocal_current = ecp_path in ('center', 'straight')
     if nonlocal_current:
