@@ -23,8 +23,9 @@ if r["converged"]:
 
 ## Choosing a solver
 
-| `method` | Action after a projected orbital DIIS opening |
+| `method` | Action after the selected opening |
 |---|---|
+| `'diis'` | Remain in the selected first-order solver without a local finalizer. |
 | `'bfgs'` | Collect curvature pairs, take inverse BFGS steps and optionally extrapolate them with BDIIS. |
 | `'ah'` | Finish with the unscaled augmented Hessian. Skip BFGS. |
 | `'nr'` | Solve the Newton equation directly in a Krylov space. Skip BFGS. |
@@ -34,6 +35,10 @@ if r["converged"]:
   supplied `dm0`, or from `mo_coeff` and `mo_occ` together. For a handover from
   an existing solver pass the two orbital arrays explicitly. The solver keeps
   integer occupations and the identities of frozen orbitals throughout.
+* `start='ao'` uses full Fock diagonalization with an automatic level
+  shift, then AO-commutator DIIS. It supports RHF, UHF, RKS and UKS.
+  See [AO startup and recovery](M1_SMARTSCF_START.md) for the coefficient
+  safeguard, Camp–King path, independent saddle tests and FeO roots.
 * `start='local'` starts the specified BFGS, AH or NR correction immediately
   from explicit orbitals. A failed proposal returns `local_rejected` at the
   saved point. This mode never calls DIIS or TRAH to replace a failed local
@@ -85,13 +90,14 @@ describe the secants and local second-order models.
   overridden by the explicit AH and NR presets to 3.33×10⁻⁴. ORCA also
   documents rollback and a single later attempt with tenfold tighter launch
   thresholds. A pure AH handover can return directly to the caller.
-* Here all mixed routes use the **same projected first-order opening**. A
+* By default mixed routes use a projected orbital opening. A
   diagonal Fock-gap predictor and Pulay extrapolation act on the allowed
   rotation pairs. Each direction is capped at 0.1 per component and 0.4 in
   norm. Launch tests use the largest absolute free component of `g`. The code
-  implements neither the ORCA AO-commutator policy nor its full MO-DIIS,
-  level-shift, Camp–King or proprietary handover logic. No ORCA input parser
-  or exact iteration-sequence match is implied.
+  offers an [AO-DIIS route](M1_SMARTSCF_START.md) with explicit
+  stabilization and recovery. Full MO-DIIS and the proprietary handover
+  policy are outside that route. No ORCA input parser or exact
+  iteration-sequence match is implied.
 
 ### Orbital coordinates and secants
 
@@ -227,7 +233,8 @@ first GPU BFGS runs for RHF and UHF took 67.391 and 13.561 seconds with
 startup overhead. Small HF cases favored the CPU. Timings include the
 final stability check and exclude the control SCF.
 
-The rough CPU tests use def2-SVP UHF with fixed spin. All four routes for
+The original rough CPU tests use the default projected opening with
+def2-SVP UHF and fixed spin. All four routes for
 each case required a TRAH continuation. H₂ at 2.5 Å reached −0.999362218334
 Eh, N₂ at 2.2 Å reached −108.664374301728 Eh and quintet FeO at 1.62 Å
 reached −1336.994889042174 Eh. All twelve passed internal stability.

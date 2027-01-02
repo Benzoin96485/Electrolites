@@ -3,6 +3,7 @@
    python -m benchmarks.smartscf
    python -m benchmarks.smartscf --gpu --fastjk
    python -m benchmarks.smartscf --rough
+   python -m benchmarks.smartscf --start ao
 
 See docs/M1_SMARTSCF.md and benchmarks.smartscf_orca for the ORCA controls.
 """
@@ -66,7 +67,7 @@ def reference(spec, gpu=False):
     return mf.to_gpu() if gpu else mf
 
 
-def main(gpu=False, rough=False, fastjk=False):
+def main(gpu=False, rough=False, fastjk=False, start='diis'):
     if fastjk:
         if not gpu:
             raise ValueError('--fastjk requires --gpu')
@@ -81,20 +82,21 @@ def main(gpu=False, rough=False, fastjk=False):
             ref = reference(spec).run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
             if not ref.converged:
                 raise RuntimeError(f'control for {name} failed')
-        for route in ROUTES:
+        routes = ('diis', *ROUTES) if start == 'ao' else ROUTES
+        for route in routes:
             mf = reference(spec, gpu)
             if gpu:
                 cupy.cuda.get_current_stream().synchronize()
-            start = perf_counter()
-            r = smartscf.kernel(mf, method=route, conv_tol_grad=1.e-8)
+            tick = perf_counter()
+            r = smartscf.kernel(mf, start=start, method=route, conv_tol_grad=1.e-8)
             if gpu:
                 cupy.cuda.get_current_stream().synchronize()
-            elapsed = perf_counter()-start
+            elapsed = perf_counter()-tick
             if not (r['converged'] and r['stable']):
                 raise RuntimeError(f"{name}/{route} {r['status']}")
             _, g, _, _ = trah.gradient_hessian(mf)
             kinds = [row['kind'] for row in r['history'] if row['accepted']]
-            item = dict(system=name, seconds=round(elapsed, 3), steps=kinds,
+            item = dict(system=name, start=start, seconds=round(elapsed, 3), steps=kinds,
                         builds=r['fock_builds'], curvature=r['eigenvalues'][0],
                         norm_check=float(np.linalg.norm(host(g))))
             item.update({k: r[k] for k in ('method', 'backend', 'e_tot', 'gradient_norm', 'macro',
@@ -109,6 +111,7 @@ def main(gpu=False, rough=False, fastjk=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--start', choices=('diis', 'ao'), default='diis')
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--fastjk', action='store_true')
     parser.add_argument('--rough', action='store_true')

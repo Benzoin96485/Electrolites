@@ -17,6 +17,7 @@ from numbers import Integral, Real
 import numpy as np
 
 from . import trah
+from ._smartscf_start import Opening
 from ._population import array_module, host, real_array
 from .scf_recovery import strict_builds
 
@@ -218,12 +219,15 @@ class _Run:
         xp, point = self.model.xp, self.point
         dot = float(point.g @ step)
         norm = float(xp.linalg.norm(step))
-        if not (np.isfinite(norm) and norm > 0 and dot < 0):
+        rescue = kind == 'camp_king'
+        if not (np.isfinite(norm) and norm > 0 and np.isfinite(dot) and (rescue or dot < 0)):
             self.event('non_descent', kind=kind)
             return None
         local = kind in ('bfgs', 'bdiis', 'ah', 'nr')
-        scale = min(1., radius/norm)
-        if not local:
+        # An AO proposal already obeys the first-order coefficient
+        # bound. Test its physical full-diagonalization endpoint first.
+        scale = 1. if radius is None else min(1., radius/norm)
+        if radius is not None and not local:
             scale = min(scale, .1/float(abs(step).max()))
         for retry in range(retries+1):
             dx = scale*step
@@ -232,8 +236,10 @@ class _Run:
             # At the precision floor the sign of the energy change is
             # unreliable. Gradient reduction is mandatory there and on
             # every local step, including extrapolated BFGS proposals.
-            quiet = abs(change) <= self.floor and -2*scale*dot <= 10*self.floor
-            descent = quiet or change <= 2.e-4*scale*dot
+            quiet = abs(change) <= self.floor and abs(2*scale*dot) <= 10*self.floor
+            # A Camp–King endpoint can improve even with an uphill
+            # initial tangent, but must never be accepted uphill.
+            descent = change < 0 if rescue else quiet or change <= 2.e-4*scale*dot
             accepted = bool(np.isfinite(change) and np.isfinite(trial.norm) and descent
                             and (trial.norm < point.norm or not (quiet or local)))
             row = dict(macro=self.macro, kind=kind, trial=trial.energy, gradient=trial.norm,
@@ -268,9 +274,9 @@ class _Run:
 
 
 def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_start, so_start,
-           radius, active, memory, bdiis, max_searches, max_so_steps, check):
+           radius, active, memory, bdiis, max_searches, max_so_steps, check, ao=None):
     history = _Secants(memory)
-    first, extrapolate = _Pulay(memory), _Pulay(memory)
+    first, extrapolate = ao or _Pulay(memory), _Pulay(memory)
     use_bfgs = method in ('bfgs', 'auto')
     use_so = method in ('ah', 'nr', 'auto')
     so_method = 'nr' if method == 'nr' else 'ah'
@@ -296,7 +302,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
         # AUTO retains the BFGS stage. Its AH escape is conditional on
         # a plateau, unsuccessful BFGS, or a long quasi-Newton tail.
         auto = method == 'auto'
-        if (use_so and (local or so_live or peak <= so_start)
+        if (use_so and (ao is None or run.macro) and (local or so_live or peak <= so_start)
                 and (not auto or so_live or plateau or not use_bfgs or steps >= 5)):
             if not so_live:
                 run.event('launch', kind=so_method, threshold=so_start, peak=peak)
@@ -347,11 +353,20 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
                 extrapolate.move(step)
                 # Keep a first-order safety net for two accepted BFGS
                 # steps. Only its endpoint coordinates need recentering.
-                if steps <= 2:
-                    first.move(step)
-                else:
+                if steps > 2:
                     first.data.clear()
-        if step is None:
+                elif ao is None:
+                    first.move(step)
+        if step is None and ao is not None:
+            step = ao.step(run)
+            if step is None:
+                step = ao.rescue(run, 'no_descent')
+                if step is None:
+                    return run.finish('no_descent')
+                history.pairs.clear()
+                norms.clear()
+                continue
+        elif step is None:
             raw = -p.g / run.model.xp.maximum(p.diagonal(), .05)
             proposal = first.propose(p.g, raw)
             if proposal is not None:
@@ -371,22 +386,34 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
             else:
                 history.pairs.clear()
         if not local and not so_live and plateau and len(norms) >= 14:
-            return run.finish('stagnation')
+            if ao is None:
+                return run.finish('stagnation')
+            if run.macro >= max_macro or run.point.norm <= grad_tol:
+                continue
+            if not ao.restart(run) and ao.rescue(run, 'stagnation') is None:
+                return run.finish('stagnation')
+            use_bfgs = bfgs_live = False
+            history.pairs.clear()
+            norms.clear()
 
 
 def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='diis',
            frozen=None, window=None, conv_tol=None, conv_tol_grad=None, max_macro=100, max_micro=32,
            collect=3.33e-3, bfgs_start=1.e-4, so_start=None, radius=.005, active=8,
            memory=15, bdiis=True, max_searches=3, max_so_steps=3, check=True,
-           fallback=True, callback=None):
+           fallback=True, callback=None, max_first_order=.1, camp_king=True):
     """Optimize a real, integer-occupation determinant in the free rotations.
 
-    `method` chooses `'bfgs'`, `'ah'`, `'nr'` or `'auto'`. The last tries
+    `method` chooses `'diis'`, `'bfgs'`, `'ah'`, `'nr'` or `'auto'`. The last tries
     AH after a slow or failed BFGS tail. `start='local'` applies just the
     requested finalizer to explicit orbitals and returns control on failure.
     `start='diis'` uses a safeguarded projected orbital opening and can
-    continue with TRAH on stagnation or a confirmed saddle. `fallback=False`
-    disables that continuation. Internal stability is checked by default.
+    continue with TRAH on stagnation or a confirmed saddle. `start='ao'`
+    opens with shifted full diagonalization and AO commutator DIIS, using
+    `max_first_order` to bound the predictor and `camp_king` to allow one
+    unshifted rescue. This opening supports RHF, RKS, UHF and UKS. With
+    `method='diis'` there is no local finalizer. `fallback=False` disables
+    the TRAH continuation. Internal stability is checked by default.
 
     `active` caps the number of frontier orbital pairs in the initial
     Hessian block. Zero gives diagonal preconditioning. `frozen` and
@@ -394,20 +421,22 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     Callbacks receive one copy of each trial record, including rejections.
     """
     trah._check(mf)
-    if not isinstance(method, str) or method.lower() not in ('bfgs', 'ah', 'nr', 'auto'):
-        raise ValueError("method must be 'bfgs', 'ah', 'nr' or 'auto'")
+    if not isinstance(method, str) or method.lower() not in ('diis', 'bfgs', 'ah', 'nr', 'auto'):
+        raise ValueError("method must be 'diis', 'bfgs', 'ah', 'nr' or 'auto'")
     method = method.lower()
     local = start == 'local'
-    if start not in ('diis', 'local') or (local and method == 'auto'):
-        raise ValueError("use start='diis', or 'local' with an explicit method")
+    if start not in ('diis', 'ao', 'local') or (local and method in ('auto', 'diis')):
+        raise ValueError("use start='diis', 'ao' or 'local' with an explicit finalizer")
+    if start == 'ao' and mf.istype('ROHF'):
+        raise NotImplementedError("start='ao' requires RHF, RKS, UHF or UKS")
     if (mo_coeff is None) != (mo_occ is None) or (dm0 is not None and mo_coeff is not None):
         raise ValueError('supply mo_coeff and mo_occ together, or dm0')
     if local and mo_coeff is None:
         raise ValueError('a pure local finalizer needs explicit mo_coeff and mo_occ')
     if callback is not None and not callable(callback):
         raise ValueError('callback must be callable')
-    if any(not isinstance(v, (bool, np.bool_)) for v in (check, bdiis, fallback)):
-        raise ValueError('check, bdiis and fallback must be boolean')
+    if any(not isinstance(v, (bool, np.bool_)) for v in (check, bdiis, fallback, camp_king)):
+        raise ValueError('check, bdiis, fallback and camp_king must be boolean')
     for key, x in dict(max_macro=max_macro, max_micro=max_micro, active=active, memory=memory,
                        max_searches=max_searches, max_so_steps=max_so_steps).items():
         lower = 0 if key in ('active', 'max_searches') else 2 if key == 'memory' else 1
@@ -418,7 +447,7 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     if conv_tol is None:
         conv_tol = mf.conv_tol
     for key, x in dict(conv_tol=conv_tol, collect=collect, bfgs_start=bfgs_start,
-                       so_start=so_start, radius=radius).items():
+                       so_start=so_start, radius=radius, max_first_order=max_first_order).items():
         if isinstance(x, bool) or not isinstance(x, Real) or not np.isfinite(x) or x <= 0:
             raise ValueError(f'{key} must be finite and positive')
     if conv_tol_grad is None:
@@ -439,10 +468,12 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
         occ = real_array(xp, mo_occ, 'occupations')
         model = trah._Model(mf, c, occ, frozen, window)
         mf.converged = False
+        ao = Opening(memory, max_first_order, camp_king) if start == 'ao' else None
         result = _solve(_Run(model, callback), method, local, max_macro, max_micro, conv_tol_grad,
                         collect, bfgs_start, so_start, radius, active, memory, bdiis,
-                        max_searches, max_so_steps, check)
+                        max_searches, max_so_steps, check, ao)
     result['method'] = method
+    result['start'] = start
     remaining = max_macro-result['macro']
     if (fallback and not local and remaining > 0
             and result['status'] in ('no_descent', 'stagnation', 'unstable')):
