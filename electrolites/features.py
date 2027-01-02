@@ -531,6 +531,8 @@ register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
+register('caspt2k_transitions', 'caspt2k_transitions',
+         doc='[H04, I03] Transition densities and spin-orbit matrix elements of normalized CASPT2-K states')
 register('caspt2k', 'caspt2k',
          doc='[H04] Koopmans FIC-CASPT2 energies on CPU and GPU, with '
              'regularization, per-class denominators, convergence checks and '
