@@ -53,7 +53,7 @@ def operators(m, site, axis):
     return fc, sd
 
 
-def spin(mf, integrals, frozen, step):
+def spin_slopes(mf, integrals, frozen, step, fa, sa, fb, sb):
     """Mixed slopes for FC, dipolar, and each order of their cross response."""
     def mixed(a, b):
         def slope(ds):
@@ -63,12 +63,15 @@ def spin(mf, integrals, frozen, step):
 
         return (4*slope(.5*step)-slope(step))/3
 
-    fa, sa = operators(mf.mol, 0, SPIN)
-    fb, sb = operators(mf.mol, 1, AXIS)
     ab = mixed(fa, np.einsum('w,wpq->pq', SPIN, sb))
     ba = mixed(np.einsum('w,wpq->pq', AXIS, sa), fb)
     return dict(fc=(SPIN @ AXIS)*mixed(fa, fb), sd=sum(mixed(a, b) for a, b in zip(sa, sb)),
                 fc_sd=ab+ba, ab=ab, ba=ba)
+
+
+def spin(mf, integrals, frozen, step):
+    return spin_slopes(mf, integrals, frozen, step, *operators(mf.mol, 0, SPIN),
+                       *operators(mf.mol, 1, AXIS))
 
 
 def check(model='scs', label='water', frozen=1, *, step=.0007, gpu=False):

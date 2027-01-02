@@ -51,7 +51,9 @@ For the Hessian M of the electronic Coulomb integral with **positive**
 electron number density, the electronic EFG contribution is
 −M + tr(M) I/3 and the contact density is −tr(M)/(4π).
 The other nuclei enter as point charges. The default probe samples
-the point at its own moving nucleus. The response comprises
+the point at its own moving nucleus. Pass `probe` for a
+[Gaussian electronic probe](M3_MP2_GAUSSIAN_MOMENTS.md), including
+in `from_density` and `modes`. The response comprises
 
 * `dM_basis` for both moving AO centers with the probe held fixed,
 * `dM_probe` for motion of the probe with the basis held fixed,
