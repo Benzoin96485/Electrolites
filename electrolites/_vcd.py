@@ -286,14 +286,15 @@ def nuclear_hessian(mf):
     return _compute(mf, True, 1.e-10, 80, 'dobson', True, None, task='hessian')[1]
 
 
-def _pair_virtuals(obj, kind, xp, pcm):
+def _pair_virtuals(obj, kind, xp, pcm, *, align_occupied=False):
     """Align the virtual Fock block with the kernel of a two-electron RKS state.
 
     One real occupied spatial orbital has tau=tau_W. At this boundary
     (e.g., TPSS correlation) the virtual block can change between the
     last SCF build and the density used for response, even at negligible
-    occupied gradients. Keep the occupied state exactly. Work only on
-    the private driver, with the solved reaction potential held fixed.
+    occupied gradients. Keep the occupied orbital exactly. The analytic
+    Raman driver also needs its scalar energy in the reduced functional.
+    Work on a private driver, with the solved reaction potential held fixed.
     """
     if kind != 'MGGA' or obj.mo_occ.ndim != 1 or obj.mol.nelectron != 2:
         return None
@@ -308,6 +309,13 @@ def _pair_virtuals(obj, kind, xp, pcm):
     f = obj.get_fock(dm=obj.make_rdm1())
     if pcm is not None:
         f = f+xp.asarray(pcm[0].with_solvent.v)
+    if align_occupied:
+        occupied = c[:, ~virtual]
+        eo = (occupied.T @ f @ occupied)[0, 0]
+        if not bool(xp.all(xp.isfinite(eo) & (ev > eo))):
+            raise ValueError('positive finite orbital gaps required for orbital response')
+        obj.mo_energy = e = e.copy()
+        e[~virtual] = eo
     fv = v.T @ f @ v
     fv = (fv+fv.T)*.5
     delta = float(abs(fv-xp.diag(ev)).max())

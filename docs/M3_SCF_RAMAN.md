@@ -45,8 +45,8 @@ Semilocal XC, hybrids and range-separated hybrids require third
 derivatives in the density, gradient and optionally kinetic energy
 density. Use the SCF atomic quadrature with moving weights and the
 original Becke partition on CPU. At least two electrons are required.
-Meta-GGAs require at least two occupied orbitals per spin pending
-a consistent third derivative at τ = τ_W. Nonlocal correlation,
+For two-electron meta-GGAs see [the one-orbital
+reduction](#two-electron-meta-ggas). Nonlocal correlation,
 external fields, pressure, point potentials and composite 3c drivers have
 separate requirements. See the [field-gradient route](M3_VIBRATIONS.md)
 for point-solute C-PCM.
@@ -63,6 +63,63 @@ field forces, grid, cavity and auxiliary motion. Only fitted terms include
 auxiliary motion. For a linear dielectric its fixed-density gradient is
 quadratic in P. Exact polarization identities isolate both variations
 without field displacements.
+
+## Two-electron meta-GGAs
+
+For one doubly occupied real orbital, the exact relation
+τ = T = |∇n|²/(8n) applies throughout each electric and geometric
+perturbation. The [multipole derivation](M3_PAIRED_MGGA.md) gives the
+three derivatives of T. The Raman solver needs the spatial derivative
+of the second field response. Its [private integrator](../electrolites/_paired_raman.py)
+uses the chain rule for the full tensors of e(n, ∇n, T) through third
+order. It uses these tensors for both the orbital source and the moving
+force. It also pairs the occupied and virtual energies of that functional
+without changing the caller's orbitals, energies, grid or integrator.
+The [multipole](M3_MULTIPOLE_RESPONSE.md) calculation of β is independent
+and uses first-order orbitals only.
+
+For UKS with one electron per spin, coincident orbitals can produce
+the same kinetic-density boundary. If the two-sided AO potential check
+finds a jump larger than 10⁻⁸ hartree, use an RKS reference for a
+closed-shell state. Broken-symmetry orbitals and physical open shells
+retain the unrestricted equations.
+
+```sh
+python -m benchmarks.pair_mgga_cubic --diagnostic na j jk correlation exchange scan
+python -m benchmarks.pair_mgga_cubic na --field .00018 --h .002
+python -m benchmarks.pair_mgga_cubic na vacuum --h .000125
+python -m benchmarks.pair_mgga_cubic --open h3 nh2
+python -m benchmarks.pair_mgga_cubic --open na3 --h .000025
+```
+
+The diagnostic rebuilds the ordinary first-order polarizability at four
+geometries with a matched virtual Fock. For each of the three analytic
+paths it reports the maximum absolute directional Raman error (bohr²).
+The first two columns deliberately replay unconstrained third derivatives.
+The first combines spin derivatives in a singlet, the second uses
+spin-zero derivatives directly. Both can lose the cancellations required
+on τ = T. The final column uses the reduced functional throughout.
+
+| System | Raw singlet | Raw spin-zero | Reduced |
+| --- | ---: | ---: | ---: |
+| NaH₂⁺ TPSSh C-PCM | 646.67 | 0.04293 | 2.3e−9 |
+| H₃⁺ TPSSh RI-J | 0.00124 | 0.00136 | 2.5e−9 |
+| H₃⁺ TPSSh RI-JK IEF-PCM | 0.01154 | 0.01711 | 4.5e−9 |
+| NaH₂⁺ TPSS correlation | 10.08 | 3.97e−4 | 1.5e−8 |
+| NaH₂⁺ TPSS exchange | 1.6e−10 | 1.6e−10 | 2.3e−10 |
+| NaH₂⁺ r²SCAN | 1.9e−10 | 2.7e−10 | 1.8e−10 |
+
+The second command uses only reconverged dipoles at 12 fields for
+each geometry. The third checks β by a field derivative of α. For
+NaH₂⁺ at a field parameter of 0.000125 au, that directional β error
+is below 6 × 10⁻⁸ au in vacuum and C-PCM. The unrestricted H₃ and NH₂
+TPSSh tests at 0.001 au give errors below 3 × 10⁻⁹ au. For the much
+more polarizable open-shell NaH₂ radical, the directional β scale is
+2712 au. On going from 0.0004 to 0.000025 au, the error from the field
+derivative of α fell from 2.95 to 3.27 × 10⁻⁶ au. The second difference
+of the dipole changed from an error of 119 to 0.0023 au. Check both
+step sensitivity and convergence of the reference when using either
+finite-difference control.
 
 ## Independent controls
 

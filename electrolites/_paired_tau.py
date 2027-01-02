@@ -1,4 +1,4 @@
-"""Boundary check for MP2 on paired two-electron meta-GGA orbitals."""
+"""Boundary check for response on paired two-electron meta-GGA orbitals."""
 import numpy as np
 
 from . import _td_grid
@@ -50,3 +50,12 @@ def check(mf):
     if not np.isfinite(jump) or jump > 1.e-8:
         raise NotImplementedError('paired meta-GGA MP2 response needs a continuous virtual '
                                   f'potential at tau_W (AO jump {jump:.2e} Eh)')
+
+
+def check_uks(mf):
+    """Flag a paired UKS state whose XC partial derivative is not unique."""
+    if mf.mo_occ.ndim == 2 and tuple(mf.mol.nelec) == (1, 1):
+        jump = virtual_jump(mf)
+        if not np.isfinite(jump) or jump > 1.e-8:
+            raise NotImplementedError('use RKS for paired two-electron meta-GGA response '
+                                      f'with a discontinuous potential at tau_W ({jump:.2e} Eh)')

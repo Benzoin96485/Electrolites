@@ -7,8 +7,13 @@ both all-electron and scalar-ECP molecules, conventional, RI-J and
 RI-JK integrals, static β, and the static, real-frequency and
 imaginary-frequency dipole, quadrupole and velocity tensors.
 It leaves the converged SCF object, density, energy and orbital
-coefficients unchanged. Other occupation patterns retain the existing
-response equations. In particular a spin-polarized one-electron
+coefficients unchanged. [Analytic Raman](M3_SCF_RAMAN.md#two-electron-meta-ggas)
+uses the same derivative identities for the mixed nuclear and field
+response. Other occupation patterns retain the existing response
+equations. For coincident UKS orbitals with one electron per spin,
+the multipole and analytic Raman entry points reject a discontinuous
+XC potential at τ = T (maximum two-sided AO jump above 10⁻⁸ hartree).
+Use RKS for such a closed-shell state. A spin-polarized one-electron
 reference is outside this reduction. The [unrestricted ECP
 warning](M3_MULTIPOLE_ECP.md#single-orbital-tpss-diagnostic) remains for
 a Dobson calculation with at most one electron per spin.

@@ -171,6 +171,9 @@ def _prepare(mf, xp, tau, *, odd=True):
     """Select the SCF response and share its grid work across all solves."""
     if not isinstance(tau, str) or tau not in ('canonical', 'dobson'):
         raise ValueError("tau must be 'canonical' or 'dobson'")
+    if mf.mol.nelectron == 2 and getattr(mf.mo_occ, 'ndim', None) == 2:
+        from ._paired_tau import check_uks
+        check_uks(mf)
     dobson = tau == 'dobson'
     paired = mf.mol.nelectron == 2 and getattr(mf.mo_occ, 'ndim', None) == 1
     if not paired and not dobson:

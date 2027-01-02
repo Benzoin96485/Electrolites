@@ -25,8 +25,6 @@ def _reference(mf, tol, max_cycle, block_size):
     bare = eq.bare(obj)
     xp = multipole._reference(bare, tol, max_cycle, allow_ecp=True)
     kind = multipole._cubic_kind(bare, block_size)
-    if kind == 'MGGA' and min(mf.mol.nelec) < 2:
-        raise NotImplementedError('meta-GGA Raman requires two occupied orbitals per spin')
     if kind != 'HF':
         if xp is np and obj.grids.becke_scheme is not gen_grid.original_becke:
             raise NotImplementedError('analytic Raman requires the original Becke partition on CPU')
@@ -39,6 +37,9 @@ def _reference(mf, tol, max_cycle, block_size):
             from . import _magnetic_pcm
             _, state = _magnetic_pcm.prepare(obj)
             _magnetic_pcm.response(obj, state, order=0)
+    if kind == 'MGGA' and mf.mol.nelectron == 2:
+        from . import _paired_raman
+        _paired_raman.prepare(obj, xp)
     eq.canonical(obj, *eq.orbitals(obj))
     return obj, xp
 

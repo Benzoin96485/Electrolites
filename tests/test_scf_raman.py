@@ -96,7 +96,7 @@ def test_guards():
         ram.raman_response(mf)
 
 
-def test_pair_guard():
+def test_pair_raman():
     from benchmarks import two_electron_tpss
-    with pytest.raises(NotImplementedError, match='two occupied'):
-        ram.raman_response(two_electron_tpss.solve('na'))
+    data = ram.raman_response(two_electron_tpss.solve('na'))
+    assert data['translation'] < 1.e-8 and data['beta_symmetry'] < 1.e-8
