@@ -315,21 +315,25 @@ class FICResult(_State):
         return (1. - self.c0) * self.e_corr
 
 
-def _check(mc, thresh, backend, max_cas):
+def _check(mc, thresh, backend, max_cas, *, density_fit=None):
     """Input checks shared with ``fic_nevpt``. Returns numpy or cupy."""
     if mc.ncas > max_cas:
         raise ValueError(f'{mc.ncas} active orbitals, more than max_cas = {max_cas}')
     if backend not in ('cpu', 'gpu') or not thresh > 0:
         raise ValueError("need backend 'cpu' or 'gpu' and a positive thresh")
-    if getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
-        raise ValueError('density-fitted references are not supported')
+    if density_fit is not None:
+        from electrolites._mrpt_ri import check_fit
+        if check_fit(mc, 'casci') is not density_fit:
+            raise ValueError('supply the common density_fit=mc.with_df')
+    elif getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
+        raise ValueError('density-fitted references are not supported without an explicit fit')
     if backend == 'gpu':
         import cupy
         return cupy
     return np
 
 
-def _setup(mc, root, nfrozen, xp):
+def _setup(mc, root, nfrozen, xp, *, density_fit=None):
     """Canonical orbitals, integrals and strings for one CASCI root."""
     from electrolites.caspt2_gpu import spin_project
     ncore, ncas, nelecas = int(mc.ncore), int(mc.ncas), tuple(int(k) for k in mc.nelecas)
@@ -346,10 +350,21 @@ def _setup(mc, root, nfrozen, xp):
     act = mo[:, ncore:ncore + ncas]
     dmc = 2 * mo[:, :ncore] @ mo[:, :ncore].T
     hcore = mc.get_hcore()
-    vj, vk = scf.hf.get_jk(mc.mol, dmc)
+
+    def get_jk(d):
+        if density_fit is None:
+            return scf.hf.get_jk(mc.mol, d)
+        return density_fit.get_jk(d)
+
+    def integrals(c):
+        g = (ao2mo.full(mc.mol, c, compact=False) if density_fit is None
+             else density_fit.ao2mo(c, compact=False))
+        return g.reshape((c.shape[1],)*4)
+
+    vj, vk = get_jk(dmc)
     vc = vj - .5 * vk
     heff = act.T @ (hcore + vc) @ act
-    g = ao2mo.full(mc.mol, act, compact=False).reshape((ncas,) * 4)
+    g = integrals(act)
     e_core = mc.energy_nuc() + np.einsum('ij,ji', hcore + .5 * vc, dmc)
     # the CAS vector must be an eigenstate of the integrals in use
     sp = FullSpace(ncas, nelecas)
@@ -367,9 +382,9 @@ def _setup(mc, root, nfrozen, xp):
     err = np.linalg.norm(hc - e_act * ci)
     if err > 1e-5:
         raise ValueError(f'the CI vector is not an eigenstate of H_act (residual {err:.1e}); '
-                         'converge the CASCI with exact integrals')
+                         'converge the CASCI with the same integrals')
     dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
-    vj, vk = scf.hf.get_jk(mc.mol, act @ dm @ act.T)
+    vj, vk = get_jk(act @ dm @ act.T)
     fock = hcore + vc + vj - .5 * vk
     if nfrozen:
         occupied = mo[:, :ncore + ncas]
@@ -380,11 +395,11 @@ def _setup(mc, root, nfrozen, xp):
         mo[:, part] = mo[:, part] @ u
         energies.append(e)
     frozen = 2 * mo[:, :nfrozen] @ mo[:, :nfrozen].T
-    vj, vk = scf.hf.get_jk(mc.mol, frozen)
+    vj, vk = get_jk(frozen)
     c = mo[:, nfrozen:]
     norb, nc = c.shape[1], ncore - nfrozen
     h1 = c.T @ (hcore + vj - .5 * vk) @ c
-    eri = ao2mo.full(mc.mol, c, compact=False).reshape((norb,) * 4)
+    eri = integrals(c)
     a = slice(nc, nc + ncas)
     u = np.zeros((norb, norb))
     u[a, a] = h1[a, a] - heff

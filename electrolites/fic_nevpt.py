@@ -36,6 +36,7 @@ class NEVPTResult(F._State):
     _projected_ref: float = field(default=None, repr=False)
     _mol: object = field(default=None, repr=False)
     thresh: float = field(default=1e-6, repr=False)
+    _density_fit: object = field(default=None, repr=False)
 
     # make_rdm1 is the expectation value of the normalized wave function
     _factor = 1.
@@ -91,20 +92,23 @@ def _series(v, gap, apply_w, order, renormalize):
 
 
 def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
-              backend='cpu', max_cas=8):
+              backend='cpu', max_cas=8, density_fit=None):
     """FIC-NEVPT energies through ``order`` for one CASCI root.
 
     order 3 is NEVPT3, 4 is NEVPT4(SD) and higher ones are NEVPTX(SD).
     renormalize=True keeps the terms -E_k <Psi_m|Psi_n> of
     Rayleigh-Schroedinger theory, which are not size consistent without
     quadruple excitations. mc, root, nfrozen, thresh and backend are those
-    of ``fic_mrci``. The active space is never changed.
+    of ``fic_mrci``. The active space is never changed. To use one
+    Coulomb fit throughout, pass density_fit=mc.with_df explicitly.
+    See docs/M5_FIC_NEVPT_RI.md for integral and nuclear derivatives.
     """
     if not isinstance(order, Integral) or order < 2:
         raise ValueError('order must be an integer of at least 2')
-    xp = F._check(mc, thresh, backend, max_cas)
+    xp = F._check(mc, thresh, backend, max_cas, density_fit=density_fit)
     log = logger.new_logger(mc)
-    data, mo, (ec, ev), dm0, e0, e_ref, _ = F._setup(mc, root, nfrozen, xp)
+    data, mo, (ec, ev), dm0, e0, e_ref, _ = F._setup(
+        mc, root, nfrozen, xp, density_fit=density_fit)
     space = F._Space(data, thresh, ec, ev)
     e, x, gap = np.zeros(order + 1), xp.zeros(0), np.inf
     if space.size:
@@ -120,4 +124,4 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
         log.warn('FIC-NEVPT: the last terms of the series grow, it may diverge')
     return NEVPTResult(int(order), e_ref, e, bool(renormalize), 1. / (1. + float(x @ x)),
                        space.size, gap, mo, nfrozen, space, x, dm0, e0, mc.mol.copy(),
-                       thresh=float(thresh))
+                       thresh=float(thresh), _density_fit=density_fit)

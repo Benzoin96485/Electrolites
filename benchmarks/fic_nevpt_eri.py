@@ -13,10 +13,20 @@ import numpy as np
 from pyscf import ao2mo, fci
 
 from benchmarks.fic_nevpt_field import (
-    H2O, NH2, _blocks, _coefficients, _point, reference,
+    H2O,
+    NH2,
+    _blocks,
+    _coefficients,
+    _point,
+    reference,
 )
 from benchmarks.fic_nevpt_relax import (
-    _casci, _optimize, _vector, canonical, canonical_core, optimized,
+    _casci,
+    _optimize,
+    _vector,
+    canonical,
+    canonical_core,
+    optimized,
 )
 from electrolites.fic_nevpt import fic_nevpt
 from electrolites.mrpt2_ref import Reference
@@ -57,7 +67,7 @@ def _solve(mc, reference, eri, root):
     return pt, abs(overlap)
 
 
-def _determinants(mc, eri, r, root):
+def _determinant_blocks(mc, eri, r, root):
     """Rebuild frozen shifts, Fock blocks and the metric directly."""
     mo, f = mc.mo_coeff, r.nfrozen
     ci = mc.ci[root] if isinstance(mc.ci, (tuple, list)) else mc.ci
@@ -83,7 +93,11 @@ def _determinants(mc, eri, r, root):
     basis = np.vstack(columns)
     if len(basis) != r.dimension:
         raise ArithmeticError('retained rank changed under two-body field')
-    e0, h, d = _blocks(ref, basis)
+    return _blocks(ref, basis)
+
+
+def _determinants(mc, eri, r, root):
+    e0, h, d = _determinant_blocks(mc, eri, r, root)
     radius = .4
     points = radius * np.exp(2j*np.pi*np.arange(32)/32)
     samples = [_point(h, d, z, r.renormalize)[0] for z in points]

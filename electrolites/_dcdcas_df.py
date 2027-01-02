@@ -1,7 +1,8 @@
-"""Coulomb-density-fitting integral derivatives for DCD-CAS(2).
+"""Coulomb-density-fitting integral derivatives for multireference models.
 
-The CASSCF and DCD stationary and target energies share one ordinary
-PySCF fit. Dense AO/MO transformations are intended for small systems.
+The stationary and target energies share one Coulomb fit. DCD-CAS(2)
+uses one adjoint, and FIC-NEVPT can supply a batch by perturbation order.
+Dense AO/MO transformations are intended for small systems.
 """
 from dataclasses import dataclass
 
@@ -44,7 +45,7 @@ class FittedDerivative:
         aux = self.aux
         psl = mol.aoslice_by_atom()
         asl = aux.aoslice_by_atom()
-        primary, auxiliary, metric = xp.zeros((3, len(atoms), 3))
+        primary, auxiliary, metric = xp.zeros((3, *self.gamma.shape[:-3], len(atoms), 3))
         for k, atom in enumerate(atoms):
             a, b, i, j = psl[atom]
             a0, b0, p, q = asl[atom]
@@ -52,16 +53,16 @@ class FittedDerivative:
             # derivative on a moving basis centre has the opposite sign.
             ip = xp.asarray(df.incore.aux_e2(mol, aux, 'int3c2e_ip1', comp=3,
                                              shls_slice=(a, b, 0, mol.nbas, 0, aux.nbas)))
-            primary[k] = -2*xp.einsum('xijp,pij->x', ip, self.gamma[:, i:j])
+            primary[..., k, :] = -2*xp.einsum('xijp,...pij->...x', ip, self.gamma[..., :, i:j, :])
             del ip
             if p == q:
                 continue
             ip = xp.asarray(df.incore.aux_e2(mol, aux, 'int3c2e_ip2', comp=3,
                                              shls_slice=(0, mol.nbas, 0, mol.nbas, a0, b0)))
-            auxiliary[k] = -xp.einsum('xijp,pij->x', ip, self.gamma[p:q])
+            auxiliary[..., k, :] = -xp.einsum('xijp,...pij->...x', ip, self.gamma[..., p:q, :, :])
             del ip
             ip = xp.asarray(aux.intor('int2c2e_ip1', comp=3, shls_slice=(a0, b0, 0, aux.nbas)))
-            metric[k] = xp.einsum('xpq,pq->x', ip, self.lam[p:q])
+            metric[..., k, :] = xp.einsum('xpq,...pq->...x', ip, self.lam[..., p:q, :])
         return dict(primary=primary, auxiliary=auxiliary, metric=metric)
 
 
@@ -97,16 +98,21 @@ class Fit:
     def derivative(self, two, info):
         from .cas_srdft_grad import _fit_response
 
-        n = len(two)
+        n = self.c.shape[1]
+        if two.ndim not in (4, 5) or two.shape[-4:] != (n,)*4:
+            raise ValueError('expected an ERI derivative or a batch of derivatives')
 
         def pair_map(z):
             # two includes all energy prefactors. _fit_response uses
             # E = 1/2 Tr(B.T V+ B R), so R = 2 * two.
-            return (2*z.reshape(len(z), -1) @ two.reshape(n*n, -1)).reshape(1, len(z), n, n)
+            return (2*z.reshape(len(z), -1) @ two.reshape(-1, n*n, n*n)).reshape(-1, len(z), n, n)
 
         gamma, lam = _fit_response(self.v, self.raw, self.rank, pair_map, self.xp)
-        err = float(abs(.5*(gamma[0]*self.raw).sum() - (two*self.g).sum()))
-        if not err < 1.e-8*(1. + float(abs((two*self.g).sum()))):
+        value = (two*self.g).reshape(-1, n**4).sum(1)
+        err = abs(.5*(gamma*self.raw).sum(axis=(1, 2, 3)) - value)
+        if not bool(self.xp.all(err < 1.e-8*(1. + abs(value)))):
             raise RuntimeError('inconsistent fitted ERI adjoint')
-        info['df_contraction_residual'] = err
-        return FittedDerivative(self.aux, self.c @ gamma[0] @ self.c.T, lam[0])
+        info['df_contraction_residual'] = float(err.max())
+        if two.ndim == 4:
+            gamma, lam = gamma[0], lam[0]
+        return FittedDerivative(self.aux, self.c @ gamma @ self.c.T, lam)
