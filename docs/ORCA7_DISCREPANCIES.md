@@ -5681,3 +5681,10 @@ The ORCA 7.0.0 manual calls COSX26 the same approximation as COSX. In 18 RHF run
 The cause is not documented. For COS-BUPO/J only error sizes can be compared, because the J grids are not published.
 ORCA's error for alkanes grows linearly with the chain, 2.0 mEh for C₂₀H₄₂. The equation printed in the manual does not
 behave so on our grids. The cause is open. See [M6_COSJ.md](M6_COSJ.md).
+
+## Spin-orbit ROCIS on general CSF references
+
+ORCA 7.0.0 shifts its S±1 blocks by 0.045 to 0.111 Eh in the runs tested. In our matrix the same shift changes the L-edge spectrum
+of SiH₂ by 10 % and that of VF⁺ by 84 %. With the shift, most runs with the one-electron operator agree within 1e-8 Eh.
+Differences up to 1.2e-5 Eh remain with the two-electron mean field when closed-to-virtual states are present. S−1 roots with
+open-to-open transfers differ by 0.11 Eh without SOC. Both are open. See [M3_ROCIS_GENERAL_SOC.md](M3_ROCIS_GENERAL_SOC.md).
