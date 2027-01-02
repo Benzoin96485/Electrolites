@@ -616,6 +616,8 @@ register('dcdcas_grad', 'dcdcas_grad',
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[H02, H13, R1] FIC- (= PC-) and SC-NEVPT2 on CPU or GPU '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
+register('qd_nevpt_bloch', 'qd_nevpt_bloch',
+         doc='[H14] Bloch QD-NEVPT2 energies and biorthogonal eigenvectors')
 register('mrpt2_multistate', 'mrpt2_multistate',
          doc='[R4] MS-/XMS-/XDW-/RMS-CASPT2, XMS-CASPT2 with the MS-MR '
              'contraction, and QD-NEVPT2 (SC or FIC on CPU or GPU) '

@@ -310,6 +310,7 @@ drivers = {
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
     'caspt2': 'CASPT2', 'caspt2k': 'CASPT2K',
     'mrpt2_transitions': 'transition',
+    'qd_nevpt_bloch': 'diagonalize',
     'caspt2k_transitions': 'transition',
     'ormas': 'restrict', 'frozen_core': 'separate_core', 'fic_mrci': 'fic_mrci',
     'dmrg_density': 'state_densities', 'dmrg_csf': 'DMRGCSFNEVPT2',
