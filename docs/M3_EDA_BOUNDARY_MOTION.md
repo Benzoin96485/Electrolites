@@ -3,8 +3,10 @@
 The [charge displacement](M3_EDA_DISPLACEMENT.md) search locates every
 resolved crossing of the densities of two SCF fragments along a directed
 bond. This extension differentiates each crossing and the **total SCF**
-deformation on the plane through it. No selection of an active NOCV pair
-or empirical calibration enters this calculation.
+deformation on the plane through it. The returned [Pauli and orbital components](M3_EDA_MOTION.md) follow the
+same plane. Select `channel='alpha'`, `'beta'`, `'spin'` or the default
+`'total'` to resolve the deformation. The point densities defining the
+plane always include both spins.
 
 ```python
 import numpy as np
