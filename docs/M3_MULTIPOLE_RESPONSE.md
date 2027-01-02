@@ -39,8 +39,9 @@ beta = mp.hyperpolarizability(mf, origin=origin)
 ```
 
 Use a converged real RHF/RKS or UHF/UKS reference with integer occupations
-and positive occupied–virtual gaps. The target is all-electron molecular SCF
-in vacuum. Exclusions include ECPs, X2C, embedded and periodic models, nonlocal
+and positive occupied–virtual gaps. Both all-electron and
+[scalar molecular ECP](M3_MULTIPOLE_ECP.md) references in vacuum are supported.
+Exclusions include spin-orbit ECPs, X2C, embedded and periodic models, nonlocal
 correlation response, damped frequencies and nuclear derivatives of the applied
 field. Static beta needs third XC derivatives. The density, gradient and
 kinetic energy density τ are supported, including hybrid and range-separated
@@ -93,7 +94,9 @@ uses only A+B. The static `velocity` block is ORCA's momentum response
 f = 2 for a doubly occupied restricted reference and 1 per unrestricted
 spin or single electron. The default returns this block only at zero.
 Use `velocity=True` to request the complete velocity response at any
-frequency, or `velocity=False` to omit it. The one-electron HF case uses
+frequency, or `velocity=False` to omit it. For a scalar ECP, set
+`ecp_velocity='nonlocal'` to include the nonlocal potential commutator.
+The one-electron HF case uses
 the projected core Hamiltonian for `HF1e`, direct UHF and RI-JK UHF.
 Iterative UHF with fitted J and direct K retains a residual two-electron
 interaction and uses the full SCF response.
