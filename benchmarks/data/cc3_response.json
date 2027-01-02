@@ -1,0 +1,152 @@
+{
+ "note": "CC3 (UHF: U-CC3) vertical excitation energies in eV, frozen core, and length-gauge LR-CC3 oscillator strengths of the QUEST database, https://github.com/pfloos/QUESTDB (CC BY-SA 4.0), doi:10.1021/acs.jctc.8b00406, 10.1021/acs.jctc.0c00227, 10.1021/acs.jctc.0c01228. Geometries in angstrom.",
+ "quest": {
+  "water": {
+   "geometry": "O 0.00000000 0.00000000 -0.06990253; H 0.00000000 0.75753211 0.51843474; H 0.00000000 -0.75753211 0.51843474",
+   "spin": 0,
+   "frozen": 1,
+   "singlets": 3,
+   "triplets": 3,
+   "energy_ev": {
+    "aug-cc-pvdz": {
+     "singlets": [
+      7.511,
+      9.293,
+      9.921
+     ],
+     "triplets": [
+      7.125,
+      9.123,
+      9.47
+     ]
+    },
+    "aug-cc-pvtz": {
+     "singlets": [
+      7.605,
+      9.382,
+      9.966
+     ],
+     "triplets": [
+      7.23,
+      9.218,
+      9.522
+     ]
+    }
+   },
+   "strength": {
+    "aug-cc-pvdz": [
+     0.058,
+     0.0,
+     0.105
+    ],
+    "aug-cc-pvtz": [
+     0.055,
+     0.0,
+     0.1
+    ]
+   }
+  },
+  "nitrogen": {
+   "geometry": "N 0.00000000 0.00000000 0.55038976; N 0.00000000 0.00000000 -0.55038976",
+   "spin": 0,
+   "frozen": 2,
+   "singlets": 5,
+   "triplets": 6,
+   "energy_ev": {
+    "aug-cc-pvdz": {
+     "singlets": [
+      9.442,
+      10.059,
+      10.433
+     ],
+     "triplets": [
+      7.673,
+      8.07,
+      8.965,
+      9.78
+     ]
+    },
+    "aug-cc-pvtz": {
+     "singlets": [
+      9.344,
+      9.885,
+      10.293
+     ],
+     "triplets": [
+      7.681,
+      8.041,
+      8.871,
+      9.684
+     ]
+    }
+   }
+  },
+  "ethylene": {
+   "geometry": "C 0.00000000 0.66690369 0.00000000; C 0.00000000 -0.66690369 0.00000000; H 0.00000000 1.22952147 0.92229027; H 0.00000000 -1.22952147 0.92229027; H 0.00000000 1.22952147 -0.92229027; H 0.00000000 -1.22952147 -0.92229027",
+   "spin": 0,
+   "frozen": 2,
+   "singlets": 3,
+   "triplets": 3,
+   "energy_ev": {
+    "aug-cc-pvdz": {
+     "singlets": [
+      7.286,
+      7.935,
+      7.974
+     ],
+     "triplets": [
+      4.531,
+      7.167,
+      7.935
+     ]
+    },
+    "aug-cc-pvtz": {
+     "singlets": [
+      7.354,
+      7.905,
+      8.025
+     ],
+     "triplets": [
+      4.527,
+      7.243,
+      7.978
+     ]
+    }
+   },
+   "remark": "The archived 3B1g value with aug-cc-pvdz, 7.935, is also the archived CCSDT value. Table of doi:10.1021/acs.jctc.8b00406: CC3 7.93, CCSDT 7.94."
+  },
+  "amidogen": {
+   "geometry": "N 0.00000000 0.00000000 0.07996713; H 0.00000000 0.80209868 -0.55554562; H 0.00000000 -0.80209868 -0.55554562",
+   "spin": 1,
+   "frozen": 1,
+   "states": 5,
+   "energy_ev": {
+    "aug-cc-pvtz": {
+     "states": [
+      2.126,
+      6.493,
+      7.445,
+      7.695,
+      7.916
+     ]
+    }
+   }
+  }
+ },
+ "orca_water_ccpvdz": {
+  "version": "7.0.0",
+  "energy": -76.243277791933,
+  "alpha": [
+   3.148762007,
+   7.054876094,
+   5.288303082
+  ],
+  "ccsd_unrelaxed_alpha": [
+   3.168885218,
+   7.065594999,
+   5.310844021
+  ],
+  "ccsd_energy": -76.240140186359,
+  "remark": "RHF AUTOCI, no frozen core. alpha: CC3, Density Relaxed, SCF tolerances 1e-10 and below, STol, Z_Tol and elprop Tol 1e-10. CCSD: Density Unrelaxed, VeryTightSCF, STol 1e-9."
+ }
+}
