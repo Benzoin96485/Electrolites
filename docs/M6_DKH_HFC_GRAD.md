@@ -122,6 +122,9 @@ batches of up to three displacements. Public result arrays are on host.
 
 Choose the model before SCF with, for example,
 `mf.with_solvent.set(method="IEF-PCM", eps=12., lebedev_order=17)`.
+For transfer to GPU4PySCF apply `density_fit` before `PCM`. The GPU
+backend rejects the reverse order at conversion. Both orders were
+checked for RI-J with IEF-PCM on CPU.
 The [scalar PCM validation](M6_SCALAR_PCM_GRAD.md) rebuilds a private
 reaction field and checks the energy and orbital stationarity.
 Use a differentiable cavity. Frozen charges and GPU low-memory PCM

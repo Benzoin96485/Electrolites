@@ -10,7 +10,7 @@ CASES = {
     'ief': dict(pcm='IEF-PCM', xc='pbe0', surface='SWIG'),
     'ssvpe': dict(pcm='SS(V)PE', xc='camb3lyp', magnetization='point'),
     'cosmo-ri': dict(pcm='COSMO', xc='pbe0', fit=True),
-    'ief-rij': dict(pcm='IEF-PCM', fit=True, only_dfj=True, outer=True),
+    'ief-rij': dict(pcm='IEF-PCM', fit=True, only_dfj=True),
     'ssvpe-rij': dict(pcm='SS(V)PE', fit=True, only_dfj=True, xc='pbe0', surface='SWIG'),
     'ief-cam': dict(pcm='IEF-PCM', xc='camb3lyp', fit=True),
     'fixed': dict(pcm='SS(V)PE', xc='pbe0', moving=False, h=.0005),

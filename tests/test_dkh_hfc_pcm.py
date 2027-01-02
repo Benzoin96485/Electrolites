@@ -55,3 +55,13 @@ def test_stale_surface():
     mf.with_solvent.method = 'SS(V)PE'
     with pytest.raises(ValueError, match='PCM'):
         dkh_hfc.analyze(mf)
+
+
+def test_cpu_outer_fit():
+    # PySCF permits both orders on CPU. GPU4PySCF requires fitting first.
+    options = dict(solvent='gaussian', **CASES['ief-rij'])
+    params = dict(directions=demo.sc.ref.DIRECTION, conv_tol=1.e-11)
+    a = dkh_hfc.gradients(demo.solve(**options), **params)
+    b = dkh_hfc.gradients(demo.solve(outer=True, **options), **params)
+    for key in demo.KEYS:
+        assert_allclose(a['d'+key], b['d'+key], atol=1.e-7, rtol=0.)
