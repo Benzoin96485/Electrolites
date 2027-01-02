@@ -151,3 +151,7 @@ dense, screened, and regional direct comparisons, the open-shell storage
 contract and two-step finite differences with explicit prescreening.
 The canonical-limit RHF water gradient differed from central differences
 by 1.4e-7 and 4.0e-8 Eh/bohr at steps of 0.001 and 0.0005 bohr.
+
+For the standalone closed-shell energy see also
+[analytic field Hessians and static polarizabilities](DLPNO_MP2_SECOND.md),
+including the diagnostics for local stationary points and coupling masks.
