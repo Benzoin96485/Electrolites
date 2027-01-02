@@ -12,7 +12,7 @@ mol = gto.M(atom='O 0 0 0; H 0 .757 .587; H 0 -.757 .6', verbose=0)
 mf = composite(mol, 'PBEh-3c')
 mf.grids.level = 3
 mf.small_rho_cutoff = 0.
-mf.kernel(conv_tol=1.e-12, conv_tol_grad=1.e-9)
+mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
 raw = mf.raman_response()
 print(raw['polarizability'], raw['translation'])
 spectrum = mf.raman(laser_nm=532.)
