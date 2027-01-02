@@ -1,5 +1,9 @@
 # Single-state CASPT2 and FIC/SC-NEVPT2 transitions
 
+For matching inactive, active and virtual spaces, the [direct spin
+tensor contraction](M5_MRPT2_SPIN.md) avoids a full determinant
+expansion and also provides lower orders in the amplitudes.
+
 `a.transition(b, kind=...)` gives one-body matrix elements with `a` as
 the bra. Both states use a full CAS reference plus its first-order
 correction,

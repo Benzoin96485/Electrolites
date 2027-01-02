@@ -1,5 +1,9 @@
 # CASPT2-K transition densities and spin-orbit interaction
 
+For matching inactive, active and virtual spaces, the [direct spin
+tensor contraction](M5_MRPT2_SPIN.md) avoids a full determinant
+expansion and also provides lower orders in the amplitudes.
+
 For two converged [CASPT2-K calculations](M5_CASPT2K.md), `a.transition(b)`
 evaluates matrix elements with `a` as the bra. For each state, let $B_s$
 be the raw double excitations acting on the reference, $W_s$ the

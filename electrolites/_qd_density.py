@@ -60,7 +60,7 @@ class StateDensities:
                 - self.one_body(r, ao_repr=True))
 
 
-def _numerator(data, left, right, *, linear=False):
+def _numerator(data, left, right, *, linear=False, operator=_density_terms):
     """<bra(0)+bra(1)|E_pq|ket(0)+ket(1)> for the correlated orbitals."""
     xp = data.xp
     n = sum(data.dims.values())
@@ -76,7 +76,7 @@ def _numerator(data, left, right, *, linear=False):
         for p, q in product(b, k):
             if linear and p != '0' and q != '0':
                 continue
-            terms = _density_terms(p, q, s, t)
+            terms = operator(p, q, s, t)
             if not terms:
                 continue
             args = []
