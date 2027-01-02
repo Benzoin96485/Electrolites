@@ -41,10 +41,10 @@
   all states (m times as many functions) and only E0_N differs per
   state.
 
-* QD-NEVPT2 (Angeli, Borini, Cestari, Cimiraglia 2004), Van Vleck form,
-  on the strongly contracted perturbers of every state (ORCA's
-  ``PTMethod SC_NEVPT2, QDType QD_VanVleck``) or on the FIC first-order
-  wave functions:
+* QD-NEVPT2 on the strongly contracted perturbers of every state or on
+  the FIC first-order wave functions. The original Bloch Hamiltonian of
+  Angeli et al. (2004, Eq. 18) is diag(E_I) + B. The default arithmetic
+  symmetrization (ORCA's ``QDType QD_VanVleck`` for SC) gives
 
       H_eff = diag(E_I) + (B + B^T) / 2,
       B[I, J] = sum_mu <I|H|mu_J><mu_J|H|J> / (E_J^(0) - E_mu_J).
@@ -872,16 +872,32 @@ class _MSMR(C.CASPT2):
 class QDNEVPT2(_MultiState):
     """QD-NEVPT2, Van Vleck form, on SC (``contraction='sc'``, default;
     ORCA's QD-NEVPT2) or FIC first-order functions. Defaults to GPU.
-    Pass backend='cpu' for small active spaces."""
+    Pass backend='cpu' for small active spaces. After kernel(), heff_bloch
+    is the nonsymmetric Bloch matrix. Use bloch() to obtain both sets of
+    eigenvectors separately from the default Hermitian solution.
+    """
     _single_state = N.FICNEVPT2
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
                  **options):
         _MultiState.__init__(self, mc, states, nfrozen, **options)
         self.contraction = contraction
+        self.heff_bloch = None
+
+    def bloch(self, *, max_condition=1.e8):
+        """Return the non-Hermitian spectrum of Angeli et al. (2004), Eq. 18.
+
+        Preserve complex roots with a warning. An ill-conditioned right
+        eigenbasis raises LinAlgError. See docs/M5_QD_NEVPT_BLOCH.md.
+        """
+        from electrolites.qd_nevpt_bloch import diagonalize
+        if not self.converged or self.heff_bloch is None:
+            raise ValueError('run and converge the QD-NEVPT2 kernel first')
+        return diagonalize(self.heff_bloch, max_condition=max_condition)
 
     def kernel(self):
         self.converged = False
+        self.heff_bloch = None
         log = logger.new_logger(self)
         roots, cis, e_cas = self._references()
         m = len(roots)
@@ -917,4 +933,7 @@ class QDNEVPT2(_MultiState):
                     b[i, j] = transition_dot(pt, cis[i])
         self.b = b
         heff = np.diag(e_cas) + .5 * (b + b.T)
-        return self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)
+        energies = self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)
+        if self.converged:
+            self.heff_bloch = np.diag(e_cas) + b
+        return energies
