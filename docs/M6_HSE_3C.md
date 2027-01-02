@@ -5,8 +5,10 @@ in def2-mSVP with D3(BJ), ATM and gCP. This implementation follows
 [Brandenburg, Caldeweyher and Grimme, PCCP 18, 15519 (2016)](https://doi.org/10.1039/C6CP01697A),
 especially the electronic supplement, pp. S3–S6, Eqs. (1)–(3) and Table S1.
 It covers ground-state molecular energies and analytic nuclear gradients.
-The gas-phase benzene comparison below retains an **unresolved +119 µEh
-electronic energy difference** from Table S2.
+The gas-phase benzene SCF energy remains **119 µEh above Table S2**.
+[Two numerical choices](#numerical-thresholds-and-pw92) together bring
+the difference below 2 µEh in a diagnostic calculation. The original
+choices remain unconfirmed.
 
 ## Usage
 
@@ -215,6 +217,81 @@ the level and exited with status zero without a gCP energy. The same
 command with `pbeh3c` reported 0.0152811376 Eh and normal termination.
 The HSE-3c probes yield no ORCA energy comparison.
 
+### Numerical thresholds and PW92
+
+The [benchmark](../benchmarks/hse_3c_scf.py) starts from a converged
+level 5 density. It rebuilds the Coulomb and short-range exchange
+matrices and integrates the semilocal energy independently. Across
+seven grids the explicit HJS and PBE evaluation agrees with Libxc at
+the same density to $2\times10^{-12}$ Eh. The fixed-density
+electronic difference persists with a different radial quadrature.
+
+The GL rows use Gauss–Legendre nodes mapped by
+$r=R(1+x)/(1-x)$ with PySCF's Bragg–Slater radii and Becke radius
+adjustments. The first two GL rows use the angular shell counts and
+cutoffs of LGRID and XLGRID in the
+[CRYSTAL14 manual, pp. 88–91](https://www.crystal.unito.it/Manuals/crystal14.pdf#page=90).
+The other two retain all angular points. The radial map, radii and
+partitioning here are explicit test choices. Pages S5–S6 of the paper's
+supplement give no such details for the development build.
+
+Two changes can together move the SCF energy close to S2. The first
+raises the lower bound on $\zeta$ in both HJS terms from $10^{-10}$
+to $10^{-6}$. The second uses `PW` in place of `PW_MOD` for the PW92
+local input to the PBE correlation formula. All entries are in µEh.
+The middle two columns are **changes** at fixed density. The last
+column adds both changes to the first numerical column.
+
+| Grid | SCF − S2 | Δ from $\zeta$ | Δ from PW | Trial − S2 |
+|---|---:|---:|---:|---:|
+| Level 3 | +115.897 | −111.395 | −8.547 | −4.045 |
+| Level 4 | +119.475 | −111.097 | −8.547 | −0.169 |
+| Level 5 | +119.469 | −109.697 | −8.547 | +1.225 |
+| GL 75 × ≤434 | +125.230 | −113.288 | −8.547 | +3.395 |
+| GL 75 × ≤974 | +119.518 | −109.232 | −8.547 | +1.739 |
+| GL 75 × 1202 | +119.325 | −110.888 | −8.547 | −0.110 |
+| GL 150 × 1202 | +119.414 | −110.735 | −8.547 | +0.132 |
+
+The `--trial` option also **relaxes the orbitals** using a separate RKS
+instance. At levels 4 and 5 the SCF energies are −231.7435403356 and
+−231.7435389412 Eh, giving differences of −0.184 and +1.211 µEh from
+S2. The trial changes only this benchmark instance's exchange-correlation energies
+and first derivatives. Finite differences check the derivatives with
+respect to $n$ and all three components of $\nabla n$ away from the
+cutoff. At the cutoff the derivative has a jump.
+
+**Why the trial remains diagnostic.** The $10^{-6}$ cutoff affects
+$s<0.12216$, including regions containing about 0.5 of the 42 electrons.
+It raises the full-range exchange enhancement at $s=0$ from
+1.00000016 without a floor to 1.00165120, farther from the uniform
+limit of 1 than Libxc's 1.00001681. On GL 150 × 1202, changing the
+floor to $10^{-7}$ or $10^{-5}$ shifts the SCF by −6.44 or −1398.01 µEh.
+Neither the SI nor the [later CRYSTAL23 description, p. 160](https://www.crystalsolutions.eu/upload/2022-12-14_12-12-53_crystal23.pdf#page=160)
+establishes the development version's cutoff or PW92 constants.
+One absolute energy cannot identify these choices. The production
+method retains Libxc's safeguard and `PW_MOD`.
+
+The benchmark also checks several independent sources of numerical error.
+
+- Dropping densities below $10^{-6}$ a.u. raises the GL 150 × 1202
+  semilocal energy by only 2.63 µEh. This is a different operation
+  from clipping $\zeta$.
+- At level 4 removing the denominator's unit term shifts exchange by
+  −0.125453 Eh. The absolute linear responses to independent half-digit
+  changes in the four printed HJS uniform-gas constants sum to 12.44 µEh.
+- A fresh direct J/K build at PySCF screening tolerances $10^{-5}$,
+  $10^{-6}$, $10^{-7}$ and $10^{-8}$ changes the energy by −103.82,
+  −1.22, +1.15 and −0.0095 µEh relative to $10^{-12}$. A loose
+  tolerance alone can mimic a large part of the shift. The five
+  [CRYSTAL14 `TOLINTEG` criteria](https://www.crystal.unito.it/Manuals/crystal14.pdf#page=115)
+  use different screening tests, so this scan cannot assign a
+  corresponding CRYSTAL error.
+
+A decisive check would require the original gas-phase calculation's
+component energies, basis and integration settings or an independent
+sample of the development build's XC values at small $s$. The S2
+discrepancy remains open.
+
 ## Nuclear gradients and numerical limits
 
 The benchmark reconstructs each displaced molecule and solves the SCF
@@ -266,7 +343,14 @@ python -m pytest -q tests/test_3c_overlap.py tests/test_composite_3c.py tests/te
 python -m benchmarks.hse_3c --benzene 3 4 5 --gradient
 python -m benchmarks.hse_3c --gpu --gradient --benzene 3 4 5 6 7
 python -m benchmarks.hse_3c --exchange 3
+python -m pytest -q tests/test_hse_3c_scf.py
+python -m benchmarks.hse_3c_scf --trial
 ```
+
+The `hse_3c_scf` benchmark uses `--gpu` only for the initial level 5
+SCF. The host always evaluates its independent controls, including
+the optional `--trial` calculations (energy threshold $10^{-10}$ Eh,
+orbital threshold $10^{-6}$). Omit `--trial` for fixed-density probes.
 
 The optional basis control takes a local ORCA 7.0.0 output with H and
 C `PrintBasis` blocks. We used this methane input and

@@ -349,18 +349,23 @@ linked library.
 2. **ECPs of In–Xe in HF-3c.** For the same core size, choose
    `minix_ecp='orca7'` here or `%basis ECP "def2-ECP" end` in ORCA.
    [Both conventions are tested](M6_MINIX_ECP.md).
-3. **DFT grid.** The SCF differences of the fluorides come from ORCA's grid. For
-   CsF with B3LYP-3c, ORCA integrates 17.996 of 18 electrons. Its energy moves
-   from −119.96525 to −119.96532 Eh as the grid is enlarged, towards
-   −119.96537 Eh here, which is stable to 4e-6 Eh for four grids.
+3. **DFT grid.** The [37 ORCA grid controls](M6_COMPOSITE_3C_GRIDS.md)
+   isolate a quadrature issue in the archived calculations. For CsF with
+   B3LYP-3c, changing only the ORCA radial scheme moves the integrated
+   electron count from 17.99593658 to 18.00000351 and reduces the SCF
+   discrepancy from 116.25 to 3.17 µEh. Gauss–Chebyshev radial and
+   unpruned product angular grids reduce the discrepancy below 0.215 µEh
+   across NaF + Mg, KF, AgF and CsF for both DFT methods. The original
+   references and the table above retain their original grid settings.
 
 ## Molecular HSE-3c
 
 `composite(mol, 'HSE-3c')` uses the same def2-mSVP basis, a screened
 exchange functional and the published Table S1 radial parameters. See
 [HSE-3c](M6_HSE_3C.md) for the gradient, the difference from the
-s-dftd3 `hse3c` preset and the unresolved electronic energy difference
-for gas-phase benzene in Table S2.
+s-dftd3 `hse3c` preset and the unresolved gas-phase benzene SCF
+difference from Table S2. A [separate benchmark](M6_HSE_3C.md#numerical-thresholds-and-pw92)
+tests how integration, screening and two XC conventions affect this result.
 
 ## Not tested
 
