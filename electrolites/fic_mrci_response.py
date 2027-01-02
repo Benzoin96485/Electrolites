@@ -29,7 +29,7 @@ def _restore(r, one, pair):
     return dm+dc, orbitals._sym8(gamma)
 
 
-def _derivatives(r, relax, gap_tol, metric_tol, orbital):
+def _derivatives(r, relax, gap_tol, metric_tol, orbital, davidson):
     """Differentiate E0 + (<Psi|H|Psi> - E0 <Psi|Psi>) / (1 + lambda x.x)."""
     data = r._space.data
     xp, n = data.xp, len(r._dm0)
@@ -54,6 +54,15 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
     one = (full-weight*one0)/den
     pair = (orbitals._pair(xp, qfull, qfull, full)-weight*pair0)/den
 
+    davidson_gap = None
+    if davidson:
+        from electrolites._fic_mrci_davidson import weight_derivative
+        dw1, dw2, dwc, davidson_gap = weight_derivative(
+            r, psi, qfull, hp, blocks, links, embed, gap_tol, relax)
+        # E+Q = E_ref + (2-w) E_corr with w equal to the result's c0.
+        one += (1.-r.c0)*(one-one0) + dw1
+        pair += (1.-r.c0)*(pair-pair0) + dw2
+
     gap = z = inverse = None
     if relax:
         inverse, gap = det._resolvent(data, gap_tol)
@@ -64,7 +73,10 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
         grad = 2.*hp[1, embed]
         for block in blocks:
             grad += block.stationary_gradient(residual)
-        z = -(xp.asarray(inverse) @ grad)/den
+        grad /= den
+        if davidson:
+            grad = (2.-r.c0)*grad + dwc
+        z = -(xp.asarray(inverse) @ grad)
         det._check_close(z @ psi[0, embed], 0., 'tangent CASCI multiplier')
         embedded = xp.zeros_like(psi[0])
         embedded[embed] = z
@@ -79,13 +91,19 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
     if not np.isfinite(gamma).all():
         raise ArithmeticError('nonfinite FIC two-electron derivative')
     state = (_restore(r, one0, pair0), inverse) if orbital else None
-    return dm, gamma, gap, margin, z, state
+    return dm, gamma, gap, margin, z, state, davidson_gap
 
 
 class IntegralDerivatives:
-    """Derivatives of e_tot, including frozen orbitals and excluding +Q."""
+    """Total derivatives including frozen orbitals. MRCI +Q is opt-in."""
 
-    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory, mc=None):
+    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory, mc=None,
+                 davidson=False):
+        if not isinstance(davidson, (bool, np.bool_)):
+            raise ValueError('davidson must be a boolean')
+        if davidson and result.method != 'mrci':
+            raise ValueError('the Davidson correction belongs to MRCI')
+        self.davidson = bool(davidson)
         if reference not in ('fixed', 'casci', 'rhf', 'casscf'):
             raise ValueError("reference must be 'fixed', 'casci', 'rhf' or 'casscf'")
         orbital = reference in ('rhf', 'casscf')
@@ -97,7 +115,7 @@ class IntegralDerivatives:
                             ('max_memory', max_memory)):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
-        det._check_size(result, max_memory, pairs=True, nstates=2)
+        det._check_size(result, max_memory, pairs=True, nstates=2, davidson=davidson)
         self.reference = reference
         self._mol = result._mol
         self._mo = result.mo_coeff.copy()
@@ -117,8 +135,8 @@ class IntegralDerivatives:
             det._check_close(fit.g[(slice(result.nfrozen, None),)*4], data.eri, 'stored fitted ERIs')
 
         (self._dm, self._gamma, self.casci_gap, self.metric_margin,
-         self.ci_multiplier, state) = _derivatives(
-            result, reference != 'fixed', gap_tol, metric_tol, orbital)
+         self.ci_multiplier, state, self.davidson_gap) = _derivatives(
+            result, reference != 'fixed', gap_tol, metric_tol, orbital, davidson)
         self.orbital_gap = self._weighted = None
         if orbital:
             (dm0, gamma0), inverse = state

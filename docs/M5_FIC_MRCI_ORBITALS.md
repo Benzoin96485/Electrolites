@@ -4,7 +4,8 @@ The [stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md) support
 two orbital choices. Both include the CASCI vector, the contracting
 states and their metric projector. They differentiate the total
 functional of MRCI, DDCI3, CEPA(0), ACPF or AQCC as returned in `e_tot`.
-The optional MRCI Davidson energy is separate.
+To include the optional MRCI Davidson energy, set
+[davidson=True](M5_FIC_MRCI_DAVIDSON.md) in the property call.
 
 - `r.properties('rhf', mc=mc)` follows a CASCI on canonical closed-shell
   RHF subspaces. Supply the fitted or exact CASCI object used in the

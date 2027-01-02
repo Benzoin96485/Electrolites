@@ -61,7 +61,7 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory, pairs, nstates):
+def _check_size(r, max_memory, pairs, nstates, *, davidson=False):
     """Conservative working array estimate before building string links."""
     data = r._space.data
     n, m, nc = len(r._dm0), nstates, data.dims['c']
@@ -81,6 +81,11 @@ def _check_size(r, max_memory, pairs, nstates):
                 raise ValueError('the auxiliary basis changed after the energy solve')
             p, nao = aux.nao, r.mo_coeff.shape[0]
             words += (14 + 6*(m+1))*p*nao**2 + (10 + 5*(m+1))*p*p
+    if davidson:
+        # Orthonormal FIC vectors, projected Hamiltonian and tangent
+        # solve, plus a batch of eight Hamiltonian actions.
+        k = r.dimension + 1
+        words += k*ndet + 16*k*k + 24*n*n*ndet
     mb = words * 8e-6
     if mb > max_memory:
         raise MemoryError(f'small-system FIC response needs about {mb:.1f} MB for '
@@ -154,6 +159,7 @@ class _Metric:
         self.map = matrix
         self.support = xp.asarray(support)
         self.raw = raw
+        self.transform = transform
         self.basis = transform.T @ raw
         self.coeff = (transform @ x).transpose(2, 0, 1)
         self.retained = xp.asarray(vecs[:, keep])
@@ -188,10 +194,12 @@ class _Metric:
         for k in range(2, len(gradient)):
             gradient[k] += self._gradient(self.coeff[:, 1:k], q[:, k-1:0:-1])
 
-    def stationary_gradient(self, residual):
-        """Derivative of a single FIC functional at stationary amplitudes."""
+    def stationary_gradient(self, residual, coordinates=None):
+        """Derivative with the solved amplitudes or specified FIC coefficients."""
         q = self._orthogonal(residual[None], 2e-6)
-        return self._gradient(self.coeff[:, 1:2], q)
+        coeff = self.coeff[:, 1:2] if coordinates is None else (
+            self.transform @ coordinates).T[:, None, :]
+        return self._gradient(coeff, q)
 
 
 def _blocks(r, links, embed, metric_tol, psi, x):

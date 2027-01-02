@@ -39,6 +39,8 @@ $`c_0^2 = 1/\langle\Psi|\Psi\rangle`$ (`c0` is this weight), as in ORCA. Saitow 
 other forms, among them the renormalized one $`(1-c_0^2)E_c/c_0^2`$, which is larger in
 magnitude. Their "+Q" energies are therefore not comparable with `e_davidson`.
 Sivalingam et al. apply no size-consistency correction.
+For derivatives of `e_tot + e_davidson`, including the changing
+reference weight, use [the optional +Q response](M5_FIC_MRCI_DAVIDSON.md).
 
 The code derives $`\langle\Phi_P|H|\Phi_Q\rangle`$ with the operator algebra of
 `mrpt2_sym`. Active strings hold at most four $`E`$ operators, that is, up to
