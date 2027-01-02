@@ -229,6 +229,9 @@ def _setup(mf, options, order, tol, max_cycle, *, electric_dipole=False):
         if kind not in ('LDA', 'GGA', 'MGGA') or (kind == 'MGGA' and libxc.needs_laplacian(mf.xc)):
             raise NotImplementedError('requires density, gradient and tau only')
         mf._numint.libxc.test_deriv_order(mf.xc, order, raise_error=True)
+    if kind == 'MGGA' and c_os:
+        from ._paired_tau import check
+        check(mf)
     noncanonical = _check_orbitals(mf, xp)
     if noncanonical > 1e-5:
         raise ValueError(f'SCF orbitals not converged or canonical ({noncanonical:.1e} Eh)')

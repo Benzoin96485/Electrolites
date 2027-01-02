@@ -8,6 +8,9 @@ density-fitted MP2 energy with respect to a uniform electric field. Supplying
 on RKS or UKS with both `c_os` and `c_ss`, or on a completed `DoubleHybrid`,
 selects the [adiabatic double-hybrid response](M3_DH_DYNAMIC.md).
 Omitting it retains the static implementation below.
+For a paired two-electron meta-GGA, a [jump in the virtual XC
+potential](DLPNO_UKS_SECOND.md#paired-two-electron-meta-gga-limit)
+precludes differentiating the MP2 energy denominators.
 
 ## Usage
 

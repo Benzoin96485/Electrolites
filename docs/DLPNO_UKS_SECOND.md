@@ -99,3 +99,43 @@ The analytic projections were −7.9077441564 and −7.9179965236
 respectively. Reducing the field eventually increases the numerical
 error on the second grid. A step study on one grid does not measure
 quadrature convergence.
+
+## Paired two-electron meta-GGA limit
+
+A common real occupied orbital in both spin channels satisfies
+$\tau=|\nabla n|^2/(8n)$ wherever the density is positive. Varying
+the virtual orbitals probes the XC potential off this constraint.
+A stationary occupied orbital alone cannot guarantee a differentiable
+virtual Fock block. This block enters MP2 energy denominators.
+
+For a converged H₂/6-31G UKS determinant (coordinates in Å
+`H .1 0 -.1; H .03 .02 .68`, level 0, no density pruning), the maximum
+canonical Fock residual with TPSSh was 2.48e−14 Eh. Yet a field scan
+along (0.3, 0.5, 0.8) with step 0.0003 a.u. disagreed with the
+opposite-spin full-space local MP2 curvature by 245 a.u. The projected
+dipole of this centrosymmetric molecule was spurious by 2.60e−4 a.u.
+
+The response now checks this specific degeneracy in both the local
+and canonical spin models. On the reference grid it samples the
+potential at $\tau_W(1\pm h)$ and $\tau_W(1\pm 2h)$ with $h=10^{-7}$.
+Twice the inner minus the outer value gives each one-sided intercept.
+A nonfinite result or an absolute difference above 1e−8 Eh in the
+AO operator stops the calculation. This diagnostic never substitutes
+the sampled potentials into an energy or a response. Independent
+occupied orbitals of a broken-symmetry state are outside this check.
+
+| XC | Maximum absolute AO difference on H₂ (Eh) |
+|---|---:|
+| TPSS | 0.01315 |
+| TPSSh | 0.01522 |
+| revTPSS | 0.01405 |
+| PBE exchange and TPSS correlation | 0.00566 |
+| TPSS exchange alone | 3.6e−15 |
+| M06-2X | 5.1e−15 |
+| r²SCAN | 1.5e−13 |
+
+`tests/test_mp2_uks_pair.py` checks paired restricted and unrestricted
+references and compares the smooth cases to fresh field solutions.
+The [SCF infrared correction](M3_SCF_IR.md) addresses a different
+question. Its response only requires a consistent SCF kernel. MP2
+additionally needs a smooth virtual potential in its energy.
