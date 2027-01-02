@@ -285,7 +285,7 @@ class _Response:
         mixed = dr + df @ z-z @ df + _jk(dg, d, self.xp)
         y = _dot(self.d0, dr) + _dot(self.relaxed, mixed)
         y += 2*_dot(self.tau, self._d_pair(dg, z))
-        return y + 2*_dot(_bar(te), tx*self.den)
+        return y + 2*_dot(self.weight(te), tx*self.den)
 
     def _nuclear(self, atom, axis, hcore, ip, ds, curvature):
         """Move the atom, then relax the orbitals in a parallel-transport frame."""
@@ -369,7 +369,8 @@ class _Response:
         mixed -= (left @ ds[rows] @ c) @ connection
         return xp.einsum('pq,ypq->y', self.density, mixed)
 
-    def tensors(self, origin, curvature=None, *, gauge='common'):
+    def tensors(self, origin, curvature=None, *, gauge='common', electric_only=False):
+        """Energy dipole and APT with optional normalized-state VCD responses."""
         from pyscf import scf
 
         mol, c, xp = self.mol, self.c, self.xp
@@ -377,30 +378,37 @@ class _Response:
         slices = mol.aoslice_by_atom()[:, 2:]
         charges = mol.atom_charges()
         nuclear = charges[:, None, None]*np.eye(3)
-        positions = mol.atom_coords()-origin
         polar = xp.asarray(nuclear)
-        expectation = polar.copy()
-        axial = xp.asarray(.25*np.cross(positions[:, None], nuclear))
-        velocity = polar.copy()
+        if electric_only:
+            polar_hf = polar.copy()
+        else:
+            positions = mol.atom_coords()-origin
+            expectation = polar.copy()
+            axial = xp.asarray(.25*np.cross(positions[:, None], nuclear))
+            velocity = polar.copy()
         r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
         dip = c.T @ r @ c
         d = self.d0+self.relaxed
         moment = xp.asarray(charges @ mol.atom_coords())-xp.einsum('pq,xpq->x', d, dip)
-        moment_exp = moment + xp.einsum('pq,xpq->x', d-self.density, dip)
-        if gauge == 'london':
-            centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
-            odd, connection = self._london(r, centers)
-        else:
-            with mol.with_common_orig(origin):
-                b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
-            odd = [self.field(op, True) for op in c.T @ b @ c]
+        if not electric_only:
+            moment_exp = moment + xp.einsum('pq,xpq->x', d-self.density, dip)
+            if gauge == 'london':
+                centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
+                odd, connection = self._london(r, centers)
+            else:
+                with mol.with_common_orig(origin):
+                    b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+                odd = [self.field(op, True) for op in c.T @ b @ c]
         ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
         # <p|-grad|q> equals <grad p|q>.
         efield = [self.field(op, False) for op in dip]
-        odd.extend(self.field(op, True) for op in c.T @ (-ds) @ c)
+        if not electric_only:
+            odd.extend(self.field(op, True) for op in c.T @ (-ds) @ c)
         dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, n, n)
         dr = dr.transpose(1, 0, 3, 2)
-        ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
+        ip = None
+        if self.interactions is None:
+            ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
         grad = scf.RHF(mol).nuc_grad_method()
         hd = grad.hcore_generator(mol)
         gradient = xp.asarray(grad.grad_nuc())
@@ -411,21 +419,30 @@ class _Response:
                 gradient[atom, axis] += g
                 left = c[p:q].T @ dr[axis, :, p:q] @ c + u.T @ dip
                 dip1 = left + left.swapaxes(1, 2)
+                for k in range(3):
+                    polar[atom, axis, k] -= self._mixed(dip1[k], dg, df, tx, efield[k])
+                if electric_only:
+                    polar_hf[atom, axis] -= xp.einsum('pq,ypq->y', self.d0, dip1)
+                    del dg
+                    continue
                 expectation[atom, axis] -= self._expectation(tx, dip, dip1)
                 if gauge == 'london':
                     axial[atom, axis] += self._outside(ds[axis], dr[axis], centers,
                                                        connection, slice(p, q))
-                for k in range(3):
-                    polar[atom, axis, k] -= self._mixed(dip1[k], dg, df, tx, efield[k])
                 for k, (y, _, ty) in enumerate(odd):
                     if k < 3:
                         axial[atom, axis, k] += self.overlap(x, tx, y, ty)
                     else:
                         velocity[atom, axis, k-3] += 2*self.overlap(x, tx, y, ty)
                 del dg
-        return dict(apt=host(polar), apt_velocity=host(velocity), aat=host(axial),
-                    apt_expectation=host(expectation), dipole_expectation=host(moment_exp),
-                    gauge=gauge, dipole=host(moment), gradient=host(gradient), e_corr=self.emp2,
-                    norm_squared=float(self.norm2), frozen=self.frozen,
-                    origin=origin.copy(), response_residual=self.residual,
-                    canonical_residual=self.canonical, backend='cpu' if xp is np else 'gpu')
+        data = dict(apt=host(polar), dipole=host(moment), gradient=host(gradient),
+                    e_corr=self.emp2, frozen=self.frozen, origin=origin.copy(),
+                    response_residual=self.residual, canonical_residual=self.canonical,
+                    backend='cpu' if xp is np else 'gpu')
+        if electric_only:
+            data.update(apt_hf=host(polar_hf), apt_corr=host(polar-polar_hf))
+        else:
+            data.update(apt_velocity=host(velocity), aat=host(axial),
+                        apt_expectation=host(expectation), dipole_expectation=host(moment_exp),
+                        gauge=gauge, norm_squared=float(self.norm2))
+        return data
