@@ -18,6 +18,10 @@ For wavelength-dependent Raman tensors at a ground-state minimum, see
 
 ## Raman activities
 
+For a step-free analytic SCF response with static α, β and the Raman tensor
+see [analytic static Raman](M3_SCF_RAMAN.md). The field-gradient method
+below retains its original API and supports additional references.
+
 ```python
 from pyscf import gto, scf, solvent
 from electrolites import vibrations as vib

@@ -136,6 +136,14 @@ def _integrals(mf, dm, first, second, weighted, exchange):
     """Contract exact or fitted J/K derivatives, core, field and Pulay terms."""
     mol = mf.mol
     driver = mf.nuc_grad_method()
+    if len(mol._ecpbas):
+        from pyscf import lib
+        from ._scalar_ecp import ScalarECPGrad
+        if not isinstance(driver, ScalarECPGrad):
+            lib.set_class(driver, (ScalarECPGrad, type(driver)))
+    # In RI-J only the Coulomb derivative has an auxiliary contribution.
+    exact_k = getattr(mf, 'only_dfj', False) and getattr(mf, 'with_df', None) is not None
+    exchange_driver = mf.undo_df().nuc_grad_method() if exact_k else driver
     if hasattr(driver, 'auxbasis_response'):
         driver.auxbasis_response = True
     core = driver.hcore_generator(mol)
@@ -162,7 +170,7 @@ def _integrals(mf, dm, first, second, weighted, exchange):
         for scale, omega in exchange:
             # The response densities can be indefinite. Use the general
             # decomposition for exchange instead of occupied orbitals.
-            contract(driver.get_k(mol, densities, omega=omega or None), -scale*ck)
+            contract(exchange_driver.get_k(mol, densities, omega=omega or None), -scale*ck)
         for atom, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):
             out[i, atom] += np.einsum('xmn,mn->x', core(atom), y.sum(axis=0))
             out[i, atom] += 2.*bra[:, lo:hi].sum(axis=(1, 2))
