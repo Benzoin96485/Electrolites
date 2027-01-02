@@ -194,7 +194,7 @@ register('stability', 'stability',
          doc='[S2] RHF/RKS, UHF/UKS internal + external, ROHF/ROKS internal')
 register('smartscf', 'smartscf',
          doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
-             'with frozen orbitals, subspace constraints and stability checks')
+             'with Lean startup, frozen orbitals, subspace constraints and stability checks')
 register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_magnetism', 'soc_magnetism',
@@ -588,7 +588,7 @@ register('ormas', 'ormas',
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
 register('fic_mrci', 'fic_mrci',
-         doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC for small active spaces')
+         doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC with optional shared RI')
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
@@ -1067,7 +1067,7 @@ register('dh_td', 'dh_td',
 
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
-             'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
+             'vacuum or solvent-polarized orbitals, including scalar ECPs on CPU and GPU')
 register('stda_grad', 'stda_grad',
          doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
              'of the selected pairs, perturbative energy shifts and static solvent')
