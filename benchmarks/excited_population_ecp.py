@@ -154,9 +154,9 @@ def _matrices(mol, source):
     return overlap, pair
 
 
-def extract(root):
+def extract(root, tasks=None):
     rows, arrays = {}, {}
-    for name, deck in inputs():
+    for name, deck in (inputs() if tasks is None else tasks):
         folder = root/name
         out = (folder/'calc.out').read_text()
         core = 60 if name.startswith('hgh2') else 28
@@ -181,7 +181,7 @@ def extract(root):
         source = json.loads((folder/'calc.json').read_text())['Molecule']
         s, pair = _matrices(mol, source)
         arrays[name+'_s'] = s
-        mode = 'CIS/TDA' if name.endswith('-tda') else 'RPA/TD-DFT'
+        mode = 'CIS/TDA' if '-tda' in name else 'RPA/TD-DFT'
         for key, label in (('unrelaxed', 'cis{}ur.singlet.iroot0'), ('relaxed', 'cis{}re.singlet.iroot1')):
             section = out.split(f' {key.upper()} {mode} DENSITY POPULATION ANALYSIS')[1]
             if not all('calc.'+label.format(k) in section for k in ('pr' if mol.spin else 'p')):

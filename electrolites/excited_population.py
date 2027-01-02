@@ -10,7 +10,69 @@ import numpy as np
 
 from ._population import array_module, host, real_array, spin_dm
 
-__all__ = ['densities', 'analyze']
+__all__ = ['solve_window', 'densities', 'analyze']
+
+
+def _scalar_ecp(td):
+    mf = td._scf
+    if not mf.mol.has_ecp():
+        return False
+    from .multipole import _check
+    _check(mf, allow_ecp=True)
+    if getattr(td, 'with_solvent', None) is not None:
+        raise NotImplementedError('ECP populations require a vacuum TD reference')
+    return True
+
+
+def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None,
+                 solver='auto'):
+    """Solve a restricted canonical window for densities and populations.
+
+    Pass a fresh TDA or full X,Y driver. Use zero-based absolute orbital
+    lists, optionally permuted, or four inclusive OrbWin bounds. A boolean
+    pair_mask selects pairs in list order. Ground orbitals remain complete.
+    All-electron references support vacuum and LR-C-PCM. Scalar ECPs
+    require vacuum and are available only for fixed-geometry properties.
+    """
+    from . import td_window_grad
+    return td_window_grad._solve_window(td, occupied, virtual, pair_mask, orbwin, solver,
+                                        scalar_ecp=_scalar_ecp(td))
+
+
+def _window(td, state, relaxed, scalar_ecp):
+    """Expand a projected root and retain the actual selection for its adjoint."""
+    from ._doubles_window import _SelectedResponse
+    from ._frozen_td import _WindowResponse
+
+    projected = isinstance(td, (_SelectedResponse, _WindowResponse))
+    if getattr(td._scf.mo_occ, 'ndim', None) != 1:
+        if projected:
+            raise NotImplementedError('projected population analysis requires a restricted driver')
+        return td, None, None
+    frozen = getattr(td, 'frozen', None)
+    # Native fixed-orbital analysis keeps accepting the explicit mask
+    # even without a canonical reference or a full-response driver.
+    if not projected and (not relaxed or frozen is None or
+                          (isinstance(frozen, Integral) and frozen == 0)):
+        return td, None, None
+    from . import td_window_grad
+    full, active, w, mask = td_window_grad._lift(td, state, scalar_ecp=scalar_ecp)
+    info = dict(occupied=w.occupied, virtual=w.virtual, pair_mask=mask,
+                pair_count=int(active.sum()))
+    return full, active, info
+
+
+def _window_response(td, state, active, info, scalar_ecp):
+    """Differentiate the parent energy at fixed pair membership."""
+    from . import _td_reference, _td_response, td_window_grad
+
+    bare, amps, solvent, _ = _td_reference.prepare(
+        td, state, 512, 1.e-6, tda_only=False, fixed=True, scalar_ecp=scalar_ecp)
+    info['canonical_residual'] = td_window_grad._canonical(bare._scf, solvent, 1.e-6)
+    rotations = td_window_grad._Rotations(active, 1.e-7)
+    r = _td_response.quadratic(bare, amps, block_size=512, solvent=solvent, window=rotations)
+    info.update(rotations.info)
+    return r, solvent
 
 
 def _root(td, state):
@@ -47,25 +109,25 @@ def densities(td, state=1, *, relaxed=False):
     the selected TD dielectric without evaluating any nuclear derivatives.
     Vacuum scalar ECPs act on the explicit electrons. No nuclear ECP
     derivatives, core restoration or spin-orbit terms are included.
+    For restricted projected roots, 'window' describes the selected
+    pairs. Relaxation also differentiates the canonical selection.
     """
     if not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
+    scalar_ecp = _scalar_ecp(td)
+    td, active, info = _window(td, state, relaxed, scalar_ecp)
     mf = td._scf
-    scalar_ecp = mf.mol.has_ecp()
-    if scalar_ecp:
-        from .multipole import _check
-
-        _check(mf, allow_ecp=True)
-        if getattr(td, 'with_solvent', None) is not None:
-            raise NotImplementedError('ECP populations require a vacuum TD reference')
-    fixed = _fixed(td, state)
-    result, c, occ, keep, amplitudes, tda = fixed
+    result, c, occ, keep, amplitudes, tda = _fixed(td, state)
+    if info is not None:
+        result['window'] = info
     xp = array_module(c)
     restricted = len(c) == 1
     if relaxed:
         solvent = None
         if restricted:
-            if getattr(mf, 'with_solvent', None) is not None:
+            if active is not None:
+                r, solvent = _window_response(td, state, active, info, scalar_ecp)
+            elif getattr(mf, 'with_solvent', None) is not None:
                 from . import _td_reference
                 _, r, solvent, _ = _td_reference.solvated_response(td, state)
             else:
@@ -234,6 +296,8 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
         stack = xp.concatenate((stack, data['orbital_response']))
     out = dict(state=data['state'], backend=data['backend'], weight=data['weight'],
                density='relaxed' if relaxed else 'unrelaxed')
+    if 'window' in data:
+        out['window'] = data['window']
     if relaxed:
         out.update(root_residual=data['root_residual'], orbital_residual=data['orbital_residual'])
         if 'cpcm' in data:

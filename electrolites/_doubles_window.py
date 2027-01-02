@@ -323,7 +323,7 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, solver='aut
     return _solve_window(td, occupied, virtual, pair_mask, solver)
 
 
-def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False):
+def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False, scalar_ecp=False):
     """Share the projected parent action with the restricted gradient driver."""
     mf = td._scf
     frozen = getattr(td, 'frozen', None)
@@ -339,7 +339,7 @@ def _solve_window(td, occupied, virtual, pair_mask, solver, *, solvent=False):
         _, _, tda = _utd.reference(td)
         occupied, virtual = _spins(occupied, 'occupied'), _spins(virtual, 'virtual')
     else:
-        _reference(mf, solvent=solvent)
+        _reference(mf, solvent=solvent, scalar_ecp=scalar_ecp)
         if array_module(mf.mo_coeff) is np:
             from pyscf.tdscf import rhf, rks
         else:

@@ -62,13 +62,16 @@ def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfield
 
 
 def prepare(td, state, block_size, root_tol, max_memory=None, *,
-            second=False, tda_only=True, max_cycle=80, nfields=0, fixed=False):
+            second=False, tda_only=True, max_cycle=80, nfields=0, fixed=False,
+            scalar_ecp=False):
     """Validate a restricted derivative calculation and separate the solvent.
 
     Both spin sectors support full response for gradients and relaxed
     properties. Second derivatives can explicitly request full response.
     """
     mf = td._scf
+    if scalar_ecp and (not fixed or second or getattr(mf, 'with_solvent', None) is not None):
+        raise NotImplementedError('scalar ECPs require a first-order vacuum property at fixed geometry')
     if max_memory is None:
         max_memory = mf.max_memory
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
@@ -87,7 +90,7 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     if xp is not np:
         from . import _tda_gpu
         _tda_gpu.check_reference(td, tda_only=tda_only)
-    amps = _td_response._amplitudes(td, state)
+    amps = _td_response._amplitudes(td, state, scalar_ecp=scalar_ecp)
     _, occ, _, plus, _, tda = amps
     if not tda and tda_only:
         raise NotImplementedError('requires a Tamm-Dancoff root')

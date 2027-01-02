@@ -66,6 +66,8 @@ The driver rejects unconverged or inconsistent eigenvectors.
   fixed-orbital meaning `attachment - detachment`. The relaxation adds
   equal alpha and beta `orbital_response` blocks with zero metric trace.
   The default `relaxed=False` and the transition density are unchanged.
+  For frozen and projected roots, use the [window populations](M3_EXCITED_POPULATION_WINDOW.md)
+  and [window gradient](M3_TD_WINDOW_GRAD.md) interfaces.
 
 ## Which dielectric responds?
 

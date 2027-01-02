@@ -28,8 +28,13 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
     further restrict this rectangle. The SCF density is unchanged.
     Use full X,Y drivers for TD, including for pure KS functionals.
     """
+    return _solve_window(td, occupied, virtual, pair_mask, orbwin, solver)
+
+
+def _solve_window(td, occupied, virtual, pair_mask, orbwin, solver, *, scalar_ecp=False):
+    """Share the parent projection with fixed-geometry population analyses."""
     mf = td._scf
-    _, occ, no = _reference(mf, solvent=True)
+    _, occ, no = _reference(mf, solvent=not scalar_ecp, scalar_ecp=scalar_ecp)
     solvated = getattr(mf, 'with_solvent', None) is not None
     if solvated:
         from . import _tda_cpcm
@@ -46,7 +51,7 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
         i, j, a, b = _window(orbwin, no, len(occ))
         occupied, virtual = range(i, j+1), range(a, b+1)
     result = _doubles_window._solve_window(td, occupied, virtual, pair_mask,
-                                            solver, solvent=solvated)
+                                            solver, solvent=solvated, scalar_ecp=scalar_ecp)
     if hasattr(td, '_field_id'):
         result._window_field = td._field_id()
     return result
@@ -81,10 +86,10 @@ def _selection(td, occ, no):
     return driver, window, None
 
 
-def _lift(td, state):
+def _lift(td, state, *, scalar_ecp=False):
     """Expand the selected root to full X,Y on a private driver."""
     mf = td._scf
-    _, occ, no = _reference(mf, solvent=True)
+    _, occ, no = _reference(mf, solvent=not scalar_ecp, scalar_ecp=scalar_ecp)
     _td_response._energy(td, state)
     driver, w, mask = _selection(td, occ, no)
     if driver._scf is not mf or driver.mol is not mf.mol:
