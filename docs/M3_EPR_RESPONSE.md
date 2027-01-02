@@ -146,11 +146,14 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
 
 - Converged molecular UHF and UKS with LDA, GGA, global and range-separated hybrids. Real orbitals.
 - London g uses the same functionals on CPU and GPU, including range-separated
-  exchange, with conventional, RI-J and RI-JK references. No VV10 or implicit solvent.
+  exchange, with conventional, RI-J and RI-JK references. VV10 is excluded.
 - The g and hyperfine responses also support [meta-GGAs](#meta-gga-current)
   with density, gradient and kinetic-energy density. This extension excludes
-  implicit solvent, nonlocal correlation, Laplacian dependence and negative range separation.
+  nonlocal correlation, Laplacian dependence and negative range separation.
   Zero-field splitting retains the LDA, GGA and hybrid limit.
+- For [equilibrium PCM](#solution-orbitals-and-london-phases) the g,
+  hyperfine SOC and hyperfine gauge responses require an all-electron
+  determinant. This extension excludes spin-flip response.
 - Refused: ROHF/ROKS, X2C and external fields for g, ECPs for g and for the hyperfine
   coupling of the ECP nucleus. SOMF needs a spin–orbit ECP elsewhere.
 - PySCF returns `HF1e` for one-electron UHF. The core Fock enters both
@@ -159,6 +162,62 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
 - This module omits picture-change effects and property gradients.
   For correlated g see [RI-MP2 and double hybrids](M3_MP2_MAGNETIC.md)
   and [coupled-cluster response](../electrolites/cc_magnetic.py).
+
+## Solution orbitals and London phases
+
+Converge a UHF or UKS reference with the solvent attached, as in the
+[magnetic PCM example](M3_MAGNETIC_DIELECTRICS.md). On these orbitals:
+
+```python
+from electrolites import epr_response as epr
+g = epr.g_tensor(mf, origin="giao")
+soc = epr.hyperfine_soc(mf, atoms=[0])
+gauge = epr.hyperfine_gauge(mf, atoms=[0])
+```
+
+Gaussian sampling supports unfrozen C-PCM, COSMO, IEF-PCM and SS(V)PE
+with direct, RI-J and RI-JK integrals. A point-solute C-PCM calculation
+requires direct SCF. Use a SWIG or ISWIG cavity on the calculation
+backend. The continuum contributes a **scalar electrostatic potential**
+to the SCF. Spin-orbit and gauge operators use the solute charges and
+densities. The model has no magnetic currents or SOC on the cavity.
+
+The magnetic density is imaginary and antisymmetric, so its scalar
+surface potential is zero. Under a uniform field in a London basis
+the fixed-density Fock derivative includes
+$\sum_p q_{s,p} V_p^B$ for the stationary charges $q_s$ and the
+phase derivatives of the surface potential matrices $V_p$. This
+term vanishes for a common origin or a local magnetic operator in a
+fixed basis. The ground-state orbital energies and the Fock matrix
+used for the stationarity check retain the PCM contribution in every
+case. For meta-GGAs the induced current still enters all magnetic
+response equations.
+
+```sh
+python -m benchmarks.epr_pcm --step .001
+python -m benchmarks.epr_pcm --step .0005
+python -m pytest -q tests/test_epr_pcm{,_gpu}.py
+```
+
+The [finite-field check](../benchmarks/epr_pcm.py) recomputes the
+reaction field at each iteration of a complex UHF calculation with
+Cartesian London expansions. Thirteen NH₂/STO-3G cases at $\epsilon=5$
+combine four Gaussian models with three SCF interactions and include
+one direct point-solute control. At field increments of 0.001 and 0.0005
+a.u., the largest discrepancies are 1.64e−14 a.u. for the fixed-density
+Fock derivative, 2.76e−9 for the density derivative and 2.79e−6 ppm
+for the sum of the one- and two-electron SOC terms. Retaining solution
+orbitals but removing the PCM phase from the source increases the SOC
+error to 2.83–3.17 ppm.
+
+Five [UKS controls](../tests/test_epr_pcm.py) cover TPSS, CAM-B3LYP,
+PBE0, TPSSh and r²SCAN on a (20, 50) grid. Complex SCF with a uniform
+field or a local perturbation checks the SOC terms at London and common
+origins, the orbital hyperfine tensor and the induced exchange part
+of the two-electron gauge correction. The largest differences in the
+projected components are 8.56e−5 ppm and 3.35e−9 MHz. The tests also
+check translation, the vacuum limit at unit dielectric and preservation
+of the stored equilibrium charges.
 
 ## Meta-GGA current
 

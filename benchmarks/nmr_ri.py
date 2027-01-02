@@ -41,8 +41,10 @@ def _reaction(mf, aug, cavity):
     xyz = pcm.surface['grid_coords']
     r = np.linalg.norm(xyz[:, None]-mf.mol.atom_coords(), axis=-1)
     xi = pcm.surface['charge_exp']
-    vn = (erf(xi[:, None]*r)/r) @ mf.mol.atom_charges()
-    surface = gto.fakemol_for_charges(xyz, expnt=xi**2)
+    point = cavity == 'point'
+    vn = ((1. if point else erf(xi[:, None]*r))/r) @ mf.mol.atom_charges()
+    surface = (gto.fakemol_for_charges(xyz) if point else
+               gto.fakemol_for_charges(xyz, expnt=xi**2))
     surface.cart = aug.cart
     eri = df.incore.aux_e2(aug, surface)
     matrix = np.linalg.solve(pcm._intermediates['K'], pcm._intermediates['R'])
@@ -61,7 +63,7 @@ def _reaction(mf, aug, cavity):
     return shifted
 
 
-def _density(m, dm, hc, metric, gj, gk, reaction):
+def _density(m, dm, hc, metric, gj, gk, reaction, *, tol=2.e-12):
     """Complex UHF iteration with a self-consistent reaction field."""
     diis = lib.diis.DIIS()
     d = dm.copy()
@@ -72,7 +74,7 @@ def _density(m, dm, hc, metric, gj, gk, reaction):
         err = f @ d @ metric
         err -= err.conj().transpose(0, 2, 1)
         norm = abs(err).max()
-        if norm < 2.e-12:
+        if norm < tol:
             return d
         if norm > 1.e-8:
             f = diis.update(f, err)
@@ -81,7 +83,7 @@ def _density(m, dm, hc, metric, gj, gk, reaction):
     raise RuntimeError(f'unconverged complex SCF, {norm:.1e}')
 
 
-def _solve_field(mf, cavity, *, curvature=False):
+def _solve_field(mf, cavity, *, curvature=False, spin_response=False):
     """Polynomial London orbitals on ordinary Cartesian shells in all AO integrals."""
     m = mf.mol
     aug = _basis(m)
@@ -111,7 +113,13 @@ def _solve_field(mf, cavity, *, curvature=False):
         hc = c.conj().T @ (h+np.einsum('x,xij->ij', field, z)) @ c
         metric = c.conj().T @ s @ c
         if not curvature:
-            return _density(m, dm, hc, metric, gj, gk, reaction).sum(0)
+            relaxed = _density(m, dm, hc, metric, gj, gk, reaction,
+                               tol=5.e-14 if spin_response else 2.e-12)
+            if spin_response:
+                total = dm.sum(0)
+                f = hc+np.einsum('pqrs,sr->pq', gj, total)+reaction(total)
+                return f-np.einsum('pqrs,tqr->tps', gk, dm), relaxed
+            return relaxed.sum(0)
 
         b = .125*((field @ field)*np.einsum('iipq->pq', rr)
                   -np.einsum('i,j,ijpq->pq', field, field, rr))

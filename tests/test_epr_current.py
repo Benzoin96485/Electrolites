@@ -22,10 +22,11 @@ def reference(only, xc, atom=NH2):
     return solve(only, xc, atom=atom)
 
 
-def finite(mf, *, step=.0005, atom=0):
+def finite(mf, *, step=.0005, atom=0, solver=None):
     """Reoptimize complex orbitals including the full spin current on a grid."""
     m = mf.mol
-    solver = FittedEnergy(mf) if getattr(mf, 'with_df', None) is not None else Perturbed(mf)
+    if solver is None:
+        solver = FittedEnergy(mf) if getattr(mf, 'with_df', None) is not None else Perturbed(mf)
     dm, dms = epr._densities(mf)
     soc = 1j*epr._spin_orbit(mf, dm, dms, 'exact')
     exchange = somf._somf_jk(m, np.ascontiguousarray(dms), device='cpu', with_j=False)[1]
@@ -57,9 +58,8 @@ def finite(mf, *, step=.0005, atom=0):
             local(.5*np.stack([project(s) for s in soc])), local(project(gauge)))
 
 
-def check(only, xc):
-    mf = reference(only, xc)
-    london, common, orbital, gauge = finite(mf)
+def check_response(mf, solver=None):
+    london, common, orbital, gauge = finite(mf, solver=solver)
     opts = dict(conv_tol=1.e-11, max_cycle=80)
     a = epr.hyperfine_soc(mf, [0], **opts)
     b = epr.hyperfine_gauge(mf, [0], gauge_2e=True, grid=GRID, **opts)
@@ -83,7 +83,7 @@ def check(only, xc):
 
 @pytest.mark.parametrize('only,xc', CASES)
 def test_complex_fields(only, xc):
-    r = check(only, xc)
+    r = check_response(reference(only, xc))
     assert r['london'] < 2.e-4
     assert r['common'] < 2.e-4
     assert r['orbital'] < 1.e-5
@@ -115,10 +115,11 @@ def test_scope(monkeypatch):
     from pyscf.dft import libxc
 
     mf = reference(None, 'tpss')
-    for attr, value in [('do_nlc', lambda: True), ('with_solvent', object())]:
+    for attr, value, message in [('do_nlc', lambda: True, 'meta-GGA'),
+                                 ('with_solvent', object(), 'PCM')]:
         with monkeypatch.context() as p:
             p.setattr(mf, attr, value, raising=False)
-            with pytest.raises(NotImplementedError, match='meta-GGA'):
+            with pytest.raises(NotImplementedError, match=message):
                 epr.g_tensor(mf)
     monkeypatch.setattr(libxc, 'needs_laplacian', lambda xc: True)
     with pytest.raises(NotImplementedError, match='meta-GGA'):
