@@ -1,0 +1,77 @@
+{
+  "rbh-london": {
+    "input": "! RI-MP2 NoRI def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n*xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n%eprnmr\n Ori GIAO\n Magnetizability true\n Tol 1e-10\nend\n",
+    "status": 0,
+    "normal": true,
+    "printed": true,
+    "energy": -24.397196732337,
+    "method": "SCF",
+    "tensor": [
+      [
+        -6.166504565132307,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        -6.1665045651322785,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        -6.542590239023806
+      ]
+    ]
+  },
+  "hi-london": {
+    "input": "! RI-MP2 NoRI def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n*xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n%eprnmr\n Ori GIAO\n Magnetizability true\n Tol 1e-10\nend\n",
+    "status": 0,
+    "normal": true,
+    "printed": true,
+    "energy": -297.37489824343,
+    "method": "SCF",
+    "tensor": [
+      [
+        -10.280082459255903,
+        0.0017516252817293709,
+        -0.03132318162123025
+      ],
+      [
+        0.0017516252817293709,
+        -10.279336669215008,
+        0.025356861278166318
+      ],
+      [
+        -0.03132318162123025,
+        0.025356861278166318,
+        -10.731359031335321
+      ]
+    ]
+  },
+  "teh2-london": {
+    "input": "! RI-MP2 NoRI def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%method Z_Tol 1e-11 end\n%mp2 Density relaxed end\n*xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n%eprnmr\n Ori GIAO\n Magnetizability true\n Tol 1e-10\nend\n",
+    "status": 0,
+    "normal": true,
+    "printed": true,
+    "energy": -268.279211119471,
+    "method": "SCF",
+    "tensor": [
+      [
+        -9.939981595804845,
+        -0.01766563279909243,
+        -0.07286212035503181
+      ],
+      [
+        -0.01766563279909243,
+        -11.310878787967267,
+        0.12320579380626764
+      ],
+      [
+        -0.07286212035503181,
+        0.12320579380626764,
+        -10.379304218972392
+      ]
+    ]
+  }
+}

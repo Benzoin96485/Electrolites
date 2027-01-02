@@ -5,7 +5,9 @@
 of the origin. The origin sets the partition into diamagnetic and
 paramagnetic parts. These use the same relaxed density and convention
 as the common gauge. The method keeps the same frozen-core, spin
-scaling, SCF fit and correlation fit options.
+scaling, SCF fit and correlation fit options. For
+[scalar ECPs](M3_MP2_ECP_MAGNETIZABILITY.md) also select the path of
+the nonlocal magnetic coupling.
 
 ```python
 from benchmarks.mp2_ri_vcd import system, ri

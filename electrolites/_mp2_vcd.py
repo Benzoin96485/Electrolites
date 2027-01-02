@@ -83,10 +83,14 @@ class _Response:
     """An in-core MP2 reference in the canonical MO basis."""
 
     def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None,
-                 c_os=1., c_ss=1.):
+                 c_os=1., c_ss=1., ecp_path=None):
         from .multipole import _reference
 
-        xp = _reference(mf, 1.e-11, 1)
+        if ecp_path is not None:
+            from ._magnetic_ecp import check
+            check(mf.mol, ecp_path)
+        self.ecp_path = ecp_path
+        xp = _reference(mf, 1.e-11, 1, allow_ecp=ecp_path is not None)
         if (hasattr(mf, 'field_components')
                 or (interactions is None and getattr(mf, 'with_df', None) is not None)):
             raise NotImplementedError('specify an unperturbed reference and an explicit MP2 fit '
@@ -324,11 +328,16 @@ class _Response:
         grad = .5*_dot(self.d0, dh+df) + 2*_dot(self.tau, pair)+_dot(self.p, df)
         return z-b, z, dg, df, tx, grad
 
-    def london_integrals(self):
+    def london_integrals(self, ecp1=None):
         """Explicit odd MO integral derivatives divided by i."""
         mol, xp, c = self.mol, self.xp, self.c
         h = -.5*mol.intor('int1e_giao_irjxp', 3)
         h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
+        if self.ecp_path is not None:
+            if ecp1 is None:
+                from ._magnetic_ecp import derivatives
+                ecp1, _ = derivatives(mol, None, self.ecp_path)
+            h += ecp1
 
         def conventional():
             for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
