@@ -1,6 +1,7 @@
 """Matrix-free SCF response to molecular electric and momentum perturbations."""
 import numpy as np
 
+from ._hf1e import core_only
 from ._population import host
 
 
@@ -33,6 +34,17 @@ def _solve(aop, b, xp, tol, max_cycle):
 
 def _one_electron(mf):
     return mf.mol.nelectron == 1 and not hasattr(mf, 'xc')
+
+
+def _bare_hf_response(mf):
+    """Check that the vacuum one-electron response reduces to the core.
+
+    HF1e diagonalizes the core even with a DF wrapper. For iterative UHF,
+    J and K cancel on an occupied orbital only if both use the same ERIs.
+    RI-J with direct K leaves a density-dependent residual.
+    """
+    return (_one_electron(mf) and getattr(mf, 'with_solvent', None) is None
+            and (not getattr(mf, 'only_dfj', False) or core_only(mf)))
 
 
 def _orbitals(mf, xp, *, one_electron=False):
@@ -86,7 +98,7 @@ def _channels(mf, h, spaces, xp, tol, max_cycle, freq=0., odd=False, *,
     dynamic = w != 0
     if odd and dynamic:
         raise ValueError('the odd source is only used in the static first solve')
-    kernel = xp.zeros_like if _one_electron(mf) else mf.gen_response(
+    kernel = xp.zeros_like if _bare_hf_response(mf) else mf.gen_response(
         hermi=0 if dynamic or odd else 1)
 
     def resp(dms):
@@ -167,7 +179,7 @@ def _channels(mf, h, spaces, xp, tol, max_cycle, freq=0., odd=False, *,
 
 def static_response(mf, int_r, xp, tol, max_cycle):
     """First-order orbitals and densities for atomic response and the 2n+1 rule."""
-    spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
+    spaces = _orbitals(mf, xp, one_electron=_bare_hf_response(mf))
     data = _channels(mf, _project(int_r, spaces, xp), spaces, xp, tol, max_cycle,
                      orbitals=True)
     data['int_r'] = int_r
@@ -176,7 +188,7 @@ def static_response(mf, int_r, xp, tol, max_cycle):
 
 def density_response(mf, operators, xp, tol, max_cycle, freq=0.):
     """Even spin-summed AO density response to time-even operators."""
-    spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
+    spaces = _orbitals(mf, xp, one_electron=_bare_hf_response(mf))
     return _channels(mf, _project(operators, spaces, xp), spaces, xp, tol, max_cycle,
                      freq, density=True)
 
@@ -189,7 +201,7 @@ def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None, *, cu
     t.T @ x. Neither formula needs division by z nor subtraction of two
     near-equal tensors. _channels solves with a negative source.
     """
-    spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
+    spaces = _orbitals(mf, xp, one_electron=_bare_hf_response(mf))
     p = _project(momentum, spaces, xp)
     minus_t, _, r0 = _channels(mf, p, spaces, xp, tol, max_cycle, odd=True, current=current)
     weight = 2*spaces[-1]
@@ -209,7 +221,7 @@ def susceptibility(mf, operators, xp, tol, max_cycle, freq=0., velocity=False, *
     if velocity and freq:
         values = velocity_response(mf, operators, xp, tol, max_cycle, freq, current=current)
         return values['velocity'], values['velocity_residual']
-    spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
+    spaces = _orbitals(mf, xp, one_electron=_bare_hf_response(mf))
     h = _project(operators, spaces, xp)
     u, _, residual = _channels(mf, h, spaces, xp, tol, max_cycle, freq, odd=velocity,
                                 current=current)

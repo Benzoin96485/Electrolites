@@ -446,9 +446,8 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
     from pyscf.gto.mole import NUC_ECP, NUC_MOD_OF, NUC_POINT
 
     from . import _efg_hfc_grad as nuclear
-    from ._hf1e import core_only
     from ._nuclear_response import _origin
-    from ._polar_response import _one_electron
+    from ._polar_response import _bare_hf_response
 
     pcm = getattr(mf, 'with_solvent', None)
     if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
@@ -457,9 +456,7 @@ def _matrices(mf, v, channel, grid_response, tol, max_cycle, *, separate=False):
     rij = getattr(bare, 'only_dfj', False)
     if rij and getattr(bare, 'with_df', None) is None:
         raise NotImplementedError('RI-J requires a fitted SCF reference')
-    # Direct J/K and RI-JK cancel for a single electron. Ordinary UHF
-    # with RI-J retains a residual J-K. Only HF1e always solves Hcore.
-    single = pcm is None and _one_electron(bare) and (not rij or core_only(bare))
+    single = _bare_hf_response(mf)
     xp = nuclear._reference(bare, tol, max_cycle, allow_single=single, allow_ecp=True)
     mol = mf.mol
     if mol.has_ecp_soc() or (pcm is not None and mol.has_ecp()):
