@@ -39,8 +39,6 @@ def test_distant_pair():
 
 def test_invalid_xc(monkeypatch):
     mp = uhf.solve(xc='pbe0', fit='J', grid=0)
-    with pytest.raises(NotImplementedError, match='mixed DF-J'):
-        mp.nuc_grad_method().kernel()
     with pytest.raises(NotImplementedError, match='UHF'):
         mp.hessian()
     with monkeypatch.context() as context:

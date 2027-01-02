@@ -314,8 +314,6 @@ class Response:
     def gradient(self, atoms, grid_response=True):
         """Total nuclear gradient for the requested atoms."""
         mol, mf = self.mol, self.base.mf
-        if hasattr(mf, 'xc') and (self.only_j or mol.has_ecp()):
-            raise NotImplementedError('UKS nuclear gradients exclude scalar ECPs and mixed DF-J')
         natm = mol.natm
         if (not atoms or any(not isinstance(a, (int, np.integer)) or isinstance(a, bool)
                              or not 0 <= a < natm for a in atoms) or len(set(atoms)) != len(atoms)):

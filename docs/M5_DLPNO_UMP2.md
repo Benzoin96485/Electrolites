@@ -467,14 +467,39 @@ They show how uncertain the large cases are: a factor of two or more.
 - A run with n = 48 was killed for lack of host memory. It was not repeated,
   so no size above 773 AOs has been tested.
 
+## Mixed fitting and scalar ECP gradients
+
+For UKS RI-J, the adjoint starts from the direct first-order potential
+and replaces only its Coulomb derivative by the fitted one. Short- and
+long-range exchange follow the reference. Both spins enter the Coulomb
+density. The SCF and correlation contributions to grid motion use the
+same atomic partition as the energy, including proton numbers for
+the radius lookup on scalar ECPs. Nuclear and core-potential terms
+use the effective charges. A selected list of atoms affects only the
+reported rows.
+
+`python -m benchmarks.dlpno_uks_grad` checks fresh spin-scaled
+energies at four displacements of NH₂, MgH and TeH₂⁺. Add `--gpu`
+to run the local pairs on the device. The eight cases cover LDA,
+PBE0, TPSSh and CAM-B3LYP, including a mixed exact-exchange fit.
+For NH₂ and MgH the maximum absolute slope difference was 5.98e−11
+Eh/bohr. In the three LANL2DZ TeH₂⁺ cases, the raw differences were
+4.61e−8 to 5.17e−8 Eh/bohr. Changing the step from 0.002 to 0.00025
+bohr left the discrepancy. The [core integral control](M3_MP2_ECP_NUCLEAR.md)
+predicts it from the relaxed one-particle density and the difference
+between displaced and analytic core derivatives. The largest core
+matrix difference was 3.08e−7 Eh/bohr, with at most 6.34e−12 Eh/bohr
+unexplained in the energy derivative. The diagnostic leaves the
+production gradient unchanged.
+
 ## Limits
 
 - The half-transformed integrals $(Q|i\mu)$ of both spins are stored densely
   in memory, $16\,N_{occ}N_{aux}N_{ao}$ bytes in total for equal spins, and
   the PNO overlaps are stored as well. The code is not linear scaling.
-- The relaxed density and static electric derivatives support scalar
-  molecular ECPs and mixed DF-J/exact exchange on UHF and UKS references.
-  UKS nuclear gradients exclude both options. The adjoint excludes X2C
+- The relaxed density, nuclear gradient and static electric derivatives
+  support scalar molecular ECPs and mixed DF-J/exact exchange on UHF and
+  UKS references. The adjoint excludes X2C
   and point charges. Solvent
   models, nonlocal correlation functionals, periodic systems, complex orbitals
   and singly occupied ROHF are refused for energies too.
