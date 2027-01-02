@@ -60,8 +60,10 @@ print(p.first.derivative.charge[0, 100], p.second.derivative.charge[0, 100])
   as a symmetric second-rank tensor. Translation of both molecule and
   surface gives zero. Use `correlation_only=True` to remove the complete
   HF contribution, including the moving density and surface.
-- Use the same closed-shell, canonical, all-electron MP2 reference and
-  `frozen` count as for [the relaxed density](M3_MP2_DENSITY_MOTION.md).
+- Use the same closed-shell, canonical reference and `frozen` count as
+  for [the relaxed density](M3_MP2_DENSITY_MOTION.md). For
+  [scalar molecular ECPs](M3_MP2_ECP_MOTION.md), the response describes
+  the explicit electrons.
   To use [RI-MP2](M3_MP2_RI_MOTION.md), set `auxbasis` to a correlation
   fit independent of the reference J and K. The algorithm is in-core and
   processes the two-electron perturbations one direction at a time. For a single polarization there is

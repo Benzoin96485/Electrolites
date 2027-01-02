@@ -45,15 +45,15 @@ def system(key):
     return mol, frozen, v/np.linalg.norm(v)
 
 
-def geometry(key, kind, k, *, field=None):
-    m, frozen, v = system(key)
+def geometry(key, kind, k, *, field=None, make_system=system, spacing=H):
+    m, frozen, v = make_system(key)
     scf = STRICT
     if kind == 'motion':
-        m = m.set_geom_(m.atom_coords()+k*H[kind]*v, unit='Bohr', inplace=False)
+        m = m.set_geom_(m.atom_coords()+k*spacing[kind]*v, unit='Bohr', inplace=False)
     if kind == 'field':
         field = k
     if field:
-        f = ','.join(f'{x:.10f}' for x in FIELD*field*H['field'])
+        f = ','.join(f'{x:.10f}' for x in FIELD*field*spacing['field'])
         scf = scf.replace('%scf ', f'%scf EField {f} EFieldOrigin 0,0,0 ')
     core = 'FrozenCore' if frozen else 'NoFrozenCore'
     xyz = '\n'.join(m.atom_symbol(i)+' '+' '.join(f'{x:.14f}' for x in r)
@@ -82,9 +82,10 @@ def generate(folder, exe, workers, *, stencil=steps, make_input=geometry, cases=
         list(pool.map(run, ((name, *step) for name in cases for step in stencil())))
 
 
-def extract(folder, key, *, stencil=steps, make_input=geometry):
+def extract(folder, key, *, stencil=steps, make_input=geometry, make_system=system):
     from electrolites import eda_displacement as cd
 
+    frozen = make_system(key)[1]
     rows = {}
     for kind, k in stencil():
         p = folder/f'{key}-{kind}-{k}'
@@ -94,7 +95,7 @@ def extract(folder, key, *, stencil=steps, make_input=geometry):
         if ((p/'calc.inp').read_text() != deck or 'Program Version 7.0.0' not in text
                 or 'ORCA TERMINATED NORMALLY' not in text or 'SCF NOT CONVERGED' in text
                 or 'FINAL SINGLE POINT ENERGY' not in text or 'Relaxed density' not in text
-                or (fc or [0]) != [2*CASES[key][2]]):
+                or (fc or [0]) != [2*frozen]):
             raise ValueError(f'unexpected input, version, frozen count or termination at {p}')
         printed = np.array([r.split() for r in re.findall(r'Total Dipole Moment\s+:([^\n]+)', text)],
                            dtype=float)
@@ -140,7 +141,7 @@ def validate(data, key, *, stencil=steps, make_input=geometry):
         raise ValueError('wrong stencil')
 
 
-def difference(data, kind, degree, scale, *, label='pmp2re', correlation_only=False):
+def difference(data, kind, degree, scale, *, label='pmp2re', correlation_only=False, spacing=H):
     """Differentiate signed profiles, with no division by a Cartesian component."""
     radius = 4 if kind == 'field' else 2
     nodes = np.arange(-radius, radius+1)
@@ -153,7 +154,7 @@ def difference(data, kind, degree, scale, *, label='pmp2re', correlation_only=Fa
         a = np.asarray(row[label])
         return a-row['scfp'] if correlation_only else a
 
-    return w @ np.array([get(k)-get(0) for k in nodes])/(scale*H[kind])**degree
+    return w @ np.array([get(k)-get(0) for k in nodes])/(scale*spacing[kind])**degree
 
 
 def project(profile, dipole):
@@ -167,14 +168,14 @@ def contract(array, n):
 
 
 def compare(key, data, gpu=False, correlation_only=False, *, make_input=geometry,
-            solver=None, auxbasis=None, c_os=1., c_ss=1.):
+            solver=None, auxbasis=None, c_os=1., c_ss=1., make_system=system, spacing=H):
     from electrolites import mp2_density_motion as md
 
     from .mp2_vcd import solve
     from .spinor_raman import maximum
 
     validate(data, key, make_input=make_input)
-    mol, frozen, v = system(key)
+    mol, frozen, v = make_system(key)
     mf = (solver or solve)(mol)
     if gpu:
         mf = mf.to_gpu()
@@ -194,7 +195,7 @@ def compare(key, data, gpu=False, correlation_only=False, *, make_input=geometry
                  residual=max(r.residual, e.residual))
 
     def test(name, kind, ref, degree):
-        a, b = [difference(data, kind, degree, k, correlation_only=correlation_only)
+        a, b = [difference(data, kind, degree, k, correlation_only=correlation_only, spacing=spacing)
                 for k in (1, 2)]
         stats[name] = dict(small=maximum(a-ref), large=maximum(b-ref), step=maximum(a-b),
                            size=maximum(ref), charge=maximum(b[:3]-ref[:3]),
