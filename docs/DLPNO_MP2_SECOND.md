@@ -136,3 +136,66 @@ A null localization mode or split PNO degeneracy is an error. Large
 responses near cuts should be checked with changed thresholds. CuPy
 runs pair tensor algebra on one device. AO integrals, CPHF, Boys
 and the primal iterations and Krylov control run on the host.
+
+## Nuclear motion and infrared intensities
+
+```python
+h = job.hessian()                           # atom, atom, xyz, xyz
+z = dlpno_field.infrared(job, backend="cupy")
+print(z["gradient"], z["apt"], z["frequency"], z["ir_intensity"])
+
+# A bond displacement and a field along z
+import numpy as np
+v = np.zeros((2, mf.mol.natm, 3))
+v[0, 1, 2] = 1
+q = dlpno_field.nuclear_hessian(job, v, fields=[[0, 0, 0], [0, 0, 1]])
+print(-q.total[0, 1])                      # d(mu_z)/dR(1,z)
+```
+
+Directions use bohr and atomic units of field. Omit directions to request
+the Cartesian basis. The dipole includes the nuclear contribution.
+The atomic polar tensor has indices (atom, displacement, dipole).
+`infrared` passes the force constants and tensor to `vibrations.ir_modes`
+for mass weighting, projection, frequencies (cm⁻¹) and intensities
+(km/mol). It accepts a mass vector in amu. Check the gradient at the
+chosen geometry before interpreting the harmonic spectrum.
+
+The calculation differentiates the overlap, position integral, core
+Hamiltonian, mean field, nuclear energy and the correlation fitting
+integrals. In terms of the occupied density P and energy-weighted
+density W, the reference first derivative is
+$P:(h'+G'(P)/2)-W:S'+V'$. Its second derivative is
+$P':(h'+G'(P))+P:(h''+G''(P)/2)-W':S'-W:S''+V''$.
+The mixed field/geometry terms include motion of both position-integral
+centres and of each nuclear charge. Correlation uses the same local
+spaces as the field response above, differentiated with a moving AO
+metric. Conventional exchange needs dense four-index derivative
+integrals even for an RI-J reference. This limits useful system size.
+The reference fit and correlation fit can use different auxiliary bases.
+
+Reproduce with `python -m benchmarks.dlpno_mp2_nuclear` (optionally
+`--backend cupy`). For full-space STO-3G water with a frozen O 1s,
+conventional, RI-J and RI-JK references gave the following maximum
+absolute differences against the independent canonical RI-MP2 response.
+
+| Property | Maximum difference |
+|---|---:|
+| Gradient / Hessian | 1.58e−13 / 4.63e−13 |
+| Dipole / atomic polar tensor | 9.57e−14 / 8.73e−14 |
+| Polarizability | 3.31e−13 |
+| Frequency / IR intensity | 6.67e−11 / 2.77e−11 |
+
+For displaced tests the initial Boys minimum is followed by aligning
+active occupied orbitals and solving the localization equations again.
+Four geometries at ±0.0015 and ±0.003 along the test vector and two signs
+of the simultaneous field isolate the mixed derivative. For example,
+the water truncation correction contributes +6.14879e−5 (error 1.98e−11),
+and the distant dipole in the hydrogen dimer contributes +1.80856e−7
+(error 6.53e−14). For HeH⁺ the sum of the polar tensors is the identity.
+
+In the RI-J control for 6-31G water, using the fitted `make_h1` from
+PySCF 2.13 for the existing direct gradient differentiated a fitted
+exchange as well. Replacing just Coulomb in the conventional derivative
+reduced the projected difference between the new Hessian and a four-point
+gradient derivative from 1.62425e−5 to 1.38e−11 Eh/bohr². Direct and
+adjoint gradients now agree to 1.54e−12 Eh/bohr on that geometry.

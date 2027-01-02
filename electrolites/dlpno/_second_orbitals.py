@@ -74,6 +74,12 @@ class Orbitals:
         dm = 2*(dc @ c.T + c @ dc.T)
         return direction, float(np.sum(dm*v)), info
 
+    def occupied_derivative(self, dc, df1, ds):
+        """Occupied Lagrange multiplier, including repeated eigenvalues."""
+        c, s, e = self.co, self.s, self.e
+        u = c.T @ s @ dc
+        return c.T @ (df1 @ c - ds @ c*e) + (e[:, None]-e)*u
+
     def curvature(self, dc, df1, ds, d2s, explicit):
         """Reuse the linear CPHF operator with second-order source terms.
 
@@ -83,8 +89,7 @@ class Orbitals:
         """
         mf, s, c, e = self.mf, self.s, self.co, self.e
         sc = s @ c
-        u = sc.T @ dc
-        de = c.T @ (df1 @ c - ds @ c*e) + (e[:, None]-e)*u
+        de = self.occupied_derivative(dc, df1, ds)
         source = explicit + np.asarray(mf.get_veff(mf.mol, 4*dc @ dc.T))
         # Twice differentiated C.T S C = I fixes the occupied metric.
         a = dc.T @ ds @ c
