@@ -23,6 +23,10 @@ times Kronecker deltas and Fock/ERI factors with summed dummy indices.
 ``contract_terms`` contracts it with given active strings and integrals
 (numpy or cupy, density-fitted ERIs) and is what ``caspt2_gpu`` runs.
 
+One-body transition operators may also have exactly one traceless
+spin matrix T among E generators. Commutation leaves that matrix on
+the surviving generator, and its closed-shell core trace vanishes.
+
 Indices are tuples (name, space); names starting with '_' are summed
 dummies.
 """
@@ -87,11 +91,11 @@ class Term:
 
 
 def _right_killer(op):
-    return op[0] == 'E' and (op[2][1] == 'v' or op[1][1] == 'c')
+    return op[0] in ('E', 'T') and (op[2][1] == 'v' or op[1][1] == 'c')
 
 
 def _left_killer(op):
-    return op[0] == 'E' and not _right_killer(op) and \
+    return op[0] in ('E', 'T') and not _right_killer(op) and \
         (op[1][1] in 'cv' or op[2][1] in 'cv')
 
 
@@ -99,10 +103,15 @@ def _comm(a, b):
     """[a, b] for a = E_pq (any indices) and b = E_rs, F or H: a list of
     (coef, deltas, factors, ops) pieces replacing the pair."""
     p, q = a[1], a[2]
-    if b[0] == 'E':
+    if b[0] in ('E', 'T'):
+        if a[0] == b[0] == 'T':
+            raise NotImplementedError('only one spin tensor may enter a string')
+        kind = 'T' if 'T' in (a[0], b[0]) else 'E'
         r, s = b[1], b[2]
-        return [(1., [(q, r)], [], [('E', p, s)]),
-                (-1., [(p, s)], [], [('E', r, q)])]
+        return [(1., [(q, r)], [], [(kind, p, s)]),
+                (-1., [(p, s)], [], [(kind, r, q)])]
+    if a[0] == 'T':
+        raise NotImplementedError('spin tensors support only E generators')
     out = []
     one = 'f' if b[0] == 'F' else 'h'
     if q[1] == 'a':
@@ -158,7 +167,7 @@ def reduce_terms(terms, h_eigen=True):
         if k is not None:
             op = ops[k]
             if k == len(ops) - 1:          # acts on |0>
-                if op[2][1] == 'v' or op[2][1] != 'c':
+                if op[0] == 'T' or op[2][1] != 'c':
                     continue
                 t = t.copy()
                 t.ops = ops[:-1]
