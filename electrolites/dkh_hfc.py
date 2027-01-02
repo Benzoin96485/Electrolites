@@ -95,7 +95,11 @@ def _response(mf, driver, xp, tol, max_cycle, *, spaces=None):
             raise ValueError('positive finite orbital gaps required for orbital response')
     # The first-order density is antisymmetric. Explicit K avoids a
     # spurious Coulomb term from some fitted hermi=2 kernels.
-    kernel = xp.zeros_like if single else magnetic_kernel(driver)
+    tau = None
+    if hasattr(driver, 'xc') and driver._numint._xc_type(driver.xc) == 'MGGA':
+        from ._london_tau import LondonTau
+        tau = LondonTau(driver, xp)
+    kernel = xp.zeros_like if single else magnetic_kernel(driver, tau)
     if single:
         o = co[0]
         h = mf.with_x2c.get_hcore()
@@ -150,15 +154,19 @@ def _prepare(mf, atoms, picture_change, conv_tol, max_cycle):
     if getattr(mf, 'with_df', None) is not None and mol.omega:
         raise NotImplementedError('requires a Coulomb density-fitting reference')
     pcm = getattr(mf, 'with_solvent', None)
-    if pcm is not None and getattr(pcm, 'method', '').upper() not in ('C-PCM', 'CPCM'):
-        raise NotImplementedError('only equilibrium C-PCM is supported')
+    # _validate checks the Gaussian PCM model and handles point-solute
+    # C-PCM separately. Both see the static reaction field in the gaps.
     sites = list(range(mol.natm)) if atoms is None else list(atoms)
     if not sites or any(not isinstance(k, Integral) or isinstance(k, bool)
                         or not 0 <= k < mol.natm or mol.atom_charge(k) <= 0 for k in sites):
         raise ValueError('select at least one real nucleus by zero-based atom index')
     driver, kind, dm, field = _validate(mf, helper, conv_tol, max_cycle)
-    if kind not in ('HF', 'LDA', 'GGA'):
-        raise NotImplementedError('meta-GGA magnetic response needs a current correction')
+    if kind == 'MGGA':
+        from pyscf.dft import libxc
+        if libxc.needs_laplacian(mf.xc) or mf.do_nlc():
+            raise NotImplementedError('DKH meta-GGA response requires density, gradient and tau only')
+        if mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)[0] < 0:
+            raise NotImplementedError('negative range separation')
     if len(dm) != 2:
         raise NotImplementedError('use separate alpha and beta orbitals')
     # Odd, imaginary density variations have zero electrostatic potential.
@@ -185,8 +193,10 @@ def analyze(mf, atoms=None, *, picture_change=None, magnetization='charge', g_fa
     """Spin, explicit mixed and orbital terms in MHz on a scalar DKH determinant.
 
     Use a converged all-electron DKH1 or DKH2 UHF or UKS reference in
-    vacuum or equilibrium C-PCM. Direct, RI-J and RI-JK responses follow
-    the reference interaction. picture_change=1 on DKH2 lowers all
+    vacuum or equilibrium C-PCM, COSMO, IEF-PCM or SS(V)PE. Point-solute
+    sampling requires direct C-PCM. Direct, RI-J and RI-JK responses follow
+    the reference interaction. Meta-GGAs use Dobson's spin-current
+    correction to tau. picture_change=1 on DKH2 lowers all
     operator orders together while preserving the SCF orbitals.
     `soc` solves three equations
     for the whole molecule. `nucorb` solves three per requested nucleus

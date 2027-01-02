@@ -4,7 +4,8 @@
 [one-electron DKH model](M6_DKH_HFC.md) on a scalar UHF or UKS determinant.
 It includes the spin term, explicit mixed derivative and spin-orbit (SOC)
 relaxation against the nucleus–orbit (NOC) operator. Both `analyze` and
-`gradients` support vacuum and equilibrium C-PCM.
+`gradients` support vacuum and equilibrium C-PCM, COSMO, IEF-PCM or
+SS(V)PE on SWIG and ISWIG surfaces.
 
 ```python
 import numpy as np
@@ -52,14 +53,16 @@ Use real all-electron DKH1 or DKH2 orbitals with positive excitation
 gaps and an independent uncontracted basis. The SCF interaction can be
 direct, RI-J or RI-JK in vacuum or with Gaussian sampling of the solute
 potential. Point sampling requires the direct C-PCM route.
-HF, LDA, GGA and global and range-separated GGA hybrids are supported.
-For a one-electron solution in C-PCM use iterative `scf.uhf.UHF` to
+HF, LDA, GGA and tau-based meta-GGAs are supported, including global
+and range-separated hybrids. Laplacian dependence and nonlocal
+correlation are excluded.
+For a one-electron solution in PCM use iterative `scf.uhf.UHF` to
 converge the reaction field. In vacuum `HF1e` and one-electron UHF
 with a shared J/K interaction use the core spectrum. Iterative UHF with
 RI-J and direct exchange retains the residual J−K. A frozen or
 inconsistent cavity needs a new SCF.
-The model omits two-electron SOC, two-electron picture change, an
-independent Pauli gauge term and the meta-GGA current correction.
+The model omits two-electron SOC, two-electron picture change and
+an independent Pauli gauge term.
 The [spin-only derivative](M6_MAGNETIC_PC_GRAD.md) has broader coverage
 of scalar Hamiltonians and solvent models.
 
@@ -84,7 +87,7 @@ adjoint NOC solutions. The [implementation](../electrolites/_dkh_hfc_grad.py)
 uses a real nuclear solve shared by all probes. It keeps the full
 occupied and virtual Fock variations in the symmetric orthonormalization
 gauge. This avoids energy differences within either space. The two
-induced exchange fields enter the moving orbital projections. The
+induced fields enter the moving orbital projections. The
 explicit exchange integral derivative occurs once, contracted with
 the antisymmetric SOC density. Each direct term uses both $dD_s$ and
 $dO$ in the derivative of $\mathrm{Tr}(D_s O)$ for the spin density $D_s$.
@@ -116,6 +119,101 @@ are allowed. Host libcint supplies the one-electron derivatives.
 With GPU4PySCF the transformations, orbital solves, XC and J/K
 derivatives run on device. The operator derivatives are evaluated in
 batches of up to three displacements. Public result arrays are on host.
+
+## Equilibrium solvent response
+
+Choose the model before SCF with, for example,
+`mf.with_solvent.set(method="IEF-PCM", eps=12., lebedev_order=17)`.
+For transfer to GPU4PySCF apply `density_fit` before `PCM`. The GPU
+backend rejects the reverse order at conversion. Both orders were
+checked for RI-J with IEF-PCM on CPU.
+The [scalar PCM validation](M6_SCALAR_PCM_GRAD.md) rebuilds a private
+reaction field and checks the energy and orbital stationarity.
+Use a differentiable cavity. Frozen charges and GPU low-memory PCM
+matrices are unsupported. The [point-solute](../electrolites/scalar_point_potential.py)
+C-PCM route retains its separate operator derivatives.
+
+For Gaussian sampling, write $q=M\phi$ with
+$M=(K^{-1}R+R^TK^{-T})/2$. The fixed-density derivative includes the
+derivatives of the cavity, the solute potential $\phi$ and both PCM
+matrices $K,R$. Only the symmetric response acts on the real,
+spin-summed change of density. The orbital hyperfine derivative also
+uses virtual–virtual rotations, so the native PCM routine must return
+the full AO matrix. On GPU its MO projection is supplied the identity
+and all columns. The magnetic solves include exchange and, for
+meta-GGAs, the current contribution.
+
+```sh
+python -m benchmarks.dkh_hfc_pcm
+python -m pytest -q tests/test_dkh_hfc_pcm{,_gpu}.py
+```
+
+Nine [displacement controls](../benchmarks/dkh_hfc_pcm.py) cover the
+three additional models with direct, RI-J and RI-JK references,
+including fixed XC quadrature, CAM-B3LYP and one-electron UHF.
+The NH₂/6-31G tests use $c=17$ a.u. and the finite-charge model below.
+A five-point derivative uses steps of 0.001 bohr or 0.0005 with a
+fixed XC grid. The maxima in MHz/bohr are 1.10e−7 for spin,
+6.28e−10 for the mixed term, 5.74e−9 for orbital response and
+1.11e−7 for the sum. The largest difference from the separate
+spin derivative is 6.61e−7 MHz/bohr for IEF-PCM with RI-JK
+CAM-B3LYP. The [auxiliary subspace check](#auxiliary-basis-response)
+explains the analogous vacuum and C-PCM difference.
+
+## Meta-GGA current
+
+For each spin, both SOC and NOC solves use Dobson's variable
+
+$$
+ \widetilde{\tau}=\tau-\mathbf{j}\cdot\mathbf{j}/(2\rho).
+$$
+
+At a real reference the current vanishes. Its first-order response to
+an imaginary antisymmetric AO density $iP$ is
+$\mathbf{j}_P=-\sum_{ij}\chi_i P_{ij}\nabla\chi_j$. The kernel for two
+magnetic perturbations contains the bilinear term
+$-\sum_g q_g\,\mathbf{j}_{P,g}\cdot\mathbf{j}_{Q,g}$ with
+$q=w v_\tau/\rho$. We set $q$ and its derivative to zero when the spin
+density is at most $10^{-12}$ a.u. No London phase is present for these
+two internal operators.
+
+The [explicit derivative](../electrolites/_dkh_hfc_current.py) moves the
+AO values and spatial gradients in both currents and uses
+$dq=[d(w v_\tau)-q\,d\rho]/\rho$ at fixed density matrices. The
+spin-coupled XC Hessian gives $dv_\tau$ for both the explicit term and
+the change of the real density. The latter uses the
+[shared current kernel](../electrolites/_london_tau.py) after the nuclear
+solve. The orbital projections in $dL$ include the induced current
+potentials for both odd perturbations.
+
+```sh
+python -m benchmarks.dkh_hfc_current
+python -m benchmarks.dkh_hfc_current --case fixed-series
+python -m pytest -q tests/test_dkh_hfc_current{,_gpu}.py
+```
+
+The [field control](../benchmarks/dkh_hfc_current.py) builds local
+density, gradient, kinetic energy and current matrices independently
+and reoptimizes a complex UKS determinant for each sign of each field.
+For NH₂/STO-3G, DKH2, $c=17$ a.u. and a (20,50) grid, the largest
+difference after two-step extrapolation is 5.26e−8 MHz across TPSS,
+RI-JK TPSSh and RI-J r²SCAN. Interchanging SOC and NOC gives a
+maximum difference of 4.93e−14 MHz in the analytic tensors.
+
+Six NH₂/6-31G displacement checks cover DKH1 and DKH2, the same three
+functionals, direct and fitted references, Gaussian IEF-PCM and
+point-solute C-PCM. The largest five-point errors in MHz/bohr are
+9.08e−8 for spin, 3.17e−10 for the mixed term, 3.37e−9 for orbital
+response and 9.06e−8 for the sum. The separate spin derivative agrees
+within 3.67e−11 MHz/bohr. The step is 0.001 bohr except for fixed-grid
+TPSS, where 0.000125 bohr resolves the steep variation near the nucleus.
+
+| Fixed-grid step (bohr) | Orbital error (MHz/bohr) | Total error (MHz/bohr) |
+|---:|---:|---:|
+| 0.0005 | 5.87e−7 | 1.96e−5 |
+| 0.00025 | 4.63e−8 | 5.55e−7 |
+| 0.000125 | 3.36e−9 | 3.83e−8 |
+| 0.0000625 | 1.14e−9 | 8.96e−8 |
 
 ## Auxiliary basis response
 
