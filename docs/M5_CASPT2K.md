@@ -98,7 +98,8 @@ pt = CASPT2K(mc, nfrozen=2)
 pt.backend = 'cpu'            # default 'gpu'
 pt.kernel()
 assert pt.converged
-pt.e_tot, pt.e_class, pt.min_denominator, pt.fock_plus, pt.fock_minus
+pt.e_tot, pt.e_class, pt.min_denominator, pt.class_a_lower_bound
+pt.fock_plus, pt.fock_minus
 ```
 
 `root`, `shift`, `imag_shift`, `coupled=False` (CASPT2-D), `density_fit` and the
@@ -209,10 +210,18 @@ the fit, but do not uniquely determine all entries of $F^+$.
 | N₂, 3.0 Å | 1.074465 | 1.084984 | −1478.962 |
 
 These ten ITUV values fall below the conditional bound. Both CH₂ (2,2)
-values are above it. The discrepancy localizes to the class A diagnostic
-and energies in these controls. It leaves open the precise operator,
-metric handling and reporting convention in ORCA. The implementation
-keeps Eq. 19 and the determinant check.
+values are above it. After `kernel()`, `class_a_lower_bound` gives this
+bound in hartree for the actual fit, independent of level shifts. It is
+`None` when no class A denominator is retained. A minimum more than
+1e−6 Eh below the bound triggers a warning. The bound itself may be
+negative, especially for a poorly conditioned fit.
+
+[Active-order controls](M5_CASPT2K_ITUV.md) show that permuting the four
+active orbitals changes the coupled ORCA 7.0.0 CASPT2-K correction by up to
+0.00745 Eh on one fixed reference. An alternative class A contraction
+reproduces both this variation and the ten violations above. It is confined
+to a diagnostic benchmark. Electrolites keeps the single attachment
+operator in Eq. 25 and checks it against explicit determinants.
 
 ### Reproduction
 
