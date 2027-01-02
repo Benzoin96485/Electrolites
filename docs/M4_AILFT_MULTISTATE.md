@@ -36,6 +36,60 @@ print(q.energies, q.splitting)
 matrix that enters the fit. `to_spin_functions` and `ailft.fit` accept matrices
 from another source.
 
+## Fitted and scalar-relativistic integrals
+
+Use the same reference in both calls. A PySCF density fit selects the
+auxiliary basis for both the bare CAS and the multistate calculation.
+The scalar X2C setting replaces the one-electron core Hamiltonian,
+leaving the electron repulsion operator unchanged.
+
+```python
+mf = scf.ROHF(mol).sfx2c1e().density_fit('weigend').newton().run(conv_tol=1.e-11)
+r = ailft(mf, 2, spins=(0., 1.), conv_tol=1.e-10, conv_tol_grad=1.e-6)
+q = multistate(mf, r)
+d = multistate(mf, r, model='dcd-cas2')
+```
+
+The helper verifies the inactive energy, active one-electron matrix
+and all active repulsion integrals before solving. With an empty core,
+the last check can detect a mismatch invisible to the first two.
+This check covers the CAS subspace. The user must preserve the same
+reference also in the external space. The host reuses the CAS fit
+for DCD-CAS(2) and both contractions of QD-NEVPT2. A device QD solve
+shares a GPU factorization of the same auxiliary basis across all roots
+and checks its active integrals against the CPU values. Use standard
+Coulomb-metric fits on the GPU. Custom three-index arrays and modified
+auxiliary metrics are outside this device implementation.
+
+[The small-matrix controls](../benchmarks/ailft_integrals.py) assemble
+the dense AO repulsion tensor directly as $B V^{-1} B^T$ using raw
+three-center integrals $B$ and the two-center Coulomb matrix $V$.
+A separate generalized Dirac diagonalization projects the positive
+energy states onto their large components and orthonormalizes the
+projection symmetrically in the overlap metric. Both arrays feed the
+conventional four-index paths, keeping the root and fitting equations
+unchanged. With a short Ti/H basis, a distorted ligand field and
+25 roots, maximum absolute differences in the matrices over spin
+functions were $1.27\times10^{-12}$ hartree for fitting alone and
+$2.46\times10^{-11}$ hartree for scalar X2C with or without fitting.
+These are checks of integral handling. They do not establish
+invariance of QD-NEVPT2 at degeneracies.
+
+For the distorted VF₃ geometry above, STO-3G and Weigend auxiliary
+functions, the optimized two-spin X2C fit gave the following results.
+The last two columns compare with the dense calculation in the same
+orbitals. All values are in hartree.
+
+| Model | Racah B | Racah C | Max matrix difference | Max V difference |
+|---|---:|---:|---:|---:|
+| QD-SC-NEVPT2 | 0.00276136 | 0.01403699 | 2.25e−12 | 1.11e−12 |
+| DCD-CAS(2) | 0.00284123 | 0.01423999 | 7.88e−11 | 3.86e−11 |
+
+Use `python -m benchmarks.ailft_integrals` for these comparisons.
+The example is a control in a minimal basis. Selecting the triplet
+alone leaves some individual parameters undetermined. Use both spin
+sectors when comparing all parameters.
+
 ## Definition
 
 **QD-NEVPT2.** For the CASCI roots $I,J$ of one spin
@@ -183,8 +237,10 @@ Largest differences of `replay` from ORCA, in hartree, $V$ without its trace:
 
 ## Limits
 
-- One shell with a minimal active space, a closed-shell core and exact integrals. No density
-  fitting, no X2C. ECP references were not tested.
+- One shell with a minimal active space and a closed-shell core. Exact and
+  density-fitted integrals support nonrelativistic and spin-free one-electron
+  X2C Hamiltonians. No spinor or two-electron picture change is included.
+  ECP references were not tested.
 - f shells were run once, for free Pr³⁺ (f², PySCF set `sarcdkh`, 49 roots) without a reference value: $F^2,F^4,F^6$ =
   0.37139, 0.25893, 0.17131 Eh with QD-SC-NEVPT2 (9 minutes on one A100) and 0.37162, 0.25973, 0.17200 Eh with
   DCD-CAS(2) (34 s on the host), against 0.44201, 0.27755, 0.19970 Eh for CASSCF. The energy RMS is 1032 and 1020 cm⁻¹.

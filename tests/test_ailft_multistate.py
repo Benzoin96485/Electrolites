@@ -156,7 +156,7 @@ def test_input_errors(ref, qd):
             am.multistate(mf, r, **kw)
     with pytest.raises(ValueError, match='reference'):
         am.multistate(mf, replace(r, h1=r.h1 + .1))
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(ValueError, match='reference'):
         am.multistate(mf.density_fit(), r)
 
 

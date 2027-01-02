@@ -962,9 +962,9 @@ class _ExactERI:
 class _HostDF:
     """``lmo`` and ``get_jk`` of ``casscf_gpu.GPUDF`` with PySCF's DF."""
 
-    def __init__(self, mol, auxbasis=None):
+    def __init__(self, mol, auxbasis=None, *, with_df=None):
         from pyscf import df
-        self.df = df.DF(mol, auxbasis).build()
+        self.df = df.DF(mol, auxbasis).build() if with_df is None else with_df
 
     def get_jk(self, dms):
         return self.df.get_jk(np.asarray(dms), hermi=1)
