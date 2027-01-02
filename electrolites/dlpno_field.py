@@ -259,7 +259,7 @@ class FieldHessian:
     """Static energy derivatives with respect to real one-electron potentials.
 
     Components have the same meaning as in standalone MP2, with 'reference'
-    denoting RHF. Nuclear derivatives include the nuclear energy.
+    denoting RHF or UHF. Nuclear derivatives include the nuclear energy.
     """
     gradients: dict
     components: dict
@@ -332,12 +332,16 @@ def nuclear_hessian(parent, directions=None, *, fields=None, backend='numpy', en
         fields = _real(fields, 'electric fields')
         if fields.shape != (len(directions), 3):
             raise ValueError('provide one Cartesian electric field per direction')
+    from .dlpno_ump2 import DLPNO_UMP2
+    if isinstance(parent, DLPNO_UMP2):
+        from .dlpno._ump2_second import nuclear_hessian as unrestricted
+        return unrestricted(parent, directions, fields, backend, energy_tolerance)
     base, orbitals = prepare(parent, backend, energy_tolerance)
     return FieldHessian(*nuclear(base, orbitals, directions, fields, backend, energy_tolerance))
 
 
 def infrared(parent, *, mass=None, cutoff=0., backend='numpy', energy_tolerance=2.e-8):
-    """Analytic RHF local MP2 force constants, polar tensors and IR intensities.
+    """Analytic RHF or UHF local MP2 force constants, polar tensors and IR intensities.
 
     The joint nuclear and uniform-field Hessian includes the nuclear dipole.
     Use a stationary geometry for a harmonic spectrum. The result also

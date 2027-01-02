@@ -848,6 +848,19 @@ class DLPNO_UMP2(lib.StreamObject):
         from .dlpno._ump2_second import field_hessian
         return field_hessian(self, operators, backend, energy_tolerance)
 
+    def hessian(self, *, backend=None, energy_tolerance=2.e-8):
+        """Analytic energy curvature (atom, atom, xyz, xyz) for all-electron UHF."""
+        from .dlpno_field import nuclear_hessian
+        h = nuclear_hessian(self, backend=backend, energy_tolerance=energy_tolerance)
+        n = self.mol.natm
+        return h.total.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
+
+    def infrared(self, *, mass=None, cutoff=0., backend=None, energy_tolerance=2.e-8):
+        """Harmonic intensities from joint nuclear and field derivatives (UHF)."""
+        from .dlpno_field import infrared
+        return infrared(self, mass=mass, cutoff=cutoff, backend=backend,
+                        energy_tolerance=energy_tolerance)
+
     def analytic_polarizability(self, *, backend=None, energy_tolerance=2.e-8):
         """Analytic static UHF polarizability in a.u. with relaxed local spaces."""
         return -self.field_hessian(backend=backend, energy_tolerance=energy_tolerance).total

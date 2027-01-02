@@ -1,4 +1,4 @@
-"""Directional AO integral derivatives for the RHF local MP2 Hessian."""
+"""Directional AO integral derivatives for local MP2 Hessians."""
 import numpy as np
 from pyscf import df, lib
 
@@ -64,7 +64,7 @@ class Exact:
 
 
 class Interactions:
-    """Explicit fixed-density derivatives of the RHF potential."""
+    """Explicit fixed-density derivatives of the RHF and UHF potentials."""
 
     def __init__(self, mf, correlation_aux):
         mol = mf.mol
@@ -85,6 +85,7 @@ class Interactions:
 
     def potential(self, direction, dm):
         """G'(P), G''(P) and the linear first derivative for a response density."""
+        spin = dm.ndim == 3
         first = second = 0.
         contributions = []
         if self.fit is not None:
@@ -93,7 +94,10 @@ class Interactions:
             z = solve(m, b.reshape(-1, p).T).T.reshape(n, n, p)
 
             def fitted(density):
-                j = einsum('ijp,p->ij', b, einsum('ijp,ij->p', z, density))
+                total = density.sum(axis=0) if spin else density
+                j = einsum('ijp,p->ij', b, einsum('ijp,ij->p', z, total))
+                if spin and not self.only_j:
+                    return j - einsum('ikp,jlp,skl->sij', b, z, density, optimize=True)
                 if self.only_j:
                     return j
                 k = einsum('ikp,jlp,kl->ij', b, z, density, optimize=True)
@@ -104,12 +108,15 @@ class Interactions:
             contributions.append(lambda density: fitted(density).d)
         if self.exact is not None:
             def direct(g, density):
+                if spin:
+                    k = -np.einsum('ikjl,skl->sij', g, density)
+                    return k if self.only_j else k + np.einsum('ijkl,skl->ij', g, density)
                 k = -.5*np.einsum('ikjl,kl->ij', g, density)
                 return k if self.only_j else k + np.einsum('ijkl,kl->ij', g, density)
 
             g1, g2 = self.exact.along(direction)
-            first += direct(g1, dm)
-            second += direct(g2, dm)
+            first = first + direct(g1, dm)
+            second = second + direct(g2, dm)
             contributions.append(lambda density: direct(g1, density))
         return first, second, lambda density: sum(f(density) for f in contributions)
 
