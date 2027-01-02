@@ -394,7 +394,8 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
         return total
 
     result = _properties(roots.mol, e[j]-e[i], point, xp, contract, density,
-                         multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
+                         multipoles, semiclassical, angular_points, circular=semiclassical,
+                         ecp_path=ecp_path, ecp_grid=ecp_grid)
     result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                   root_residual=err, singlet=bool(roots.singlet) if len(channels) == 1 else None,
                   tda=True, method='cis')
@@ -479,7 +480,9 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
     a finite orbital basis. Set semiclassical=True for the unexpanded
     transverse plane-wave strength averaged on a Lebedev grid. Results
     are NumPy arrays in atomic units except for energy_ev and the
-    dimensionless oscillator strengths. See docs/M3_OPS.md.
+    dimensionless oscillator strengths. Plane waves also give the left-minus-right
+    strength df_semiclassical, R_semiclassical and R_semiclassical_cgs.
+    See docs/M3_OPS.md and docs/M3_OPS_ECD.md.
 
     For scalar ECPs choose ecp_path='center' or 'straight'. The velocity
     includes the nonlocal commutator. Multipoles include the moments of
@@ -492,7 +495,8 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
                                   ecp_path=ecp_path, ecp_grid=ecp_grid)
     states = _all_orbitals(td, no, nmo, utda, root_tol)
-    return _sticks(td, states, point, multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
+    return _sticks(td, states, point, multipoles, semiclassical, angular_points,
+                   circular=semiclassical, ecp_path=ecp_path, ecp_grid=ecp_grid)
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
@@ -524,6 +528,7 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
     Optional multipoles include length and velocity ECD strengths. For a
     core window pass transient=initial to xas.analyze instead.
     Scalar ECPs require an explicit ecp_path as in ops.analyze.
+    The plane-wave result includes natural circular dichroism as in ops.analyze.
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
                                   excited=True, allow_casida=method in ('quadratic', 'unrelaxed'),
@@ -555,7 +560,8 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
             return host(xp.einsum('xij,nji->nx', xp.asarray(integrals), dm))
 
         result = _properties(td.mol, e[j]-e[i], point, xp, contract, lambda n: dm[n].T,
-                             multipoles, semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
+                             multipoles, semiclassical, angular_points, circular=semiclassical,
+                             ecp_path=ecp_path, ecp_grid=ecp_grid)
         result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                       singlet=bool(td.singlet) if utda is None else None, tda=False,
                       method=method, **diagnostics)
