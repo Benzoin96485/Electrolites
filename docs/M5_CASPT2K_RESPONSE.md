@@ -15,7 +15,9 @@ normalized state.
 | `'reference'` | Expectation in the CAS state |
 
 All three hold the input MOs and selected CAS vector fixed. There is
-no SCF, CI or CASSCF relaxation. For the derivative the code updates
+no SCF, CI or CASSCF relaxation in this interface. Use
+[CASCI response](M5_CASPT2K_CASCI.md) to follow the selected CI vector.
+For the derivative the code updates
 the ordinary Fock matrix, the symmetrized commutators, both fits and
 the first-order equations. It also follows rotations used *internally*
 for canonicalization and the fit. The derivation below starts from

@@ -38,16 +38,18 @@ def check(label='complex', cp=True, *, channel='total', limit=None, tol=1.e-7,
         p = xyz+t*v
         mol = m.set_geom_(p, unit='Bohr', inplace=False)
         _, data = solve(mol, fragments, cp, kw, xc=xc)
+        result = []
         if fixed:
             distances, proj = z, opts
         else:
-            distances = np.asarray(cd.boundaries(data, (0, 1)))[:, 0]
-            proj = dict(axis=p[1]-p[0], origin=p[0])
+            distances, crossing = np.asarray(cd.boundaries(data, (0, 1))).T
+            n = p[1]-p[0]
+            result.extend((distances, crossing, p[0]+distances[:, None]*n/np.linalg.norm(n)))
+            proj = dict(axis=n, origin=p[0])
         # Use the original EDA SVD pairs at the new geometry. Sum a whole
         # reference cluster even if its degeneracy splits under displacement.
         d = data['dm_adduct']-data['dm_orthogonal']
         rest = {'alpha': d[0], 'beta': d[1], 'total': d.sum(0), 'spin': d[0]-d[1]}[channel].copy()
-        result = []
         for group in r.groups:
             name, ids = group.channel, group.indices
             sign = -1 if channel == 'spin' and name == 'beta' else 1
@@ -61,6 +63,10 @@ def check(label='complex', cp=True, *, channel='total', limit=None, tol=1.e-7,
         return result+[f.charge, f.density, -f.first_moment]
 
     analytic, names = [], []
+    if not fixed:
+        analytic.extend([r.distance_derivative[0], r.density_derivative[0],
+                         r.position_derivative[0]])
+        names.extend(('distance', 'crossing', 'position'))
     for g in r.groups:
         analytic.extend([g.weight_derivative[0], g.profile.derivative.charge[0],
                          g.profile.derivative.density[0], g.profile.dipole[0]])

@@ -91,6 +91,6 @@ derivatives agreed with the orbital sum within 7.81e-17.
 twofold cluster at first order in a rotating eigenframe, change the
 nonorthogonal AO basis by a general nonsingular transformation and
 exercise a completely empty spin channel. The scope follows the
-all-electron vacuum SCF stage response. This implementation gives
+vacuum SCF stage response, including [scalar ECPs](M3_EDA_ECP_MOTION.md). This implementation gives
 density and electron-flow derivatives. It does not compute energy
 derivatives of individual NOCV pairs.

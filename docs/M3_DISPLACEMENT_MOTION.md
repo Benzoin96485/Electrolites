@@ -60,7 +60,9 @@ np.testing.assert_allclose(fixed.dipole, ir['polar'][:, 2], atol=1.e-8)
   the automatic HF1e driver rejected `dm0` and calling it without the
   guess failed in `eigh`. The explicit UHF route passed the test against
   independently optimized displacements.
-  Point nuclei and a real all-electron molecular reference are required.
+  Use a real molecular reference with point nuclei. In vacuum,
+  [scalar ECPs](M3_EDA_ECP_MOTION.md) also give valence profiles
+  and dipole derivatives with the effective ionic charges.
   The shared response solver supports consistent J/K fitting, semilocal
   and hybrid DFT with optional grid motion, and equilibrium PCM solute
   polarization. PCM surface charges are excluded.

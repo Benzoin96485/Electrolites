@@ -181,6 +181,16 @@ class CASPT2K(C.CASPT2):
         from electrolites.caspt2k_response import FixedReferenceProperties
         return FixedReferenceProperties(self, fixed_space=fixed_space)
 
+    def casci_properties(self, *, gap_tol=1.e-7, metric_tol=1.e-10, max_memory=2000.):
+        """Analytic fixed-orbital one-electron response with CASCI relaxation.
+
+        Requires a converged isolated CASCI eigenstate. Intended for small
+        correlated determinant spaces. The memory budget is in MB.
+        """
+        from electrolites.caspt2k_casci import CASCIProperties
+        return CASCIProperties(self, gap_tol=gap_tol, metric_tol=metric_tol,
+                               max_memory=max_memory)
+
     def kernel(self, mo_coeff=None, ci=None):
         """The correlation energy; also sets e_corr, e_tot and e_class."""
         self.converged = False

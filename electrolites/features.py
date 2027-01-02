@@ -830,6 +830,8 @@ register('mp2_density_motion', 'mp2_density_motion',
          doc='[D04, I11, I13, J01] Project relaxed MP2 nuclear and static electric density derivatives through third field order.')
 register('mp2_hyper_raman', 'mp2_hyper_raman',
          doc='[D04, I12, I13] Compute analytic static MP2 fourth derivatives and polarized hyper-Raman spectra.')
+register('mp2_ir', 'mp2_ir',
+         doc='[D04, I13] MP2 energy dipole derivatives and harmonic infrared spectra')
 register('mp2_hessian', 'mp2_hessian',
          doc='[D04, I13] Analytic closed-shell MP2 and RI-MP2 gradients and force constants.')
 register('mp2_raman', 'mp2_raman',

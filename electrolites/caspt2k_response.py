@@ -57,11 +57,11 @@ def _fit_pairs(pt, d, u):
         i = end
 
 
-def _fit_response(pt, sectors):
+def _fit_response(pt, sectors, *, relax=False):
     """Reverse the two packed solves and, when needed, their fit rotations.
 
     sectors holds the two symmetric energy derivatives w.r.t. F+ and F-.
-    Return the derivative w.r.t. the active one-electron block.
+    Return the active one-electron derivative and fit adjoints for CI response.
     """
     u = pt.fit_rotation
     d = u.T @ host(pt._data.strings['E',]) @ u
@@ -72,6 +72,7 @@ def _fit_response(pt, sectors):
     pairs = list(_fit_pairs(pt, d, u))
     out = np.zeros_like(d)
     axis = np.zeros((len(t), len(t)))
+    gradients = {}
     for sign, k, g in zip((1, -1), (pt.koopmans_plus, pt.koopmans_minus), sectors):
         # y = r(X) k,   F_ij = (1 + delta_ij) y_ij. The adjoint of
         # unpacking is 2*g_ij for *all* entries, including diagonal ones.
@@ -84,25 +85,30 @@ def _fit_response(pt, sectors):
         gk[t, v] = z
         # dK- = -D dh, dK+ = (2 I-D) dh, symmetrized before packing.
         out += _sym((2.*np.eye(n) - d if sign > 0 else -d) @ _sym(gk))
-        if pairs:
+        if pairs or relax:
             k = (u.T @ _sym(k) @ u)[t, v]
             y = c @ (inv * (c.T @ k))
             gx = c @ (_sym(np.outer(c.T @ gy, c.T @ k)) *
                       _inverse_derivative(w, pt.treg)) @ c.T
+            gradients[sign] = (u @ _sym(gk) @ u.T, gx)
             # If k rotates by L k, then X rotates by L X + X L.T.
             # Pulling y back to the original frame contributes L.T y.
             axis += np.outer(z, k) + 2.*gx @ x + np.outer(y, gy)
-    if pairs:
+    torque = np.zeros_like(d)
+    axes = np.zeros_like(d)
+    if pairs or (relax and pt.active_basis == 'natural'):
         # Unit symmetric lower-triangle coordinates (basis for k).
         a = np.arange(len(t))
         basis = np.zeros((len(t), n, n))
         basis[a, t, v] = basis[a, v, t] = 1.
-        for i, j, factor in pairs:
+        for i, j in zip(*np.triu_indices(n, 1)):
             omega = np.zeros((n, n))
             omega[i, j], omega[j, i] = 1., -1.
             rotation = (basis @ omega - omega @ basis)[:, t, v].T
-            out[i, j] += factor * np.sum(axis * rotation)
-    return u @ _sym(out) @ u.T
+            torque[i, j] = np.sum(axis * rotation)
+        for i, j, factor in pairs:
+            axes[i, j] = factor * torque[i, j]
+    return u @ _sym(out+axes) @ u.T, (gradients, torque, _sym(axes))
 
 
 def _amplitudes(pt):
@@ -142,7 +148,7 @@ def _state(pt, amplitudes, metric=None, weight=1., coupled=False, linear=False):
     return N.first_order(pt.ci, pt.mc.ncas, pt.mc.nelecas, coeff)
 
 
-def _densities(pt, fixed_space):
+def _densities(pt, fixed_space, relaxation=None):
     """Differentiate the shifted Hylleraas energy and build the expectation."""
     dims = pt._data.dims
     nc, n, nv = (dims[s] for s in 'cav')
@@ -154,7 +160,7 @@ def _densities(pt, fixed_space):
 
     d0 = dm(ref)
     x, adj, gaps = _amplitudes(pt)
-    metric = MetricResponse(pt, fixed_space)
+    metric = MetricResponse(pt, fixed_space) if relaxation is None else relaxation
     psi = _state(pt, x, metric if adj is None else None, coupled=pt.coupled, linear=True)
     norm = N.norm(psi)
     total = dm({**ref, **psi})
@@ -196,8 +202,11 @@ def _densities(pt, fixed_space):
                 add(_state(pt, scaled, metric, factor, False, False), factor, False)
     # The two fitted operator derivatives replace the ordinary active
     # Fock response in their respective diagonal blocks.
-    derivative[act, act] += _fit_response(pt, sectors) - sectors.sum(axis=0)
+    fit, adjoints = _fit_response(pt, sectors, relax=relaxation is not None)
+    derivative[act, act] += fit - sectors.sum(axis=0)
     metric.apply(derivative)
+    if relaxation is not None:
+        derivative[act, act] += relaxation.correction(derivative-d0, fit, adjoints)
     return d0, _sym(derivative), _sym(expectation), norm
 
 
@@ -221,7 +230,7 @@ class FixedReferenceProperties:
             raise ValueError('the response requires canonical_active=True')
         self.mol = pt.mol
         self.mo_coeff = pt.mo_coeff.copy()
-        d0, derivative, expectation, self.norm = _densities(pt, fixed_space)
+        d0, derivative, expectation, self.norm = self._densities(pt)
         nf = pt.nfrozen
         self._matrices = {}
         for name, block in (('reference', d0), ('derivative', derivative),
@@ -233,6 +242,9 @@ class FixedReferenceProperties:
             m[nf:, nf:] = block
             self._matrices[name] = m
         self.trace_defect = float(np.trace(derivative-d0))
+
+    def _densities(self, pt):
+        return _densities(pt, self.fixed_space)
 
     def make_rdm1(self, ao_repr=False, *, kind='derivative'):
         """Spin-summed matrix in the solver MO order (default) or AO basis.

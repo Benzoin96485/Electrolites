@@ -130,6 +130,7 @@ drivers = {
     'mp2_spatial_raman': 'kernel',
     'mp2_density_motion': 'kernel',
     'mp2_hyper_raman': 'kernel',
+    'mp2_ir': 'kernel',
     'mp2_hessian': 'kernel',
     'mp2_raman': 'kernel',
     'mp2_vcd': 'kernel',
