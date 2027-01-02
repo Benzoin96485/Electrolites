@@ -5674,3 +5674,10 @@ one exchange term of the singly-occupied-to-virtual diagonal twice, up to 0.29 E
 seven runs with this class alone to 1e-8 Eh. Its S±1 blocks are shifted by the energy between the CSF and the high-spin
 determinant. Smaller differences up to 6e-3 Eh and length strengths up to 0.037 are open. The published
 space also depends on rotations inside a shell. See [M3_ROCIS_GENERAL.md](M3_ROCIS_GENERAL.md).
+
+## COSX26 and COS-BUPO/J
+
+The ORCA 7.0.0 manual calls COSX26 the same approximation as COSX. In 18 RHF runs its energy is 0.18 to 1.33 µEh higher.
+The cause is not documented. For COS-BUPO/J only error sizes can be compared, because the J grids are not published.
+ORCA's error for alkanes grows linearly with the chain, 2.0 mEh for C₂₀H₄₂. The equation printed in the manual does not
+behave so on our grids. The cause is open. See [M6_COSJ.md](M6_COSJ.md).
