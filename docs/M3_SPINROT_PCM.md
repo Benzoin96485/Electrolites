@@ -1,7 +1,7 @@
-# Nuclear spin-rotation and rotational g tensors in C-PCM
+# Nuclear spin-rotation and rotational g tensors in PCM
 
 The [magnetizability functions](M3_MAGNETIZABILITY.md) accept an
-equilibrium C-PCM reference on CPU or GPU. The model describes the
+equilibrium PCM reference on CPU or GPU. The model describes the
 **solute** as a rigid rotor. The electrostatic cavity moves with the
 molecule. Its surface charges represent polarization, with no assigned
 mass, nuclear moments or magnetic currents. The results exclude
@@ -42,7 +42,8 @@ masses of ¹H and ¹⁶O and the moments of ¹H and ¹⁷O, as in their input de
 
 Both functions require a converged real all-electron RHF/UHF or RKS/UKS
 reference with an unfrozen SWIG or ISWIG cavity. A changed dielectric,
-density or cavity needs a new SCF. Gaussian C-PCM also supports molecular
+density or cavity needs a new SCF. [Gaussian C-PCM, COSMO, IEF-PCM and
+SS(V)PE](M3_MAGNETIC_DIELECTRICS.md) also support molecular
 [RI-J and RI-JK](M3_MAGNETIZABILITY.md#fitted-reference). Point-solute
 C-PCM requires conventional integrals. The vacuum restrictions on
 ECPs, external fields and relativistic Hamiltonians still apply.
@@ -70,8 +71,8 @@ $\sum_s q_s\,\mathrm{Tr}(D V_s^{BB})$. Both terms follow by differentiating
 the stationary polarization energy $v^Tq/2$ at fixed geometry.
 [Lipparini, Cappelli and Barone, Eqs. (24)–(28)](https://ricerca.sns.it/bitstream/11384/40127/1/1.4811113.pdf#page=5)
 give the magnetic response of an electrostatic fluctuating-charge
-model. The same argument applies to the linear [C-PCM surface
-operator](M3_MAGNETIZABILITY.md#c-pcm-at-fixed-geometry).
+model. The same argument applies to the symmetric part of the
+[PCM surface operator](M3_MAGNETIC_DIELECTRICS.md).
 
 A rotation with angular velocity $\omega=I^{-1}J$ enters the London
 phase through $B-2\omega$. A scalar co-rotating potential commutes with

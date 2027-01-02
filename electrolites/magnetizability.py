@@ -448,8 +448,8 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
     Tensors are in atomic units. isotropic_si is in 1e-30 J/T^2.
 
     All-electron RI-J and RI-JK references use their own Coulomb
-    and exchange derivatives in vacuum and Gaussian C-PCM.
-    An equilibrium C-PCM reference includes the London phase of the
+    and exchange derivatives in vacuum or with Gaussian C-PCM, COSMO,
+    IEF-PCM and SS(V)PE. An equilibrium PCM reference includes the London phase of the
     solvent potential. The scalar surface charge has zero first magnetic
     derivative for the real references supported here.
 
@@ -538,7 +538,7 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
     M = -d2E/dI dJ of Gauss, Ruud and Helgaker.
 
     The response follows the SCF choice of exact, RI-J or RI-JK integrals.
-    With equilibrium C-PCM the electrostatic cavity follows the rigid
+    With equilibrium PCM the electrostatic cavity follows the rigid
     molecule. Only the solute contributes inertia and magnetic currents.
     """
     mf, pcm = _solvent_reference(mf)
@@ -589,7 +589,7 @@ def rotational_g(mf, *, mass=None, tol=1e-10, max_cycle=80):
     """Return the rotational g tensor for H = -mu_N B g J (field, rotation).
 
     The electronic part follows from the paramagnetic magnetizability about
-    the center of mass. With equilibrium C-PCM the electrostatic cavity
+    the center of mass. With equilibrium PCM the electrostatic cavity
     follows the molecule. The inertia and nuclear term use the solute alone.
     """
     mol = mf.mol
