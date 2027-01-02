@@ -722,6 +722,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2 London orbitals](docs/M3_MP2_LONDON_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel(mf, gauge='london')` [E] | Gauge-origin independent magnetic curvature including moving basis and fit contributions. |
 | [MP2 rotational tensors](docs/M3_MP2_ROTATION.md) | `mp2_rotation.spin_rotation` and `rotational_g` [E] | London or common origin, optional RI and frozen core, adjustable masses and spin scaling. |
 | [MP2 shielding and NICS](docs/M3_MP2_SHIELDING.md) | `mp2_shielding.kernel` and `.nics` [E] | London or common gauge, separate reference and correlation fits, user probes and ring scans. |
+| [Finite magnetic moments](docs/M3_MP2_GAUSSIAN_MOMENTS.md#orbital-shielding-and-spin-rotation) | `mp2_shielding`, `mp2_rotation.spin_rotation` [E] | Gaussian magnetic probe in London and common gauges, with a point-nucleus mechanical rotation term. |
 | [MP2 electric field gradient](docs/M3_MP2_EFG.md) | `mp2_efg.kernel`, `.gradients` and `.modes` [E] | EFG, contact density and signed quadrupole coupling, with fixed or moving probes and optional spin scaling. |
 | [Finite MP2 nuclear probes](docs/M3_MP2_GAUSSIAN_MOMENTS.md) | `mp2_efg` with `probe`, `mp2_ssc` with `magnetization` [E] | Point or Gaussian charge and magnetic distributions with atom-specific exponents. |
 | [MP2 indirect spin coupling](docs/M3_MP2_SSC.md) | `mp2_ssc.kernel` [E] | Full pair tensors with orbital, contact, dipolar and mixed terms, including optional density fitting and spin scaling. |
