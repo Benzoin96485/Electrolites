@@ -553,6 +553,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda.analyze`, `stda.matrices` [E] | Restricted and unrestricted absorption and ECD in vacuum or with [C-PCM or COSMO polarized orbitals](docs/M6_STDA.md#orca-700-solvent-controls). CPU and GPU controls through Se and Br. |
 | [sTDA and sTD-DFT gradients](docs/M6_STDA_GRAD.md) | `stda_grad.analyze`, `.kernel` [E] | Isolated roots in vacuum or with static C-PCM or COSMO, restricted and unrestricted orbitals, analytic relaxation of the ground state and PT2 shifts |
+| [Simplified optical solvent response](docs/M6_STDA_OPTICAL.md) | `stda.analyze` or `stda_grad.analyze` with `solvent='response'` and `optical_eps` [E] | Explicit reaction field on the retained pairs and its gradient. Static ORCA comparisons use `solvent='orbitals'`. |
 | [Scalar ECP spectra and forces](docs/M6_STDA_ECP.md) | `stda.analyze` and `stda_grad.analyze` [E] | Valence sTDA and sTD-DFT with element hardness. Orbital replay across 1100 roots and independent displacement checks. |
 | [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets, STEOM dipoles and core excitations, [spin–orbit interaction](docs/M3_STEOM_SOC.md) and [continuum solvation](docs/M3_STEOM_PCM.md) |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas.restrict` [E] | CI and CASSCF with occupation restrictions, [SC, FIC and QD-NEVPT2](docs/M4_ORMAS_NEVPT2.md) |
@@ -717,6 +718,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2 rotational tensors](docs/M3_MP2_ROTATION.md) | `mp2_rotation.spin_rotation` and `rotational_g` [E] | London or common origin, optional RI and frozen core, adjustable masses and spin scaling. |
 | [MP2 shielding and NICS](docs/M3_MP2_SHIELDING.md) | `mp2_shielding.kernel` and `.nics` [E] | London or common gauge, separate reference and correlation fits, user probes and ring scans. |
 | [MP2 electric field gradient](docs/M3_MP2_EFG.md) | `mp2_efg.kernel`, `.gradients` and `.modes` [E] | EFG, contact density and signed quadrupole coupling, with fixed or moving probes and optional spin scaling. |
+| [Finite MP2 nuclear probes](docs/M3_MP2_GAUSSIAN_MOMENTS.md) | `mp2_efg` with `probe`, `mp2_ssc` with `magnetization` [E] | Point or Gaussian charge and magnetic distributions with atom-specific exponents. |
 | [MP2 indirect spin coupling](docs/M3_MP2_SSC.md) | `mp2_ssc.kernel` [E] | Full pair tensors with orbital, contact, dipolar and mixed terms, including optional density fitting and spin scaling. |
 | [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |
 | [CAS nuclear spin couplings](docs/M6_CAS_RAMSEY.md) | `cas_ramsey.spin_spin` [E] | FC, SD, cross terms, PSO and DSO for a fixed-orbital isolated multiplet. CPU or GPU. |
