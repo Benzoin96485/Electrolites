@@ -77,7 +77,9 @@ def lift(td, state, *, scalar_ecp):
                 and getattr(td, '_window_field', None) != driver._field_id()):
             raise ValueError('recompute window roots on the current point-potential field')
         parent, _ = _tda_cpcm.prepare(driver, unrestricted=True)
-    _, _, tda = _utd.reference(parent, scalar_ecp=scalar_ecp)
+    # Native Casida roots expose complete X,Y amplitudes. The adjoint
+    # rebuilds both channels without using the reduced gen_vind.
+    _, _, tda = _utd.reference(parent, allow_casida=not projected, scalar_ecp=scalar_ecp)
     _td_response._energy(td, state)
     xp = array_module(mf.mo_coeff[0])
     occ = host(mf.mo_occ)
