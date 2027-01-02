@@ -8,8 +8,9 @@ three-index densities and ground-state Z-vector are shared with the
 [static electric polarizability](M3_MP2_POLARIZABILITY.md). See
 [double-hybrid response](M3_MP2_MAGNETIC_DH.md) for KS orbitals, the explicit
 XC derivative and ORCA 7.0.0 translation and request-order tests.
-For conventional MP2 or London probes with RI-J or RI-JK SCF, see
-[closed-shell shielding and NICS](M3_MP2_SHIELDING.md).
+The [fitted shielding](#fitted-shielding) path supports RI-J and RI-JK
+references including open shells. For conventional MP2, a moving local
+origin or ring NICS see [closed-shell shielding and NICS](M3_MP2_SHIELDING.md).
 The [MP2 EFG derivatives](M3_MP2_EFG.md) include contact density and
 quadrupole slopes along Cartesian and mass-normalized coordinates.
 [MP2 magnetizability](M3_MP2_MAGNETIZABILITY.md) differentiates the energy
@@ -59,9 +60,10 @@ Open-shell orbital shielding excludes the temperature-dependent spin term.
 ## Domain and cost
 
 Use an all-electron nonrelativistic molecule in vacuum with a field-free
-Hamiltonian and integer RHF/RKS or UHF/UKS occupations. London orbitals require a
-conventional SCF. Density fitting of the MP2 part is independent of that
-choice. Frozen **occupied** orbitals may be listed separately per spin.
+Hamiltonian and integer RHF/RKS or UHF/UKS occupations. London shielding
+accepts conventional, RI-J and RI-JK SCF references. London EPR g tensors
+require conventional SCF. Density fitting of the MP2 part is independent
+of that choice. Frozen **occupied** orbitals may be listed separately per spin.
 A frozen/active separation below $10^{-3}$ hartree is rejected before either
 Z-vector solve. This boundary differs from degeneracies within a single space,
 which are allowed. ROHF, frozen virtuals, the spin-resolved determinant SOC,
@@ -74,6 +76,72 @@ tensors are evaluated on the host. Storage includes the spin-pair amplitudes
 $O(o^2v^2)$ and several $O(ov\,n_\mathrm{aux})$ arrays. AO integrals are
 batched. The amplitudes must fit in memory. Keeping the internal Fock blocks
 can cost $O(N^6)$.
+
+## Fitted shielding
+
+[SCF field derivative](../electrolites/_london_df.py) ·
+[finite-field checks](../tests/test_ump2_ri_shielding.py) ·
+[GPU checks](../tests/test_ump2_ri_shielding_gpu.py)
+
+```python
+mf = scf.UHF(mol).density_fit(auxbasis="weigend", only_dfj=True)
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+s = mag.shielding(mf, atoms=[1, 0], auxbasis="def2-svp-ri", frozen=1,
+                  c_os=1.2, c_ss=1/3, magnetization={0: "charge"})
+```
+
+`only_dfj=True` fits the Coulomb interaction and keeps exchange exact.
+Set it to `False` for a joint SCF fit. The second auxiliary basis in
+`shielding` applies to the independent perturbation energy. For GPU4PySCF
+RI-J use the [fastdfj patch](README_fastdfj.md) before SCF.
+
+`magnetization` follows the [fixed probe convention](M3_MP2_GAUSSIAN_MOMENTS.md).
+Use `"point"` by default, `"charge"` for the nuclear charge distribution or
+a positive Gaussian exponent in bohr$^{-2}$. A mapping addresses absolute
+atom indices, including for reordered subsets. With `points` its keys are
+point indices and `"charge"` is unavailable. The result gives the selected
+`magnetization_exponents` in order, zero for point moments. Both
+`scf` and `corr` have `_dia` and `_para` components with the same axes.
+
+Write $V$ for the auxiliary Coulomb metric, $B_{ijP}$ for a real
+three-centre integral, $X=V^{-1}B^T$ and $iL$ for its orbital phase
+derivative. The metric has no magnetic derivative. For a symmetric density
+$D$ the explicit imaginary parts, divided by $i$, are
+
+```math
+J'_{ij} = \sum_{Pkl} L_{ijP} X_{P,kl}D_{lk},
+\quad K' = T-T^T,
+\quad T_{il}=\sum_{Pjk} L_{ijP}D_{jk}X_{P,kl}.
+```
+
+The second phase in $J'$ cancels by antisymmetry. Evaluate these terms on
+the SCF density for the field response and on the relaxed correction for
+the derivative of the Z-vector. The induced exchange still uses the
+reference's own kernel. An erf exchange fit has its own metric and
+three-centre integrals. In RI-J both full and long-range exchange use
+direct four-centre derivatives. Phase integrals are batched on the host
+with contractions on the selected device. A fitted K retains a packed
+$N_\mathrm{aux} N(N+1)/2$ block on the host. For J alone only the
+auxiliary charges persist between batches.
+
+```sh
+python -m benchmarks.ump2_ri_shielding --method ri-j --width 2.5
+python -m benchmarks.ump2_ri_shielding --method ri-jk --c-os 0 --c-ss 1
+```
+
+The independent check reoptimizes complex unrestricted orbitals at
+opposite moments and two field magnitudes (0.002, 0.001 a.u.). It
+expands London phases in Cartesian shells, integrates the point
+interaction by parts or a Gaussian vector potential on a real-space grid
+and transforms complex four-index integrals with arbitrary MO phases.
+For the NH₂ doublet in STO-3G, the 36 combinations of conventional,
+RI-J or RI-JK SCF, common or London gauge, point or Gaussian probes,
+and frozen-core scaled, all-electron OS or frozen-core SS energies had
+maximum projected differences of $7.97\times10^{-7}$ ppm (SCF) and
+$5.23\times10^{-8}$ ppm (correlation). Ten additional RKS/UKS tests
+include CAM-B3LYP, RSX-QIDH, hybrid TPSS, LDA and B2PLYP orbital
+references at specified test weights. Complex energy slopes agree
+within $4\times10^{-5}$ ppm for both SCF and correlation.
 
 ## Response equations
 

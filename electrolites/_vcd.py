@@ -57,10 +57,11 @@ def _jk(mol, dm, with_k, xp):
     return -xp.asarray(j), xp.asarray(k.swapaxes(-1, -2)-k)
 
 
-def _fock(mf, centers, hyb, xp, *, semilocal=True):
+def _fock(mf, centers, hyb, xp, *, semilocal=True, potential=None):
     """Imaginary first-order Fock matrix without the induced density.
 
     semilocal=False omits the XC potential, for functionals treated elsewhere.
+    potential can supply the complete explicit two-electron derivative.
     """
     mol = mf.mol
     dm = mf.make_rdm1()
@@ -68,11 +69,14 @@ def _fock(mf, centers, hyb, xp, *, semilocal=True):
     h = -.5*mol.intor('int1e_giao_irjxp', 3)
     h -= mol.intor_asymmetric('int1e_ignuc', 3)
     h -= mol.intor('int1e_igkin', 3)
-    j, k = _jk(mol, dm[None] if restricted else dm, hyb != 0, xp)
-    h = xp.asarray(h) + j.sum(axis=0)
-    result = xp.broadcast_to(h, j.shape).copy()
-    if k is not None:
-        result -= (.5 if restricted else 1.)*hyb*k
+    if potential is not None:
+        result = xp.asarray(h) + potential
+    else:
+        j, k = _jk(mol, dm[None] if restricted else dm, hyb != 0, xp)
+        h = xp.asarray(h) + j.sum(axis=0)
+        result = xp.broadcast_to(h, j.shape).copy()
+        if k is not None:
+            result -= (.5 if restricted else 1.)*hyb*k
     if semilocal and hasattr(mf, 'xc') and mf._numint._xc_type(mf.xc) != 'HF':
         if xp is np:
             result += _xc_cpu(mf, dm, centers)
