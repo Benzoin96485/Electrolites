@@ -8,8 +8,7 @@ from numpy.testing import assert_allclose
 from pyscf import fci
 
 from benchmarks import qd_nevpt_bloch as native
-from benchmarks.msmr_caspt2_pcg import images
-from benchmarks.msmr_caspt2_transitions import check
+from benchmarks.msmr_caspt2_transitions import _direct_columns, check
 from electrolites import caspt2_gpu as C
 from electrolites import nevpt2_density as N
 from electrolites._msmr_density import _contract, _fourth
@@ -35,8 +34,7 @@ def _pairs(cis, ne, dims):
 
 def _direct(cis, ne, dims, raw):
     m, n = len(cis), sum(dims.values())
-    numbers = tuple(k+dims['c'] for k in ne)
-    z, y = images(cis, ne, dims, raw)
+    z, y, numbers = _direct_columns(cis, ne, dims, raw)
 
     def rdm(cols):
         return np.array([[fci.direct_spin1.trans_rdm1(bra, ket, n, numbers).T

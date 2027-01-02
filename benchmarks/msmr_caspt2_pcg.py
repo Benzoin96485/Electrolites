@@ -5,30 +5,14 @@ import argparse
 import numpy as np
 from pyscf import fci
 
-from benchmarks.msmr_caspt2_transitions import _rotated, _systems, check
-from electrolites import mrpt2_ref as det
-from electrolites import nevpt2_density as N
+from benchmarks.msmr_caspt2_transitions import _direct_columns, _rotated, _systems, check
 from electrolites._msmr_density import _raw
 from electrolites._population import host
 
 
 def images(cis, ne, dims, raw):
     """Apply every raw O_P to all embedded CAS source states at once."""
-    nc, a = dims['c'], dims['a']
-    n = sum(dims[k] for k in 'cav')
-    numbers = tuple(k+nc for k in ne)
-    sp = det.FullSpace(n, numbers)
-    z = np.array([det.embed_ci(c, nc, a, ne, n)[0] for c in cis])
-    y = np.zeros_like(z)
-    off = dict(zip('ijtuvab', [0, 0, nc, nc, nc, nc+a, nc+a]))
-    for name, v in raw.items():
-        pq, rs, axes = N.CLASSES[name]
-        for ix in np.ndindex(v.shape[2:]):
-            idx = {name: value+off[name] for name, value in zip(axes, ix)}
-            p, q, r, s = [idx[k] for k in pq+rs]
-            columns = sp.apply(p, q, sp.apply(r, s, z))
-            y += np.einsum('ij,jpq->ipq', v[(slice(None), slice(None))+ix], columns)
-    return z, y
+    return _direct_columns(cis, ne, dims, raw)[:2]
 
 
 def _columns(ms):

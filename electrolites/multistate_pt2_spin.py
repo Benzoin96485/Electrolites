@@ -60,8 +60,6 @@ def _inputs(solvers, order, max_memory):
         if isinstance(solver, MSCASPT2):
             if not solver.converged:
                 raise ValueError('solve and converge MSCASPT2 first')
-            if solver.msmr:
-                raise NotImplementedError('MS-MR requires joint spin contractions')
             roots, valid = ms._inputs(solver)
             if (solver.label, solver.zeta) != (first.label, first.zeta):
                 raise ValueError('use a common multistate PT2 model across spin sectors')
@@ -125,6 +123,9 @@ def spin_tensors(solvers, *, order='full', max_memory=2000.):
         solvers = tuple(solvers)
     if not solvers:
         raise ValueError('at least one multistate PT2 solver is required')
+    if any(isinstance(s, MSCASPT2) and s.msmr for s in solvers):
+        from electrolites._msmr_spin import assemble
+        return assemble(solvers, order, max_memory)
     kind, model, ensemble = _inputs(solvers, order, max_memory)
     pts = [p for solver in solvers for p in solver.pts]
     first = pts[0]
@@ -155,6 +156,13 @@ def spin_tensors(solvers, *, order='full', max_memory=2000.):
     zero = _table(cols, dims, first.xp, 'reference') if order == 'expanded' else None
     out, gram = _mixed(raw, zero, order, solvers, [c.norm for c in cols])
     numbers = tuple(tuple(k+dims['c'] for k in c.ne) for c in cols)
+    return _result(first, solvers, labels, order, model, gram, numbers, out)
+
+
+def _result(first, solvers, labels, order, model, gram, numbers, out):
+    if not np.allclose(out.blocks, out.blocks.transpose(1, 0, 3, 2, 5, 4),
+                       atol=1.e-7, rtol=0.):
+        raise ArithmeticError('mixed spin blocks fail the adjoint check')
     for i, ne in enumerate(numbers):
         for k, count in enumerate(ne):
             traces = out.blocks[i, :, k, k].trace(axis1=1, axis2=2)

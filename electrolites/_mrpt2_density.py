@@ -73,13 +73,13 @@ def _frame(first, p, s):
     return np.ascontiguousarray(ci), trans
 
 
-def _rotate_amplitudes(p, trans, raw, norm):
+def _rotate_amplitudes(p, trans, raw, norm, *, leading=0):
     xp = p.xp
     rotations = {k: xp.asarray(u) for k, u in trans.items()}
     for name, a in raw.items():
         if not a.size:
             continue
-        for i, (_, space) in enumerate(C._free(name, '')):
+        for i, (_, space) in enumerate(C._free(name, ''), start=leading):
             a = xp.moveaxis(xp.tensordot(rotations[space], a, axes=(1, i)), 0, i)
         raw[name] = a
     return raw, norm
