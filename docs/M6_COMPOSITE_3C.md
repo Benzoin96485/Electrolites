@@ -375,7 +375,7 @@ tests how integration, screening and two XC conventions affect this result.
 
 - Accuracy against experiment or high-level references.
 - Excited states, NMR and other properties of the returned object.
-- Hessians of molecules with ECPs.
+- KS Hessians of molecules with ECPs. [HF-3c force constants](M6_MINIX_HESSIAN.md) have separate checks.
 - Geometry optimization on the GPU, except HF-3c for water.
 - B3LYP-3c Hessians against a separate external program.
 
