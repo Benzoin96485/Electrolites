@@ -160,6 +160,7 @@ drivers = {
     'cosx': 'cosx',
     'cosx_mp2': 'cosx_mp2',
     'composite_3c_raman': 'raman',
+    'eom_ops': 'analyze',
     'composite_3c_hessian': 'kernel',
     'composite_3c': 'composite',
     'mp2_dynamic': 'polarizability', 'nearir_xtb': 'force_field',

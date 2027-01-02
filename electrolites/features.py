@@ -601,7 +601,7 @@ register('sci_nevpt2', 'sci_nevpt2',
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations, optional common RI, static response and analytic gradients on '
-             'canonical RHF and isolated CASSCF states')
+             'canonical RHF and isolated CAS roots with specific or state-averaged orbitals')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',
@@ -886,6 +886,8 @@ register('cosx_mp2', 'cosx_mp2',
              'on a CPU RHF or UHF RIJCOSX reference. See dfmp2_grad for GPU.')
 register('composite_3c_raman', 'composite_3c_raman',
          doc='[A06, I13] Static Raman tensors and mode activities for molecular 3c models')
+register('eom_ops', 'eom_ops',
+         doc='[G06, G08, G09] Paired EOM-EE absorption and circular dichroism from the ground or an excited state.')
 register('composite_3c_hessian', 'composite_3c_hessian',
          doc='[A06, M6] Moving-grid KS-3c Hessians, dipole derivatives and IR intensities')
 register('composite_3c', 'composite_3c',

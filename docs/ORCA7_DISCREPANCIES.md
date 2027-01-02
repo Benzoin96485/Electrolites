@@ -878,6 +878,29 @@ the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
 
+## EOM-CCSD singlet roots and paired optical strengths
+
+On H₄²⁺ the EE singles and doubles span the entire excited problem.
+For 6-31G, changing only the requested AUTOCI root count from one to
+two or three adds one or two zero energies ahead of 16.865661 eV.
+The full-CI energies start at 16.865663, 23.393205 and 27.098303 eV.
+Both sides report convergence, with reference amplitudes up to 4.19×10⁵⁹.
+A separate neutral H₄ launch returned status zero after the program
+reported a diagonalization failure. Inspect the amplitudes and the
+program termination as well as the exit status.
+
+The [OPS documentation](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
+limits EOM-CCSD to length electric dipoles. The extra tables printed
+on request show two distinct effects on this example. AUTOCI gives
+zero velocity and CD even for optically bright lines. With exact left
+states, MDCI gives the correct velocity CD but the full-wavelength
+left-right table divided by full CI is 0.499965–0.500034 over six
+lines in two bases. Separate left and right tables, a mirror geometry,
+CIS and numerical integration localize the factor to the paired
+output in this test. See the [evidence](M3_EOM_OPS.md#orca-700-diagnostics)
+and [19 input and output records](../benchmarks/data/eom_ops_orca7.json).
+Electrolites retains the independently checked product normalization.
+
 ## Left and right ADC(2) rotatory strengths
 
 The [ORCA OPS notes](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
@@ -3494,6 +3517,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [CAM-B3LYP magnetizability](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The isotropic value changes from −4.012 to −5.980 a.u. when the molecule is translated. | With PBE0 it changes by 2e-7. Full-range exchange with coefficient 1 in one term reproduces both ORCA values. |
 | [Spin-rotation tensor](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The electronic part contracts the inverse inertia tensor with the nuclear index of the shielding, unlike the nuclear part. | The transposed shielding reproduces the printed digits. A finite-field current distinguishes the orders. |
 | [RI-MP2 spin-rotation](M3_MP2_ROTATION.md#orca-700-diagnostic) | Five RI-MP2 cases on water agree within 0.000498 ppm for shielding. Electronic spin-rotation elements differ by up to 13.904 kHz. | Transposing shielding before the inverse inertia reproduces the native values within 0.000491 kHz. Independent mixed energy derivatives support the field-index contraction, including a 4.04 kHz separation for a projected RI-JK result. |
+| [Two-electron EOM-CCSD](M3_EOM_OPS.md#orca-700-diagnostics) | AUTOCI gives extra zero roots for 6-31G. The MDCI full circular left-right table gives half the exact values to four decimal places in the ratio. | Compare full CI, explicit current integration and CIS. Treat the extra optical tables outside the documented scope as diagnostic. |
 | [MP2 shielding and NICS](M3_MP2_SHIELDING.md#orca-700-diagnostic) | Nine common-origin controls show up to 7.95 ppm difference. Transposing only the diamagnetic tensor reduces it below 1.8×10⁻⁷ ppm. Eight London cases agree directly. | Independent mixed field and moment energies favor consistent field-first ordering. The isotropic part cannot diagnose this difference. |
 | [ECP transition current](M3_ECP_CURRENT.md) | Forty RHF TDA and TDHF transitions match the canonical velocity strength within 5.46e−6. The nonlocal operator differs from the native values by up to 0.02350. | Direct integration of both paths and a finite-basis commutator identity check the extra term. This identifies an operator convention in the tested spectra. |
 | [IO O 1s windows](M3_ECP_TRANSIENT.md#missing-io-root) | Five requested UHF roots miss a line near 564.009 eV in TDA and 564.008 eV in full TDHF. The IO TDA export also aborts when reshaping 47 coefficients to 23 slots. | Six, eight, twelve and sixteen requested roots recover it. Independently projected full A and B agree with the dense action within 10⁻¹⁰ Eh. Use the printed spectrum for the export control. |
