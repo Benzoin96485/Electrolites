@@ -199,8 +199,14 @@ def _response(mf, f1, xp, tol, max_cycle, sb=None):
         rhs.append(cv[s].T @ f)
     if sb is not None:
         oo = [-.5*(o.T @ xp.asarray(sb) @ o) for o in co]
-    field = _Core if any(c.__name__ == 'HF1e' for c in type(mf).__mro__) else mf
-    u, _, residual = _coupled(field, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
+    # An odd (antisymmetric) density has identically zero direct Coulomb
+    # potential. A fitted JK builder may instead double one triangle.
+    from .nmr import magnetic_kernel
+    kernel = magnetic_kernel(mf)
+    if any(c.__name__ == 'HF1e' for c in type(mf).__mro__):
+        kernel = _Core.gen_response()
+    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                              kernel=kernel)
     out = []
     for s in (0, 1):
         c1 = cv[s] @ u[s]
