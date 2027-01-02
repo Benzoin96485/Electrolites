@@ -4,7 +4,6 @@ from numpy.testing import assert_allclose
 import pytest
 
 from benchmarks import dlpno_ump2_second as bench
-from electrolites.dlpno_ump2 import DLPNO_UMP2
 
 
 @pytest.mark.parametrize('fit, frozen, scaled', [(None, True, False), ('J', True, True),
@@ -65,8 +64,6 @@ def test_no_pairs_and_guards():
         mp.field_hessian(backend='cuda')
     with pytest.raises(ValueError, match='tolerance'):
         mp.field_hessian(energy_tolerance=-1.)
-    with pytest.raises(NotImplementedError, match='UHF'):
-        DLPNO_UMP2(mp.mf.to_uks().run()).hessian()
 
 
 @pytest.mark.parametrize('case', ['distant', 'device'])

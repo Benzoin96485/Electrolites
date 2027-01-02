@@ -1,7 +1,7 @@
-"""Independent coordinate and mixed-field controls for UHF local MP2."""
+"""Independent coordinate and mixed-field controls for UHF/UKS local MP2."""
 import argparse
 import numpy as np
-from pyscf import gto, scf
+from pyscf import dft, gto, scf
 
 from benchmarks import dlpno_ump2_second as field
 from benchmarks.triplet_grad import _polish
@@ -13,8 +13,10 @@ CASES = dict(radical={}, fitted=dict(fit='J', scaled=True),
              core=dict(fit='JK', frozen=False, scaled=True), distant=dict(atom=field.DIMER))
 
 
-def direction(case='radical', backend='numpy', step=.001):
-    kw = CASES[case]
+def direction(case='radical', backend='numpy', step=.001, **options):
+    kw = dict(CASES[case], **options)
+    xc = kw.get('xc')
+    check_adj = not (xc and kw.get('fit') == 'J')
     mp = field.solve(**kw)
     v = DISPLACEMENT
     if case == 'distant':
@@ -29,7 +31,13 @@ def direction(case='radical', backend='numpy', step=.001):
             a = mp
         else:
             mol = mp.mol.copy().set_geom_(mp.mol.atom_coords()+t*v, unit='bohr')
-            mf = scf.UHF(mol)
+            if xc:
+                mf = dft.UKS(mol, xc=xc)
+                mf.grids.level = mp.mf.grids.level
+                mf.small_rho_cutoff = 0.
+                mf.direct_scf_tol = 1.e-15
+            else:
+                mf = scf.UHF(mol)
             if kw.get('fit'):
                 mf = mf.density_fit(auxbasis='weigend', only_dfj=kw['fit'] == 'J')
             mf.set(conv_tol=1.e-11, max_cycle=200).kernel(initial)
@@ -43,7 +51,7 @@ def direction(case='radical', backend='numpy', step=.001):
                 label, term = k.split('.')
                 factor = a.c_os if label == 'ab' else a.c_ss
                 energies.append(factor*a.spin_components[label][term])
-        g = a.nuc_grad_method().kernel()
+        g = a.nuc_grad_method().kernel() if check_adj else 0.
         return np.array([*energies, np.sum(g*v), -a.dipole() @ f])
 
     zero, p, m, q, r = [get(t*step) for t in (0, 1, -1, 2, -2)]
@@ -51,10 +59,12 @@ def direction(case='radical', backend='numpy', step=.001):
     curvature = (16*(p+m)-30*zero-q-r)/(12*step**2)
     values = np.array([z.components[k][0, 0] for k in labels])
     corr = abs(curvature[:-3]-values[:-1])
-    errors = dict(gradient=abs(z.gradient[0]-zero[-2]), dipole=abs(z.gradient[1]-zero[-1]),
-                  hessian=abs(z.total[0, 0]-slope[-2]), mixed=abs(z.total[0, 1]-slope[-1]),
+    errors = dict(gradient=abs(z.gradient[0]-(zero[-2] if check_adj else sum(slope[:-2]))), dipole=abs(z.gradient[1]-zero[-1]),
+                  mixed=abs(z.total[0, 1]-slope[-1]),
                   spin=max(corr), energy=abs(z.total[0, 0]-sum(curvature[:-2])))
-    print(case, backend, 'step', step, 'd2E', z.total[0, 0], 'd2E_mixed', z.total[0, 1],
+    if check_adj:
+        errors['hessian'] = abs(z.total[0, 0]-slope[-2])
+    print(case, xc, kw.get('fit'), backend, 'step', step, 'd2E', z.total[0, 0], 'd2E_mixed', z.total[0, 1],
           {k: float(v) for k, v in errors.items()}, flush=True)
     return errors, z
 

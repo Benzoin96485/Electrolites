@@ -1,4 +1,4 @@
-"""First and second derivatives of a real UHF and spin-localized reference."""
+"""First and second derivatives of a real spin-localized UHF or UKS reference."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -52,7 +52,7 @@ class UOrbitals:
         for s, n in enumerate(base.nocc):
             c, e = self.mf.mo_coeff[s], self.mf.mo_energy[s]
             if _max(c.T @ self.f[s] @ c - np.diag(e)) > 1.e-7:
-                raise ValueError('canonical UHF orbitals required, use tighten on the reference')
+                raise ValueError('canonical UHF or UKS orbitals required, use tighten on the reference')
             if self.canonical:
                 mask, blocks = frozen[s][:, None] != frozen[s], ()
             else:
@@ -136,8 +136,9 @@ class UOrbitals:
         dr = np.zeros_like(self.r)
         return self.respond(v, info, (ds, ds), (dr, dr))
 
-    def respond(self, dh, info, overlap, position, *, d2h=0., jk=None, nuclear=(0., 0.)):
-        """Solve the moving-metric UHF equations and differentiate E'_HF."""
+    def respond(self, dh, info, overlap, position, *, d2h=0., jk=None, nuclear=(0., 0.),
+                grid=None):
+        """Solve moving-metric spin equations and differentiate the SCF energy derivative."""
         ds, d2s = overlap
         dr, d2r = position
         dm = np.asarray(self.mf.make_rdm1())
@@ -145,11 +146,21 @@ class UOrbitals:
             g1, g2, linear = np.zeros_like(dm), 0., lambda _: 0.
         else:
             g1, g2, linear = jk
-        dc, df, de, info['ucphf'] = self.solve((ds, ds), dh+g1)
+        if grid is None:
+            xc1 = e1 = e2 = 0.
+        else:
+            xc1, e1, e2 = grid()
+        dc, df, de, info['ucphf'] = self.solve((ds, ds), dh+g1+xc1)
         dm1 = _density(self.co, dc)
         nonlinear = np.asarray([2*d @ d.T for d in dc])
         source = d2h + g2 + 2*linear(dm1) + self.potential(nonlinear)
-        if self.xc_kind is not None:
+        if grid is not None:
+            # Includes the moving AO basis, partition and the explicit
+            # quadratic XC term at D+tD'. The unknown D'' enters in solve.
+            xc2 = grid(dm1)
+            info['xc'] = dict(kind=self.xc_kind, moving=True, xc_source_max=_max(xc2))
+            source += xc2
+        elif self.xc_kind is not None:
             # The first response acts on D''. The third XC derivative
             # contributes the independent quadratic source Kxc[D',D'].
             from .._td_grid import unrestricted_kxc
@@ -172,8 +183,8 @@ class UOrbitals:
         d2c, total, _, info['ucphf_second'] = self.solve(metric, source+force)
         d2f = total-force
         orbitals = [None, None] if self.canonical else self.localize(dc, d2c, dr, d2r, info)
-        energy1 = nuclear[0]+np.sum(dm*(dh+.5*g1)-np.asarray(w)*ds)
-        energy2 = nuclear[1]+np.sum(dm1*(dh+g1)+dm*(d2h+.5*g2)
+        energy1 = nuclear[0]+e1+np.sum(dm*(dh+.5*g1)-np.asarray(w)*ds)
+        energy2 = nuclear[1]+e2+np.sum(dm1*(dh+g1+xc1)+dm*(d2h+.5*g2)
                                     -np.asarray(w1)*ds-np.asarray(w)*d2s)
         return [SimpleNamespace(l=lmo, c=Jet(c, d, h), f=Jet(f, g, j))
                 for lmo, c, d, h, f, g, j in zip(orbitals, self.co, dc, d2c, self.f, df, d2f)], (

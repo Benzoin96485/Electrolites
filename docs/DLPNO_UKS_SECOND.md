@@ -99,3 +99,70 @@ The analytic projections were −7.9077441564 and −7.9179965236
 respectively. Reducing the field eventually increases the numerical
 error on the second grid. A step study on one grid does not measure
 quadrature convergence.
+
+## Nuclear and mixed field response
+
+Use `mp.hessian()` for force constants, `mp.infrared()` for the
+full polar tensor, and [directional derivatives](M5_DLPNO_UMP2.md#uhf-force-constants-and-infrared-intensities)
+for selected displacements and fields. The UKS equations differentiate
+the local MP2 energy on the original pair selection. The motion of the
+PNO subspace, the pair coupling and the fitting metric is retained.
+
+For a path $R(t)=R+t v$, first evaluate the explicit derivatives
+of $E_{xc}$ through second order and $V_{xc}$ through first order
+at the unperturbed spin densities. Then solve the first CPKS equation.
+In a second grid pass insert $D+tD'$ into the moving AO density.
+The derivatives of the grid density variables are
+$\rho_R[D]+\rho[D']$ and $\rho_{RR}[D]+2\rho_R[D']$.
+Together with weight and AO derivatives these give the explicit
+second potential source along the path. The unknown response to
+$D''$ enters the linear solver separately. A field with zero nuclear
+motion uses the original static driver. The grid must carry the
+atomic quadrature and use the original Becke partition. AO spatial
+derivatives reach order three for GGA and kinetic density functionals.
+
+Conventional and RI-J exchange use exact AO derivatives. RI-JK
+differentiates the auxiliary metric at each range. A short-range
+only hybrid uses its own short-range fit, since subtracting two
+independent full- and long-range fits changes the energy model.
+Range separation increases the dense derivative workspace.
+Only the pair algebra runs on CuPy. A GPU reference must reproduce
+the same Fock operator after host conversion.
+
+### Independent displacements
+
+`python -m benchmarks.dlpno_uks_nuclear` solves a spin-scaled NH₂
+6-31G example with a 10⁻⁵ PNO cutoff, level 0 grid and four fresh
+displacements per direction. The LDA, PBE, PBE0 RI-J, TPSSh RI-JK,
+CAM-B3LYP (direct and RI-JK) and r²SCAN tests at step 0.001 bohr
+gave maximum absolute differences of 4.93e−7 Eh/bohr² for total
+energy curvature, 1.34e−7 for individual spin contributions and
+4.49e−9 e for a projected dipole derivative. Against independent
+gradients where available the maximum curvature difference was
+6.52e−9 Eh/bohr². A full NH₂/STO-3G B2PLYP spectrum additionally
+checks translations, the dipole, all gradient components and the
+independent field block. GPU SCF tests use PBE0, TPSSh and r²SCAN.
+
+### HSE06 step sensitivity
+
+`python -m benchmarks.dlpno_uks_nuclear --trace` matches each point
+by atom and relative position. For spin density $n_\sigma$ it checks
+$s_\sigma=|\nabla n_\sigma|/[2(6\pi^2n_\sigma)^{1/3}n_\sigma]$.
+The [wPBEh branch at unity](M3_TDA_HESSIAN_XC.md#a-reduced-gradient-discontinuity)
+can produce a finite jump even with identical grid topology.
+The table compares the contribution of the crossing points to
+the four-displacement XC numerator and the residual of the full
+SCF numerator after removing $h^2 E''$ (both in Eh).
+
+| Step (bohr) | α and β points crossing | XC term | SCF residual |
+|---:|---:|---:|---:|
+| 0.001 | 1, 2 | +2.0944e−7 | +2.1622e−7 |
+| 0.0003 | 1, 0 | −1.3554e−8 | −1.3148e−8 |
+| 0.0001 | 0, 0 | 0 | +2.20e−13 |
+
+At 0.0001 bohr, the displaced-gradient error falls from 7.25e−5
+to 4.99e−11 Eh/bohr² for exact exchange integrals. For the RI-JK
+calculation it falls from 6.52e−5 to 2.50e−8. Displaced dipoles give
+mixed-derivative errors below 5.1e−10 e in both cases. Check several
+steps for each reference. The crossing positions depend on the
+functional, basis, fit and quadrature.

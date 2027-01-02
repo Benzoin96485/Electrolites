@@ -1,4 +1,5 @@
 """Implicit second derivatives of the unrestricted local MP2 pair equations."""
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -321,8 +322,6 @@ def nuclear_hessian(base, directions, fields, backend, energy_tolerance):
     from ._second_integrals import Interactions, OneElectron
 
     mf = base.mf
-    if hasattr(mf, 'xc'):
-        raise NotImplementedError('analytic unrestricted nuclear Hessians require a UHF reference')
     if not np.allclose(mf.get_hcore(), scf.hf.get_hcore(base.mol), atol=1.e-10, rtol=1.e-12):
         raise NotImplementedError('nuclear curvature needs the bare molecular core Hamiltonian')
     xp, u = _prepare(base, backend, energy_tolerance)
@@ -330,6 +329,10 @@ def nuclear_hessian(base, directions, fields, backend, energy_tolerance):
         _workspace(base, xp)
     ao = OneElectron(mf)
     jk = None if core_only(mf) else Interactions(mf, base.auxmol)
+    grid = None
+    if u.xc_kind is not None:
+        from ._uks_grid import Grid
+        grid = Grid(mf, u.xc_kind)
     dm = np.asarray(mf.make_rdm1())
     charges, coords = base.mol.atom_charges(), base.mol.atom_coords()
 
@@ -342,7 +345,8 @@ def nuclear_hessian(base, directions, fields, backend, energy_tolerance):
         dn -= charges @ coords @ field
         d2n -= 2*charges @ v @ field
         mo, ref = u.respond(dh, info, overlap, position, d2h=d2h,
-                            jk=None if jk is None else jk.potential(v, dm), nuclear=(dn, d2n))
+                            jk=None if jk is None else jk.potential(v, dm), nuclear=(dn, d2n),
+                            grid=partial(grid.along, v) if grid and v.any() else None)
         three = m = None
         if base.pair:
             b, m = jk.correlation.along(v)

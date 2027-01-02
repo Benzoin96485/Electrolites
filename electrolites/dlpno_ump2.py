@@ -849,14 +849,14 @@ class DLPNO_UMP2(lib.StreamObject):
         return field_hessian(self, operators, backend, energy_tolerance)
 
     def hessian(self, *, backend=None, energy_tolerance=2.e-8):
-        """Analytic energy curvature (atom, atom, xyz, xyz) for molecular UHF."""
+        """Analytic energy curvature (atom, atom, xyz, xyz) for molecular UHF or UKS."""
         from .dlpno_field import nuclear_hessian
         h = nuclear_hessian(self, backend=backend, energy_tolerance=energy_tolerance)
         n = self.mol.natm
         return h.total.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
 
     def infrared(self, *, mass=None, cutoff=0., backend=None, energy_tolerance=2.e-8):
-        """Harmonic intensities from joint nuclear and field derivatives (UHF)."""
+        """Harmonic intensities from joint nuclear and field derivatives (UHF or UKS)."""
         from .dlpno_field import infrared
         return infrared(self, mass=mass, cutoff=cutoff, backend=backend,
                         energy_tolerance=energy_tolerance)

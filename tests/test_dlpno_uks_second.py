@@ -41,8 +41,14 @@ def test_invalid_xc(monkeypatch):
     mp = uhf.solve(xc='pbe0', fit='J', grid=0)
     with pytest.raises(NotImplementedError, match='mixed DF-J'):
         mp.nuc_grad_method().kernel()
-    with pytest.raises(NotImplementedError, match='UHF'):
-        mp.hessian()
+    with monkeypatch.context() as context:
+        context.setattr(mp.mf.grids, 'becke_scheme', None)
+        with pytest.raises(NotImplementedError, match='Becke'):
+            mp.hessian()
+    with monkeypatch.context() as context:
+        context.setattr(mp.mf.grids, 'quadrature_weights', None)
+        with pytest.raises(ValueError, match='quadrature'):
+            mp.hessian()
     with monkeypatch.context() as context:
         context.setattr(mp.mf.grids, 'weights', mp.mf.grids.weights*.99)
         with pytest.raises(ValueError, match='parent Fock'):

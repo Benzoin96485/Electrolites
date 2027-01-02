@@ -64,7 +64,7 @@ class Exact:
 
 
 class Interactions:
-    """Explicit fixed-density derivatives of the RHF and UHF potentials."""
+    """Fixed-density Coulomb and exchange derivatives, including UKS hybrids."""
 
     def __init__(self, mf, correlation_aux):
         mol = mf.mol
@@ -80,12 +80,32 @@ class Interactions:
         m = ([] if correlation_aux is None else [correlation_aux.nao])
         if aux is not None:
             m.append(aux.nao)
-        estimate = 8.e-6*(sum(42*n*n*j + 24*j*j for j in m) + (40*n**4 if exact else 0))
+        self.exchange, self.rsh_exchange = 1., 0.
+        if hasattr(mf, 'xc'):
+            omega, alpha, self.exchange = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
+            if omega:
+                # Match the SCF metric. An independently fitted short-range
+                # operator differs from a difference of full and LR fits.
+                if alpha == 0:
+                    omega, self.exchange, self.rsh_exchange = -omega, 0., self.exchange
+                else:
+                    self.rsh_exchange = alpha-self.exchange
+        if self.rsh_exchange and not exact:
+            m.append(aux.nao)
+        copies = 1+int(bool(self.rsh_exchange))
+        estimate = 8.e-6*(sum(42*n*n*j + 24*j*j for j in m) + (copies*40*n**4 if exact else 0))
         if estimate > mf.max_memory - lib.current_memory()[0]:
             raise MemoryError(f'Dense integral derivatives need about {estimate:.0f} MB of working memory')
         self.correlation = Fit(mol, correlation_aux) if correlation_aux is not None else None
         self.fit = Fit(mol, aux) if aux is not None else None
         self.exact = Exact(mol) if exact else None
+        if self.rsh_exchange:
+            with mol.with_range_coulomb(omega):
+                if exact:
+                    self.ranged = Exact(mol)
+                else:
+                    with aux.with_range_coulomb(omega):
+                        self.ranged = Fit(mol, aux)
 
     def potential(self, direction, dm, *, exact=None):
         """G'(P), G''(P) and the linear first derivative for a response density."""
@@ -101,7 +121,7 @@ class Interactions:
                 total = density.sum(axis=0) if spin else density
                 j = einsum('ijp,p->ij', b, einsum('ijp,ij->p', z, total))
                 if spin and not self.only_j:
-                    return j - einsum('ikp,jlp,skl->sij', b, z, density, optimize=True)
+                    return j - self.exchange*einsum('ikp,jlp,skl->sij', b, z, density, optimize=True)
                 if self.only_j:
                     return j
                 k = einsum('ikp,jlp,kl->ij', b, z, density, optimize=True)
@@ -113,7 +133,7 @@ class Interactions:
         if self.exact is not None:
             def direct(g, density):
                 if spin:
-                    k = -np.einsum('ikjl,skl->sij', g, density)
+                    k = -self.exchange*np.einsum('ikjl,skl->sij', g, density)
                     return k if self.only_j else k + np.einsum('ijkl,skl->ij', g, density)
                 k = -.5*np.einsum('ikjl,kl->ij', g, density)
                 return k if self.only_j else k + np.einsum('ijkl,kl->ij', g, density)
@@ -122,6 +142,29 @@ class Interactions:
             first = first + direct(g1, dm)
             second = second + direct(g2, dm)
             contributions.append(lambda density: direct(g1, density))
+        if self.rsh_exchange:
+            if not spin:
+                raise NotImplementedError('Range-separated exchange requires the spin-resolved driver')
+            long, other = self.ranged.along(direction)
+            if self.exact is not None:
+                def exchange(density):
+                    return -self.rsh_exchange*np.einsum('ikjl,skl->sij', long, density)
+
+                first += exchange(dm)
+                second -= self.rsh_exchange*np.einsum('ikjl,skl->sij', other, dm)
+                contributions.append(exchange)
+            else:
+                nz, _, nq = long.shape
+                right = solve(other, long.reshape(-1, nq).T).T.reshape(nz, nz, nq)
+
+                def exchange_fit(density):
+                    return -self.rsh_exchange*einsum(
+                        'ikp,jlp,skl->sij', long, right, density, optimize=True)
+
+                a = exchange_fit(dm)
+                first = first + a.d
+                second = second + a.h
+                contributions.append(lambda density: exchange_fit(density).d)
         return first, second, lambda density: sum(f(density) for f in contributions)
 
 

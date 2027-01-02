@@ -658,6 +658,8 @@ or use the complete space before interpreting such a tensor.
 
 ## UHF force constants and infrared intensities
 
+The same interface accepts [UKS references with moving atomic grids](DLPNO_UKS_SECOND.md#nuclear-and-mixed-field-response).
+
 ```python
 from electrolites import dlpno_field
 

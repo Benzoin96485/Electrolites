@@ -20,10 +20,9 @@ def local(xc, distance):
     return dict(xc=xc, distance=distance, jump=float((e[1]-e[0])*rho))
 
 
-def grid(td, tree=None):
+def match(mf, tree=None):
     """Match retained grid points by atom index and atom-relative position."""
-    mf, mol = td._scf, td.mol
-    g = mf.grids
+    g, mol = mf.grids, mf.mol
     take = np.flatnonzero(g.atm_idx >= 0)
     centers = g.atm_idx[take]
     keys = np.column_stack([g.coords[take]-mol.atom_coords()[centers], centers])
@@ -32,7 +31,13 @@ def grid(td, tree=None):
     dist, ix = tree.query(keys)
     if dist.max() > 1.e-10 or len(np.unique(ix)) != tree.n or len(ix) != tree.n:
         raise ValueError('SCF quadrature changed')
-    idx = take[np.argsort(ix)]
+    return tree, take[np.argsort(ix)]
+
+
+def grid(td, tree=None):
+    mf, mol = td._scf, td.mol
+    g = mf.grids
+    tree, idx = match(mf, tree)
     ao = dft.numint.eval_ao(mol, g.coords[idx], deriv=1)
     rho = dft.numint.eval_rho(mol, ao, mf.make_rdm1(), xctype='GGA', hermi=1)
     grad = np.linalg.norm(rho[1:], axis=0)
