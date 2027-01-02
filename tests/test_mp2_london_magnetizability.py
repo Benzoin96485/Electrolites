@@ -81,6 +81,7 @@ def test_native_scf_terms():
     assert len(results) == 9
     for name, row in results.items():
         assert row['energy'] < 3.e-9
+        assert row['hf_limit'] < 3.e-9
         assert row['probe'] < 2.e-9
         assert row['corr'] > .02
         if name.endswith('exact'):

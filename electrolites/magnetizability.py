@@ -13,6 +13,7 @@ from pyscf.data.nucprop import ISOTOPE_GYRO
 from pyscf.dft import numint
 
 from ._nuclear_response import _coupled, _origin
+from ._hf1e import core_only
 from ._polar_response import _orbitals
 from ._population import array_module, host, real_array
 
@@ -25,7 +26,7 @@ AU2KHZ = nist.HARTREE2J/nist.PLANCK*1e-3
 PROTON_MASS = nist.PROTON_MASS/nist.E_MASS
 
 
-def _reference(mf, tol, max_cycle, *, ecp_path=None):
+def _reference(mf, tol, max_cycle, *, ecp_path=None, allow_df=False):
     """Validate the reference. Return the array module and (omega, alpha, hyb, XC type)."""
     from .multipole import _reference as check
 
@@ -33,8 +34,10 @@ def _reference(mf, tol, max_cycle, *, ecp_path=None):
         from . import _magnetic_ecp
         _magnetic_ecp.check(mf.mol, ecp_path)
     xp = check(mf, tol, max_cycle, allow_ecp=ecp_path is not None)
-    if hasattr(mf, 'field_components') or getattr(mf, 'with_df', None) is not None:
-        raise NotImplementedError('requires an unperturbed reference without density fitting')
+    if hasattr(mf, 'field_components'):
+        raise NotImplementedError('requires an unperturbed reference')
+    if getattr(mf, 'with_df', None) is not None and not allow_df:
+        raise NotImplementedError('requires a reference without density fitting')
     if not hasattr(mf, 'xc'):
         return xp, (0., 1., 1., 'HF')
     ni = mf._numint
@@ -280,13 +283,20 @@ def _second_order(mf, co, energies, fac, exchange, centers):
         e = sum(np.einsum('xpq,qp->x', a+b, c) for a, b, c in zip(k1, k2, d))
         return -scale*fac*e.reshape(3, 3)
 
-    vj = jk.get_jk(mol, dm, 'ijkl,ji->s2kl', 'int2e_gg1', 's4', 9, hermi=1)
-    out += np.einsum('xpq,qp->x', vj, dm).reshape(3, 3)
-    if hyb:
-        out += exchange_energy(hyb)
-    if omega and alpha != hyb:
-        with mol.with_range_coulomb(omega):
-            out += exchange_energy(alpha-hyb)
+    if not core_only(mf):
+        fitted = getattr(mf, 'with_df', None) is not None
+        if fitted:
+            from ._london_df_curvature import curvature
+            out += curvature(mf, co, fac, (omega, alpha, hyb))
+        else:
+            vj = jk.get_jk(mol, dm, 'ijkl,ji->s2kl', 'int2e_gg1', 's4', 9, hermi=1)
+            out += np.einsum('xpq,qp->x', vj, dm).reshape(3, 3)
+        if not fitted or getattr(mf, 'only_dfj', False):
+            if hyb:
+                out += exchange_energy(hyb)
+            if omega and alpha != hyb:
+                with mol.with_range_coulomb(omega):
+                    out += exchange_energy(alpha-hyb)
     if kind != 'HF':
         out += _xc_second(mf, co, fac, kind, centers)
     return .5*(out+out.T)
@@ -306,28 +316,34 @@ def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None, *, virtual_onl
         energy, occ = energy[None], occ[None]
     energies = [e[w > 0] for e, w in zip(energy, occ)]
     centers = _centers(mol)
-    f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
-    if f1_extra is not None:
-        f1 += xp.asarray(f1_extra)
-    if omega and alpha != hyb:
-        dm = host(mf.make_rdm1())
-        with mol.with_range_coulomb(omega):
-            k = _jk(mol, dm[None] if restricted else dm, True, np)[1]
-        f1 = f1 - (alpha-hyb)/fac*xp.asarray(k)
-    kernel = None
-    if kind == 'MGGA' and xp is not np:
-        from ._london_tau import LondonTau
-        from .nmr import magnetic_kernel
-        current = LondonTau(mf, xp)
-        f1 += current.fock(tau=tau)
-        kernel = magnetic_kernel(mf, current if tau == 'dobson' else None)
-    elif kind == 'MGGA':
-        f1 = f1 + _xc_first(mf, co, fac, kind, centers, tau=tau)
-        if tau == 'dobson':
-            kernel = _dobson_response(mf, co, fac)
-    elif omega and xp is not np:
-        kernel = _exchange_response(mf, exchange, fac)
-    sb = xp.asarray(-mol.intor_asymmetric('int1e_igovlp', 3))
+    if getattr(mf, 'with_df', None) is not None or core_only(mf):
+        from .nmr import _london_source, magnetic_kernel
+
+        f1, sb, current = _london_source(mf, xp, kind, exchange[:3], 4096, f1_extra, tau=tau)
+        kernel = magnetic_kernel(mf, current)
+    else:
+        f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
+        if f1_extra is not None:
+            f1 += xp.asarray(f1_extra)
+        if omega and alpha != hyb:
+            dm = host(mf.make_rdm1())
+            with mol.with_range_coulomb(omega):
+                k = _jk(mol, dm[None] if restricted else dm, True, np)[1]
+            f1 = f1 - (alpha-hyb)/fac*xp.asarray(k)
+        kernel = None
+        if kind == 'MGGA' and xp is not np:
+            from ._london_tau import LondonTau
+            from .nmr import magnetic_kernel
+            current = LondonTau(mf, xp)
+            f1 += current.fock(tau=tau)
+            kernel = magnetic_kernel(mf, current if tau == 'dobson' else None)
+        elif kind == 'MGGA':
+            f1 = f1 + _xc_first(mf, co, fac, kind, centers, tau=tau)
+            if tau == 'dobson':
+                kernel = _dobson_response(mf, co, fac)
+        elif omega and xp is not np:
+            kernel = _exchange_response(mf, exchange, fac)
+        sb = xp.asarray(-mol.intor_asymmetric('int1e_igovlp', 3))
     soo = [o.T @ sb @ o for o in co]
     oo = [-.5*s for s in soo]
     h = [f @ o - (sb @ o)*e for o, e, f in zip(co, energies, f1)]
@@ -431,6 +447,8 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
     are the terms with and without first-order orbitals in the London basis.
     Tensors are in atomic units. isotropic_si is in 1e-30 J/T^2.
 
+    All-electron RI-J and RI-JK references use their own Coulomb
+    and exchange derivatives in vacuum and Gaussian C-PCM.
     An equilibrium C-PCM reference includes the London phase of the
     solvent potential. The scalar surface charge has zero first magnetic
     derivative for the real references supported here.
@@ -440,7 +458,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
     the two electron positions directly. Both give valence-only results.
     """
     mf, pcm = _solvent_reference(mf)
-    xp, exchange = _reference(mf, tol, max_cycle, ecp_path=ecp_path)
+    xp, exchange = _reference(mf, tol, max_cycle, ecp_path=ecp_path, allow_df=ecp_path is None)
     mol = mf.mol
     if origin is None:
         mass = _masses(mol, None)
@@ -519,11 +537,12 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
     is the GIAO tensor (moment, field) in ppm. The sign is opposite to
     M = -d2E/dI dJ of Gauss, Ruud and Helgaker.
 
+    The response follows the SCF choice of exact, RI-J or RI-JK integrals.
     With equilibrium C-PCM the electrostatic cavity follows the rigid
     molecule. Only the solute contributes inertia and magnetic currents.
     """
     mf, pcm = _solvent_reference(mf)
-    xp, exchange = _reference(mf, tol, max_cycle)
+    xp, exchange = _reference(mf, tol, max_cycle, allow_df=True)
     mol = mf.mol
     atoms = range(mol.natm) if atoms is None else atoms
     atoms = [int(i) for i in atoms]

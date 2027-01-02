@@ -72,7 +72,7 @@ Three choices determine the calculation.
    by the **ensemble** inactive Fock matrix. Each subspace can
    still rotate internally.
 3. Within the selected spaces the Dyall operator uses the
-   **target state's** Fock matrix. The existing
+   **target state's** Fock matrix. The default
    [FIC-NEVPT energy](M5_FIC_NEVPT.md#projection-and-order)
    rediagonalizes the correlated inactive and virtual blocks for
    each target. The derivative follows this same prescription.
@@ -82,7 +82,7 @@ describe a computational shortcut. They use the same pseudocanonical
 orbitals from the state average for all targets and assume the
 state-specific Fock operator is diagonal there. If $U$ diagonalizes
 the averaged virtual block, the shortcut retains the diagonal of
-$U^T F_t U$. The present energy retains the full target block,
+$U^T F_t U$. The default energy retains the full target block,
 equivalently diagonalizing it with a target-specific rotation. The
 same distinction applies to a correlated inactive block. These
 prescriptions can give different energies and derivatives when the
@@ -90,10 +90,13 @@ off-diagonal elements are nonzero.
 
 The [recorded two-root CH₂ comparison](M5_FIC_NEVPT.md#validation)
 found maximum order deviations
-of $8.9\times10^{-8}$ and $5.5\times10^{-8}$ Eh. A historical
-calculation with the diagonal assumption reduced the discrepancy to
-$5\times10^{-10}$ Eh. The tests below differentiate the existing
-target-specific operator and make no assertion about ORCA gradients.
+of $8.9\times10^{-8}$ and $5.5\times10^{-8}$ Eh. The
+[optional shared-diagonal energy](M5_FIC_NEVPT_SHARED.md) reduces
+both differences to below $5\times10^{-10}$ Eh.
+The tests below differentiate the default
+target-specific operator. See the [shared-diagonal derivative](M5_FIC_NEVPT_SHARED_RESPONSE.md)
+for the extra terms and independent tests of the approximation. These
+checks make no assertion about ORCA gradients.
 
 ## Response equations
 

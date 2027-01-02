@@ -20,9 +20,10 @@ D=B^\dagger(H_D-E_0)B,\qquad v=B^\dagger H|0\rangle,\qquad W=B^\dagger V B .
 
 The inverse used below is that of the retained matrix $`D`$. Applying the
 full-space inverse before projection would in general change the result.
-Frozen core, correlated core and virtual Fock blocks are diagonalized
-separately for the selected root. The active orbitals stay active even for
-occupations of zero or two.
+By default, frozen core, correlated core and virtual Fock blocks are
+diagonalized separately for the selected root. On state averages
+[shared external axes](M5_FIC_NEVPT_SHARED.md) are an explicit option.
+The active orbitals stay active even for occupations of zero or two.
 
 The **default** recursion uses only the projected singles and doubles.
 For $`\Psi^{(n)}=B x_n`$, the first amplitude, its updates and the energy
@@ -58,6 +59,9 @@ formed from $`|0\rangle+\sum_{k=1}^{\lfloor m/2\rfloor}B x_k`$. `c0` is
 the reference weight, the reciprocal of its squared norm before normalization.
 This density contains neither CI nor orbital response. It is not an energy
 derivative and need not be size consistent.
+The attribute `wavefunction_order` reports the highest included amplitude
+order. [Transitions](M5_FIC_NEVPT_TRANSITIONS.md) use these normalized
+vectors, including frozen pairs.
 
 For orders three and above, `result.properties()` also computes
 [one-electron energy derivatives and dipoles](M5_FIC_NEVPT_PROPERTIES.md)
@@ -233,16 +237,18 @@ calculation with PySCF CASSCF orbitals agreed with FIC-CEPA(0) to 2e-11 Eh.
 With two CASSCF roots in CH₂ CAS(4,4)/STO-3G the largest deviations per
 order are 8.9e-8 and 5.5e-8 Eh for roots zero and one. Kempfer et al.,
 p. 3955, describe using state-averaged pseudocanonical orbitals and treating
-each state's Fock matrix as diagonal. A historical calculation using this
-choice matched ORCA to 5e-10 Eh. Here we diagonalize each state's Fock
-matrix in the external blocks for invariance to rotations within them.
-This comparison supports an orbital-convention explanation without
-establishing the internal choices of every ORCA run.
+each state's Fock matrix as diagonal. Selecting
+[`external_fock='shared-diagonal'`](M5_FIC_NEVPT_SHARED.md)
+reproduces both roots and 18 further root records to 5e-10 Eh. The
+same test distinguishes these target diagonals from the eigenvalues
+of the averaged Fock matrix.
 
 ## Limits
 
-- One root at a time. There is no coupling between roots, no transition density and
-  no spin-orbit coupling.
+- The perturbation series treats one root at a time. Separate
+  [transition and spin-orbit calculations](M5_FIC_NEVPT_TRANSITIONS.md)
+  use the resulting truncated vectors. Spin-orbit interaction requires
+  orthogonal inputs and supplies no multistate PT corrections.
 - Complete active spaces only, `max_cas = 8`. All molecular-orbital integrals are
   held in memory. Density-fitted references require an explicit
   [common fit](M5_FIC_NEVPT_RI.md) via `density_fit=mc.with_df`.

@@ -2,6 +2,8 @@
 
 For `auxbasis`, `c_os` and `c_ss` see the [RI-MP2 and spin-scaled
 tensor and mode calculations](M3_MP2_RI_RAMAN.md).
+For [scalar ECPs](M3_MP2_ECP_RAMAN.md) the static field couples to the
+explicit electrons and effective ionic charges.
 
 `electrolites.mp2_hyper_raman` differentiates the conventional RHF-MP2
 energy four times. The field response includes the occupied and virtual

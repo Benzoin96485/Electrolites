@@ -137,12 +137,12 @@ def operators(mf, vectors, z):
     return h, mu, magnetic
 
 
-def soc_test(mf, singlet, triplet, states, z, shifts=None):
+def soc_test(mf, singlet, triplet, states, z, shifts=None, *, solve=state_interaction):
     """Check all four components of the explicit singlet-triplet model."""
     t0 = _lower(triplet, len(mf.mo_coeff))
     vectors = (singlet, triplet, t0, _lower(t0, len(mf.mo_coeff)))
     h, mu, magnetic = operators(mf, vectors, z)
-    so = state_interaction(states, z, shifts=shifts)
+    so = solve(states, z, shifts=shifts)
     v = so.vectors
     err_h = np.max(abs(h-so.soc))
     err_mu = np.max(abs(mu-v @ so.dipole(np.zeros(3)) @ v.conj().T))

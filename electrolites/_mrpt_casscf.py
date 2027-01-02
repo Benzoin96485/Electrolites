@@ -52,13 +52,20 @@ def _resolvent(h, g, ci, nelec, gap_tol):
 def weights(mc):
     """Require an ordinary unconstrained SA or mixed-solver PySCF CASSCF."""
     frozen = getattr(mc, 'frozen', None)
-    if (not isinstance(mc, CASSCF) or not np.all(mc.converged)
-            or not isinstance(mc.fcisolver, (addons.StateAverageFCISolver,
-                                             addons.StateAverageMixFCISolver))
-            or not isinstance(mc.ci, (list, tuple)) or len(mc.ci) < 2
+    if (not isinstance(mc, CASSCF)
             or (frozen is not None and (not np.isscalar(frozen) or frozen != 0))
             or getattr(mc, 'internal_rotation', False)):
         raise ValueError('use a converged state-averaged CASSCF without constrained orbitals')
+    return ensemble_weights(mc)
+
+
+def ensemble_weights(mc):
+    """Validate a converged state-averaged CASCI or CASSCF reference."""
+    if (not isinstance(getattr(mc, 'fcisolver', None), (addons.StateAverageFCISolver,
+                                                        addons.StateAverageMixFCISolver))
+            or not np.all(mc.converged)
+            or not isinstance(mc.ci, (list, tuple)) or len(mc.ci) < 2):
+        raise ValueError('use a converged state-averaged CASCI or CASSCF')
     w = np.asarray(mc.weights)
     if (w.shape != (len(mc.ci),) or np.iscomplexobj(w) or not np.all(np.isfinite(w))
             or np.min(w) < 0. or abs(w.sum()-1.) > 1.e-10):
@@ -66,10 +73,11 @@ def weights(mc):
     return w.copy()
 
 
-def extra_mb(mc):
+def extra_mb(mc, *, fixed_orbitals=False):
     """Active resolvents for all roots, their orbital sources and scratch."""
     n, a = mc.mo_coeff.shape[1], mc.ncas
-    counts = [root_vector(mc, i)[1] for i in range(len(weights(mc)))]
+    w = ensemble_weights(mc) if fixed_orbitals else weights(mc)
+    counts = [root_vector(mc, i)[1] for i in range(len(w))]
     sizes = [comb(a, na)*comb(a, nb) for na, nb in counts]
     if max(sizes) > 2000:
         raise NotImplementedError('state-average response allows up to 2000 determinants per root')
@@ -86,7 +94,7 @@ class _Root:
     mx: np.ndarray = None
 
 
-def _roots(r, mc, selected, inverse, gap, s, gap_tol):
+def _roots(r, mc, selected, inverse, gap, s, gap_tol, state_weights):
     """Express every input CI vector in the solved target's active MO frame."""
     string = r._space.data.string
     nc, na = mc.ncore, mc.ncas
@@ -99,7 +107,7 @@ def _roots(r, mc, selected, inverse, gap, s, gap_tol):
     roots = []
     if not 0 <= selected < len(mc.ci):
         raise ValueError('target root missing from the supplied state average')
-    for i, w in enumerate(weights(mc)):
+    for i, w in enumerate(state_weights):
         ci, ne = root_vector(mc, i)
         if (ci.shape != tuple(comb(na, k) for k in ne)
                 or np.iscomplexobj(ci) or not np.isfinite(ci).all()
@@ -148,13 +156,15 @@ def _split(fock, gradient, frozen, gap_tol):
     return _sym(w)
 
 
-def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri):
-    """Pull one or more target derivatives through a shared orbital adjoint."""
+def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri,
+          *, shared=None, fixed_orbitals=False):
+    """Apply ensemble Fock selection and optionally the shared orbital adjoint."""
     view = SimpleNamespace(mol=mc.mol, ncore=mc.ncore, ncas=mc.ncas,
                            nelecas=r._space.data.string.sp.nelec, get_hcore=mc.get_hcore,
                            energy_nuc=mc.energy_nuc)
     h, g, s = orb._integrals(r, view, fitted_eri)
-    roots = _roots(r, mc, selected, inverse, gap, s, gap_tol)
+    state_weights = ensemble_weights(mc) if fixed_orbitals else weights(mc)
+    roots = _roots(r, mc, selected, inverse, gap, s, gap_tol, state_weights)
     n, nc, na = len(h), mc.ncore, mc.ncas
     active = slice(nc, nc+na)
     core = np.zeros_like(h)
@@ -168,7 +178,7 @@ def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri):
     pair = orb._sym8(pair)
     torque = orb._orbital_gradient(h, g, mean, pair)[0]
     stationary = float(np.max(abs(torque)))
-    if stationary > 1.e-8:
+    if not fixed_orbitals and stationary > 1.e-8:
         raise ValueError(f'state-averaged orbitals are not stationary ({stationary:.3g} Eh)')
     info = dict(weights=np.array([r.weight for r in roots]),
                 nelecas=tuple(r.space.nelec for r in roots),
@@ -186,9 +196,18 @@ def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri):
             delta[i] += dd
             change[i] += dp
 
-    if 0 < r.nfrozen < nc:
+    # A frozen boundary follows the canonical core only in an orbital
+    # response. In both modes, a shared-diagonal target follows rotations
+    # within the correlated inactive and virtual blocks of the ensemble.
+    split = not fixed_orbitals and 0 < r.nfrozen < nc
+    if split or shared is not None:
         fock = h+_jk(np, g, mean)
-        w = _split(fock[:nc, :nc], gradient, r.nfrozen, gap_tol)
+        w = np.zeros_like(gradient)
+        if split:
+            w += _split(fock[:nc, :nc], gradient, r.nfrozen, gap_tol)
+        if shared is not None:
+            w += shared.response(fock, gradient, r.nfrozen, nc, nc+na, gap_tol)
+            info['axis_gap'] = shared.gap
         delta += w
         change += 2.*orb._mean_field(np, w, mean)
         gw = _jk(np, g, w)[:, active, active]
@@ -196,6 +215,8 @@ def solve(r, mc, selected, inverse, gap, gap_tol, density, gamma, fitted_eri):
             rhs = np.array([root.space.apply_1e(a, root.ci).ravel() for a in gw])
             transitions(root, rhs)
         gradient += orb._orbital_gradient(h, g, delta, orb._sym8(change))
+    if fixed_orbitals:
+        return delta, None, orb._sym8(change), None, info
     group = np.repeat(np.arange(3), [nc, na, n-nc-na])
     _check_close(gradient[:, group[:, None] == group[None, :]], 0., 'orbital gauge', 2.e-7)
     p, q = np.where(np.tril(group[:, None] != group[None, :], k=-1))

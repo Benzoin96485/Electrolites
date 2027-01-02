@@ -76,12 +76,13 @@ def _exact(aug):
     return perturb
 
 
-def _fit(m, aug, basis):
+def _fit(m, aug, basis, omega=0.):
     aux = df.addons.make_auxmol(m, basis)
-    metric = aux.intor('int2c2e')
-    rot = _rotation(aux)
-    aux.cart = True
-    raw = df.incore.aux_e2(aug, aux) @ rot
+    with aug.with_range_coulomb(omega), aux.with_range_coulomb(omega):
+        metric = aux.intor('int2c2e')
+        rot = _rotation(aux)
+        aux.cart = True
+        raw = df.incore.aux_e2(aug, aux) @ rot
 
     def perturb(coeff):
         c = np.vstack(coeff)
@@ -91,7 +92,7 @@ def _fit(m, aug, basis):
     return perturb
 
 
-def london(mf, auxbasis, frozen, *, field_ecp=None):
+def london(mf, auxbasis, frozen, *, field_ecp=None, evaluate=energy):
     """Rebuild all integral matrices at each field without GIAO operators."""
     m = mf.mol
     aug = _basis(m)
@@ -123,7 +124,7 @@ def london(mf, auxbasis, frozen, *, field_ecp=None):
         core = c.conj().T @ (h+a+b) @ c
         if field_ecp is not None:
             core += field_ecp(m, field)
-        return energy(mf, core, c.conj().T @ s @ c, gj, gk, v, frozen)
+        return evaluate(mf, core, c.conj().T @ s @ c, gj, gk, v, frozen)
     return perturb
 
 

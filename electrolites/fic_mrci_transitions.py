@@ -18,11 +18,16 @@ from electrolites.nonorthogonal import _same_basis
 __all__ = ['Transition', 'transition', 'state_interaction']
 
 
-def _counts(r):
+def _validate_ci(r, first):
     if not isinstance(r, FICResult) or r.method not in ('mrci', 'ddci3'):
         raise ValueError('use FIC-MRCI or FIC-DDCI3 results')
     if not r.converged or not r.residual <= 1.e-6:
         raise ValueError('converge the FIC amplitudes to a residual of 1.e-6 or smaller')
+    if first is not None and r.method != first.method:
+        raise ValueError('state interaction requires one CI method')
+
+
+def _counts(r):
     data = r._space.data
     nc = r.nfrozen+data.dims['c']
     return tuple(int(ne)+nc for ne in data.string.sp.nelec)
@@ -69,10 +74,10 @@ def _vector(r, ne, u):
 
 
 def _common_hamiltonian(a, b, u):
-    """The supplied SOC joins eigenstates of a common spin-free model."""
+    """The supplied SOC joins states computed for a common spin-free Hamiltonian."""
     f = a.nfrozen
-    if a.method != b.method or b.nfrozen != f or np.max(abs(u[:f, f:]), initial=0.) > 1.e-9:
-        raise ValueError('state interaction requires one CI method and a common frozen subspace')
+    if b.nfrozen != f or np.max(abs(u[:f, f:]), initial=0.) > 1.e-9:
+        raise ValueError('state interaction requires a common frozen subspace')
     v = u[f:, f:]
     da, db = a._space.data, b._space.data
     h = v @ host(db.tensors['h1']) @ v.T
@@ -83,14 +88,16 @@ def _common_hamiltonian(a, b, u):
         raise ValueError('state interaction requires a common spin-free Hamiltonian')
 
 
-def _vectors(results, max_memory, *, interaction=False):
+def _vectors(results, max_memory, *, interaction=False, validate=_validate_ci):
     """Return the states in the first MO frame, with the energy array backend."""
     if not results:
         raise ValueError('at least one FIC result is required')
     if not np.isfinite(max_memory) or max_memory <= 0.:
         raise ValueError('max_memory must be positive and finite')
-    numbers = [_counts(r) for r in results]
     first = results[0]
+    for r in results:
+        validate(r, first if interaction else None)
+    numbers = [_counts(r) for r in results]
     mol, c = first._mol, first.mo_coeff
     xp, n = first._space.data.xp, c.shape[1]
     if n >= 64:

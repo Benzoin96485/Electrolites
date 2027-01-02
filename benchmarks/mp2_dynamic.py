@@ -47,9 +47,9 @@ def inputs():
                     f'* xyz 0 {spin+1}\n{atom}\n*\n')
 
 
-def extract(folder):
+def extract(folder, *, cases=inputs):
     data = {}
-    for key, deck in inputs():
+    for key, deck in cases():
         work = folder/key
         text = (work/'calc.out').read_text()
         if (work/'calc.inp').read_text() != deck or not re.search(r'Program Version 7\.0\.0\s', text):

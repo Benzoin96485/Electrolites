@@ -206,7 +206,7 @@ def _check_orbitals(mf, xp):
     return max(float(abs(o.T @ a @ o-xp.diag(w)).max()) for a, o, w in zip(f, c, e))
 
 
-def _setup(mf, options, order, tol, max_cycle):
+def _setup(mf, options, order, tol, max_cycle, *, hf_electric=False):
     """Validated reference and its orbitals, occupied ones first, with frozen core and scaling.
 
     order is the highest XC derivative that the property needs.
@@ -216,7 +216,13 @@ def _setup(mf, options, order, tol, max_cycle):
     if any(isinstance(c, bool) or not isinstance(c, Real) or not np.isfinite(c) for c in scale):
         raise ValueError('scale factors must be finite real numbers')
     c_os, c_ss = scale
-    xp = _reference(mf, tol, max_cycle)
+    # A fixed scalar ECP contributes to h0 and its orbitals, but has no
+    # electric-field derivative in the length gauge. Other operators using
+    # this setup must separately establish their ECP coupling.
+    valence = hf_electric and not hasattr(mf, 'xc') and len(mf.mol._ecpbas) > 0
+    if valence and mf.mol.has_ecp_soc():
+        raise NotImplementedError('spin-orbit ECP channels require a spinor treatment')
+    xp = _reference(mf, tol, max_cycle, allow_ecp=valence)
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
     if kind != 'HF':
         from pyscf.dft import libxc
@@ -327,6 +333,8 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
     Supplying freq selects the dynamic MP2 or adiabatic double-hybrid
     implementation, including the zero-frequency limit. A bare KS object
     then needs both scale factors. See mp2_dynamic and dh_dynamic.
+    RHF/UHF scalar ECPs describe explicit electrons and fixed ion cores.
+    Frozen indices refer to the explicit occupied orbitals.
     """
     if freq is not None:
         if hasattr(getattr(mf, '_scf', mf), 'xc'):
@@ -336,7 +344,7 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
         return dynamic.polarizability(mf, freq, c_os=c_os, c_ss=c_ss, frozen=frozen,
                                       auxbasis=auxbasis, tol=tol, max_cycle=max_cycle)
     options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
-    st = _setup(mf, options, 3, tol, max_cycle)
+    st = _setup(mf, options, 3, tol, max_cycle, hf_electric=True)
     mf, mol, xp, kind, orbitals = st.mf, st.mol, st.xp, st.kind, st.orbitals
     co, cv, restricted, fac, spins = st.co, st.cv, st.restricted, st.fac, st.spins
     nocc, act, fro, mo, e, ea = st.nocc, st.act, st.fro, st.mo, st.e, st.ea

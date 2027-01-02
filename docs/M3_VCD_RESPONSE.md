@@ -1,13 +1,12 @@
 # Range separation, kinetic energy and solvent in harmonic VCD
 
-The [VCD driver](M3_VCD.md) accepts a real, converged, conventional RHF/RKS
+The [VCD driver](M3_VCD.md) accepts a real, converged RHF/RKS
 or UHF/UKS molecular reference. The same interface handles a long-range
 hybrid, a kinetic-energy meta-GGA and an equilibrium C-PCM surface. Use a
-field-free Hamiltonian without density fitting, a density Laplacian or
-nonlocal correlation. The magnetic and vibrational calculations use the
+field-free Hamiltonian without a density Laplacian or nonlocal correlation. The magnetic and vibrational calculations use the
 same reference orbitals. [Valence VCD with scalar ECPs](M3_VCD_ECP.md)
 requires an explicit magnetic path. The point-potential surface remains
-restricted to all-electron systems.
+restricted to conventional all-electron systems.
 
 ```python
 from pyscf import dft, gto
@@ -30,6 +29,67 @@ The geometry illustrates the API. Check stationarity and the full frequency
 list before assigning bands. Omit the attachment for a gas calculation.
 Use the ordinary `mf.PCM()` surface for Gaussian solute potentials.
 `vcd_tensors(mf, ...)` skips the Hessian and returns both Cartesian tensors.
+
+## Fitted SCF
+
+All-electron molecular RI-J and RI-JK work with both routes on CPU and
+GPU, in vacuum or with Gaussian C-PCM. Scalar ECPs and point-solute
+C-PCM still require conventional integrals. For example,
+
+```python
+mf = dft.RKS(mol, xc="tpssh").density_fit(auxbasis="weigend", only_dfj=True)
+mf.small_rho_cutoff = 0.
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+modes = vibrations.vcd(mf, grid_response=True)
+cartesian = vibrations.vcd_tensors(mf, grid_response=True)
+```
+
+RI-J keeps direct exchange. With `only_dfj=False`, RI-JK also fits
+exchange. The London derivative uses the same [fitted potential](M3_NMR.md)
+as magnetic shielding. The even response uses the original determinant.
+The nuclear perturbation differentiates the AO and auxiliary centers and
+the Coulomb metric. For RI-J the implementation takes the conventional
+force terms and adds $J'_{\rm RI}-J'_{\rm exact}$, keeping exact exchange
+at all ranges. When computing the force constants it also replaces the
+fixed-density Coulomb energy curvature. No global Hessian methods change.
+This approach retains the cost of direct derivatives for RI-J.
+For a pure UKS determinant, PySCF 2.13's J-only UHF second derivative
+reads an unallocated exchange array. The CPU path evaluates that charge
+term from the total density factored as
+$2CC^T$, $C=(C_{\alpha,\rm occ},C_{\beta,\rm occ})/\sqrt{2}$.
+
+### Independent controls
+
+`python -m benchmarks.vcd_ri_scf --label nh2 --only --diagnostic`
+compares a directional projection to displaced SCF gradients, dipoles
+and the imaginary part of a mixed determinant overlap. Cartesian
+polynomials expand the London orbitals of an independently reoptimized
+complex-field determinant. Two single-perturbation overlaps remove
+unobservable determinant phases. Displacements and fields use a step
+of 0.0002 a.u. The following are maximum component errors for STO-3G
+with weigend, in atomic units. The raw Hessian is the PySCF 2.13
+`mf.Hessian().kernel()` control.
+
+| Molecule | Fit | Raw Hessian | VCD Hessian | APT | AAT projection |
+|---|---|---:|---:|---:|---:|
+| H₂O | RI-J | 1.53e-4 | 3.21e-8 | 7.01e-9 | 6.58e-9 |
+| H₂O | RI-JK | 3.21e-8 | 3.21e-8 | 7.06e-9 | 6.33e-9 |
+| NH₂ | RI-J | 1.22e-4 | 2.78e-8 | 6.31e-9 | 7.34e-8 |
+| NH₂ | RI-JK | 2.78e-8 | 2.77e-8 | 6.28e-9 | 5.90e-8 |
+
+The raw fitted Hessian uses fitted K derivatives even for RI-J. Switching
+only the derivative treatment recovers the displaced RI-J gradients. Use
+a supplied Hessian consistent with the actual reference. The direct and
+adjoint APTs and AATs agree within 1e-10 in the four controls.
+
+The special CPU `HF1e` driver diagonalizes the bare core Hamiltonian.
+Both magnetic and nuclear equations use this operator and zero induced
+Hartree–Fock potential. For H₃²⁺/6-31G* (`--label h3 --only`), retaining
+the ordinary DF UHF gradient produces a 9.43e-5 error in the directional
+Hessian because RI-J leaves an incomplete J/K cancellation. The bare
+one-electron gradient recovers agreement to 2.24e-8 and the projected
+energy curvature agrees to 6.15e-8. This treatment is specific to the
+one-electron driver. Ordinary UHF and UKS retain their SCF interactions.
 
 ## The field and displacement derivatives
 

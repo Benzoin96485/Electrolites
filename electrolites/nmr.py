@@ -252,7 +252,7 @@ def shielding(mf, atoms=None, *, points=None, magnetization='point', tol=1e-10,
                 orbital_gradient=ref.grad, backend='cpu' if ref.xp is np else 'gpu')
 
 
-def _london_source(mf, xp, kind, rsh, block_size, f1_pcm=None):
+def _london_source(mf, xp, kind, rsh, block_size, f1_pcm=None, *, tau='dobson'):
     """Fixed-density London source for NMR and EPR, including all SCF fit terms."""
     from ._vcd import _fock
 
@@ -276,13 +276,15 @@ def _london_source(mf, xp, kind, rsh, block_size, f1_pcm=None):
         f1 += xp.asarray(f1_pcm)
     if jk is None and omega and alpha != hyb:
         f1 = f1-(.5 if restricted else 1.)*(alpha-hyb)*long_range_k(mol, dm, omega, xp)
-    tau = None
+    current = None
     if kind == 'MGGA':
         from ._london_tau import LondonTau
-        tau = LondonTau(mf, xp, block_size)
-        f1 = f1+tau.fock()
+        term = LondonTau(mf, xp, block_size)
+        f1 = f1+term.fock(tau=tau)
+        if tau == 'dobson':
+            current = term
     s1 = -xp.asarray(mol.intor_asymmetric('int1e_igovlp', 3))
-    return f1, s1, tau
+    return f1, s1, current
 
 
 def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
