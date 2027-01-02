@@ -248,7 +248,7 @@ and for the SCF. An exact SCF was not timed.
 - D02 uses the converged grid for the MP2 response. The [dense CPU path](M6_COSX_MP2.md)
   covers molecular RHF and UHF. The GPU UKS test adds plain PT2 energy.
   A full double-hybrid energy expression remains untested.
-- COSX26 and COS-BUPO/J are not implemented.
+- COSX26 is the same approximation. For COS-BUPO/J see [COS-J](M6_COSJ.md).
 
 ## Sources
 
