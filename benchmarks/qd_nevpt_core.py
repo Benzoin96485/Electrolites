@@ -28,12 +28,15 @@ def _embed(v, u, ne, nf):
     return fci.addons.transform_ci_for_orbital_rotation(x, n, ne, u.T)
 
 
-def _column(mc, r, eri, j, nf, kind):
+def _column(mc, r, eri, j, nf, kind, *, core_orbitals='state'):
     # Start with the all-electron determinant Fock, then retransform
     # and dress the Hamiltonian of the chosen correlated subspace.
     c = mc.ncore
-    eps, w = np.linalg.eigh(r.fock[:c, :c])
-    u = block_diag(w, np.eye(r.norb-c))
+    u = np.eye(r.norb)
+    gap = None
+    if core_orbitals == 'state' and 0 < nf < c:
+        eps, u[:c, :c] = np.linalg.eigh(r.fock[:c, :c])
+        gap = eps[nf]-eps[nf-1]
     child = copy(mc)
     child.ci, child.e_tot = mc.ci[j], mc.e_tot[j]
     child.mo_coeff = mc.mo_coeff @ u
@@ -49,7 +52,7 @@ def _column(mc, r, eri, j, nf, kind):
         raise ValueError(kind)
     psi = _embed(psi, u, r.nelec, nf)
     first = psi/np.vdot(r.c0, psi)-r.c0
-    return first, psi, total, u[:, :nf], eps[nf]-eps[nf-1]
+    return first, psi, total, u[:, :nf], gap
 
 
 def _moments(pt, vectors, ne):

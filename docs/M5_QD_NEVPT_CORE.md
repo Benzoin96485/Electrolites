@@ -21,6 +21,7 @@ print(tr.overlap, tr.dipole())
 ```
 
 `tr` here describes the two corrected single states before QD mixing.
+After QD mixing, use [state densities](M5_QD_NEVPT_TRANSITIONS.md).
 Each single-state object supplies both `e_tot_sc` and `e_tot` (FIC).
 A separate solve can use `FICNEVPT2(mc, root=1, nfrozen=1,
 backend='cpu', core_orbitals='state')`.
