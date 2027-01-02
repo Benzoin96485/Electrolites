@@ -6,6 +6,8 @@
    python -m benchmarks.smartscf --start ao
    python -m benchmarks.smartscf --start mixed
    python -m benchmarks.smartscf --start mo
+   python -m benchmarks.smartscf --start lean
+   python -m benchmarks.smartscf --start lean2ah
 
 See docs/M1_SMARTSCF.md and benchmarks.smartscf_orca for the ORCA controls.
 """
@@ -84,7 +86,9 @@ def main(gpu=False, rough=False, fastjk=False, start='diis'):
             ref = reference(spec).run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
             if not ref.converged:
                 raise RuntimeError(f'control for {name} failed')
-        routes = ('diis', *ROUTES) if start in ('ao', 'mixed', 'mo') else ROUTES
+        routes = ROUTES if start == 'diis' else ('diis', *ROUTES)
+        if start == 'lean2ah':
+            routes = ('ah',)
         for route in routes:
             mf = reference(spec, gpu)
             if gpu:
@@ -113,7 +117,7 @@ def main(gpu=False, rough=False, fastjk=False, start='diis'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--start', choices=('diis', 'ao', 'mixed', 'mo'), default='diis')
+    parser.add_argument('--start', choices=('diis', 'ao', 'mixed', 'mo', 'lean', 'lean2ah'), default='diis')
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--fastjk', action='store_true')
     parser.add_argument('--rough', action='store_true')

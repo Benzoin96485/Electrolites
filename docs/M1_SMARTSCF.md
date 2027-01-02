@@ -44,6 +44,12 @@ if r["converged"]:
   step and then uses MO-DIIS alone as the first-order solver. Both support
   RHF, UHF, RKS and UKS. See [Kollmar updates and ORCA 7.0.0 failure
   controls](M1_SMARTSCF_KDIIS.md).
+* `start='lean'` lets PySCF or GPU4PySCF prepare the orbitals before
+  switching to the mixed route. Use `method='bfgs'` for LeanSCFStart.
+  `start='lean2ah', method='ah'` hands the orbitals directly to AH.
+  Both support unconstrained RHF, RKS, UHF and UKS. The [handover
+  guide](M1_SMARTSCF_LEAN.md) gives the recovery policy, ORCA 7.0.0
+  comparison and orbital stability checks.
 * `start='local'` starts the specified BFGS, AH or NR correction immediately
   from explicit orbitals. A failed proposal returns `local_rejected` at the
   saved point. This mode never calls DIIS or TRAH to replace a failed local
@@ -67,7 +73,9 @@ if r["converged"]:
 * All openings except `start='local'` may hand a confirmed saddle, stagnation or a failed descent
   search to the existing [TRAH solver](M1_TRAH_SCF.md) within the remaining
   accepted-step budget. Set `fallback=False` to disable this handover.
-  `fallback='trah'` in the result identifies any such continuation.
+  `fallback='trah'` identifies the final TRAH continuation. After handover
+  the solver can also restart ordinary SCF (`fallback='lean'`). The
+  `events` array preserves both transitions when they occur in sequence.
 * `history` records trial energies, acceptance, gradient norms and step
   lengths. `callback(record)` receives a copy on each trial. `events` records
   launches, model failures, retries and handovers. `macro` counts accepted

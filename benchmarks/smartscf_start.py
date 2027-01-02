@@ -154,7 +154,7 @@ def curvature(mf, coeff, occupation):
 
 def native_orbitals(name, row):
     """Recover the ORCA occupied subspaces and complete the virtuals."""
-    mf = reference(ROUGH[name.upper()])
+    mf = reference({k.lower(): v for k, v in ROUGH.items()}[name.lower()])
     chol = np.linalg.cholesky(mf.get_ovlp())
     c, occ = [], []
     for block in row['occupied']:

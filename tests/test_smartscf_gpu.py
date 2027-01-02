@@ -107,6 +107,35 @@ def test_device_kdiis(kind, start, method, monkeypatch):
         assert not any(t['kind'] == 'aodiis' for t in r['history'])
 
 
+@pytest.mark.parametrize('kind,start,method', [
+    ('RHF', 'lean', 'bfgs'), ('UHF', 'lean2ah', 'ah'),
+    ('RKS', 'lean2ah', 'ah'), ('UKS', 'lean', 'nr'),
+])
+def test_gpu_handover(kind, start, method, monkeypatch):
+    ref = tight(reference(kind, fit=True))
+    mf = on_device(kind, monkeypatch)
+    r = smartscf.kernel(mf, start=start, method=method, conv_tol_grad=1.e-8)
+    assert r['converged'] and r['stable'] and r['backend'] == 'gpu'
+    assert r['fallback'] is None and isinstance(mf.mo_coeff, cp.ndarray)
+    assert abs(r['e_tot']-ref.e_tot) < 2.e-8
+    np.testing.assert_allclose(mf.make_rdm1().get(), ref.make_rdm1(), rtol=0., atol=1.e-6)
+    n = r['events'][0]['macro']
+    kinds = [t['kind'] for t in r['history'] if t['accepted']]
+    assert n and kinds[:n] == ['lean']*n
+    assert kinds[n] == ('ah' if start == 'lean2ah' else 'fdii')
+
+
+def test_gpu_handover_resume(monkeypatch):
+    ref = tight(reference('RHF', fit=True))
+    mf = on_device('RHF', monkeypatch)
+    monkeypatch.setattr(smartscf, '_krylov', lambda *a: (None, dict(products=0, residual=.1)))
+    r = smartscf.kernel(mf, start='lean2ah', method='ah', conv_tol_grad=1.e-8)
+    assert r['converged'] and r['stable'] and r['fallback'] == 'lean'
+    assert r['history'][-1]['kind'] == 'lean_resume'
+    assert isinstance(mf.mo_coeff, cp.ndarray)
+    assert abs(r['e_tot']-ref.e_tot) < 2.e-8
+
+
 @pytest.mark.parametrize('start', ['diis', 'ao'])
 def test_gpu_saddle_handoff(start):
     from pyscf import gto, scf
