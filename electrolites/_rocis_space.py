@@ -24,18 +24,23 @@ def donor_windows(occ, orbwin):
     return a, b, c, d, start, stop
 
 
+def donor_mask(occ, orbwin):
+    """Donor orbitals of one window or of two RIXS windows, and the acceptor range."""
+    idx = np.arange(len(occ))
+    if isinstance(orbwin, (list, tuple, np.ndarray)) and np.shape(orbwin) == (6,):
+        a, b, c, d, start, stop = donor_windows(occ, orbwin)
+        return ((idx >= a) & (idx <= b)) | ((idx >= c) & (idx <= d)), start, stop
+    lo, hi, start, stop = _window(occ, orbwin)
+    return (idx >= lo) & (idx <= hi), start, stop
+
+
 def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=None):
     """Order the active MOs by occupation. Retain all spin spectators."""
     if (classes is not None and (not isinstance(classes, (tuple, list, set, frozenset))
             or not classes or any(k not in CLASSES for k in classes))):
         raise ValueError(f'choose excitation classes from {CLASSES}')
     idx = np.arange(len(occ))
-    if isinstance(orbwin, (list, tuple, np.ndarray)) and np.shape(orbwin) == (6,):
-        a, b, c, d, start, stop = donor_windows(occ, orbwin)
-        donor = ((idx >= a) & (idx <= b)) | ((idx >= c) & (idx <= d))
-    else:
-        lo, hi, start, stop = _window(occ, orbwin)
-        donor = (idx >= lo) & (idx <= hi)
+    donor, start, stop = donor_mask(occ, orbwin)
     closed = idx[(occ == 2) & donor]
     opened = idx[occ == 1]
     virtual = idx[(occ == 0) & (idx >= start) & (idx <= stop)]
