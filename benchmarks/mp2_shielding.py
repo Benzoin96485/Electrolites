@@ -33,7 +33,7 @@ def _mixed(m, aug, point, origin):
     return .25*(result+result.T)
 
 
-def field(mf, gauge, auxbasis, frozen, point, origin):
+def field(mf, gauge, auxbasis, frozen, point, origin, *, evaluate=energy):
     """Only constant, linear and mixed field terms can affect the desired slope."""
     m = mf.mol
     aug = _basis(m)
@@ -44,10 +44,10 @@ def field(mf, gauge, auxbasis, frozen, point, origin):
     def probe(c, step):
         return c.conj().T @ (step*moment) @ c+step**2*mixed
 
-    return slopes(mf, gauge, auxbasis, frozen, aug, origin, AXIS, probe)
+    return slopes(mf, gauge, auxbasis, frozen, aug, origin, AXIS, probe, evaluate=evaluate)
 
 
-def slopes(mf, gauge, auxbasis, frozen, aug, origin, axis, probe):
+def slopes(mf, gauge, auxbasis, frozen, aug, origin, axis, probe, *, evaluate=energy):
     """Rebuild magnetic orbitals in opposite moment perturbations."""
     m = mf.mol
     h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
@@ -71,8 +71,8 @@ def slopes(mf, gauge, auxbasis, frozen, aug, origin, axis, probe):
         f = c.conj().T @ (h+step*zeeman) @ c
         d = probe(c, step)
         metric = c.conj().T @ s @ c
-        plus = energy(mf, f+d, metric, gj, gk, v, frozen)
-        minus = energy(mf, f-d, metric, gj, gk, v, frozen)
+        plus = evaluate(mf, f+d, metric, gj, gk, v, frozen)
+        minus = evaluate(mf, f-d, metric, gj, gk, v, frozen)
         return (plus-minus)/(2*step**2)
 
     return slope

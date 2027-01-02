@@ -112,13 +112,13 @@ def long_range_k(mol, dm, omega, xp):
     return xp.asarray(k.swapaxes(-1, -2)-k)
 
 
-def _prepare(mf, tol, max_cycle, *, london, fock=None):
+def _prepare(mf, tol, max_cycle, *, london, fock=None, allow_df=False):
     from .multipole import _reference
 
     xp = _reference(mf, tol, max_cycle)
     if hasattr(mf, 'field_components'):
         raise NotImplementedError('requires an unperturbed reference')
-    if london and getattr(mf, 'with_df', None) is not None:
+    if london and not allow_df and getattr(mf, 'with_df', None) is not None:
         raise NotImplementedError('London orbitals require conventional two-electron integrals')
     kind, omega, alpha, hyb = 'HF', 0., 1., 1.
     if hasattr(mf, 'xc'):
@@ -228,13 +228,17 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None)
         occ, energy = occ[None], energy[None]
     slices = mol.aoslice_by_atom()[:, 2:]
     centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
-    f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
-    if f1_pcm is not None:
-        f1 += xp.asarray(f1_pcm)
     dm = xp.asarray(mf.make_rdm1())
     if restricted:
         dm = dm[None]
-    if omega and alpha != hyb:
+    jk = None
+    if getattr(mf, 'with_df', None) is not None:
+        from ._london_df import potential
+        jk = potential(mf, dm, rsh, xp)
+    f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA', potential=jk)
+    if f1_pcm is not None:
+        f1 += xp.asarray(f1_pcm)
+    if jk is None and omega and alpha != hyb:
         f1 = f1-(.5 if restricted else 1.)*(alpha-hyb)*long_range_k(mol, dm, omega, xp)
     tau = None
     if kind == 'MGGA':

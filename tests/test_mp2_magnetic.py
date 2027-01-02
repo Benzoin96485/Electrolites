@@ -228,8 +228,8 @@ def test_batches(monkeypatch):
 
 def test_errors():
     mf = _run(WATER)
-    with pytest.raises(NotImplementedError):
-        mp2_magnetic.shielding(mf.density_fit().run())
+    with pytest.raises(ValueError, match='magnetization'):
+        mp2_magnetic.shielding(mf, magnetization=-1.)
     with pytest.raises(ValueError):
         mp2_magnetic.g_tensor(mf)
     with pytest.raises(NotImplementedError):
