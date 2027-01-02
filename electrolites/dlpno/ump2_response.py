@@ -89,10 +89,10 @@ class Response:
     def __init__(self, base):
         self.base, self.mol, self.diagnostics = base, base.mol, {}
         mf = base.mf
-        if (self.mol.has_ecp() or getattr(mf, 'with_x2c', None) is not None
-                or getattr(mf, 'mm_mol', None) is not None):
-            raise NotImplementedError('the DLPNO-UMP2 response requires an all-electron '
-                                      'nonrelativistic reference')
+        if (self.mol.has_ecp_soc() or getattr(self.mol, 'pseudo', None)
+                or (self.mol.has_ecp() and hasattr(mf, 'xc'))
+                or getattr(mf, 'with_x2c', None) is not None or getattr(mf, 'mm_mol', None) is not None):
+            raise NotImplementedError('DLPNO-UMP2 requires all-electron UKS or HF with at most scalar ECPs')
         self.only_j = getattr(mf, 'with_df', None) is not None and getattr(mf, 'only_dfj', False)
         if self.only_j and hasattr(mf, 'xc'):
             raise NotImplementedError('mixed DF-J and exact exchange is not supported')

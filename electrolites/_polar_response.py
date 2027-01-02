@@ -186,11 +186,11 @@ def static_response(mf, int_r, xp, tol, max_cycle):
     return data
 
 
-def density_response(mf, operators, xp, tol, max_cycle, freq=0.):
+def density_response(mf, operators, xp, tol, max_cycle, freq=0., *, current=None):
     """Even spin-summed AO density response to time-even operators."""
     spaces = _orbitals(mf, xp, one_electron=_bare_hf_response(mf))
     return _channels(mf, _project(operators, spaces, xp), spaces, xp, tol, max_cycle,
-                     freq, density=True)
+                     freq, density=True, current=current)
 
 
 def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None, *, current=None):

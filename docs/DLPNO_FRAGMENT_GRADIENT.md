@@ -148,8 +148,9 @@ complete reoptimization and energy difference within Electrolites.
 
 ## Scope and sources
 
-Use real, converged nonrelativistic all-electron HF orbitals and
-stationary Boys orbitals. Core freezing is global. The energy uses the
+Use real, converged HF orbitals and stationary Boys orbitals. Closed-shell
+RHF also supports [scalar molecular ECPs](DLPNO_ECP_GRADIENT.md).
+Open-shell references require an all-electron Hamiltonian. Core freezing is global. The energy uses the
 standard dense RI backend and iterative LMP2. A local adjoint can
 differentiate that energy with on-demand RI blocks. The separate
 sparse local **energy** backend, semicanonical-only PNO construction,

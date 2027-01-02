@@ -38,12 +38,17 @@ solute. There is no optical local-field factor. This route excludes ECPs,
 X2C, nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
 [ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 The existing GPU `raman_uks.eval_raman_intensity` entry point delegates
-solvent cases to this driver and keeps its vacuum algorithm.
+solvent cases to this driver. In vacuum it keeps its 13-gradient stencil.
+KS and RI-J use the same field solver and nuclear response as
+`vibrations.raman`. Their field commutators are refined and unconverged
+fields raise. The GPU `raman_uks.polarizability_derivative` default field
+step remains 0.0025 au.
 
 - `raman(mf, hessian=h, mass=m)` reuses a Cartesian Hessian. Omit `hessian`
-  to compute the Hessian at the reference geometry. For COSMO, IEF-PCM
-  and SS(V)PE this uses the [VCD nuclear response](M3_VCD.md) including
-  the moving cavity and DFT grid. No magnetic perturbations are solved.
+  to compute the Hessian at the reference geometry. For KS, RI-J,
+  one-electron UHF, COSMO, IEF-PCM and SS(V)PE this uses the
+  [VCD nuclear response](M3_VCD.md) including the moving cavity and DFT
+  grid. No magnetic perturbations are solved.
 - `raman_derivative(mf)` returns only the Cartesian polarizability derivative
   in bohr², ordered by atom, displacement axis and two field axes.
   `raman_modes(mol, h, derivative, mass=m)` can reuse it after isotope changes.
@@ -79,6 +84,20 @@ SS(V)PE the variational AO potential instead contracts with
 (q + Rᵀ K⁻ᵀ v)/2. The initial response uses the same symmetric operator
 on a perturbed surface potential. The driver checks the original charges,
 energy, potential and dielectric against the converged reference.
+
+With RI-J (`density_fit(..., only_dfj=True)`), the energy, gradients and
+Hessian all use fitted J including the auxiliary response and direct K,
+including long-range exchange. On GPU enable `fastdfj` for SCF. For an
+internally computed moving-grid GPU Hessian, set `small_rho_cutoff = 0.`
+before SCF. CPU KS Hessians require the standard atomic Becke quadrature
+with its point owners and partition weights. A supplied Hessian is taken
+as given.
+
+For one-electron CPU UHF, PySCF's `HF1e` solver diagonalizes the bare core
+even if wrapped in density fitting. Its field derivatives therefore drop
+the fit entirely. Use an iterative `pyscf.scf.uhf.UHF(mol)` for solvent
+SCF or for the one-electron RI-J functional with direct K. These two
+one-electron solvers need not give the same result.
 
 For each projected tensor T in Å²/√amu define a = tr(T)/3 and
 γ² = 3‖T − aI‖²/2. The [ORCA 7 Raman conventions](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
@@ -162,6 +181,64 @@ and supplied Hessian routes. `tests/test_raman_pcm_gpu.py` compares
 derivatives, mode frequencies and activities on the CPU and A100 with
 the 13-gradient stencil.
 
+## RI-J checks
+
+Run `python -m benchmarks.raman_rij --diagnostic`. At four displaced
+geometries the benchmark recomputes the SCF, field response and analytic
+gradient independently. On H₂O, NH₂ and H₃²⁺ the largest differences were
+1.59 × 10⁻⁶ bohr² for the Raman derivative and 2.74 × 10⁻¹⁰ hartree/bohr²
+for H times the displacement direction. Across the four HF water and
+amidogen cases in vacuum and C-PCM, the raw PySCF 2.13.0 fitted Hessian
+was off by 5.14 × 10⁻⁵ to 9.11 × 10⁻⁵ hartree/bohr². It uses fitted
+exchange also for RI-J.
+
+The KS comparison separates two effects. The displaced calculation either
+moves the DFT quadrature with its atoms, or holds all nodes and weights
+fixed. The latter control uses a shorter displacement of 0.000125 bohr
+to resolve near-nucleus variations. On H₂O/PBE0 the largest projected
+motion term is 0.2163 hartree/bohr² on the deliberately coarse 25 × 74
+grid, falling to 1.24 × 10⁻⁴ on 75 × 302 (`--case pbe0 --dense`).
+Against the fixed-grid reference, PySCF's raw errors remain 1.32 × 10⁻⁵
+and 1.31 × 10⁻⁵, respectively. Both the moving- and fixed-grid analytic
+responses match their corresponding displaced gradients within 10⁻⁸.
+
+For H₃²⁺ with `HF1e` and RI-J, run `--case core --step .002`. The
+independent polarizability is a sum over eigenstates of the bare core.
+Previously mixing the iterative RI-J Fock into the field calculation
+gave a projected error of 2.23 × 10⁻⁴ bohr². Keeping the bare Hamiltonian
+reduces it to 1.58 × 10⁻⁹ bohr².
+
+## KS quadrature motion
+
+The field gradients and internal KS Hessian both follow the quadrature
+with the displaced atoms. On the CPU the latter adds the explicit
+second derivative of the semilocal energy and the first derivative of
+the XC potential to the fixed-grid terms. On the GPU both derivative
+drivers include grid response. The correction also applies to the
+legacy GPU vacuum KS field gradients.
+
+Run `python -m benchmarks.raman_rij --diagnostic --fit direct --case pbe0`
+and repeat with `--fit jk` and `--dense`. At 25 × 74 the largest change in
+the H₂O/PBE0 projected Hessian from moving the nodes and weights was
+0.216 hartree/bohr² and the projected Raman derivative changed by
+0.0262 bohr². At 75 × 302 these values were 1.24 × 10⁻⁴ hartree/bohr² and
+4.23 × 10⁻⁶ bohr². The large coarse-grid sensitivity reflects quadrature
+error. Including grid motion ensures a derivative of the selected
+quadrature. It does not ensure grid convergence.
+
+Eight direct and RI-JK tests cover PBE0 and PBE in vacuum, and
+CAM-B3LYP and TPSSh with C-PCM. The maximum difference from the displaced
+Raman derivative was 5.59 × 10⁻⁷ bohr². In the NH₂/CAM-B3LYP RI-JK case
+the projected Hessian differences for moving and fixed quadratures were
+both 4.39 × 10⁻⁸ hartree/bohr². The error of the change itself was
+1.76 × 10⁻¹⁰ hartree/bohr². To isolate the common offset, run
+`python -m benchmarks.raman_rij --metric-scan` in a separate CPU process.
+For PySCF 2.13.0 the scan changes only the partial Hessian's auxiliary
+metric cutoff. The default 10⁻⁷ discards seven long-range directions at
+ω = 0.33. A cutoff of 10⁻¹⁰ discards two, giving an error of 2.50 × 10⁻⁹.
+At 10⁻¹² the error increases to 4.72 × 10⁻⁹. The production calculation
+retains the backend threshold.
+
 ## ORCA 7.0.0 checks
 
 The [fixture](../benchmarks/data/vibrations_orca7.json) includes input decks,
@@ -188,7 +265,8 @@ def2-SVP. PySCF 2.13.0 and GPU4PySCF 1.8.1 used DFT grid level 3 without
 density pruning and 302-point ISWIG surfaces. The GPU runs enabled
 `fastj`, `fastk` and `fastjk`. The default replay uses the ORCA Hessian to
 isolate the response calculation. `--native-hessian` also recomputes the
-Hessian for Raman. Each row reports maxima across CPU and A100 runs.
+Hessian for Raman. The table records the original maxima across CPU and
+A100 runs, before the KS Hessian included quadrature motion.
 The percentage divides each case's largest absolute activity difference
 by its strongest ORCA activity.
 
@@ -197,6 +275,16 @@ by its strongest ORCA activity.
 | 5 vacuum | ORCA | 0.000242 | 0.00540 | 0.00283% | 0.00000578 |
 | 6 C-PCM | ORCA | 0.000242 | 0.1641 | 0.0594% | 0.000325 |
 | 6 C-PCM | Native | 0.188 | 0.1650 | 0.0597% | 0.000332 |
+
+Replaying the three KS solvent cases on CPU with the corrected Hessian
+gave the following absolute errors against the same ORCA fixture. Use
+`python -m benchmarks.vibrations --native-hessian h2o-pbe0-cpcm nh2-pbe0-cpcm h2co-pbe-cpcm`.
+
+| Case | Δν (cm⁻¹) | ΔS (Å⁴/amu) | Δ depolarization | Δ derivative (bohr²) |
+|---|---:|---:|---:|---:|
+| H₂O/PBE0 | 0.05852 | 0.00755 | 0.0000213 | 0.000498 |
+| NH₂/PBE0 | 0.07925 | 0.04390 | 0.0000702 | 0.001393 |
+| H₂CO/PBE | 0.07948 | 0.16389 | 0.000361 | 0.007682 |
 
 H₂CO/PBE in C-PCM has the largest activity discrepancy. Independent
 polarizability differences at ±0.0012 and ±0.0024 bohr along all 12 Cartesian

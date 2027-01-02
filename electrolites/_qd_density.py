@@ -1,4 +1,4 @@
-"""One-body contractions and symmetric state mixing for QD-NEVPT2."""
+"""One-body contractions and symmetric state mixing for multistate PT2."""
 
 from dataclasses import dataclass
 from itertools import product
@@ -13,7 +13,7 @@ from electrolites.fic_mrci import _density_terms
 
 @dataclass
 class StateDensities:
-    """Spin-traced state and transition matrices after Van Vleck mixing.
+    """Spin-traced state and transition matrices after Hermitian state mixing.
 
     dm1[i,j,p,q] = <i|E_qp|j> in the first root's canonical orbital frame.
     gram is the first-order overlap <1_I|1_J> before mixing. It is None
@@ -110,7 +110,8 @@ def _rotate(d, u):
 
 def _mix(qd, order, zero, d, gram, nf):
     """Rotate orthonormal states, keeping the first-order Gram matrix separate."""
-    first, m = qd.pts[0], len(qd.pts)
+    # MS-MR has one joint amplitude solve for all mixed states.
+    first, m = qd.pts[0], len(qd.e_tot)
     c = first.mo_coeff
     n = c.shape[1]
     if order == 'reference':

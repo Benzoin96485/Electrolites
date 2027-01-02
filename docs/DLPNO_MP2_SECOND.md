@@ -128,7 +128,8 @@ scaled curvature is +0.4642. Supplying the original saddle LMOs with
 This is a derivative of the chosen stationary solution. No orbitals are
 silently exchanged for a different local minimum.
 
-The current scope is nonrelativistic, all-electron, closed-shell RHF,
+The current scope is closed-shell RHF with all electrons or
+[scalar molecular ECPs](M3_MP2_ECP_NUCLEAR.md),
 Boys localization, dense correlation integrals and no fragments or
 solvent. Only smooth branches with a separated occupied space,
 a separated frozen core and a nonsingular Boys Hessian are supported.

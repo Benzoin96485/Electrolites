@@ -6,7 +6,9 @@ density convention of [ORCA 7 UPop](https://www.faccts.de/docs/orca/7.0/manual/c
 for real, spin-conserving TDA and TDHF/TDDFT. Both restricted and
 unrestricted molecular references are supported. For conventional RHF/RKS
 singlets and triplets and spin-conserving UHF/UKS states,
-`relaxed=True` includes the response of the orbitals.
+`relaxed=True` includes the response of the orbitals. See the
+[scalar-ECP controls](M3_EXCITED_POPULATION_ECP.md) for effective charges,
+valence Hirshfeld weights and CPU/GPU comparisons in vacuum.
 In LR-C-PCM, the ground and transition fields use the convention selected
 on the SCF reference. See [point solute potentials](M3_TD_POINT_POTENTIAL.md)
 for the optional alternative to the native Gaussian integrals.
@@ -92,8 +94,9 @@ For each partition, `delta_charges = detachment - attachment +
 orbital_response_charges`. The reference charges and spin are unchanged.
 `orbital_response_spin` vanishes for both restricted spin sectors.
 Both functions return `orbital_residual` and `root_residual`. Restricted relaxation
-requires a real all-electron closed shell, conventional integrals, all
-orbitals, a spherical basis and an isolated root. It supports vacuum and
+requires a real closed shell, conventional integrals, all orbitals,
+a spherical basis and an isolated root. It supports all-electron and
+scalar-ECP calculations in vacuum. All-electron references also support
 [equilibrium or optical LR-C-PCM](M3_TD_CPCM.md) for both TDA and full
 response. The SCF relaxation always uses the static dielectric. For a
 singlet, the transition term also uses the TD dielectric. The functional
@@ -164,13 +167,14 @@ across a frozen boundary, degenerate computed roots, a failed SCF or TD
 solve, or excessive residuals. `root_residual` and `orbital_residual`
 report maxima before preconditioning.
 
-Use real, conventional, all-electron molecular UHF/UKS in a spherical
-basis, in vacuum or with [equilibrium or optical LR-C-PCM](M3_UTD_CPCM.md).
+Use real, conventional molecular UHF/UKS in a spherical basis. Vacuum
+calculations can use scalar ECPs. All-electron calculations can also
+use [equilibrium or optical LR-C-PCM](M3_UTD_CPCM.md).
 Both TDA and full response use the static solvent for orbital relaxation.
 The transition potential couples to the sum of the spin transitions
 at the selected TD dielectric. The same response gives the spin densities
 and [analytic solvated state gradients](../electrolites/utd_cpcm.py).
-Density fitting, ECPs, scalar relativistic Hamiltonians, external
+Density fitting, ECPs in solution, X2C, spin-orbit channels, external
 embedding and state-specific solvation are outside this relaxation
 model. Frozen masks must be supplied by the TD object.
 

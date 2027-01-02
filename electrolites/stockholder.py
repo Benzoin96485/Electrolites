@@ -36,7 +36,7 @@ def _ao_evaluator(xp):
     return eval_ao
 
 
-def _grid(mol, grids, level, xp):
+def _grid(mol, grids, level, xp, *, diffuse=False):
     if grids is None:
         from pyscf.dft import radi
         from pyscf.dft.gen_grid import Grids
@@ -53,6 +53,10 @@ def _grid(mol, grids, level, xp):
             grids.level = min(level+2, 9)
             grids.radi_method = radi.gauss_chebyshev
             grids.prune = grids.radii_adjust = None
+        elif diffuse:
+            # Charge derivatives multiplied by r and r² can carry more
+            # weight than the ground state in the outer radial shells.
+            grids.radi_method = radi.gauss_chebyshev
         grids.build(with_non0tab=False)
     if grids.coords is None or grids.weights is None:
         raise ValueError('build the supplied quadrature grid first')

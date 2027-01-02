@@ -155,6 +155,8 @@ def _check(result):
     if hasattr(solver, 'so'):
         raise NotImplementedError('solvated DLPNO derivatives are limited to closed shells')
     mf = validate_reference(solver, solvent=True)
+    if mf.mol.has_ecp():
+        raise NotImplementedError('solvated DLPNO derivatives with ECPs are not validated')
     if getattr(mf, 'reaction_field', None) is None:
         raise ValueError('the solver has no reaction field')
     return mf

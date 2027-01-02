@@ -4,6 +4,7 @@ from numbers import Integral, Real
 
 import numpy as np
 
+from ._hf1e import core_only
 from ._polar_response import static_response
 from ._population import array_module, host, real_array
 
@@ -31,6 +32,17 @@ def reference(mf, *, gaussian=False):
     obj.scf_summary = {}
     obj.chkfile = None
     pcm = getattr(mf, 'with_solvent', None)
+    fitted = getattr(obj, 'with_df', None) is not None
+    if core_only(mf):
+        # HF1e never solves for a reaction field and diagonalizes h even
+        # with only_dfj=True. Its derivatives must use the same Hamiltonian.
+        if pcm is not None:
+            raise NotImplementedError('HF1e has no solvent SCF, use an iterative UHF driver')
+        if fitted:
+            obj = obj.undo_df()
+    elif fitted:
+        from ._rij_hessian import copy_fit
+        copy_fit(obj, xp)
     if pcm is not None:
         if xp is np:
             from pyscf.solvent.pcm import PCM
@@ -45,9 +57,6 @@ def reference(mf, *, gaussian=False):
             response(mf, state, order=0)
             if np.any(mol.atom_charges() == 0):
                 raise NotImplementedError('Gaussian PCM derivatives require real atoms')
-            if getattr(obj, 'with_df', None) is not None:
-                from ._rij_hessian import copy_fit
-                copy_fit(obj, xp)
         elif (not isinstance(pcm, PCM) or pcm.method.upper() not in ('C-PCM', 'CPCM')
               or pcm.frozen or frozen_dm is not None):
             raise NotImplementedError('requires unfrozen equilibrium C-PCM')
@@ -56,6 +65,18 @@ def reference(mf, *, gaussian=False):
         obj.with_solvent._intermediates = copy(pcm._intermediates)
         obj.with_solvent.equilibrium_solvation = True
     return obj
+
+
+def hessian(mf, obj):
+    """Use the same force model for field and nuclear perturbations."""
+    pcm = getattr(mf, 'with_solvent', None)
+    if (hasattr(mf, 'xc') or getattr(mf, 'only_dfj', False) or mf.mol.nelectron == 1
+            or (pcm is not None and pcm.method.upper() not in ('C-PCM', 'CPCM'))):
+        # The native CPU KS driver holds its integration grid fixed.
+        # Keep the original stationary field for solution validation.
+        from ._vcd import nuclear_hessian
+        return nuclear_hessian(mf)
+    return obj.Hessian().kernel()
 
 
 def _fixed_cavity(pcm, xp):
@@ -123,10 +144,14 @@ def _polish(mf, xp, h, s, tol):
     from pyscf.lib.diis import DIIS
 
     diis = DIIS()
+    core = core_only(mf)
     for _ in range(24):
         dm = mf.make_rdm1()
-        v = mf.get_veff(mf.mol, dm)
-        fock = mf.get_fock(h, s, v, dm)
+        if core:
+            fock = xp.broadcast_to(h, dm.shape)
+        else:
+            v = mf.get_veff(mf.mol, dm)
+            fock = mf.get_fock(h, s, v, dm)
         err = fock @ dm @ s
         err = err - err.swapaxes(-1, -2)
         norm = float(abs(err).max())
@@ -182,12 +207,14 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         if not mf.converged:
             raise RuntimeError(f'unconverged Raman field SCF at {field}')
         residuals.append(_polish(mf, xp, h, s, 2e-11))
-        if (xp is not np and getattr(mf, 'only_dfj', False)
-                and getattr(mf, 'with_solvent', None) is not None
-                and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM')):
-            # The native GPU DF gradient otherwise fits K even for RI-J.
-            from ._moist_ri import gpu_gradient
-            grad = gpu_gradient(mf)
+        if xp is not np and getattr(mf, 'only_dfj', False):
+            # Always use direct K for RI-J, also for decorated references.
+            if getattr(mf, 'with_solvent', None) is not None:
+                from ._moist_ri import gpu_gradient
+                grad = gpu_gradient(mf)
+            else:
+                from ._rij_gradient import gradient as fitted_gradient
+                grad = fitted_gradient(mf, mf.undo_df().Gradients())
         else:
             grad = mf.Gradients()
         if getattr(mf, 'with_solvent', None) is not None and not hasattr(grad, 'de_solvent'):

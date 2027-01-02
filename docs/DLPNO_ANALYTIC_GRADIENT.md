@@ -343,7 +343,8 @@ Boys localization, with or without frozen occupied cores and with exact
 or density-fitted SCF.  ROHF/UHF, PM localization, ECP, relativistic and
 solvent responses are not covered by this first reference.  Dense AO
 three-center storage and one response solve per coordinate limit system
-size. Later developments are documented separately for the
+size. Later developments are documented separately for
+[scalar ECP gradients and restarts](DLPNO_ECP_GRADIENT.md), the
 [high-spin ROHF and UHF/QRO adjoint](DLPNO_OPEN_GRADIENT.md) and the
 [closed-shell multi-GPU implementation](DLPNO_MULTIGPU_VALIDATED.md).
 

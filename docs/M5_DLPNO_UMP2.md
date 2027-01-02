@@ -671,7 +671,8 @@ response = dlpno_field.nuclear_hessian(mp, v, fields=[[0, 0, 0], [0, 0, 1]])
 print(-response.total[0, 1])      # d(mu_z)/dR(0,x)
 ```
 
-This extension treats bare all-electron UHF references with exact, RI-J
+This extension treats bare all-electron and [scalar ECP](M3_MP2_ECP_NUCLEAR.md)
+UHF references with exact, RI-J
 or RI-JK interactions. The independent correlation fit uses the auxiliary
 domains of the energy calculation. For RI-J the analytic first derivative
 also uses exact exchange. The implementation shares the directional

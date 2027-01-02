@@ -164,6 +164,14 @@ def test_unsupported_input(water):
         r.solver.nuc_grad_method().kernel()
 
 
+def test_ecp_is_refused():
+    mol = gto.M(atom='H 0 0 0; I 0 0 1.61', basis='lanl2dz', ecp={'I': 'lanl2dz'}, verbose=0)
+    mf = scf.hf.RHF(mol).PCM(pcm.PCM(mol)).run(conv_tol=1e-11)
+    r = dlpno_pcm.kernel(mf, 'pte', triples=None, auxbasis='weigend')
+    with pytest.raises(NotImplementedError, match='ECP'):
+        dlpno_pcm_grad.kernel(r)
+
+
 def test_device():
     """Energy, adjoint, integrals and response on the GPU against the host."""
     cupy = pytest.importorskip('cupy')

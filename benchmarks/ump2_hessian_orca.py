@@ -30,27 +30,27 @@ def specification(model):
     return 'NHH', 1, np.array([[0., 0., 0.], [0., 1.5, 1.17], [.09, -1.55, 1.13]])
 
 
-def deck(model, k):
-    symbols, spin, xyz = specification(model)
+def deck(model, k, *, spec=specification, basis='cc-pVDZ', core='FrozenCore', charge=0):
+    symbols, spin, xyz = spec(model)
     scale = ' DoSCS true PS 1.2 PT 0.333333333333333' if model == 'scs' else ''
     body = '\n'.join(a+' '+' '.join(f'{x:.14f}' for x in r)
                      for a, r in zip(symbols, xyz+H*k*V))
-    return f"""! UHF {METHODS[model]} FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs
+    return f"""! UHF {METHODS[model]} {core} ExtremeSCF NoSOSCF NoSym NoAutoStart {basis} EnGrad Bohrs
 %maxcore 1400
 %scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end
 %mp2 Density relaxed{scale} end
 %method Z_Tol 1e-11 end
 %elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end
-*xyz 0 {spin+1}
+*xyz {charge} {spin+1}
 {body}
 *
 """
 
 
-def runs(root, exe, jobs):
+def runs(root, exe, jobs, *, methods=METHODS, make_input=deck):
     def run(model, k):
         sub = root/model/str(k)
-        inp = deck(model, k)
+        inp = make_input(model, k)
         if exe is not None:
             sub.mkdir(parents=True)
             (sub/'calc.inp').write_text(inp)
@@ -66,7 +66,7 @@ def runs(root, exe, jobs):
         return dict(energy=values[1], gradient=values[2:], dipole=dip)
 
     with ThreadPoolExecutor(jobs) as pool:
-        tasks = {m: [pool.submit(run, m, k) for k in STEPS] for m in METHODS}
+        tasks = {m: [pool.submit(run, m, k) for k in STEPS] for m in methods}
         return {m: [t.result() for t in rows] for m, rows in tasks.items()}
 
 
@@ -85,8 +85,8 @@ def reference(model, k=0):
     return mf, dict(frozen=1, auxbasis=aux, **opts)
 
 
-def compare(model, data, backend='numpy'):
-    mf, opts = reference(model)
+def compare(model, data, backend='numpy', *, build=reference):
+    mf, opts = build(model)
     a = mp2_hessian.directional(mf, [V, 0*V], fields=[0*F, F], backend=backend, **opts)
     z = a['hessian']
     rows = dict(zip(STEPS, data[model], strict=True))
@@ -109,7 +109,7 @@ def compare(model, data, backend='numpy'):
     return results
 
 
-def exchange_probe(model, data):
+def exchange_probe(model, data, *, build=reference):
     """Re-evaluate only the explicit gradient term with four-center K'.
 
     Leave the reference, orbital Hessian, response to the density change,
@@ -129,7 +129,7 @@ def exchange_probe(model, data):
         raise ValueError('exchange probe requires a fully fitted reference')
     residuals = {}
     for k, row in zip(STEPS, data[model], strict=True):
-        mf, opts = reference(model, k)
+        mf, opts = build(model, k)
         with patch.object(_ump2_hessian, 'Interactions', BareK):
             value, = _ump2_hessian.directional(mf, V, gradient_only=True, **opts)
         residuals[k] = float(np.array(row['gradient']) @ V.ravel()-value)

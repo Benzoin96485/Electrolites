@@ -307,18 +307,15 @@ def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
     """Static harmonic Raman activities for RHF/RKS and UHF/UKS, in vacuum or PCM.
 
     Supply a Hessian to reuse existing vibrational modes. Otherwise compute
-    the Hessian of the same reference. Results are returned on the host.
+    the Hessian of the same reference. KS force derivatives include the
+    moving quadrature in both the field and Hessian steps. Results are
+    returned on the host.
     """
     from . import _raman
 
     obj = _raman.reference(mf, gaussian=True)
     if hessian is None:
-        if (getattr(mf, 'with_solvent', None) is not None
-                and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM')):
-            from ._vcd import nuclear_hessian
-            hessian = nuclear_hessian(mf)
-        else:
-            hessian = obj.Hessian().kernel()
+        hessian = _raman.hessian(mf, obj)
     da, cycles, residual = _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)
     result = raman_modes(mf.mol, hessian, da, mass=mass, laser_nm=laser_nm, temperature=temperature)
     result.update(derivative=da, cycles=cycles, residual=residual,

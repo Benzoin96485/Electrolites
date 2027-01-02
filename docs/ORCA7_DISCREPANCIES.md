@@ -3508,6 +3508,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [UHF κ-MP2](M3_OOMP2.md#comparison-with-orca-700) | Closed-shell water differs by 2.4e-4 Eh between UHF and RHF. Four O₂ orientations at κ = 0.81 span 681.60 µEh. | [A same-spin exchange diagnostic](M3_REGMP2_RESPONSE.md#same-spin-κ-exchange) matches 100 total energies within 1.30e−9 Eh. Varying a rigid orientation affects the printed same-spin terms. |
 | [`RI-MP2 RIJK` gradients](M3_MP2_RI_RAMAN.md#native-gradient-diagnostics) | In water, O z differs from two ORCA energy slopes by 3.17e−5 Eh/bohr at zero field. | Replacing just the explicit derivative of fitted exchange by the exact one reproduces all nine reported components within 1.5e−11, including frozen-core and spin-scaled cases. The [field derivative](M3_MP2_IR.md#validation) follows the same exchange convention within 9.34e−9. |
 | [Unrestricted RI-JK MP2 and SCS](M3_UMP2_HESSIAN.md#orca-700-and-the-ri-jk-gradient) | In NH₂ the projected gradient differs from energy slopes by 5.00e−6 Eh/bohr. Its derivative differs from the fitted curvature by 3.63e−5 Eh/bohr² at two steps. | The four-center exchange derivative reproduces 14 gradient projections to 1.34e−10 Eh/bohr and slopes to 4.98e−9 Eh/bohr². The fitted derivatives match native energy slopes to 1.65e−9 Eh/bohr. |
+| [TeH₂⁺ SCS-RI-MP2 with RI-JK](M3_MP2_ECP_NUCLEAR.md#orca-700-controls) | The projected gradient differs from the energy slope by 1.05e−5 Eh/bohr even with an effective core. | A four-center explicit exchange derivative explains all seven projected gradients to 7.31e−11 Eh/bohr and their slopes to 1.36e−9 Eh/bohr². |
 | [`RI-MP2 RIJK` numerical Hessian](M3_MP2_RI_VCD.md#orca-700-coverage-and-numerical-hessian) | Halving the H₂O₂ displacement changes the maximum frequency difference from 0.296 to 0.298 cm⁻¹. | The same exchange derivative substitution reproduces the native Hessian to 2.56e−9 Eh/bohr². Before symmetrizing, the gradient derivative differs from its transpose by over 1e−5 Eh/bohr² at both steps. |
 | [GIAO magnetizability with fitting](M3_MP2_LONDON_MAGNETIZABILITY.md#orca-700-diagnostic) | The SCF tensor differs from the derivative of the fitted energy by up to 2.35e−4 a.u. across H₂O, NH₃ and CO. | Exact bare two-electron second derivatives and a four-center induced exchange in the overlap term reproduce all nine printed tensors within 2.22e−10. Independent complex energy differences support the consistent fit. |
 | [`RIJK-MP2` in a field](M3_MP2_RI_RAMAN.md#native-gradient-diagnostics) | Identical energies to `RI-MP2 RIJK` in 14 calculations. The zero-field gradient agrees with the slope but O z differs by 0.00253 Eh/bohr in a field. | Dropping just the explicit electronic and nuclear field terms reproduces the field gradient within 1.5e−11. The full derivatives match both numerical energy slopes within 8.94e−10. |
@@ -4770,6 +4771,23 @@ three issues in `orca_magrelax`.
   find negative radial ratios in some tails. They provide a possible
   mechanism for grid sensitivity. The treatment of near cancellation
   inside the executable is unknown.
+
+## Atomic electric response with effective cores
+
+The [ORCA 7.0.0 grid checks](M3_ATOMIC_RESPONSE_ECP.md#native-grid-controls)
+separate two effects. On RbH the largest discrepancy between the
+`PolarAtom` sum and the molecular tensor falls from 0.00652 to 3.91×10⁻⁷ a.u.
+as `IntAcc` rises from 6.5 to 64 without pruning. On HI and TeH₂⁺
+two grids agree on the molecular response to 1.61×10⁻⁹ a.u. while single
+atomic entries change by over 0.0015 a.u.
+
+[Localized two-electron probes](M3_ATOMIC_RESPONSE_ECP.md#sign-of-the-tail)
+have a nonnegative local isotropic response. Several distant I and Te
+entries are negative. Their ratios to H reproduce independent single-electron
+Hirshfeld measurements to 2.40×10⁻⁹ for the three negative entries.
+This supports signed outer tails as one source of sensitivity. It does
+not uniquely attribute the molecular partition differences. Electrolites
+uses nonnegative fractions and reports the sensitivity separately.
 
 ## Double-hybrid EDA-NOCV
 
