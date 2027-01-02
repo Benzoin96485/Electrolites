@@ -6,6 +6,7 @@ from ._cisd_ri import _solve
 from ._mp2_ri_response import _mo
 from ._mp2_vcd import _fock, _rotate, _transform
 from ._mp2_vcd_hessian import pair_density, pair_matrix as _pair
+from ._population import host
 
 
 def _phase_second(mol, aux):
@@ -52,10 +53,9 @@ def _exact(r, densities):
     return y.reshape(2, 3, 3)
 
 
-def _second(r, curv, scf_w):
+def _second(r, curv, scf_w, ao):
     """Bare field curvature, including the second derivative of the metric."""
     xp, c, m = r.xp, r.c, r.mol
-    ao = c @ xp.stack((curv.d, r.d0)) @ c.T
     energy = .5*c @ xp.stack((curv.w0, scf_w)) @ c.T
 
     def trace(name, d=ao):
@@ -86,12 +86,12 @@ def _response(s, u, w0, bare, full):
     return mixed-su-su.T-_pair(u @ w0, u)
 
 
-def first(r, curv):
+def first(r, curv, ecp1=None):
     """Field derivatives of the London metric, orbitals, doubles and multipliers."""
     xp, c = r.xp, r.c
     s = -c.T @ xp.asarray(r.mol.intor('int1e_igovlp', comp=3)) @ c
     frames = []
-    for ds, (op, dg) in zip(s, r.london_integrals(), strict=True):
+    for ds, (op, dg) in zip(s, r.london_integrals(ecp1), strict=True):
         wbare = curv.w(op, dg)
         hfbare = 2*(op+_fock(dg, r.o, xp)) @ r.d0
         # Remove half of the overlap response to enter an orthonormal
@@ -110,10 +110,19 @@ def first(r, curv):
 
 def curvature(r, curv):
     """Return signed explicit and response energies for MP2 and RHF."""
-    s, u, t, bare, full, hfbare, hffull = first(r, curv)
+    ao = r.c @ r.xp.stack((curv.d, r.d0)) @ r.c.T
+    ecp1 = ecp2 = None
+    if r.ecp_path is not None:
+        # Contract V'' against the relaxed MP2 and reference densities
+        # in one pass. Both responses must use the same V' and path.
+        from ._magnetic_ecp import derivatives
+        ecp1, ecp2 = derivatives(r.mol, host(ao), r.ecp_path)
+    s, u, t, bare, full, hfbare, hffull = first(r, curv, ecp1)
     mixed = _response(s, u, curv.w0, bare, full)
     mixed += 2*_pair(r.weight(t), t*r.den)
     scf_w = 2*r.e[:, None]*r.d0
     scf = _response(s, u, scf_w, hfbare, hffull)
-    explicit, ref = _second(r, curv, scf_w)
-    return -explicit, -mixed, -ref-scf
+    terms = _second(r, curv, scf_w, ao)
+    if ecp2 is not None:
+        terms += r.xp.asarray(ecp2)
+    return -terms[0], -mixed, -terms[1]-scf
