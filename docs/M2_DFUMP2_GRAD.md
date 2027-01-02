@@ -28,6 +28,11 @@ dm = mp.make_rdm1_relaxed(ao_repr=True)          # (2, nao, nao): alpha, beta
 relative) sets the Z-vector tolerance. The relaxed densities include the
 HF part, as in PySCF `dfump2_native.make_rdm1(relaxed=True)`.
 
+For Coulomb-only fitting with direct exchange, apply `fastdfj` before
+the SCF calculation and set `only_dfj=True`. See the
+[RI-J gradient checks](M2_MP2_RIJ_GRAD.md) for the fitted and direct
+parts and the separate MP2 auxiliary basis.
+
 The following references raise `NotImplementedError` with a message:
 
 - UKS with a meta-GGA, NLC or range-separated parent (LDA/GGA global

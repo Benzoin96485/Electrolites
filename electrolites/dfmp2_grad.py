@@ -660,14 +660,26 @@ def _k_cross_df(mol, auxmol, C, Co, P_mo, fac, omega):
     return k.grad(C, Co, gamk, gtk)
 
 
+def _direct_exchange(mf, grad):
+    """Check that a Coulomb-only SCF uses the matching gradient driver."""
+    from gpu4pyscf.df.df_jk import _DFHF
+    if not isinstance(mf, _DFHF):
+        return True
+    if not mf.only_dfj:
+        return False
+    from ._rij_gradient import _GPUJOnly
+    if not isinstance(grad, _GPUJOnly):
+        raise NotImplementedError("RI-J MP2 needs the fastdfj mixed gradient driver")
+    return True
+
+
 def _jk_cross(mf, g, D, P, hyb, log, P_mo=None):
     """Per-atom skeleton derivative of P . (J[D] - 1/2 sum_t c_t
     K_t[D]), hyb a float (global hybrid) or ``_hybrid``'s kterms."""
-    from gpu4pyscf.df.df_jk import _DFHF
     kterms = _kterms(hyb)
     k0 = sum(c for c, w in kterms if w == 0)
-    if not isinstance(mf, _DFHF):
-        # exact integrals: polarisation, E_G(D+P) - E_G(D) - E_G(P)
+    if _direct_exchange(mf, g):
+        # Direct K with exact or fitted J by polarization.
         de = _polarise(g, D, P, j_factor=1, k_factor=k0, hermi=1)
         for c, w in kterms:
             if w != 0:
@@ -709,11 +721,11 @@ def _rhf_response(mf, C, Co, Cv):
     - gop(dm) = C^T G[C dm C^T] C, for a symmetric MO density.
     - vop(x) = Cv^T G[Cv x Co^T + c.c.] Co.
 
-    G is ``mf.gen_response(hermi=1)``. On a density-fitted SCF the densities
+    G is ``mf.gen_response(hermi=1)``. With fitted exchange the densities
     are passed as exact factors (see ``_uhf_response`` for why)."""
     from gpu4pyscf.df.df_jk import _DFHF, _make_factorized_dm
     vresp = mf.gen_response(C, mf.mo_occ, hermi=1)
-    if not isinstance(mf, _DFHF):
+    if not isinstance(mf, _DFHF) or mf.only_dfj:
         def gop(dm):
             return C.T @ vresp(C @ dm @ C.T) @ C
 
@@ -1005,14 +1017,14 @@ def _uhf_response(mf, C, Co, Cv):
 
     G_s is the UHF Fock response: J of the total minus K of spin s.
 
-    On a density-fitted SCF the densities go to GPU4PySCF as exact factors.
+    With fitted exchange the densities go to GPU4PySCF as exact factors.
     Its DF K would otherwise eigendecompose a plain density and drop
     eigenvalues below 1e-8 in absolute value. That cut is nonlinear: the
     small late PCG directions lose part of their K, and the true Z-vector
     residual stalls near 1e-7 while the recursive one keeps falling."""
     from gpu4pyscf.df.df_jk import _DFHF
     vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1)
-    if not isinstance(mf, _DFHF):
+    if not isinstance(mf, _DFHF) or mf.only_dfj:
         def gop(dms):
             v = vresp(cp.stack([C[s] @ dms[s] @ C[s].T for s in (0, 1)]))
             return [C[s].T @ v[s] @ C[s] for s in (0, 1)]
@@ -1049,10 +1061,9 @@ def _jk_cross_u(mf, g, D, P, hyb, P_mo):
     """Per-atom skeleton derivative of sum_s P_s . (J[D_a + D_b] -
     sum_t c_t K_t[D_s]) for spin-resolved D and P (2, nao, nao), hyb a
     float (global hybrid) or ``_hybrid``'s kterms."""
-    from gpu4pyscf.df.df_jk import _DFHF
     kterms = _kterms(hyb)
     k0 = sum(c for c, w in kterms if w == 0)
-    if not isinstance(mf, _DFHF):
+    if _direct_exchange(mf, g):
         de = _polarise(g, D, P, j_factor=1, k_factor=k0, hermi=1)
         for c, w in kterms:
             if w != 0:

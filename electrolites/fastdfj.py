@@ -62,12 +62,10 @@ number: J is fitted and K is not, so the fitting error no longer partially
 cancels between the two.  ``tests/test_dfj.py`` measures the gap against both
 limits on the size ladder rather than asserting one tolerance.
 
-*The gradient does not follow.*  ``_DFHF.Gradients()`` returns the DF gradient
-whatever ``only_dfj`` is -- nothing in ``df/grad/`` reads the flag -- so a
-gradient taken from an ``only_dfj=True`` object is not the derivative of the
-energy that object computed.  That is upstream's behaviour and this module
-does not change it; it warns once instead, and the benchmark takes
-``--no-grad``.
+*The gradient uses two drivers.* A bare molecular RHF, UHF, RKS or UKS
+gradient evaluates the Coulomb derivative with the moving auxiliary
+basis and exchange with direct four-center integrals. The same driver
+enters the relaxed RI-MP2 gradient. See docs/M2_MP2_RIJ_GRAD.md.
 """
 import os
 import warnings
@@ -225,6 +223,13 @@ def get_veff(self, mol=None, dm=None, dm_last=None, vhf_last=None, hermi=1):
     if (_OFF or _NO_INCREMENTAL or not getattr(self, 'only_dfj', False)
             or isinstance(self, (ghf.GHF, rohf.ROHF))):
         STATS['veff_passthrough'] += 1
+        if (not _OFF and getattr(self, 'only_dfj', False) and self.direct_scf
+                and not isinstance(self, ghf.GHF)):
+            # A CPU RI-J object retains direct_scf=True on transfer. The
+            # upstream full-density driver used for ROHF asserts False.
+            # Keep the caller's setting unchanged, including on failure.
+            self = self.copy()
+            self.direct_scf = False
         return _orig_get_veff(self, mol, dm, dm_last, vhf_last, hermi)
     if mol is None:
         mol = self.mol
@@ -253,21 +258,23 @@ _WARNED = False
 
 
 def Gradients(self):
-    """`_DFHF.Gradients`, with the one warning `only_dfj` deserves.
-
-    ``df/grad/`` never reads ``only_dfj``: the gradient it returns is the
-    derivative of the *full-DF* energy, not of the RIJONX energy the SCF just
-    converged.  Repairing that is a different piece of work (it needs the
-    direct path's ``_jk_energy_per_atom`` for the exchange term and the DF one
-    for the Coulomb term); until it exists the mismatch should be loud.
-    """
+    """Match the gradient to the SCF fit on bare molecular references."""
     global _WARNED
-    if getattr(self, 'only_dfj', False) and not _WARNED:
+    if not getattr(self, 'only_dfj', False):
+        return _orig_Gradients(self)
+    if not _OFF:
+        bare = self.undo_df()
+        # Preserve the native dispatch of solvent and other decorated
+        # references. The MOIST driver uses the same mixin explicitly.
+        if type(bare) in (hf.RHF, uhf.UHF, rks.RKS, uks.UKS):
+            from ._rij_gradient import gradient
+            return gradient(self, bare.Gradients())
+    if not _WARNED:
         _WARNED = True
         warnings.warn(
-            'only_dfj=True: GPU4PySCF returns the full-DF gradient, which is '
-            'not the derivative of the RIJONX energy this object converged. '
-            'See electrolites/fastdfj.py.', RuntimeWarning, stacklevel=2)
+            'only_dfj=True: this reference falls back to GPU4PySCF, whose '
+            'DF gradient includes fitted exchange. See docs/M2_MP2_RIJ_GRAD.md.',
+            RuntimeWarning, stacklevel=2)
     return _orig_Gradients(self)
 
 
