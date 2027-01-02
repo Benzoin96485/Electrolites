@@ -106,6 +106,8 @@ class Response:
         if self.empty:
             self.density = np.zeros_like(base.fock)
         else:
+            from .._paired_tau import check
+            check(mf)
             self._pairs()
             self._orbitals()
 

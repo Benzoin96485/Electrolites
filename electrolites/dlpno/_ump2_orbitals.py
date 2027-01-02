@@ -43,6 +43,9 @@ class UOrbitals:
                 if (self.mf.do_nlc() or kind not in ('LDA', 'GGA', 'MGGA')
                         or ni.libxc.needs_laplacian(xc)):
                     raise NotImplementedError('UKS response requires LDA, GGA or a tau functional')
+                if kind == 'MGGA':
+                    from .._paired_tau import check
+                    check(self.mf)
                 ni.libxc.test_deriv_order(xc, 3, raise_error=True)
                 self.xc_kind = kind
             self.response = self.mf.gen_response(self.mf.mo_coeff, self.mf.mo_occ, hermi=1)
