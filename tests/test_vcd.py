@@ -197,8 +197,6 @@ def test_reject_invalid_inputs():
     mf.run()
     with pytest.raises(ValueError, match='positive'):
         vib.vcd_tensors(mf, tol=-1.)
-    with pytest.raises(NotImplementedError, match='density fitting'):
-        vib.vcd_tensors(mf.density_fit().run())
     bad = np.zeros((3, 3))
     good = np.zeros((mol.natm, 3, 3))
     with pytest.raises(ValueError, match='field'):

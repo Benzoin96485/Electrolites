@@ -1,6 +1,7 @@
 """Analytic polar and axial tensors of single determinants in a London basis."""
 import numpy as np
 
+from ._hf1e import core_only, zero_response
 from ._nuclear_response import _coupled, _forces, _nuclear, _origin
 from ._polar_response import _orbitals
 from ._population import host
@@ -114,11 +115,11 @@ def tensors(mf, h1, exchange, xp, tol, max_cycle, native, *, tau, field=None, f1
     from .magnetizability import _first_order
     ub, magnetic_residual = _first_order(mf, xp, exchange, tol, max_cycle, f1,
                                          virtual_only=True, tau=tau)
-    kernel = None
+    kernel = zero_response if core_only(mf) else None
     if field is not None:
         # Both spins see the field from the total density. This static
         # derivative applies to the six adjoints and nuclear motion alike.
-        vacuum = mf.gen_response(hermi=1)
+        vacuum = kernel or mf.gen_response(hermi=1)
 
         def kernel(dm):
             return vacuum(dm)+field.response(dm if restricted else dm.sum(axis=0))
@@ -240,7 +241,8 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, e
     bare, pcm = _solvent_reference(mf)
     if ecp_path is None and len(bare.mol._ecpbas):
         raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
-    xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path)
+    xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path,
+                              allow_df=ecp_path is None)
     if tau not in ('dobson', 'ms', 'gi'):
         raise ValueError('tau must be dobson, ms or gi')
     if tau != 'dobson' and exchange[-1] != 'MGGA':
@@ -252,9 +254,31 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, e
     moving = bool(grid_response and exchange[-1] != 'HF')
     obj = bare.copy()
     obj.chkfile = None
-    driver = obj.Hessian() if ecp_path is None else _ecp_driver(obj, xp)
+    fitted = getattr(obj, 'with_df', None) is not None
+    if fitted:
+        from ._rij_hessian import copy_fit
+        copy_fit(obj, xp)
+    # Also route pure UKS J-only Hessians around PySCF's UHF
+    # with_k=False path, which accesses unallocated exchange arrays.
+    pure_uks = xp is np and native and obj.mo_occ.ndim == 2 and not any(exchange[1:3])
+    rij = fitted and (getattr(obj, 'only_dfj', False) or pure_uks)
+    core = core_only(obj)
+    direct = obj.undo_df() if fitted and (rij or core) else obj
+    driver = direct.Hessian() if ecp_path is None else _ecp_driver(obj, xp)
     with _origin(obj.mol):
-        h1, grid2 = _perturbations(driver, obj, exchange, xp, native, moving)
+        if core:
+            if xp is not np:
+                raise NotImplementedError('HF1e VCD needs a CPU reference')
+            grad = direct.nuc_grad_method().hcore_generator(obj.mol)
+            h1 = np.array([grad(a) for a in range(obj.mol.natm)])
+            h1, extra2 = (h1, h1.copy()), None
+        else:
+            h1, extra2 = _perturbations(driver, direct, exchange, xp, native, moving)
+            if rij:
+                from ._rij_hessian import replace_coulomb
+                j2 = replace_coulomb(obj, driver, h1, xp, native)
+                if native:
+                    extra2 = j2 if extra2 is None else extra2+j2
         field, f1 = None, None
         if pcm is not None:
             from ._magnetic_pcm import response as field_response
@@ -285,8 +309,8 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, e
             # them in AO pairs, GPU4PySCF in MO by occupied MO pairs.
             kwargs = dict(h1ao=h1) if xp is np else dict(h1mo=h1)
             h = host(driver.hess_elec(**kwargs, **relaxed)) + driver.hess_nuc(obj.mol)
-            if grid2 is not None:
-                h += grid2
+            if extra2 is not None:
+                h += extra2
             if field is not None:
                 h += host(field.ground_hessian())
             if obj.do_disp():

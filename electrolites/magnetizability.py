@@ -319,7 +319,7 @@ def _first_order(mf, xp, exchange, tol, max_cycle, f1_extra=None, *, virtual_onl
     if getattr(mf, 'with_df', None) is not None or core_only(mf):
         from .nmr import _london_source, magnetic_kernel
 
-        f1, sb, current = _london_source(mf, xp, kind, exchange[:3], 4096, f1_extra)
+        f1, sb, current = _london_source(mf, xp, kind, exchange[:3], 4096, f1_extra, tau=tau)
         kernel = magnetic_kernel(mf, current)
     else:
         f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
