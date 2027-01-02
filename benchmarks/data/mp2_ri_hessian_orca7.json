@@ -1,0 +1,374 @@
+{
+ "exact": {
+  "f0--16": {
+   "input": "! RI-MP2 NoRI def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.200438978157,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.097528840914,
+    -0.0,
+    0.075597863205,
+    0.048764420457,
+    -0.0,
+    -0.075597863205,
+    0.048764420457
+   ]
+  },
+  "f0--8": {
+   "input": "! RI-MP2 NoRI def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.201211367861,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.09556487554,
+    0.0,
+    0.075335005288,
+    0.04778243777,
+    0.0,
+    -0.075335005288,
+    0.04778243777
+   ]
+  },
+  "f0-8": {
+   "input": "! RI-MP2 NoRI def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.202708570204,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.091570856338,
+    -0.0,
+    0.07476416244,
+    0.045785428169,
+    -0.0,
+    -0.07476416244,
+    0.045785428169
+   ]
+  },
+  "f0-16": {
+   "input": "! RI-MP2 NoRI def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.203433033418,
+   "gradient": [
+    -0.0,
+    -0.0,
+    -0.089541382557,
+    0.0,
+    0.074455741365,
+    0.044770691278,
+    0.0,
+    -0.074455741365,
+    0.044770691278
+   ]
+  }
+ },
+ "j": {
+  "f0--16": {
+   "input": "! RI-MP2 RIJONX def2/J def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.200523676423,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.097477304156,
+    -0.0,
+    0.075581101264,
+    0.048738652078,
+    -0.0,
+    -0.075581101264,
+    0.048738652078
+   ]
+  },
+  "f0--8": {
+   "input": "! RI-MP2 RIJONX def2/J def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.201295657181,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.09551418318,
+    0.0,
+    0.07531822643,
+    0.04775709159,
+    -0.0,
+    -0.07531822643,
+    0.04775709159
+   ]
+  },
+  "f0-8": {
+   "input": "! RI-MP2 RIJONX def2/J def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.202792062813,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.091521990361,
+    -0.0,
+    0.07474742827,
+    0.045760995181,
+    0.0,
+    -0.07474742827,
+    0.045760995181
+   ]
+  },
+  "f0-16": {
+   "input": "! RI-MP2 RIJONX def2/J def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.203516138994,
+   "gradient": [
+    -0.0,
+    -0.0,
+    -0.089493497309,
+    0.0,
+    0.074439069713,
+    0.044746748655,
+    0.0,
+    -0.074439069713,
+    0.044746748655
+   ]
+  }
+ },
+ "jk": {
+  "f0--16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.200378593472,
+   "gradient": [
+    0.0,
+    -0.0,
+    -0.097495622469,
+    -0.0,
+    0.075572732646,
+    0.048747811234,
+    -0.0,
+    -0.075572732646,
+    0.048747811234
+   ]
+  },
+  "f0--8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.201150977013,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.095532561409,
+    0.0,
+    0.075310238268,
+    0.047766280704,
+    0.0,
+    -0.075310238268,
+    0.047766280704
+   ]
+  },
+  "f0-8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.202648183428,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.091540248889,
+    -0.0,
+    0.074740098554,
+    0.045770124444,
+    -0.0,
+    -0.074740098554,
+    0.045770124444
+   ]
+  },
+  "f0-16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.203372656405,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.089511577309,
+    0.0,
+    0.074432016734,
+    0.044755788654,
+    -0.0,
+    -0.074432016734,
+    0.044755788654
+   ]
+  }
+ },
+ "scs": {
+  "f0--16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.197401136526,
+   "gradient": [
+    0.0,
+    -0.0,
+    -0.095837964188,
+    -0.0,
+    0.074260141231,
+    0.047918982094,
+    -0.0,
+    -0.074260141231,
+    0.047918982094
+   ]
+  },
+  "f0--8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.198160258338,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.093875117916,
+    0.0,
+    0.074009536753,
+    0.046937558958,
+    0.0,
+    -0.074009536753,
+    0.046937558958
+   ]
+  },
+  "f0-8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.199630944665,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.089882943959,
+    -0.0,
+    0.073463091052,
+    0.044941471979,
+    -0.0,
+    -0.073463091052,
+    0.044941471979
+   ]
+  },
+  "f0-16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.200342157732,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.087854196335,
+    0.0,
+    0.073166810615,
+    0.043927098168,
+    -0.0,
+    -0.073166810615,
+    0.043927098168
+   ]
+  }
+ },
+ "all": {
+  "f0--16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.202489268152,
+   "gradient": [
+    0.0,
+    -0.0,
+    -0.097844564615,
+    -0.0,
+    0.075776238367,
+    0.048922282308,
+    -0.0,
+    -0.075776238367,
+    0.048922282308
+   ]
+  },
+  "f0--8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.203264459735,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.095885623768,
+    0.0,
+    0.075517537679,
+    0.047942811884,
+    0.0,
+    -0.075517537679,
+    0.047942811884
+   ]
+  },
+  "f0-8": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.204767380431,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.09190144664,
+    -0.0,
+    0.074955071416,
+    0.04595072332,
+    -0.0,
+    -0.074955071416,
+    0.04595072332
+   ]
+  },
+  "f0-16": {
+   "input": "! RI-MP2 RIJK def2/JK def2-SVP/C NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.205494759061,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.089876785273,
+    0.0,
+    0.074650867824,
+    0.044938392637,
+    -0.0,
+    -0.074650867824,
+    0.044938392637
+   ]
+  }
+ },
+ "dedicated": {
+  "f0--16": {
+   "input": "! RIJK-MP2 def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15922581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.200378593472,
+   "gradient": [
+    0.0,
+    -0.0,
+    -0.097527714519,
+    0.0,
+    0.075591124667,
+    0.04876385726,
+    -0.0,
+    -0.075591124667,
+    0.04876385726
+   ]
+  },
+  "f0--8": {
+   "input": "! RIJK-MP2 def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.15122581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.201150977013,
+   "gradient": [
+    -0.0,
+    0.0,
+    -0.095564456463,
+    0.0,
+    0.075328917384,
+    0.047782228232,
+    -0.0,
+    -0.075328917384,
+    0.047782228232
+   ]
+  },
+  "f0-8": {
+   "input": "! RIJK-MP2 def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.13522581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.202648183428,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.09157176463,
+    0.0,
+    0.074759344313,
+    0.045785882315,
+    -0.0,
+    -0.074759344313,
+    0.045785882315
+   ]
+  },
+  "f0-16": {
+   "input": "! RIJK-MP2 def2/JK def2-SVP/C FrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart cc-pVDZ EnGrad Bohrs\n%maxcore 1400\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-11 end\n%elprop Polar false Dipole true Origin 0,0,0 Tol 1e-11 end\n*xyz 0 1\nO 0.00000000000000 0.00000000000000 -0.12722581655200\nH 0.00000000000000 1.63803684040700 1.13654882254700\nH 0.00000000000000 -1.63803684040700 1.13654882254700\n*\n",
+   "energy": -76.203372656405,
+   "gradient": [
+    0.0,
+    0.0,
+    -0.089542909826,
+    -0.0,
+    0.074451541473,
+    0.044771454913,
+    0.0,
+    -0.074451541473,
+    0.044771454913
+   ]
+  }
+ }
+}

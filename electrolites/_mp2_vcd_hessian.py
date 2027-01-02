@@ -37,7 +37,12 @@ class Curvature:
 
     def w(self, h, g):
         n = len(h)
-        return 2*h @ self.d + 4*g.reshape(n, -1) @ self.gamma.reshape(n, -1).T
+        if g.ndim == 4:
+            return 2*h @ self.d + 4*g.reshape(n, -1) @ self.gamma.reshape(n, -1).T
+        w = 2*h @ self.d
+        for eri, density in zip(g, self.gamma, strict=True):
+            w += 4*(eri.reshape(n, -1) @ density.reshape(n, -1).T)
+        return w
 
     def append(self, b, u, wbare, dh, dg, tx):
         self.frames.append((b+b.T, u, wbare, self.w(dh, dg), tx))
@@ -86,7 +91,13 @@ class Curvature:
                 out[i, j] += xp.einsum('xyij,ij->xy', xp.asarray(core(i, j)), dm)
                 out[i, j] -= xp.einsum('xyij,ij->xy', ab[:, :, p:q, k:end], weight[p:q, k:end])
 
-        density = _transform(self.gamma, [c.T]*4)
+        gamma = self.gamma
+        if self.r.interactions is not None:
+            out += self.r.interactions.curvature(gamma)
+            if not self.r.interactions.exact:
+                return out
+            gamma = gamma[-2]
+        density = _transform(gamma, [c.T]*4)
         # Tile by first shell. The 4 same-index, 4 same-pair and 8
         # opposite-pair terms account for all ordered ERI derivatives.
         loc = mol.ao_loc_nr()

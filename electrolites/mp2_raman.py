@@ -29,8 +29,8 @@ def kernel(mf, hessian=None, *, frozen=0, auxbasis=None, c_os=1., c_ss=1., mass=
     Use a canonical closed-shell RHF reference. Set auxbasis to a correlation
     fit for RI-MP2, independent of the reference J/K fit. The two weights
     c_os and c_ss scale the opposite- and same-spin correlation energies.
-    Supply a Cartesian Hessian in Eh/bohr² for RI-MP2. Conventional MP2
-    computes it analytically by default, including spin scaling.
+    Supply a Cartesian Hessian in Eh/bohr² or calculate the matching
+    analytic MP2 Hessian by default, including RI and spin scaling.
     Masses are in amu, frequencies in cm^-1 and activities in Å^4/amu.
     """
     from .vibrations import raman_modes

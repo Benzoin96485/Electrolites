@@ -127,7 +127,7 @@ class _Response:
         # even the estimated simultaneous four-index work would exceed the budget.
         # The Hessian retains one active-pair tensor per Cartesian motion.
         # All first derivatives of four-index integrals are consumed in turn.
-        words = work_arrays*n**4 if interactions is None else interactions.words(work_arrays)
+        words = work_arrays*n**4 if interactions is None else interactions.words(work_arrays, hessian)
         required = 8*(words + (10*mol.natm*(no-frozen)**2*(n-no)**2 if hessian else 0))
         if required > mf.max_memory*1.e6:
             raise MemoryError(f'in-core MP2 response needs about {required/1.e6:.0f} MB')
@@ -295,7 +295,12 @@ class _Response:
         # motion lies outside the finite MO space, including for virtuals.
         b = c.T @ ds[axis, p:q].T @ c[p:q]
         dh = c.T @ hcore[axis] @ c
-        dg = _pair_sym(_transform(ip[axis, p:q], [c[p:q], c, c, c]))
+        if self.interactions is None:
+            dg = _pair_sym(_transform(ip[axis, p:q], [c[p:q], c, c, c]))
+        else:
+            v = xp.zeros((mol.natm, 3))
+            v[atom, axis] = 1.
+            dg = self.interactions.derivative(v)
         if curvature is not None:
             wbare = curvature.w(dh, dg)
         dh -= b.T @ self.h+self.h @ b

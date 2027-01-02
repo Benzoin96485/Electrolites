@@ -34,8 +34,6 @@ class Static(_Response):
 
     def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None,
                  c_os=1., c_ss=1.):
-        if hessian and interactions is not None:
-            raise NotImplementedError('RI-MP2 spectra require an external Cartesian Hessian')
         super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions,
                          c_os=c_os, c_ss=c_ss)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
@@ -54,6 +52,7 @@ class Static(_Response):
         ds = -xp.asarray(mol.intor('int1e_ipovlp', 3))
         dr = -xp.asarray(mol.intor('int1e_irp', 9)).reshape(3, 3, len(c), len(c))
         dr = dr.transpose(1, 0, 3, 2)
+        ip = None
         if self.interactions is None:
             self.ip = ip = -xp.asarray(mol.intor('int2e_ip1', 3, aosym='s1'))
         self.slices = mol.aoslice_by_atom()[:, 2:]

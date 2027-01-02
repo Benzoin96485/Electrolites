@@ -11,7 +11,8 @@ or [spatial Raman and hyper-Raman response](M3_MP2_SPATIAL_RAMAN.md).
 Both the total and `correlation_only=True` options use the same reference
 orbitals and plane motion.
 For SCS, SOS or separate spin components see
-[spin-scaled responses](M3_MP2_SCALED_MOTION.md).
+[spin-scaled responses](M3_MP2_SCALED_MOTION.md). The same fit and
+spin options apply to the [analytic gradient and Hessian](M3_MP2_RI_HESSIAN.md).
 
 ```python
 import numpy as np

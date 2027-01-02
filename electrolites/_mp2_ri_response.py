@@ -44,14 +44,15 @@ class _Fit:
         self.shape = out.shape
         out[:] = (y.T @ y).reshape(self.shape)
         if moving:
+            self.lower = lower
             self.x = _solve(lower, y, xp, trans=True)
             self.ao = xp.asarray(_atoms(mol))
             self.aux = xp.asarray(_atoms(aux))
             self.db = -xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3))
             self.dm = -xp.asarray(aux.intor('int2c2e_ip1', comp=3))
 
-    def derivative(self, v):
-        """Differentiate B^T M^-1 B using half the metric derivative on each side."""
+    def _changes(self, v):
+        """First changes of B and the left side of M at fixed coefficients."""
         xp = self.xp
         a, u = v[self.ao], v[self.aux]
         # Translation of all three centers cancels. The contribution of the
@@ -59,6 +60,11 @@ class _Fit:
         left = xp.einsum('xijP,iPx->ijP', self.db, a[:, None]-u)
         db = _mo(left+left.swapaxes(0, 1), self.c).reshape(self.x.shape)
         dm = xp.einsum('xPQ,Px->PQ', self.dm, u)
+        return db, dm
+
+    def derivative(self, v):
+        """Differentiate B^T M^-1 B using half the metric derivative on each side."""
+        db, dm = self._changes(v)
         # dm differentiates the first metric index. Transposition supplies
         # the derivative of the second index.
         half = self.x.T @ (db-dm @ self.x)
@@ -66,18 +72,66 @@ class _Fit:
 
     def gradient(self, density, natm):
         """Contract all nuclear derivatives with an eightfold symmetric MO density."""
-        xp, c = self.xp, self.c
         # For X = M^-1 B and pair density D, the coefficients of dB and
         # dM are 2 XD and -XD X^T. Contract the orbital indices first.
         weight = self.x @ density.reshape(self.x.shape[1], -1)
+        return self._contract(weight, natm)
+
+    def _contract(self, weight, natm, response=False):
+        xp, c = self.xp, self.c
         ao = c @ weight.reshape(-1, len(c), len(c)) @ c.T
         left = 4*xp.einsum('xijP,Pij->iPx', self.db, ao)
         # Each translated auxiliary center removes both orbital derivatives.
         orbital = left.sum(axis=1)
         auxiliary = -left.sum(axis=0)
-        auxiliary -= 2*xp.einsum('xPQ,PQ->Px', self.dm, weight @ self.x.T)
+        metric = weight @ self.x.T
+        if response:
+            # For dX D both factors of X in the metric coefficient change.
+            metric = metric+metric.T
+        auxiliary -= 2*xp.einsum('xPQ,PQ->Px', self.dm, metric)
         return (_centers(xp, self.ao, natm, orbital)
                 + _centers(xp, self.aux, natm, auxiliary))
+
+    def _explicit_second(self, mol, aux, weight):
+        """2 <X D, B''> - <X D X^T, M''> from mixed-center integrals."""
+        xp, c, n = self.xp, self.c, mol.natm
+        ao = c @ weight.reshape(-1, len(c), len(c)) @ c.T
+        owner = xp.eye(n)[self.ao].T
+        other = xp.eye(n)[self.aux].T
+        # i,j denote orbital centers, P,Q auxiliary centers. Only
+        # distinct centers are needed because the integrals translate.
+        ij = xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ipvip1', comp=9))
+        mixed = 2*(owner @ xp.einsum('xijP,Pij->xij', ij, ao) @ owner.T)
+        del ij
+        ip = xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ip1ip2', comp=9))
+        mixed += 4*(owner @ xp.einsum('xijP,Pij->xiP', ip, ao) @ other.T)
+        del ip, ao
+        pq = xp.asarray(aux.intor('int2c2e_ip1ip2', comp=9))
+        mixed -= other @ (pq*(weight @ self.x.T)) @ other.T
+        h = mixed.reshape(3, 3, n, n).transpose(2, 3, 0, 1)
+        h = h+h.transpose(1, 0, 3, 2)
+        i = xp.arange(n)
+        h[i, i] = 0.
+        h[i, i] = -h.sum(axis=1)
+        return h
+
+    def curvature(self, mol, aux, density):
+        """Bare RI Hessian including the response of the inverse metric."""
+        xp, n = self.xp, mol.natm
+        d = density.reshape(self.x.shape[1], -1)
+        h = self._explicit_second(mol, aux, self.x @ d)
+        # One coordinate at a time. The other derivative contracts in
+        # reverse, so no (3N, naux, nmo, nmo) array is needed.
+        for atom in range(n):
+            for axis in range(3):
+                v = xp.zeros((n, 3))
+                v[atom, axis] = 1.
+                db, dm = self._changes(v)
+                rhs = db-(dm+dm.T) @ self.x
+                y = _solve(self.lower, rhs, xp)
+                dx = _solve(self.lower, y, xp, trans=True)
+                h[atom, :, axis] += self._contract(dx @ d, n, response=True)
+        return h
 
 
 class Interactions:
@@ -102,12 +156,12 @@ class Interactions:
         self.moving = moving
         self.channels = 2+int(self.jk is not None and self.exact)
 
-    def words(self, work_arrays):
+    def words(self, work_arrays, hessian=False):
         n = self.mol.nao
         total = work_arrays*self.channels*n**4
         for aux in (self.mp2, self.jk):
             if aux is not None:
-                total += 6*(aux.nao**2+aux.nao*n**2)
+                total += (17 if hessian else 6)*(aux.nao**2+aux.nao*n**2)
         return total
 
     def build(self, c):
@@ -126,6 +180,13 @@ class Interactions:
                 if self.moving:
                     self.fits[index] = fit
         return g
+
+    def curvature(self, density):
+        """Fitted channels only. Exact exchange uses four-center integrals."""
+        out = self.fits[-1].curvature(self.mol, self.mp2, density[-1])
+        if self.jk is not None:
+            out += self.fits[0].curvature(self.mol, self.jk, density[0])
+        return out
 
     def gradient(self, density):
         """Transpose of the bare integral derivative for a symmetric pair density."""

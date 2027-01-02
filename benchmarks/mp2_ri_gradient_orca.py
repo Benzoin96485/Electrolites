@@ -33,10 +33,10 @@ H = .001
 STEPS = (-4, -2, -1, 0, 1, 2, 4)
 
 
-def inputs(model):
+def inputs(model, *, steps=STEPS, fields=(0, 2)):
     method, frozen, os, ss, dedicated = MODELS[model]
     key = 'water_fc' if frozen else 'water'
-    for k in (0, 2):
+    for k in fields:
         kind = 'field' if k else 'base'
         if (os, ss) == (1., 1.):
             m, deck = ri.geometry(key, kind, k, method=method, study=study)
@@ -49,11 +49,11 @@ def inputs(model):
             return 'O '+' '.join(f'{x:.14f}' for x in m.atom_coord(0)+[0., 0., z])
         if deck.count(oxygen(0.)) != 1:
             raise ValueError('missing oxygen')
-        for i in STEPS:
+        for i in steps:
             yield f'f{k}-{i}', deck.replace(oxygen(0.), oxygen(i*H))
 
 
-def runs(root, exe, workers):
+def runs(root, exe, workers, *, generate=inputs):
     def run(args):
         method, name, expected = args
         path = root/method/name
@@ -76,7 +76,7 @@ def runs(root, exe, workers):
         return name, dict(input=expected, energy=values[1], gradient=values[2:])
 
     with ThreadPoolExecutor(workers) as pool:
-        return {model: dict(pool.map(run, ((model, *item) for item in inputs(model))))
+        return {model: dict(pool.map(run, ((model, *item) for item in generate(model))))
                 for model in MODELS}
 
 
