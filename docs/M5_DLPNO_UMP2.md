@@ -135,7 +135,9 @@ The host grid must be reconstructible from the actual PySCF atomic quadratures.
 
 **Polarizability.** In the existing `mp.polarizability(step=...)` interface
 the reference part is analytic. The correlation part uses a central difference
-of analytic relaxed dipoles, two fields per axis. See the limits below.
+of analytic relaxed dipoles, two fields per axis. For UHF,
+[analytic field derivatives](#analytic-field-derivatives) also give a
+step-independent response on the same selected branch.
 
 ## Which pairs are screened?
 
@@ -470,8 +472,8 @@ They show how uncertain the large cases are: a factor of two or more.
 - The half-transformed integrals $(Q|i\mu)$ of both spins are stored densely
   in memory, $16\,N_{occ}N_{aux}N_{ao}$ bytes in total for equal spins, and
   the PNO overlaps are stored as well. The code is not linear scaling.
-- Energies need no special reference, but the response refuses effective core
-  potentials, X2C, point charges and mixed DF-J/exact exchange. Solvent
+- Energies need no special reference, but the adjoint gradient and density
+  refuse effective core potentials, X2C, point charges and mixed DF-J/exact exchange. Solvent
   models, nonlocal correlation functionals, periodic systems, complex orbitals
   and singly occupied ROHF are refused for energies too.
 - UKS moving grids support LDA, GGA and kinetic-energy-density meta-GGA
@@ -479,7 +481,7 @@ They show how uncertain the large cases are: a factor of two or more.
   XC, arbitrary point clouds, solvent response and gradients in a finite
   field are outside the implemented derivative. The reference AO frame
   must be complete and S-orthonormal.
-- **The polarizability is noisy when PNOs are truncated.** PNO spaces rotate
+- **Finite-field polarizabilities can be noisy with truncated PNOs.** PNO spaces rotate
   quickly in a field when occupations on both sides of the cut are close.
   For CH3OO/def2-SVP (canonical isotropic value 19.588 a.u.) the isotropic
   error at `step=0.01` is 0.004, 0.009 and 0.019 a.u. for the loose, normal
@@ -564,3 +566,89 @@ with the controls above. The 2018 [restricted gradient communication](https://do
 and the 2021 [restricted second-derivative paper](https://doi.org/10.1063/5.0047125)
 remain background references whose full texts were unavailable for this
 audit. No formula or unrestricted-response claim relies on those two papers.
+
+## Analytic field derivatives
+
+```python
+mp = DLPNO_UMP2(tighten(mf), auxbasis="def2-svp-ri",
+                R_CONVERGENCE=1.e-11, E_CONVERGENCE=1.e-13, MAXITER=200)
+alpha = mp.analytic_polarizability()     # static, atomic units
+z = mp.field_hessian(backend="cupy")
+print(z.gradients, z.components, z.diagnostics[0])
+```
+
+The default probes are the position integrals. The electronic dipole
+is `-z.gradient` and the polarizability is `-z.total`. Add the ionic
+dipole at the chosen origin to obtain the total dipole. An argument to
+`field_hessian` can instead be a symmetric matrix, a stack of matrices
+or an array of shape (probes, 2, AO, AO) for spin-specific perturbations.
+Keys such as `ab.pairs`, `aa.pno_trunc` and `bb.dipole` include the user's
+spin scaling. The reference appears once under `reference`.
+
+The calculation differentiates the UHF equations and stationary Boys
+equations twice. Occupied blocks localized separately can rotate relative
+to each other. Only the internal gauge of each block is arbitrary.
+For each fixed PAO domain the code forms a QR basis in the AO metric and
+parallel transports the span. The virtual Fock matrix in this frame has
+off-diagonal derivatives. PNO rotations are solved across the kept and
+discarded subspaces, so pairs of equal same-spin occupations can move
+together. Splitting a degeneracy or encountering a singular localization
+Hessian is an error.
+
+The projected pair system has the form $A T = -K$. The solves with
+$-K' - A'T$ and $-K'' - A''T - 2A'T'$ reuse the original operator.
+Reversing the order of a stored same-spin pair reverses the sign of its
+coupling. The same-spin weight is 1/2 for each unordered pair. Each
+opposite-spin pair contributes once with weight one. The converged
+energy in each unscaled component must reproduce the original calculation
+within `energy_tolerance`. Mixed entries use sums of analytic directions.
+
+Use a canonical, real UHF reference, including RI-J or RI-JK. Host UCPHF,
+localization and Krylov control are combined with NumPy or CuPy pair
+algebra. A dense three-centre tensor and all linked overlaps are kept.
+The preliminary memory check covers the dense integral workspace.
+The energy driver alone can accommodate larger systems. HF1e uses
+the bare core Hamiltonian even with density fitting. UKS field derivatives
+through this interface, X2C and point charges are outside this calculation.
+
+### Numerical controls
+
+Run `python -m benchmarks.dlpno_ump2_second`. For NH₂/6-31G with a
+def2-SVP fitting basis for correlation, the full-space polarizabilities
+agree with independent RI-UMP2 to 5.11e−11 a.u. over conventional, scaled
+RI-J and all-electron RI-JK references. The test also compares each
+truncated spin component with four independent field energies, and the
+sum with the derivative of the relaxed dipole. An operator proportional
+to the overlap of just one spin shifts only its first derivative.
+
+The separated NH₂ and H₂ control has 22 retained and 14 distant pairs.
+For the probe (0.3, 0.5, 0.8), differentiating the rotations **inside**
+the PAO frame produced intermediate second derivatives up to 2.58e11
+and a CPU/device difference of 2.67e−5. Removing those rotations before
+forming the projected integrals reduced the difference to 5.33e−15
+on the same domains. For example, the opposite-spin distant dipole
+curvature is +1.03717e−5. The independent four-field result at step
+0.0004 differs by 1.28e−12.
+
+### A sensitive PNO cutoff
+
+Use `python -m benchmarks.dlpno_ump2_second --peroxide --scan` to
+revisit the CH₃OO/def2-SVP input stored with the ORCA comparisons.
+The full-space RI-UMP2 isotropic value is 19.587579 a.u.
+
+| Selection | Analytic mean | xx | yy | zz |
+|---|---:|---:|---:|---:|
+| LoosePNO | 15.419938 | 14.800658 | 4.653551 | 26.805604 |
+| NormalPNO | 19.263282 | 16.021237 | 14.811362 | 26.957247 |
+| TightPNO | 19.899695 | 16.184704 | 16.594913 | 26.919470 |
+
+Central differences of the LoosePNO relaxed dipole at 1e−3, 1e−4, 1e−5
+and 1e−6 give 18.60039, 15.62505, 15.42211 and 15.42044. The difference
+from complete RI-UMP2 persists in the limit. In the y direction the
+most rapidly rotating retained frame spans the beta side of pair
+(α 3, β 8), with zero-based active indices. The occupation gap is
+4.42e−9. The Frobenius norm of its frame derivative is about 840
+per unit field. `pno_motion` records this rate in the transported PAO
+basis, the corresponding pair, side and gap, and the smallest gap
+over all truncated spaces for each direction. Compare several thresholds
+or use the complete space before interpreting such a tensor.
