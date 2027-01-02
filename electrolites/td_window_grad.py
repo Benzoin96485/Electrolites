@@ -9,7 +9,7 @@ from numbers import Integral, Real
 
 import numpy as np
 
-from . import _doubles_window, _td_reference, _td_response, triplet_grad
+from . import _doubles_window, _td_reference, _td_response, excited_population, triplet_grad
 from ._frozen_td import _WindowResponse, core_count
 from ._population import array_module, real_array
 from .soc_td import _reference
@@ -27,12 +27,9 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
     supplies four inclusive bounds as in xas.analyze. A pair_mask can
     further restrict this rectangle. The SCF density is unchanged.
     Use full X,Y drivers for TD, including for pure KS functionals.
+    Scalar ECPs require vacuum.
     """
-    return _solve_window(td, occupied, virtual, pair_mask, orbwin, solver)
-
-
-def _solve_window(td, occupied, virtual, pair_mask, orbwin, solver, *, scalar_ecp=False):
-    """Share the parent projection with fixed-geometry population analyses."""
+    scalar_ecp = excited_population._scalar_ecp(td)
     mf = td._scf
     _, occ, no = _reference(mf, solvent=not scalar_ecp, scalar_ecp=scalar_ecp)
     solvated = getattr(mf, 'with_solvent', None) is not None
@@ -229,13 +226,7 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
     residual is checked separately against root_tol. No doubles energy,
     empirical shift, localization or change of discrete selection enters.
     """
-    return _analyze(td, state, grid_response=grid_response, block_size=block_size, tol=tol,
-                    max_cycle=max_cycle, root_tol=root_tol, gap_tol=gap_tol,
-                    canonical_tol=canonical_tol, max_memory=max_memory, scalar_ecp=False)
-
-
-def _analyze(td, state, *, grid_response, block_size, tol, max_cycle, root_tol, gap_tol,
-             canonical_tol, max_memory, scalar_ecp):
+    scalar_ecp = _td_reference.scalar_ecp_gradient(td)
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     if any(not isinstance(t, Real) or isinstance(t, bool) or not np.isfinite(t) or t <= 0

@@ -6,8 +6,8 @@ The singles space can select core donors, freeze occupied orbitals, cut
 either end of the virtual space, select noncontiguous orbitals, or omit
 individual pairs. The canonical orbitals follow the perturbation. The
 index lists and pair membership stay fixed. The same rotation derivative
-applies to [atomic populations](M3_EXCITED_POPULATION_WINDOW.md), including
-vacuum scalar-ECP properties at fixed geometry.
+applies to [atomic populations](M3_EXCITED_POPULATION_WINDOW.md) and
+[vacuum scalar-ECP gradients](M3_TD_WINDOW_ECP_GRAD.md).
 
 ## Use
 
@@ -63,7 +63,7 @@ density block. `root_residual` is evaluated on retained pairs. The
 separate `complement_residual` need not be small.
 
 The derivative requires conventional molecular integrals, a complete
-orthonormal canonical basis, real spherical all-electron orbitals, integer
+orthonormal canonical basis, real spherical orbitals, integer
 occupations, no symmetry filter and a positive occupied-virtual gap.
 The default `canonical_tol=1e-6` Eh bounds the complete MO Fock error.
 `gap_tol=1e-7` Eh sets a lower bound for mixing inequivalently selected
@@ -71,7 +71,8 @@ orbitals. Tighten SCF and root convergence when separations are small.
 The energy check detects degenerate roots among those provided. Inspect
 orbital and state continuity across any finite step.
 
-The [same XC restrictions](M3_TRIPLET_GRAD.md) apply, including third
+Use all-electron references for solvent and field-free vacuum references
+for scalar ECPs. The [same XC restrictions](M3_TRIPLET_GRAD.md) apply, including third
 derivatives for KS. Atomic KS grids move by default. For [LR-C-PCM](M3_TD_CPCM.md)
 the static dielectric enters canonicalization and orbital relaxation.
 Only singlets have a transition-density contribution with the TD dielectric

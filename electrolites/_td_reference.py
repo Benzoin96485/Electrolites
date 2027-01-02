@@ -144,6 +144,19 @@ def solvated_response(td, state, *, block_size=512, tol=1.e-10, max_cycle=80,
     return bare, r, solvent, work
 
 
+def scalar_ecp_gradient(td):
+    """An explicit ECP nuclear derivative requires a field-free reference."""
+    from . import excited_population
+    enabled = excited_population._scalar_ecp(td)
+    if enabled:
+        from . import tda_response
+        tda_response._field_free(td, None)
+        energy = td._scf.e_tot
+        if energy is None or not np.isfinite(float(energy)):
+            raise ValueError('require a finite SCF energy')
+    return enabled
+
+
 def core_generator(driver, mol):
     """Effective point charges and both scalar potential and AO motion."""
     if not mol.has_ecp():

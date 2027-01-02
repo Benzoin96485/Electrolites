@@ -2442,6 +2442,16 @@ spin source hypothesis to the overlap and integral terms predicts all
 36 printed gradient components to 8.80e−10 Eh/bohr. This links the
 gradient and density evidence without uniquely identifying the cause.
 
+[TeH₂ and TeH₂⁺ nuclear displacements](M3_TD_WINDOW_ECP_GRAD.md#orca-window-controls)
+extend the test to scalar ECPs. The largest differences between EnGrad
+and the four-point ORCA energy derivative are 0.0064932 Eh/bohr on
+closed-shell TeH₂ and 0.097014 Eh/bohr on spin-contaminated TeH₂⁺.
+The respective differences from Electrolites are below 2.47e−7 and
+2.79e−6 Eh/bohr. The same source predictions reproduce all 72 printed
+components to 3.46e−7 Eh/bohr. All 160 displaced states retain the
+central dominant pair and multiplicity label. Normalized cross-geometry
+density overlaps exceed 0.999911.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested

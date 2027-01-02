@@ -4,7 +4,8 @@
 valence SCF energy plus one isolated excitation in vacuum. The full
 space of explicit occupied and virtual orbitals enters the response.
 Use a native PySCF or GPU4PySCF root on the same conventional
-molecular reference.
+molecular reference. For selected or frozen orbitals, see the
+[canonical-window gradients](M3_TD_WINDOW_ECP_GRAD.md).
 
 ```python
 from pyscf import gto, scf
@@ -64,7 +65,9 @@ roots with complete X,Y amplitudes can be analyzed directly. The
 adjoint rebuilds both response channels and checks the residual.
 The model excludes frozen orbital subsets, density fitting, orbital
 localization, spin flip, solvent and embedding, spin–orbit ECPs, X2C,
-nonlocal correlation and higher nuclear derivatives.
+nonlocal correlation and higher nuclear derivatives. An instance-level
+custom core Hamiltonian can require an extra explicit derivative. Use
+a field-free reference without such an override.
 
 ## Independent checks
 

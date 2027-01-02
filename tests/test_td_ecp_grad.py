@@ -9,15 +9,26 @@ from pyscf import gto, scf
 from benchmarks import td_ecp_grad as native
 from benchmarks.td_window_grad_orca import _slopes
 from electrolites import excited_population as ep, td_ecp_grad as grad
-from test_excited_population_ecp import compact, sample
+from test_excited_population_ecp import compact, sample as field_sample
 from test_magnetic_ecp import CHANNELS, LOCAL
 
 
-def checked_derivative(mol, solve, state=1, h=.0005):
+def sample(*args, **kwargs):
+    """Remove the local-field control's zero bias before nuclear differentiation."""
+    td = field_sample(*args, **kwargs)
+    mf = td._scf
+    if 'get_hcore' in vars(mf):
+        h = mf.get_hcore()
+        del mf.get_hcore
+        assert_allclose(h, mf.get_hcore(), atol=1.e-13, rtol=0.)
+    return td
+
+
+def checked_derivative(mol, solve, state=1, h=.0005, driver=grad):
     td = solve(mol)
     env = mol._env.copy()
     d = ep.densities(td, state, relaxed=True)
-    out = grad.analyze(td, state)
+    out = driver.analyze(td, state)
     assert_allclose(mol._env, env, rtol=0., atol=0.)
     assert out['backend'] == 'cpu'
     assert max(out['canonical_residual'], out['orbital_residual'], out['root_residual']) < 1.e-8
@@ -81,6 +92,11 @@ def test_full_space_guards(monkeypatch):
     with pytest.raises(NotImplementedError, match='scalar-ECP'):
         grad.analyze(mf.TDA())
     td = sample(compact(0), None, True)
+    with monkeypatch.context() as m:
+        h = td._scf.get_hcore()
+        m.setitem(vars(td._scf), 'get_hcore', lambda *args: h)
+        with pytest.raises(NotImplementedError, match='field-free'):
+            grad.kernel(td)
     with pytest.raises(MemoryError):
         grad.analyze(td, max_memory=.0001)
     with pytest.raises(ValueError, match='one-based'):

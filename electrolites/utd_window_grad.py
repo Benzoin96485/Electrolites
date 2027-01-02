@@ -3,7 +3,7 @@ from numbers import Real
 
 import numpy as np
 
-from . import _utd_population_window, utd_cpcm
+from . import _td_reference, _utd_population_window, excited_population, utd_cpcm
 from ._population import host
 
 __all__ = ['solve_window', 'analyze', 'kernel']
@@ -17,11 +17,12 @@ def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, orbwin=None
     arbitrary order, or one four-bound inclusive OrbWin per spin. None
     spans the corresponding sector. An optional pair of boolean masks in
     list order retains only the True pairs. Both spins remain coupled.
+    Scalar ECPs require vacuum.
     """
     if host(td._scf.mo_occ).ndim != 2:
         raise NotImplementedError('use an unrestricted molecular reference')
     return _utd_population_window.solve(td, occupied, virtual, pair_mask, orbwin,
-                                         solver, scalar_ecp=False)
+                                         solver, scalar_ecp=excited_population._scalar_ecp(td))
 
 
 def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
@@ -37,13 +38,7 @@ def analyze(td, state=1, *, grid_response=True, block_size=512, tol=1.e-10,
     The relaxed AO density on the input device has separate spin blocks.
     See docs/M3_UTD_WINDOW_GRAD.md for diagnostics and limitations.
     """
-    return _analyze(td, state, grid_response=grid_response, block_size=block_size, tol=tol,
-                    max_cycle=max_cycle, root_tol=root_tol, gap_tol=gap_tol,
-                    canonical_tol=canonical_tol, max_memory=max_memory, scalar_ecp=False)
-
-
-def _analyze(td, state, *, grid_response, block_size, tol, max_cycle, root_tol, gap_tol,
-             canonical_tol, max_memory, scalar_ecp):
+    scalar_ecp = _td_reference.scalar_ecp_gradient(td)
     limits = [gap_tol, canonical_tol]
     if max_memory is not None:
         limits.append(max_memory)

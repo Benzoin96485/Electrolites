@@ -1,16 +1,19 @@
-"""Unrestricted canonical windows against ORCA 7 analytic and finite-difference forces."""
+"""Spin-resolved canonical windows against ORCA 7 analytic and finite-difference gradients."""
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
-from benchmarks import excited_population_ecp as ecp
+from benchmarks import excited_population_ecp as ecp, excited_population_window as restricted
 from benchmarks import utd_population_window as pop
 from benchmarks.td_window_grad_orca import _slopes
 
 DATA = pop.DATA.with_name('utd_window_grad_orca7.json')
+DATASETS = {'nh2': DATA, 'teh2': DATA.with_name('td_window_ecp_grad_orca7.json'),
+            'teh2p': DATA.with_name('utd_window_ecp_grad_orca7.json')}
 STEP = .001
+STEPS = {'nh2': STEP, 'teh2': .00025, 'teh2p': .00025}
 FACTORS = (-1., -.5, .5, 1.)
 
 
@@ -19,7 +22,8 @@ def _axes(key):
 
 
 def inputs(system='nh2'):
-    for key, deck in pop.inputs():
+    source = restricted if system == 'teh2' else pop
+    for key, deck in source.inputs():
         if not key.startswith(system+'-') or 'EField' in deck:
             continue
         yield key, deck
@@ -30,7 +34,7 @@ def inputs(system='nh2'):
             for i, factor in enumerate(FACTORS):
                 lines = coords.splitlines()
                 row = lines[atom].split()
-                displacement = factor*STEP*ecp.multipole_ecp.BOHR
+                displacement = factor*STEPS[system]*ecp.multipole_ecp.BOHR
                 row[axis+1] = f'{float(row[axis+1])+displacement:.14f}'
                 lines[atom] = ' '.join(row)
                 yield f'{key}-{index}-{i}', header+first+charge_mult+'\n'+'\n'.join(lines)+'\n'
@@ -41,11 +45,14 @@ def extract(root, system='nh2'):
 
     tasks = dict(inputs(system))
     cases = {}
-    with np.load(pop.DATA) as arrays:
+    source = restricted if system == 'teh2' else pop
+    step = STEPS[system]
+    with np.load(source.DATA) as arrays:
         refs = json.loads(str(arrays['cases']))
         for key in (k for k in tasks if len(k.split('-')) == 3):
             mol = pop.molecule(key)
-            bounds = pop.WINDOWS[system][key.split('-')[-1]]
+            tag = key.split('-')[-1]
+            bounds = pop.WINDOWS[system][tag] if mol.spin else (restricted.WINDOWS[tag][0],)
             center = arrays[key+'_unrelaxed']-arrays[key+'_ground']
             s = arrays[key+'_s']
             norm = np.sum(center*(s@center@s))
@@ -58,7 +65,7 @@ def extract(root, system='nh2'):
                 coords = mol.atom_coords()
                 if name != key:
                     axis, i = map(int, name.split('-')[-2:])
-                    coords.flat[axis] += STEP*FACTORS[i]
+                    coords.flat[axis] += step*FACTORS[i]
                 trial = mol.set_geom_(coords, unit='bohr', inplace=False)
                 source = json.loads((root/name/'calc.json').read_text())['Molecule']
                 t, pair = ecp._matrices(trial, source)
@@ -67,7 +74,7 @@ def extract(root, system='nh2'):
                 overlap = np.sum(center*(cross@d@cross.T))/np.sqrt(norm*np.sum(d*(t@d@t)))
                 ref = refs[key]['probes'][key]
                 if (not overlap > .99 or row['pair'] != ref['pair']
-                        or row['mult'] != ref['mult']):
+                        or row['mult'] != ref.get('mult', 1)):
                     raise ValueError(f'check root continuity at {name}')
                 if name == key:
                     if deck != refs[key]['input'] or abs(row['energy']-ref['energy']) > 1.e-10:
@@ -77,7 +84,7 @@ def extract(root, system='nh2'):
                                 and len(v.split()) == 1][2:]
                 probes[name] = dict(row, overlap=float(overlap))
             cases[key] = dict(gradient=gradient, probes=probes)
-    return dict(step_bohr=STEP, cases=cases)
+    return dict(step_bohr=step, cases=cases)
 
 
 def predict(mf, result, native):
@@ -102,15 +109,29 @@ def predict(mf, result, native):
 
 
 def audit(data):
-    from electrolites import utd_window_grad
+    from electrolites import td_window_grad, utd_window_grad
 
-    with np.load(pop.DATA) as arrays:
+    system = next(iter(data['cases'])).split('-')[0]
+    source = restricted if system == 'teh2' else pop
+    with np.load(source.DATA) as arrays:
+        refs = json.loads(str(arrays['cases']))
         for key, row in data['cases'].items():
-            roots = pop.solve(key)
-            out = utd_window_grad.analyze(roots)
-            pred, res = predict(roots._scf, out, arrays[key+'_relaxed'])
-            analytic = out['gradient'].ravel()
             native = np.array(row['gradient'])
+            if system == 'teh2':
+                from benchmarks import td_window_grad_density as diag
+                bounds = restricted.WINDOWS[key.split('-')[-1]][0]
+                roots = restricted.solve(pop.molecule(key), '-tda-' in key, bounds)
+                out = td_window_grad.analyze(roots)
+                ref = dict(gradient=native, dipole=refs[key]['dipole'])
+                stats = diag.predict(roots, arrays[key+'_relaxed'].sum(0), ref, {})
+                res = stats['source_error']
+                predicted_error = stats['predicted_gradient_error']
+            else:
+                roots = pop.solve(key)
+                out = utd_window_grad.analyze(roots)
+                pred, res = predict(roots._scf, out, arrays[key+'_relaxed'])
+                predicted_error = float(abs(pred.ravel()-native).max())
+            analytic = out['gradient'].ravel()
             probes = row['probes']
             axes = list(_axes(key))
             numbers = []
@@ -123,7 +144,7 @@ def audit(data):
                        energy_error=out['energy']-probes[key]['energy'], source_error=res,
                        analytic_error=float(abs(analytic[axes]-extrapolated).max()),
                        native_error=float(abs(native[axes]-extrapolated).max()),
-                       predicted_error=float(abs(pred.ravel()-native).max()))
+                       predicted_error=predicted_error)
 
 
 def main():
@@ -131,12 +152,14 @@ def main():
     parser.add_argument('--run-orca', type=Path)
     parser.add_argument('--extract', type=Path)
     parser.add_argument('--write', type=Path)
+    parser.add_argument('--system', choices=DATASETS, default='nh2')
     args = parser.parse_args()
     if args.run_orca:
-        for task in inputs():
+        for task in inputs(args.system):
             ecp.run(args.run_orca, task)
     source = args.extract or args.run_orca
-    data = extract(source) if source else json.loads(DATA.read_text())
+    data = (extract(source, args.system) if source else
+            json.loads(DATASETS[args.system].read_text()))
     if args.write:
         if not source:
             parser.error('--write requires --run-orca or --extract')

@@ -54,8 +54,9 @@ uses the same selection and densities.
   Gaussian or point-solute surfaces under equilibrium or optical response.
   `grid_response=False` holds the KS grid fixed. The cavity still moves.
   Standard XC kernel and third derivative requirements apply. Density
-  fitting, spin flip, spin–orbit interactions and ECPs are outside
-  this interface. Computed native Casida roots with complete X,Y can
+  fitting, spin flip and spin–orbit interactions are outside this
+  interface. [Scalar ECP windows](M3_TD_WINDOW_ECP_GRAD.md) require
+  field-free vacuum references. Computed native Casida roots with complete X,Y can
   enter the adjoint. Projected solves require a full X,Y driver.
 
 ## Overlap derivative
