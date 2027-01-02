@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import scipy.linalg
-from pyscf import mcscf
+from pyscf import ao2mo, mcscf
 from scipy.linalg import block_diag
 
 from electrolites import ailft
@@ -113,8 +113,40 @@ def _casci(ref, mo, ncore, norb, ne, s, e, c):
     return mc
 
 
+def _integrals(ref, mo, ncore, norb, ne, h1, h2, ecore):
+    """Require the same CAS Hamiltonian, also when the core is empty."""
+    if getattr(ref, 'with_x2c', None) is not None:
+        from pyscf.x2c.sfx2c1e import SpinFreeX2CHelper
+        if not isinstance(ref.with_x2c, SpinFreeX2CHelper):
+            raise NotImplementedError('only spin-free one-electron X2C is supported')
+    mc = mcscf.CASCI(ref, norb, ne, ncore=ncore)
+    a, e = mc.get_h1eff(mo)
+    b = ao2mo.restore(1, mc.get_h2eff(mo), norb)
+    for actual, expected in [(a, h1), (b, h2), (e, ecore)]:
+        if np.shape(actual) != np.shape(expected) or not np.allclose(
+                actual, expected, atol=1e-7, rtol=0):
+            raise ValueError('mf is not the reference of r, check the core and active integrals')
+
+
 def _qd_nevpt2(solvers, backend, options):
     from electrolites.mrpt2_multistate import QDNEVPT2
+    mc = next(iter(solvers.values()))
+    df = getattr(mc, 'with_df', None)
+    # The individual root solves would otherwise build their own fits.
+    # Share the solver cache, scoped to this reference and this call only.
+    if df is not None:
+        if backend == 'cpu':
+            from electrolites.caspt2_gpu import _HostDF
+            options = dict(options, _host_df=_HostDF(mc.mol, with_df=df))
+        else:
+            from electrolites.casscf_gpu import GPUDF
+            gdf = GPUDF(mc.mol, df.auxbasis)
+            a = mc.mo_coeff[:, mc.ncore:mc.ncore+mc.ncas]
+            fitted = host(gdf.ao2mo(a, compact=False))
+            if not np.allclose(fitted.reshape((mc.ncas,)*4),
+                               ao2mo.restore(1, mc.get_h2eff(), mc.ncas), atol=1.e-8, rtol=0.):
+                raise ValueError('GPU and reference density fits differ in the active space')
+            options = dict(options, _gdf=gdf)
     out = {}
     for s, mc in solvers.items():
         pt = QDNEVPT2(mc, backend=backend, **options)
@@ -129,7 +161,8 @@ def _dcd_cas2(solvers, roots, nelec, options):
     from electrolites.dcdcas import dcdcas2
     mc = next(iter(solvers.values()))
     norb = mc.ncas
-    res = dcdcas2(mc, list(solvers), dm_active=np.eye(norb)*nelec/norb, **options)
+    res = dcdcas2(mc, list(solvers), dm_active=np.eye(norb)*nelec/norb,
+                  density_fit=getattr(mc, 'with_df', None), **options)
     out = {}
     for s, b in res.blocks.items():
         # from its CASCI roots to ours: both are complete
@@ -145,6 +178,7 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
 
     r: the result of ``ailft`` for the same reference. Its core and active
         orbitals, spins and F0 are kept. The remaining AO space is virtual.
+        Use the same density fitting and scalar X2C settings as the fit.
     model: 'qd-nevpt2', options contraction='sc' (default) or 'fic', nfrozen,
         or 'dcd-cas2', options order, difference_dedicated, nfrozen.
     roots: {S: CASCI vectors in columns, over determinants with M = S} in the
@@ -160,10 +194,6 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
         raise ValueError("backend must be 'cpu' or 'gpu'")
     if model == 'dcd-cas2' and backend != 'cpu':
         raise ValueError('DCD-CAS(2) runs on the host')
-    if getattr(mf, 'with_df', None) is not None:
-        raise NotImplementedError('multistate AILFT requires exact integrals')
-    if getattr(mf, 'with_x2c', None) is not None:
-        raise NotImplementedError('multistate AILFT with X2C')
     mol, norb = mf.mol, r.active.shape[1]
     ncore = r.core.shape[1]
     nelec = mol.nelectron - 2*ncore
@@ -176,9 +206,7 @@ def multistate(mf, r, *, model='qd-nevpt2', roots=None, backend='cpu', **options
     sectors = {s: ailft._strings(norb, nelec, s) for s in spins}
     mo = _complete(mol, np.hstack([r.core, r.active]))
     ref = mf.to_cpu() if getattr(mf, 'device', 'cpu') == 'gpu' else mf
-    h1, ecore = mcscf.CASCI(ref, norb, sectors[spins[0]], ncore=ncore).get_h1eff(mo)
-    if abs(h1 - r.h1).max() > 1e-7 or abs(ecore - r.ecore) > 1e-7:
-        raise ValueError('mf is not the reference of r')
+    _integrals(ref, mo, ncore, norb, sectors[spins[0]], r.h1, r.h2, r.ecore)
     ham = {s: ailft._matrix(r.h1, r.h2, norb, ne) for s, ne in sectors.items()}
     states = _roots(ham, roots, norb, sectors)
     solvers = {s: _casci(ref, mo, ncore, norb, sectors[s], s, e + r.ecore, c)
