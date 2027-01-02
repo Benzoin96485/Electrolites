@@ -215,16 +215,17 @@ def _perturbations(driver, mf, exchange, xp, native, moving):
             # fixed_grid builds the core directly, bypassing the Hessian
             # mixin. Keep the contracted scalar derivative in this branch.
             from pyscf import lib
+            from gpu4pyscf.grad.rhf import get_grad_hcore
             from ._scalar_ecp import _without_ecp, ecp_derivative_generator
             bare = lib.view(mf, type(mf))
             bare.mol = _without_ecp(mf.mol)
-            h1 = fixed_grid(bare, exchange)
+            h1 = get_grad_hcore(bare.Gradients())
             ecp = ecp_derivative_generator(mf.mol)
             c = mf.mo_coeff
             o = c[:, mf.mo_occ > 0]
             for i in range(mf.mol.natm):
                 h1[i] += c.T @ xp.asarray(ecp(i)) @ o
-            return h1, None
+            return fixed_grid(mf, exchange, h1=h1), None
         return make_h1(driver, mf, exchange), None
     h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
     if not moving or xp is not np:

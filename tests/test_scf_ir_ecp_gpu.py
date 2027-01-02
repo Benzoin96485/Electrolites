@@ -52,3 +52,48 @@ def test_legacy_mode_masses(deuterium):
     assert_allclose(w, data['all_frequencies'], atol=1.e-7, rtol=1.e-6)
     polar = np.einsum('max,axy->my', c.T.reshape(-1, m.natm, 3), data['apt'])
     assert_allclose(abs(polar[data['mode_index']]), abs(data['polar']), atol=1.e-8, rtol=0.)
+
+
+def test_fixed_grid_uses_original_molecule(monkeypatch):
+    from gpu4pyscf.grad import rhf
+    from electrolites import _mgga_h1
+
+    mf = bench.solve('tpssh-pcm', gpu=True)
+    m, opt = mf.mol, mf._numint.gdftopt
+    ecp = m._ecpbas.copy()
+    old_hcore, old_grid = rhf.get_grad_hcore, _mgga_h1.fixed_grid
+    copies, calls = [], []
+
+    def core(grad, *args, **kwargs):
+        bare = grad.base.mol
+        assert bare is not m and not len(bare._ecpbas)
+        assert not np.shares_memory(bare._atm, m._atm)
+        copies.append(bare)
+        return old_hcore(grad, *args, **kwargs)
+
+    def grid(obj, *args, **kwargs):
+        assert obj.mol is m and obj._numint.gdftopt is opt
+        assert kwargs['h1'] is not None
+        calls.append(obj.mol)
+        return old_grid(obj, *args, **kwargs)
+
+    monkeypatch.setattr(rhf, 'get_grad_hcore', core)
+    monkeypatch.setattr(_mgga_h1, 'fixed_grid', grid)
+    a, b = [vib.ir_tensors(mf, grid_response=False) for _ in range(2)]
+    assert len(copies) == len(calls) == 2 and copies[0] is not copies[1]
+    assert_allclose(a['apt'], b['apt'], atol=1.e-9, rtol=0.)
+    np.testing.assert_array_equal(m._ecpbas, ecp)
+    assert mf.mol is m and mf._numint.gdftopt is opt
+
+
+def test_fixed_grid_default_core():
+    from gpu4pyscf.grad.rhf import get_grad_hcore
+    from benchmarks import raman_rij
+    from electrolites import _mgga_h1
+
+    mf = raman_rij.solve('tpssh', gpu=True, only=None).undo_solvent()
+    original = _mgga_h1.fixed_grid(mf)
+    buf = get_grad_hcore(mf.Gradients())
+    supplied = _mgga_h1.fixed_grid(mf, h1=buf)
+    assert supplied is buf
+    cp.testing.assert_allclose(supplied, original, atol=1.e-10, rtol=0.)
