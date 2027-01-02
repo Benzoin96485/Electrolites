@@ -71,10 +71,6 @@ _XC = {
               {525: (*_HJS, 0.), 526: (*_HJS, .11), 130: _PBE_C}),
 }
 
-# The HF-3c article ends at Xe. ORCA's def-ECPs of Tl-Rn have no source that
-# this package can redistribute and differ from the def2-ECPs.
-_NO_DEF_ECP = {*range(81, 87)}
-
 # Uncontracted polarization exponents from the Bonn group's MINIX file.
 # https://www.chemie.uni-bonn.de/grimme/de/software/hf-3c/minix.txt
 _MINIX_P = {3: .10, 4: .25, 11: .05, 12: .20}
@@ -211,14 +207,60 @@ def _ecp(z):
     return deepcopy(_tables()['ecp'].get(str(z), 'def2-svp'))
 
 
-def basis_3c(symbols, method, polarization=None, basis=None):
+def _minix_ecp(z, mode):
+    """HF-3c large cores assembled from PySCF's Stuttgart RLC library.
+
+    The ORCA 7 def-ECP convention makes the f potential local, extending
+    it to all higher angular momenta. PySCF expects nonlocal corrections
+    relative to that local channel. The extra Po d term and Xe precision
+    are checked in benchmarks/minix_ecp.py.
+    """
+    large = (49 <= z <= 54 and mode == 'orca7') or (81 <= z <= 85 and mode != 'def2')
+    if not large:
+        return _ecp(z)
+    symbol = elements.ELEMENTS[z]
+    core, terms = gto.basis.load_ecp('stuttgartrlc', symbol)
+    channels = dict(terms)
+    required = {-1, 0, 1, 2, 3, 4} if z == 84 else {-1, 0, 1, 2, 3}
+    if (core != (46 if z <= 54 else 78) or not required.issubset(channels)
+            or any(channels[-1])):
+        raise ValueError(f'unrecognized Stuttgart RLC potential for {symbol}')
+
+    def potential(am):
+        return [[[e, round(c, 7) if z == 54 else c] for e, c in row]
+                for row in channels[am]]
+
+    local = potential(3)
+    out = [[-1, local]]
+    for am in range(3):
+        delta = potential(am)
+        subtract = [local]
+        if z == 84 and am == 2:
+            # Only Po has the additional -V_g term in its d projector.
+            subtract.append(potential(4))
+        for part in subtract:
+            for row, ref in zip(delta, part, strict=True):
+                row.extend([e, -c] for e, c in ref)
+        out.append([am, delta])
+    return [core, out]
+
+
+def basis_3c(symbols, method, polarization=None, basis=None, *, minix_ecp=None):
     """Basis set and ECP dictionaries of ``method`` for element symbols.
 
     ``polarization`` overrides the default exponent of the added MINIX p
     function (Li, Be, Na, Mg). ``basis`` maps symbols
     to complete shells in PySCF format, which replace the stored ones.
+
+    For HF-3c the default retains 28 core electrons on In–Xe and extends
+    Tl–At with 78-electron cores. Use ``minix_ecp='orca7'`` for 46 on
+    In–Xe or ``'def2'`` for 28 on In–Xe and 60 on Tl–At. Rn always uses
+    a 60-electron core. The orbital basis is unchanged.
     """
     spec = _spec(method)
+    if minix_ecp is not None and (spec['basis'] != 'minix' or not isinstance(minix_ecp, str)
+                                  or minix_ecp not in ('orca7', 'def2')):
+        raise ValueError("minix_ecp accepts 'orca7' or 'def2' for HF-3c only")
     given = {}
     for symbol, exponent in (polarization or {}).items():
         z = gto.charge(symbol)
@@ -236,15 +278,12 @@ def basis_3c(symbols, method, polarization=None, basis=None):
         if not 1 <= z <= 86:
             raise ValueError(f'{spec["name"]} is available for H-Rn, not for '
                              f'{symbol!r} (ghost atoms are not supported)')
-        if minix and z in _NO_DEF_ECP:
-            raise ValueError(f'the def-ECP of {symbol} that HF-3c uses is '
-                             'not distributed with this package')
         if z in user:
             out[symbol] = user[z]
         else:
             out[symbol] = _minix(z, given.get(z)) if minix else _msvp(z)
         if z > 36:
-            ecp[symbol] = _ecp(z)
+            ecp[symbol] = _minix_ecp(z, minix_ecp) if minix else _ecp(z)
     return out, ecp
 
 
@@ -587,6 +626,11 @@ class _Composite:
         # self.Gradients, which would lead back here.
         driver = getattr(self.undo_3c(), name)()
         driver.base = self
+        # GPU4PySCF contracts its own ECP integrals directly on the device.
+        if (mixin is _CompositeGrad and len(self.mol._ecpbas)
+                and hasattr(driver, 'hcore_generator')):
+            from ._scalar_ecp import ScalarECPGrad
+            return lib.set_class(driver, (mixin, ScalarECPGrad, driver.__class__))
         return lib.set_class(driver, (mixin, driver.__class__))
 
     def nuc_grad_method(self):
@@ -620,7 +664,7 @@ def _wrap(mf, method):
 
 
 def composite(mol, method, unrestricted=None, gpu=False, density_fit=False,
-              auxbasis=None, polarization=None, basis=None):
+              auxbasis=None, polarization=None, basis=None, *, minix_ecp=None):
     """Mean-field object of a composite method with its basis set.
 
     Args:
@@ -632,6 +676,8 @@ def composite(mol, method, unrestricted=None, gpu=False, density_fit=False,
         auxbasis: auxiliary basis for ``density_fit``.
         polarization: MINIX exponents, see ``basis_3c``.
         basis: shells of single elements, see ``basis_3c``.
+        minix_ecp: HF-3c core convention, see ``basis_3c``. Choose ``'orca7'``
+            for direct comparisons with ORCA 7.0.0 on In through Xe.
     """
     spec = _spec(method)
     if hasattr(mol, 'lattice_vectors'):
@@ -643,7 +689,7 @@ def composite(mol, method, unrestricted=None, gpu=False, density_fit=False,
     elif not unrestricted and mol.spin != 0:
         raise ValueError('open shells need the unrestricted method')
     basis, ecp = basis_3c([mol.atom_symbol(i) for i in range(mol.natm)],
-                          method, polarization, basis)
+                          method, polarization, basis, minix_ecp=minix_ecp)
     mol = mol.copy()
     mol.build(False, False, basis=basis, ecp=ecp, cart=False)
     if spec['xc'] is None:

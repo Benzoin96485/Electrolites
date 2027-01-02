@@ -263,8 +263,10 @@ def test_errors():
             correction_hessian(molecule(WATER), 'HF-3c', step=step)
     with pytest.raises(ValueError, match='unknown composite'):
         composite(molecule(WATER), 'HSE-unknown')
-    with pytest.raises(ValueError, match='def-ECP'):
-        composite(molecule('Pb 0 0 0; O 0 0 1.9'), 'HF-3c')
+    with pytest.raises(ValueError, match='minix_ecp'):
+        composite(molecule('Pb 0 0 0; O 0 0 1.9'), 'HF-3c', minix_ecp='wrong')
+    with pytest.raises(ValueError, match='minix_ecp'):
+        basis_3c(['Xe'], 'B3LYP-3c', minix_ecp='orca7')
     with pytest.raises(ValueError, match='H-Rn'):
         basis_3c(['U'], 'HF-3c')
     with pytest.raises(ValueError, match='ghost'):

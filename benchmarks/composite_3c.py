@@ -8,8 +8,9 @@
 In def2-mSVP, ORCA 7.0.0 uses the d exponents 0.8 for B and 0.5 for F. The articles
 and this package use 0.5 and 0.8. The comparison uses the values of ORCA, unless
 ``--published`` is given. ``--polarization Li=X Na=Y ...`` overrides the MINIX
-polarization exponents. ORCA uses other ECPs for HI and XeF2 with HF-3c, so
-their SCF energies are not comparable.
+polarization exponents. Use ORCA 7 large cores for HF-3c by default.
+With ``--published``, HI and XeF2 keep 28-electron cores and the comparison
+omits their SCF differences.
 """
 import argparse
 import json
@@ -145,12 +146,13 @@ def compare(only=None, published=False, polarization=None):
             continue
         try:
             e = run(method, name, basis=None if published else orca_d(method),
-                    polarization=polarization if method == 'HF-3c' else None)
+                    polarization=polarization if method == 'HF-3c' else None,
+                    minix_ecp='orca7' if method == 'HF-3c' and not published else None)
         except (ValueError, RuntimeError) as error:   # missing tables
             print(f'{key:27s} {str(error)[:70]}')
             continue
         diff = np.array([e[k] - ref[k] for k in ('scf', 'd3', 'gcp', 'srb')])
-        if key in OTHER_ECP:
+        if published and key in OTHER_ECP:
             diff[0] = np.nan
         worst = np.fmax(worst, abs(diff))
         note = '' if e['nao'] == ref['nao'] else f' nao ORCA {ref["nao"]}'
