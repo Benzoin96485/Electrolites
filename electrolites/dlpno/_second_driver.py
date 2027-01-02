@@ -81,3 +81,53 @@ def from_directions(n, evaluate):
                 else:
                     a[i, j] = a[j, i] = .5*(value - a[i, i] - a[j, j])
     return gradient, hessian, diagnostics
+
+
+def nuclear(base, orbitals, directions, fields, backend, energy_tolerance):
+    """Coordinate Hessian with optional simultaneous electric perturbations."""
+    from types import SimpleNamespace
+    from ._second_integrals import Interactions, OneElectron
+    from .orbital_response import rhf_response
+
+    from pyscf import scf
+
+    mf, c, e = orbitals.mf, orbitals.co, orbitals.e
+    if not np.allclose(mf.get_hcore(), scf.hf.get_hcore(mf.mol), atol=1.e-10, rtol=1.e-12):
+        raise NotImplementedError('nuclear curvature needs the bare all-electron core Hamiltonian')
+    dm = 2*c @ c.T
+    weighted = 2*(c*e) @ c.T
+    jk = Interactions(mf, base.auxmol)
+    ao = OneElectron(mf)
+    charges, coords = mf.mol.atom_charges(), mf.mol.atom_coords()
+
+    def evaluate(i, j, info):
+        v = directions[i] if i == j else directions[i]+directions[j]
+        field = fields[i] if i == j else fields[i]+fields[j]
+        (ds, d2s), (dr, d2r), (dh, d2h), (dn, d2n) = ao.along(v)
+        # h(R,F) = h(R) + F.r(R). The same laboratory origin is used
+        # for the nuclear coupling and for both moving AO derivatives.
+        dh += np.einsum('x,xij->ij', field, orbitals.r)
+        d2h += 2*np.einsum('x,xij->ij', field, dr)
+        dn -= charges @ coords @ field
+        d2n -= 2*charges @ v @ field
+        g1, g2, linear = jk.potential(v, dm)
+        dc, df1, error = rhf_response(mf, ds, dh+g1)
+        dm1 = 2*(dc @ c.T + c @ dc.T)
+        explicit = d2h + g2 + 2*linear(dm1)
+        d2c, df2, details = orbitals.curvature(dc, df1, ds, d2s, explicit)
+        info.update(details, cphf_residual=error)
+        dl, d2l = orbitals.localize(dc, d2c, dr, d2r, info)
+        b, m = jk.correlation.along(v)
+        direction = SimpleNamespace(ds=(ds, d2s), dc=(dc, d2c), dl=(dl, d2l),
+                                    dr=(dr, d2r), df=(df1, df2), db=(b.d, b.h), dm=(m.d, m.h))
+        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info)
+        # Stationary HF. Differentiate both the density and the
+        # energy-weighted density multiplying the overlap derivative.
+        de = orbitals.occupied_derivative(dc, df1, ds)
+        z = (dc*e) @ c.T
+        w1 = 2*(z + z.T + c @ de @ c.T)
+        d['reference'] = float(dn + np.sum(dm*(dh+.5*g1) - weighted*ds))
+        h['reference'] = float(d2n + np.sum(dm1*(dh+g1) + dm*(d2h+.5*g2) - w1*ds - weighted*d2s))
+        return d, h
+
+    return from_directions(len(directions), evaluate)

@@ -33,10 +33,10 @@ class Jet(dual.Dual):
         return Jet(self.v.copy(), self.d, self.h)
 
     def transpose(self, *axes):
-        return _apply('transpose', self, *axes)
+        return Jet(*(a.transpose(*axes) for a in (self.v, self.d, self.h)))
 
     def reshape(self, *args, **kw):
-        return _apply('reshape', self, *args, **kw)
+        return Jet(*(a.reshape(*args, **kw) for a in (self.v, self.d, self.h)))
 
     def ravel(self, *args, **kw):
         return _apply('ravel', self, *args, **kw)
