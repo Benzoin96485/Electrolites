@@ -380,19 +380,13 @@ def shielding(mf, atoms=None, *, points=None, origin='giao', c_os=None, c_ss=Non
     model, or a positive Gaussian exponent in bohr**-2. A mapping uses
     atom indices, or point indices for free probes (no 'charge' option).
     """
-    from ._mp2_nuclear_probe import exponents
     from ._nuclear_response import _origin
-    from .mp2_shielding import _atoms
 
     london = isinstance(origin, str) and origin == 'giao'
     st, rsh, fitted, r2 = _prepare(mf, _options(c_os, c_ss, frozen, auxbasis), tol, max_cycle,
                                    london=london)
     mol = st.mol
-    atoms, coords = nmr._points(mol, None if atoms is None else _atoms(atoms), points)
-    if atoms is None:
-        zeta = exponents(mol, magnetization, 'magnetization', points=coords)
-    else:
-        zeta = exponents(mol, magnetization, 'magnetization')[atoms]
+    atoms, coords, zeta = nmr._probes(mol, atoms, points, magnetization)
     with _origin(mol):
         point, first = _field(st, rsh, origin)
         p1, residual = _response(st, r2, fitted, first, rsh)

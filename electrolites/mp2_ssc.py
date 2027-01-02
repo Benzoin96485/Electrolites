@@ -4,7 +4,7 @@ from numbers import Integral
 import numpy as np
 
 from . import nmr, nuclear_isotopes as ni
-from ._mp2_nuclear_probe import exponents
+from ._nuclear_probe import exponents
 from ._mp2_raman import _fit
 from ._mp2_vcd import _Response, _jk_eri, _mp2_eri, _rotate, _transpose_pair
 from ._mp2_vcd_hessian import Curvature, pair_matrix

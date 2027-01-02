@@ -73,7 +73,14 @@ determinant. The NLMO rotation can be selected after the Lewis search.
 ## Supported range
 
 RHF, RKS, UHF and UKS with LDA, GGA, meta-GGA, global and range-separated hybrids, from PySCF or GPU4PySCF, as in [`nmr.shielding`](M3_NMR.md).
-The response runs on the CPU or GPU according to the reference, the division on the CPU. Use an all-electron calculation without density fitting or ROHF.
+The response runs on the CPU or GPU according to the reference, the division on the CPU.
+Use an all-electron conventional, RI-J or RI-JK calculation with integer RHF/RKS or UHF/UKS occupations.
+`magnetization` follows the [NMR probe conventions](M3_NMR.md#fitted-and-finite-moment-shieldings).
+The moment, mixed derivative and phase correction share the same width.
+`result.magnetization_exponents` lists selected Gaussian exponents in bohr$^{-2}$,
+with zero for point moments. The [checks](../tests/test_nmr_ri.py) recover
+direct shieldings from NLMOs and from the Lewis and non-Lewis sums within
+$2\times10^{-7}$ ppm in vacuum and with equilibrium Gaussian surface charges.
 [Equilibrium C-PCM](M3_NMR_CPCM.md) uses the solution Fock matrix and
 the London derivative of the surface potential. Correlated methods and
 other solvents are outside this interface.

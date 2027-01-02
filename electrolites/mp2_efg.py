@@ -4,7 +4,7 @@ from pyscf import lib
 
 from . import efg_hfc, mp2_density_motion, nuclear_isotopes as ni
 from ._efg_hfc_grad import _explicit, _nuclear_efg
-from ._mp2_nuclear_probe import exponents
+from ._nuclear_probe import exponents
 from ._mp2_raman import _fit
 from ._mp2_vcd import _Response
 from ._nuclear_response import _origin

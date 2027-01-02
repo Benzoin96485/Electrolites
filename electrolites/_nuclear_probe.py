@@ -1,4 +1,4 @@
-"""Fixed widths for electric and magnetic probes of the MP2 energy."""
+"""Fixed widths for electric and magnetic probes of SCF and MP2 energies."""
 from collections.abc import Mapping
 
 import numpy as np
