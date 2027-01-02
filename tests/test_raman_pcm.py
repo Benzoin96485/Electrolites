@@ -22,7 +22,7 @@ def test_displaced_susceptibility(name):
 @pytest.mark.parametrize('blocked', [False, True])
 def test_forward_and_adjoint_charges(name, blocked):
     mf = bench.solve(name)
-    pcm = _raman.reference(mf, gaussian=True).with_solvent
+    pcm = _raman.reference(mf, ground_state=True).with_solvent
     native = copy(mf.with_solvent)
     native._intermediates = copy(native._intermediates)
     if blocked:

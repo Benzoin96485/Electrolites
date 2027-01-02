@@ -9,7 +9,7 @@ from ._polar_response import static_response
 from ._population import array_module, host, real_array
 
 
-def reference(mf, *, gaussian=False):
+def reference(mf, *, ground_state=False):
     """Isolate mutable SCF and PCM state at the fixed geometry."""
     if not mf.converged:
         raise ValueError('converge the reference before computing Raman activities')
@@ -49,12 +49,21 @@ def reference(mf, *, gaussian=False):
         else:
             from gpu4pyscf.solvent.pcm import PCM
         frozen_dm = getattr(pcm, 'frozen_dm0_for_finite_difference_without_response', None)
-        if gaussian and type(pcm) is PCM and pcm.method.upper() not in ('C-PCM', 'CPCM'):
+        from .td_point_potential import _is_point
+        point = _is_point(pcm)
+        if point and not ground_state:
+            raise NotImplementedError('point potentials require ground-state Raman')
+        if point or (ground_state and type(pcm) is PCM and pcm.method.upper() not in ('C-PCM', 'CPCM')):
             # Only opt in for the ground-state Raman entry points.
             # Recheck the stationary charges, energy and AO potential.
             from ._magnetic_pcm import prepare, response
             _, state = prepare(mf)
             response(mf, state, order=0)
+            if point:
+                # _PointSCF.copy() has already cloned the matched driver
+                # and model, including the surface configuration and grids.
+                obj.with_solvent.equilibrium_solvation = True
+                return obj
             if np.any(mol.atom_charges() == 0):
                 raise NotImplementedError('Gaussian PCM derivatives require real atoms')
         elif (not isinstance(pcm, PCM) or pcm.method.upper() not in ('C-PCM', 'CPCM')
@@ -71,6 +80,7 @@ def hessian(mf, obj):
     """Use the same force model for field and nuclear perturbations."""
     pcm = getattr(mf, 'with_solvent', None)
     if (hasattr(mf, 'xc') or getattr(mf, 'only_dfj', False) or mf.mol.nelectron == 1
+            or hasattr(mf, '_point_model')
             or (pcm is not None and pcm.method.upper() not in ('C-PCM', 'CPCM'))):
         # The native CPU KS driver holds its integration grid fixed.
         # Keep the original stationary field for solution validation.
@@ -79,8 +89,8 @@ def hessian(mf, obj):
     return obj.Hessian().kernel()
 
 
-def _fixed_cavity(pcm, xp):
-    """Reuse Gaussian PCM integrals and factorization on a private fixed cavity."""
+def _fixed_cavity(pcm, xp, *, point=None):
+    """Reuse PCM integrals and factorization on a private fixed cavity."""
     from scipy.linalg import lu_factor, lu_solve
 
     if not pcm._intermediates:
@@ -91,7 +101,13 @@ def _fixed_cavity(pcm, xp):
     coords = pcm.surface['grid_coords']
     # Bound this optional cache. Larger cavities use the backend's blocked
     # contractions throughout, with the same charge solver.
-    if len(coords)*nao**2*8 <= min(64*1024**2, mol.max_memory*1.e5):
+    if point is not None:
+        # The derivative workspace already holds the electronic potential
+        # integrals, including the electron sign, at the unsmeared centers.
+        surface = point.b.reshape(nao**2, len(coords))
+        pcm._get_v = lambda d: -(d.reshape(-1, nao**2) @ surface)
+        pcm._get_vmat = lambda q: (q @ surface.T).reshape(-1, nao, nao)
+    elif len(coords)*nao**2*8 <= min(64*1024**2, mol.max_memory*1.e5):
         exponents = pcm.surface['charge_exp']**2
         if xp is np:
             from pyscf import df, gto
@@ -139,6 +155,27 @@ def _fixed_cavity(pcm, xp):
     pcm._B_dot_x = response
 
 
+def _point_response(mf, point):
+    """Provide only the equilibrium, real kernel needed for an initial guess."""
+    vacuum = mf.undo_solvent().gen_response(hermi=1)
+    restricted = mf.mo_occ.ndim == 1
+
+    def kernel(hermi):
+        if hermi != 1:
+            raise NotImplementedError('point potential requires a static electric perturbation')
+
+        def apply(dm):
+            d = dm if restricted else dm.sum(axis=0)
+            return vacuum(dm)+point.response(d)
+
+        return apply
+
+    # Leave the point SCF guard in force on the actual field solver.
+    response = copy(mf)
+    response.gen_response = kernel
+    return response
+
+
 def _polish(mf, xp, h, s, tol):
     """Converge the commutator before the second difference amplifies SCF noise."""
     from pyscf.lib.diis import DIIS
@@ -179,15 +216,20 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         raise ValueError('expected a positive max_cycle and a boolean extrapolate')
     mol = mf.mol
     xp = array_module(mf.mo_coeff)
+    point = None
+    if hasattr(mf, '_point_model'):
+        from .td_point_potential import _ground_field
+        point = _ground_field(mf)
     if getattr(mf, 'with_solvent', None) is not None:
-        _fixed_cavity(mf.with_solvent, xp)
+        _fixed_cavity(mf.with_solvent, xp, point=point)
     with mol.with_common_orig((0, 0, 0)):
         mu = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
         dmu = -xp.asarray(mol.intor('int1e_irp')).reshape(3, 3, mol.nao, mol.nao)
     h0, s = xp.asarray(mf.get_hcore()), xp.asarray(mf.get_ovlp())
     dm0 = xp.asarray(mf.make_rdm1())
     if first_order_guess:
-        r = static_response(mf, mu, xp, 1e-9, 80)
+        source = mf if point is None else _point_response(mf, point)
+        r = static_response(source, mu, xp, 1e-9, 80)
         pdm = r['dms'][0] if r['restricted'] else xp.stack(r['dms'], axis=1)
         del r
     mf.conv_tol = conv_tol
@@ -207,7 +249,9 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         if not mf.converged:
             raise RuntimeError(f'unconverged Raman field SCF at {field}')
         residuals.append(_polish(mf, xp, h, s, 2e-11))
-        if xp is not np and getattr(mf, 'only_dfj', False):
+        if point is not None:
+            grad = mf.undo_solvent().Gradients()
+        elif xp is not np and getattr(mf, 'only_dfj', False):
             # Always use direct K for RI-J, also for decorated references.
             if getattr(mf, 'with_solvent', None) is not None:
                 from ._moist_ri import gpu_gradient
@@ -217,7 +261,8 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
                 grad = fitted_gradient(mf, mf.undo_df().Gradients())
         else:
             grad = mf.Gradients()
-        if getattr(mf, 'with_solvent', None) is not None and not hasattr(grad, 'de_solvent'):
+        if (point is None and getattr(mf, 'with_solvent', None) is not None
+                and not hasattr(grad, 'de_solvent')):
             raise NotImplementedError('attached gradient driver does not include the solvent')
         if hasattr(grad, 'grid_response'):
             grad.grid_response = True
@@ -225,6 +270,9 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         dm = xp.asarray(mf.make_rdm1())
         if dm.ndim == 3:
             dm = dm.sum(axis=0)
+        if point is not None:
+            zero = xp.zeros_like(dm)
+            g += point.first(dm, zero, zero)
         # Explicit derivative of the electronic and nuclear field energy.
         # int1e_irp differentiates the ket. The bra contributes equally.
         t = 2*xp.einsum('d,dxij,ij->xj', e, dmu, dm)

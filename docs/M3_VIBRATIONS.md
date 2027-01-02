@@ -37,6 +37,28 @@ equilibrium response on a private driver. The electric field couples to the
 solute. There is no optical local-field factor. This route excludes ECPs,
 X2C, nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
 [ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
+For [point-solute C-PCM](M3_TD_POINT_POTENTIAL.md) attach the point
+driver before SCF on the desired CPU or GPU backend.
+
+```python
+from electrolites import td_point_potential
+
+gas = scf.RHF(mol)
+mf = td_point_potential.attach(gas, eps=2.25, lebedev_order=29,
+                               width_table="jpcb2005", switch_cutoff=1e-7)
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+r = vib.raman(mf)
+```
+
+Use conventional RHF, UHF, RKS or UKS with point nuclei, spherical
+orbitals, no symmetry and an unfrozen SWIG or ISWIG surface. Gaussian
+widths continue to enter the surface interaction matrix. Only the
+solute potential samples point centers. Both the static field predictor
+and every gradient use that same potential. The solver checks the
+point-derivative workspace against the memory budget and reuses its AO
+potential matrix across fields. The original point model, charges and
+SCF revision remain available for subsequent TD calculations.
+
 The existing GPU `raman_uks.eval_raman_intensity` entry point delegates
 solvent cases to this driver. In vacuum it keeps its 13-gradient stencil.
 KS and RI-J use the same field solver and nuclear response as
@@ -73,7 +95,8 @@ Check step sensitivity for soft or nearly degenerate systems.
 `cycles` counts the initial SCF iterations per field. Additional iterations
 refine the maximum absolute AO commutator element to 2 × 10⁻¹¹ before final
 diagonalization. `residual` gives the largest such value across the fields.
-Unconverged fields raise. The driver reuses the PCM factorization and caches
+Unconverged fields raise. For Gaussian solute potentials the driver
+reuses the PCM factorization and caches
 the surface integrals when they fit within both 64 MiB and 10% of the
 molecule's memory budget. Larger systems use the backend's blocked contractions.
 
@@ -293,7 +316,54 @@ with the field-gradient derivative within 9.84 × 10⁻⁶ bohr². The maximum
 difference from ORCA is about 0.00768 bohr². Tightening the ORCA surface
 cutoff to 10⁻¹² changes the derivative by at most 3.0 × 10⁻⁸ bohr². Changing
 the surface from 302 to 590 points changes a component by 0.0101 bohr².
-The source of the cross-program difference remains unresolved.
+This controls the derivative of the Gaussian-solute model. The
+point-solute comparison below isolates the sampling convention.
+
+### Point-solute C-PCM
+
+`python -m benchmarks.raman_point` independently rebuilds the point model
+at four displacements and differentiates the solute dipole at twelve
+electric fields per displacement. This calculation uses native point
+integrals without the Raman predictor or field-force driver. Across
+six H₂O and NH₂ cases covering SWIG, ISWIG, HF, PBE, PBE0, TPSSh and
+CAM-B3LYP the maximum projected error was 1.58 × 10⁻⁶ bohr² and the
+maximum translation sum was 5.31 × 10⁻⁹ bohr².
+
+For the ORCA comparison run
+`python -m benchmarks.raman_point --orca all --native`. These CPU tests
+use 302 angular points, the [JPCB widths](M3_CPCM_WIDTHS.md), a switch
+cutoff of 10⁻⁷, and level 3 for DFT. The same derivative is projected
+with two Hessians. The frequency comparison uses the internal Hessian.
+All entries are maximum absolute errors.
+
+| Case | Δ derivative (bohr²) | Δν (cm⁻¹) | ΔS, internal (Å⁴/amu) | ΔS, supplied (Å⁴/amu) |
+|---|---:|---:|---:|---:|
+| H₂O/RHF ε = 2.25 | 0.00000351 | 0.000286 | 0.00000836 | 0.00000769 |
+| H₂O/RHF ε = 78.355 | 0.00000282 | 0.000285 | 0.0000224 | 0.0000206 |
+| NH₂/UHF | 0.0000218 | 0.000157 | 0.0000646 | 0.0000658 |
+| H₂O/PBE0 | 0.00000867 | 0.05836 | 0.00203 | 0.000109 |
+| NH₂/PBE0 | 0.000100 | 0.09014 | 0.00747 | 0.000803 |
+| H₂CO/PBE | 0.000191 | 0.08312 | 0.00712 | 0.00713 |
+
+A second H₂CO control keeps the ORCA Hessian, surface widths and
+screening rule fixed. Only solute sampling and the DFT grid vary.
+Use `python -m benchmarks.raman_point --orca h2co-pbe-cpcm --backend jcp2005 --level 5`
+and repeat with `--level 3` and `--backend gaussian`. Both backends
+use the JCP 2005 widths in this comparison.
+
+| Sampling | DFT level | Δ derivative (bohr²) | ΔS (Å⁴/amu) | Δ depolarization |
+|---|---:|---:|---:|---:|
+| Gaussian | 3 | 0.0076820 | 0.16396 | 0.0003243 |
+| Point | 3 | 0.0001903 | 0.007070 | 0.00000489 |
+| Gaussian | 5 | 0.0074887 | 0.15708 | 0.0003235 |
+| Point | 5 | 0.0000262 | 0.000181 | 0.00000162 |
+
+Changing solute sampling accounts for most of the discrepancy at both
+levels. Increasing the DFT grid density alone leaves nearly the full
+Gaussian-model difference. The evidence is consistent with different
+model conventions and gives no indication of a faulty ORCA result.
+
+### Iron controls
 
 The six iron controls use ORCA PBE/def2-SVP Hessians for FeCl₂, Fe₂O²⁺,
 FeCl₃, FeCl₄⁻, Fe₂Cl₆ and Fe(CO)₅. The tests include a linear molecule,
@@ -303,6 +373,8 @@ two-site substitutions and an imaginary mode. Maximum errors were
 transitions (74 site weights) agreed within 0.00491 cm⁻¹ and 4.47 × 10⁻⁶
 in printed intensity units. This checks harmonic post-processing on supplied
 Hessians. It does not validate a prediction against experiment.
+
+### Original Gaussian-solute timings
 
 The six native C-PCM Raman calculations took 23.6–40.2 s each on one
 A100-SXM4 40 GB with four CPU threads, including the Hessian and excluding
