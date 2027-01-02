@@ -71,7 +71,25 @@ def test_gpu_local_and_constrained_response(kind, method, monkeypatch):
     assert any(t['kind'] == method for t in gpu['history'])
 
 
-def test_gpu_saddle_handoff():
+@pytest.mark.parametrize('kind,method', [
+    ('RHF', 'diis'), ('UHF', 'ah'), ('RKS', 'bfgs'), ('UKS', 'nr'),
+])
+def test_device_ao_opening(kind, method, monkeypatch):
+    ref = tight(reference(kind, fit=True))
+    mf = on_device(kind, monkeypatch)
+    r = smartscf.kernel(mf, start='ao', method=method, conv_tol_grad=1.e-8,
+                        max_first_order=.04)
+    assert r['converged'] and r['stable'] and r['backend'] == 'gpu'
+    assert isinstance(mf.mo_coeff, cp.ndarray) and r['fallback'] is None
+    assert abs(r['e_tot']-ref.e_tot) < 2.e-8
+    np.testing.assert_allclose(mf.make_rdm1().get(), ref.make_rdm1(), rtol=0., atol=1.e-6)
+    assert r['history'][0]['kind'] == 'fdii'
+    assert any(t['kind'] == 'aodiis' and t['accepted'] for t in r['history'])
+    assert max(t.get('first_order', 0.) for t in r['history']) <= .04+1.e-12
+
+
+@pytest.mark.parametrize('start', ['diis', 'ao'])
+def test_gpu_saddle_handoff(start):
     from pyscf import gto, scf
 
     mol = gto.M(atom='H 0 0 0; H 0 0 2.5', basis='6-31g', verbose=0)
@@ -79,7 +97,7 @@ def test_gpu_saddle_handoff():
     c = np.stack([ctrl.mo_coeff]*2)
     occ = np.stack([ctrl.mo_occ/2]*2)
     mf = scf.UHF(mol).density_fit().to_gpu()
-    r = smartscf.kernel(mf, mo_coeff=c, mo_occ=occ, method='ah')
+    r = smartscf.kernel(mf, mo_coeff=c, mo_occ=occ, method='ah', start=start)
     assert r['backend'] == 'gpu' and isinstance(mf.mo_coeff, cp.ndarray)
     assert r['converged'] and r['stable'] and r['fallback'] == 'trah' and r['saddles']
     assert float(mf.e_tot) < ctrl.e_tot-.1
