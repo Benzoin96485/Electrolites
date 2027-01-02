@@ -1,6 +1,6 @@
 """Single-reference correlation energies around CCSD: MP3, MP4, CCD, QCISD,
-QCISD(T), CISD, CEPA, NCEPA and averaged coupled-pair methods (roadmap E02, D08;
-`docs/M5_CC_FAMILY.md`).
+QCISD(T), CISD, CEPA, NCEPA, averaged coupled-pair methods and coupled-pair
+functionals (roadmap E02, D08; `docs/M5_CC_FAMILY.md`, `docs/M5_COUPLED_PAIR.md`).
 
 All methods share one spin-blocked residual. With the canonical orbitals of
 an RHF or UHF and D = e_i + e_j - e_a - e_b, the amplitudes solve
@@ -44,10 +44,18 @@ METHODS = {
     'ncepa/1': (True, False, 'ncepa1'),
     'ncepa/2': (True, False, 'ncepa2'),
     'ncepa/3': (True, False, 'ncepa3'),
+    'cpf/1': (True, False, 'cpf1'),
+    'cpf/2': (True, False, 'cpf2'),
+    'cpf/3': (True, False, 'cpf3'),
+    'ncpf/1': (True, False, 'ncpf1'),
+    'ncpf/2': (True, False, 'ncpf2'),
+    'ncpf/3': (True, False, 'ncpf3'),
 }
-PAIRS = 'cepa(1)', 'ncepa/1', 'ncepa/2', 'ncepa/3'    # shifts from pair energies
+FUNCTIONALS = tuple(x for x in METHODS if x.startswith(('cpf/', 'ncpf/')))
+PAIRS = 'cepa(1)', 'ncepa/1', 'ncepa/2', 'ncepa/3', *FUNCTIONALS    # shifts from pair energies
 PERTURBATION = ('mp2', 'mp3', 'mp4(sdq)', 'mp4')
 _ALIAS = {'lccsd': 'cepa(0)', 'cepa/0': 'cepa(0)', 'cepa/1': 'cepa(1)', 'acpf2': 'acpf/2',
+          'cpf': 'cpf/1', 'ncpf': 'ncpf/1',
           'mp4(sdtq)': 'mp4'}
 _PAIRS = (0, 0), (0, 1), (1, 1)
 
@@ -374,19 +382,69 @@ class _Engine:
             r2[s, u] = r+x
         return r1, r2
 
-    def coupled(self, kind, p):
-        """Shifts (singles[s][i], doubles[s, u][i, j]) of a CEPA variant from
-        the pair energies ``p``."""
+    def coupled(self, kind, p, single=None, transpose=False):
+        """Sums over Q of T_PQ x_Q with the topological matrix T of a coupled-pair
+        variant: (singles[s][i], doubles[s, u][i, j]). ``p`` is x of the
+        spin-orbital pairs and ``single`` that of the singles per spin. With
+        the pair energies for x these are the shifts. The N variants drop the
+        columns of the singles and double the rows, so that T_PQ and T_QP
+        (``transpose``) differ."""
+        row = col = 1
+        if kind[0] == 'n':
+            row, col = (0, 2) if transpose else (2, 0)
         e = [p[0, 0].sum(1)+p[0, 1].sum(1), p[1, 1].sum(1)+p[0, 1].sum(0)]
-        x2 = {(s, u): .5*(e[s][:, None]+e[u]) for s, u in self.pairs()}
-        if kind[-1] == '1':                     # spin orbitals
-            return ([2*x for x in e] if kind[0] == 'n' else e), x2
-        # closed shells: energies of the spatial pairs i <= j
-        x = p[0, 1]+p[0, 1].T
-        x = x+2*p[0, 0]-self.xp.diag(.5*x.diagonal())
+        if single is not None and col:
+            e = [x+2*col*y for x, y in zip(e, single)]
+        x1 = [row*x for x in e]
+        x2 = {(s, u): .5*(e[s][:, None]+e[u]) for s, u in _PAIRS}
+        if kind[-1] == '1':
+            return x1, x2
+        if self.restricted:                     # the spatial pairs i <= j
+            x = p[0, 1]+p[0, 1].T
+            x = x+2*p[0, 0]-self.xp.diag(.5*x.diagonal())
+            if single is not None and col:
+                x = x+self.xp.diag(2*col*single[0])
+            y1, y2 = [row*x.diagonal()]*2, dict.fromkeys(_PAIRS, x)
+        else:                                   # no spin-orbital pair (ii)
+            y1, y2 = [0*x for x in e], p
         if kind[-1] == '2':
-            return [2*x.diagonal()]*2, {(0, 1): x}
-        return [2*x.sum(1)]*2, {(0, 1): 2*x2[0, 1]-x}
+            return y1, y2
+        return [2*x-y for x, y in zip(x1, y1)], {k: 2*x2[k]-y2[k] for k in _PAIRS}
+
+    def functional(self, kind, t1, t2):
+        """The coupled-pair functional of the amplitudes t and its amplitude
+        equations as (E, r1, r2), D t = V + r, complete over spin."""
+        last = getattr(self, '_functional', None)   # the driver asks twice
+        if last is not None and last[0] is t2[0, 1] and last[1] == kind:
+            return last[2]
+        half = {p: .5 if p[0] == p[1] else 1. for p in _PAIRS}
+        n1, n2 = self.coupled(kind, {p: half[p]*(t2[p]**2).sum((2, 3)) for p in _PAIRS},
+                              [(t**2).sum(1) for t in t1], transpose=True)
+        n1, n2 = [1+x for x in n1], {p: 1+x for p, x in n2.items()}
+        u1 = [t/x[:, None]**.5 for t, x in zip(t1, n1)]
+        u2 = {p: t2[p]/n2[p][:, :, None, None]**.5 for p in _PAIRS}
+        r1, r2 = self.residual(u1, u2)
+        r1, r2 = r1*2 if self.restricted else r1, self.pack2(r2)
+        # energies of the singles and pairs, divided by their N
+        d = [(u*(r-(o[:, None]-v)*u)).sum(1)/n
+             for u, r, o, v, n in zip(u1, r1, self.eo, self.ev, n1)]
+        bare, dd = self.pair_energies(t2), {}
+        for s, u in _PAIRS:
+            p = s, u
+            gap = (self.eo[s][:, None, None, None]+self.eo[u][:, None, None]
+                   - self.ev[s][:, None]-self.ev[u])
+            dd[p] = (2*bare[p]/n2[p]+half[p]*(u2[p]*(r2[p]-gap*u2[p])).sum((2, 3)))/n2[p]
+        e = (sum(float((x*n).sum()) for x, n in zip(d, n1))
+             + sum(half[p]*float((dd[p]*n2[p]).sum()) for p in _PAIRS))
+        x1, x2 = self.coupled(kind, dd, d)
+        for s in (0, 1)[:len(r1)]:
+            n = n1[s][:, None]
+            r1[s] = n**.5*r1[s]-n*x1[s][:, None]*t1[s]
+        for p in _PAIRS:
+            n = n2[p][:, :, None, None]
+            r2[p] = n**.5*r2[p]-n*x2[p][:, :, None, None]*t2[p]
+        self._functional = t2[0, 1], kind, (e, r1, r2)
+        return e, r1, r2
 
     def shifted(self, kind, t1, t2, r1, r2):
         """r - shift t, in place."""
@@ -534,19 +592,23 @@ def _integrals(mf, xp, c, nocc, restricted, auxbasis):
 
 
 # --------------------------------------------------------------- triples
-def _triples(eng, eps, t1, t2, max_memory, verbose):
-    """The (T) energy of the existing kernels for canonical HF orbitals:
-    E4 of the connected triples plus a term linear in t1."""
+def _triples(eng, eps, t1, t2, max_memory, verbose, fov=None):
+    """The (T) energy of the existing kernels for orbitals that diagonalize
+    f_ij and f_ab: E4 of the connected triples plus terms linear in t1 and in
+    ``fov`` = f_ia (per spin, zero for canonical HF orbitals)."""
     ints, nocc = eng.ints, eng.nocc
     if t1 is None:
         t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)]
+    fock = [eng.xp.diag(e) for e in eps]
+    for f, x, n in zip(fock, fov or (), nocc):
+        f[:n, n:], f[n:, :n] = x, x.T
     if hasattr(ints, 'B') or (eng.xp is not np and isinstance(ints, _Factored)):   # on the GPU
         from . import uccsd_t_gpu
-        eris = SimpleNamespace(ints=ints, focka=eng.xp.diag(eps[0]), fockb=eng.xp.diag(eps[1]))
+        eris = SimpleNamespace(ints=ints, focka=fock[0], fockb=fock[1])
         t = [eng.xp.ascontiguousarray(t2[p]) for p in _PAIRS]
         return uccsd_t_gpu.kernel(SimpleNamespace(verbose=verbose, stdout=lib.StreamObject.stdout),
                                   eris, t1, t)
-    e = [np.array(host(x)) for x in eps]
+    e, fock = ([np.array(host(x)) for x in y] for y in (eps, fock))
     cc = SimpleNamespace(mol=SimpleNamespace(symmetry=False), verbose=verbose, nocc=nocc,
                          stdout=lib.StreamObject.stdout, incore_complete=True, async_io=False,
                          max_memory=max(max_memory, lib.current_memory()[0]+2000), t2=None)
@@ -562,12 +624,12 @@ def _triples(eng, eps, t1, t2, max_memory, verbose):
     if eng.restricted:
         from pyscf.cc import ccsd_t
         eris = SimpleNamespace(ovoo=get('ovoo'), ovov=get('ovov'), get_ovvv=getter(0, 0),
-                               fock=np.diag(e[0]), mo_energy=e[0], mo_coeff=None)
+                               fock=fock[0], mo_energy=e[0], mo_coeff=None)
         return ccsd_t.kernel(cc, eris, np.array(host(t1[0])),
                              np.array(host(t2[0, 1]), order='C'), verbose)
     from pyscf.cc import uccsd_t
     eris = SimpleNamespace(
-        focka=np.diag(e[0]), fockb=np.diag(e[1]), mo_energy=e, get_ovvv=getter(0, 0),
+        focka=fock[0], fockb=fock[1], mo_energy=e, get_ovvv=getter(0, 0),
         get_ovVV=getter(0, 1), get_OVvv=getter(1, 0), get_OVVV=getter(1, 1),
         **{x: get(x) for x in ('ovov', 'ovOV', 'OVOV', 'ovoo', 'OVOO', 'ovOO', 'OVoo')})
     return uccsd_t.kernel(cc, eris, tuple(np.array(host(x)) for x in t1),
@@ -632,8 +694,12 @@ def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_
 
 def _iterate(eng, method, *args):
     singles, quadratic, shift = METHODS[method]
+    functional = method in FUNCTIONALS
 
     def step(t1, t2):
+        if functional:
+            r1, r2 = eng.functional(shift, t1, t2)[1:]
+            return eng.divide(r1[:len(eng.spins())], {p: r2[p]+eng.v2[p] for p in eng.pairs()})
         r1, r2 = eng.residual(t1, t2, (t1, t2) if quadratic else None)
         eng.shifted(shift, t1, t2, r1, r2)
         for p, r in r2.items():
@@ -641,7 +707,8 @@ def _iterate(eng, method, *args):
         return eng.divide(r1, r2)
 
     t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)] if singles else None
-    return _solve(eng, step, lambda _, t2: eng.energy(t2), t1, eng.start(), *args, method)
+    return _solve(eng, step, lambda t1, t2: (eng.functional(shift, t1, t2)[0] if functional
+                                             else eng.energy(t2)), t1, eng.start(), *args, method)
 
 
 def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt=1e-7,
@@ -653,7 +720,7 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt
     ``auxbasis`` selects density-fitted correlation integrals, for example
     'def2-svp-ri'. ``localize`` uses Foster-Boys active occupied orbitals.
     It matters for the methods in ``PAIRS``, which are not invariant to
-    occupied rotations. NCEPA/2 and NCEPA/3 take RHF only. The Fock matrix is
+    occupied rotations. CPF/2 and CPF/3 take RHF only. The Fock matrix is
     always that of the SCF. A GPU4PySCF reference runs the iterations on the
     GPU. ``max_memory`` in MB defaults to that of the SCF and is checked for
     host calculations."""
@@ -663,8 +730,8 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt
         raise ValueError(f'unknown method {method!r}: {", ".join((*PERTURBATION, *METHODS))}')
     log = logger.new_logger(mf, verbose)
     xp, c, eps, nocc, restricted = _reference(mf, frozen)
-    if not restricted and name in ('ncepa/2', 'ncepa/3'):
-        raise NotImplementedError(f'{name}: defined for closed shells only, use NCEPA/1')
+    if not restricted and name in ('cpf/2', 'cpf/3'):
+        raise NotImplementedError(f'{name}: defined for closed shells only, use CPF/1 or NCPF')
     if localize and (name in PERTURBATION or name == 'qcisd(t)'):
         raise ValueError(f'{name} needs canonical orbitals')
     if max_memory is None:

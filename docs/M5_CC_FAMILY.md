@@ -17,6 +17,7 @@ RHF or UHF determinant with one spin-blocked residual and a few switches.
 | `acpf/2` | yes | no | singles $g_AE_c$, doubles $2E_c/n$ |
 | `nacpf` | yes | no | singles $4E_c/n$, doubles $2E_c/n$ |
 | `ncepa/1`, `ncepa/2`, `ncepa/3` | yes | no | pair energies, see below |
+| `cpf/1` to `/3`, `ncpf/1` to `/3` | yes | no | [coupled-pair functionals](M5_COUPLED_PAIR.md) |
 
 Here $n$ is the number of correlated electrons.
 
@@ -65,14 +66,14 @@ $-E_2\langle\Psi_1|\Psi_1\rangle$, and `mp4(sdq)` is the sum without `e4_t`.
 $\varepsilon_{ij}=\frac12\sum_{ab}\langle ij\Vert ab\rangle t_{ij}^{ab}$ and
 $e_i=\sum_k\varepsilon_{ik}$, the shifts are $\Delta_i=e_i$ and
 $\Delta_{ij}=\frac12(e_i+e_j)$. For closed shells this is the topological matrix of
-Ahlrichs et al., and RHF and UHF agree. CEPA(1) and NCEPA are the only methods here that
+Ahlrichs et al., and RHF and UHF agree. CEPA(1), NCEPA, CPF and NCPF are the only methods here that
 depend on the choice of occupied orbitals. `localize=True` takes Foster-Boys active
 occupied orbitals of each spin, as ORCA does. Freeze the core in that case, otherwise
 core and valence orbitals are localized together. CEPA(2) and CEPA(3) are left out:
 their closed-shell shifts depend on how the spin adaptation is done.
 
 **NCEPA.** These variants of Wennmohs and Neese double the singles shift. NCEPA/1 has $\Delta_i=2e_i$ and
-$\Delta_{ij}=\frac12(e_i+e_j)$ in spin orbitals. NCEPA/2 and NCEPA/3 are offered for closed shells only. With the energies
+$\Delta_{ij}=\frac12(e_i+e_j)$ in spin orbitals. For UHF references of NCEPA/2 and NCEPA/3 see [this page](M5_COUPLED_PAIR.md). For closed shells, with the energies
 $\varepsilon_{ij}$ of the spatial pairs, $E_c=\sum_{i\le j}\varepsilon_{ij}$,
 
 | | $\Delta_i$ | $\Delta_{ij}$ |
@@ -85,7 +86,8 @@ $\bar\Delta$ is the sum over pairs with the topological matrix in Eq. (3.135) of
 [ORCA 7.0 manual, §3.12](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mdci.html).
 Variant 1 is the mean of 2 and 3. The spin-orbital form of variant 1 extends this
 choice to UHF. Its open-shell check against the MDCI energies is given below.
-For variants 2 and 3 the present implementation requires RHF.
+The [spin-orbital shifts of variants 2 and 3](M5_COUPLED_PAIR.md) differ from the table
+for a closed-shell UHF too.
 
 **Counting diagonal pairs.** For a spatial pair $(kk)$, both indices contribute to
 the Kronecker deltas of the topological matrix. Applying Table 3.47 directly to a
@@ -147,7 +149,7 @@ fitted RHF QCISD and 0.8 s with triples.
 - MP2, MP3, MP4(SDQ) and MP4 equal the determinant Rayleigh-Schrödinger series, without
   triples for SDQ, to $10^{-9}$ for the same systems.
 - RHF QCISD, (T), CCD and CISD and UHF CISD equal PySCF to $10^{-8}$ or better.
-- RHF and UHF agree to $10^{-9}$ for a closed shell, and all methods but CEPA(1) and NCEPA are
+- RHF and UHF agree to $10^{-9}$ for a closed shell, and all methods but CEPA(1), NCEPA, CPF and NCPF are
   invariant to the localization.
 - Two electrons: CISD, QCISD, QCISD(T), CEPA(1), ACPF, ACPF/2 and AQCC equal FCI, for the singlet
   and, for CISD, QCISD(T) and CEPA(1), the triplet. CEPA(0) does not. NACPF and NCEPA are not
@@ -198,10 +200,8 @@ Three observations on ORCA:
   Inspect `r.t1`.
 - CEPA(0) has no protection against small denominators. Its CN energy lies 0.1 Eh below
   the other methods, and its amplitudes converge slowly.
-- ACPF/2, NACPF and NCEPA have energies only. NCEPA/2 and /3 of a UHF are refused, because the
-  open-shell singles shifts were not found in a source at hand.
-- The CPF and NCPF singles terms require further verification.
-  CISDT is implemented by [the triples drivers](M5_PROJECTED_TRIPLES.md).
+- ACPF/2, NACPF, NCEPA, CPF and NCPF have energies only. CPF/2 and /3 of a UHF are refused.
+- CISDT is implemented by [the triples drivers](M5_PROJECTED_TRIPLES.md).
 - [MP5](M5_MP5.md) has its own energy and gradient driver. Parametrized CCSD,
   Brueckner CCD, BCCD(T) and orbital-optimized CCD are in [pccsd](M5_PCCSD.md).
 

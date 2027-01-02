@@ -74,7 +74,7 @@ def extract(root):
     DATA.write_text(text.replace(' {"molecule"', '\n{"molecule"')+'\n')
 
 
-def _split_core(mf, method):
+def _split_core(mf, method, solve=None, core=1):
     """The occupied localization of ORCA's MDCI module with all electrons
     correlated: alpha (and closed-shell) core and valence orbitals apart,
     the beta orbitals of a UHF together."""
@@ -85,11 +85,13 @@ def _split_core(mf, method):
         if next(spin):
             return plain(ops, *args)
         u = np.eye(ops.shape[1])
-        u[1:, 1:] = plain(ops[:, 1:, 1:], *args)
+        u[core:, core:] = plain(ops[:, core:, core:], *args)
+        if core > 1:
+            u[:core, :core] = plain(ops[:, :core, :core], *args)
         return u
     _localize._joint_diagonalize = rotate
     try:
-        return cc_family.kernel(mf, method, localize=True)
+        return (solve or cc_family.kernel)(mf, method, localize=True)
     finally:
         _localize._joint_diagonalize = plain
 

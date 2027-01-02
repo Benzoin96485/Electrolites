@@ -187,7 +187,7 @@ def test_restricted_equals_unrestricted():
 
 
 def test_energy_only_methods():
-    for method in ('nacpf', 'acpf/2', 'ncepa/1', 'ncepa/2', 'ncepa/3'):
+    for method in ('nacpf', 'acpf/2', 'ncepa/1', 'ncepa/2', 'ncepa/3', 'cpf/1', 'ncpf/1'):
         with pytest.raises(NotImplementedError):
             cg.kernel(reference('water'), method)
 
