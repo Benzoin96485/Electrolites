@@ -613,6 +613,16 @@ class _Composite:
     def to_cpu(self):
         return _wrap(self.undo_3c().to_cpu(), self.method_3c)
 
+    def raman_response(self, **kwargs):
+        """Static polarizability, first hyperpolarizability and Cartesian Raman tensor."""
+        from .composite_3c_raman import raman_response
+        return raman_response(self, **kwargs)
+
+    def raman(self, hessian=None, **kwargs):
+        """Harmonic Raman activities including the 3c corrections in the modes."""
+        from .composite_3c_raman import raman
+        return raman(self, hessian, **kwargs)
+
     def _unsupported(self, *args, **kwargs):
         raise NotImplementedError(
             'not available for a composite method; the corrections would be '
