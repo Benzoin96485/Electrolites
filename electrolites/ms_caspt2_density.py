@@ -28,8 +28,8 @@ def _primal(p):
 def state_densities(ms, order='reference', *, max_memory=2000.):
     """Spin-summed one-body matrices after multistate CASPT2 mixing.
 
-    The reference columns are the actual states used in the single-reference
-    contractions. For XMS, XDW and RMS they already include the model-space
+    The reference columns are the actual states used for contraction.
+    For XMS, XDW and RMS they already include the model-space
     rotation. Use 'reference' for revised CAS vectors, 'first' or 'expanded'
     for the linear or quadratic truncation, 'full' for normalized states
     through first order. Corrected densities need stored H amplitudes.
@@ -37,10 +37,11 @@ def state_densities(ms, order='reference', *, max_memory=2000.):
     """
     if not isinstance(ms, MSCASPT2):
         raise TypeError('an MSCASPT2 calculation is required')
-    if ms.msmr:
-        raise NotImplementedError('MS-MR wavefunctions require a common contraction')
     if not ms.converged:
         raise ValueError('solve and converge MSCASPT2 first')
+    if ms.msmr:
+        from electrolites._msmr_density import state_densities as union
+        return union(ms, order, max_memory)
     if any(isinstance(p, _MSMR) for p in ms.pts):
         raise ValueError('rerun MSCASPT2 with the current contraction')
     settings, roots, child_roots = ms._density_input
