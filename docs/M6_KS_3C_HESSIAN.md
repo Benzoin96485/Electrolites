@@ -16,7 +16,7 @@ mol = gto.M(atom='O 0 0 0; H 0 .757 .587; H 0 -.757 .6', verbose=0)
 mf = composite(mol, 'B3LYP-3c')    # gpu=True selects GPU4PySCF
 mf.grids.level = 3
 mf.small_rho_cutoff = 0.
-mf.kernel(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
 driver = mf.Hessian().set(grid_response=True)
 h = driver.kernel()
 print(h.shape, driver.response_residual, driver.dipole_derivative.shape)
