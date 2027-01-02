@@ -26,7 +26,7 @@ class States(NamedTuple):
     residual: np.ndarray
 
 
-def reference(td, *, allow_casida=False):
+def reference(td, *, allow_casida=False, scalar_ecp=False):
     mf, mol = td._scf, td.mol
     if not mf.converged:
         raise ValueError('the reference must be converged')
@@ -38,7 +38,8 @@ def reference(td, *, allow_casida=False):
         raise NotImplementedError('requires real UHF/UKS with occupied MOs before virtuals')
     if not all(0 < n < occ.shape[1] for n in mol.nelec):
         raise ValueError('need occupied and virtual orbitals of both spins')
-    if (mol.has_ecp() or getattr(mol, 'pseudo', None) or getattr(mf, 'with_x2c', None) is not None
+    if ((mol.has_ecp() and not scalar_ecp) or getattr(mol, 'pseudo', None)
+            or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'with_solvent', None) is not None or getattr(td, 'wfnsym', None) is not None):
         raise NotImplementedError('requires all-electron UHF/UKS in vacuum without symmetry selection')
     if array_module(mf.mo_coeff[0]) is np:

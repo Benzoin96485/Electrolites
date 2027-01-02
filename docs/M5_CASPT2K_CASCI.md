@@ -6,7 +6,9 @@ includes the changing reference density, fitted operators, internally
 contracted functions and metric projector. There is no SCF or CASSCF
 orbital relaxation in this derivative. This is a small-system
 extension of the [fixed-reference response](M5_CASPT2K_RESPONSE.md)
-for the [CASPT2-K energy](M5_CASPT2K.md).
+for the [CASPT2-K energy](M5_CASPT2K.md). Use
+[integral derivatives](M5_CASPT2K_ORBITALS.md) for two-electron
+operators, orbital relaxation or nuclear gradients.
 
 ```python
 from pyscf import gto, mcscf, scf

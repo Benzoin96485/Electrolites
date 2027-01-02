@@ -301,6 +301,24 @@ class FICResult(_State):
     _factor: float = 1.
     _dm0: np.ndarray = field(default=None, repr=False)
     target: str = 'reference'
+    thresh: float = 1.e-6
+    _projected_ref: float = field(default=None, repr=False)
+    _mol: object = field(default=None, repr=False)
+    _density_fit: object = field(default=None, repr=False)
+
+    def properties(self, reference='fixed', *, mc=None, gap_tol=1.e-7,
+                   metric_tol=1.e-10, max_memory=2000.):
+        """Total functional derivatives for small molecules.
+
+        'fixed' keeps the CAS vector fixed. 'casci' includes its response,
+        including the moving contracted basis. 'rhf' and 'casscf' also
+        follow the orbitals and allow nuclear gradients. Supply mc for
+        these two modes. The Davidson correction is excluded. See
+        docs/M5_FIC_MRCI_RESPONSE.md and docs/M5_FIC_MRCI_ORBITALS.md.
+        """
+        from electrolites.fic_mrci_response import IntegralDerivatives
+        return IntegralDerivatives(self, reference, mc=mc, gap_tol=gap_tol,
+                                   metric_tol=metric_tol, max_memory=max_memory)
 
     @property
     def class_dimensions(self):
@@ -315,21 +333,25 @@ class FICResult(_State):
         return (1. - self.c0) * self.e_corr
 
 
-def _check(mc, thresh, backend, max_cas):
+def _check(mc, thresh, backend, max_cas, *, density_fit=None):
     """Input checks shared with ``fic_nevpt``. Returns numpy or cupy."""
     if mc.ncas > max_cas:
         raise ValueError(f'{mc.ncas} active orbitals, more than max_cas = {max_cas}')
     if backend not in ('cpu', 'gpu') or not thresh > 0:
         raise ValueError("need backend 'cpu' or 'gpu' and a positive thresh")
-    if getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
-        raise ValueError('density-fitted references are not supported')
+    if density_fit is not None:
+        from electrolites._mrpt_ri import check_fit
+        if check_fit(mc, 'casci') is not density_fit:
+            raise ValueError('supply the common density_fit=mc.with_df')
+    elif getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
+        raise ValueError('density-fitted references are not supported without an explicit fit')
     if backend == 'gpu':
         import cupy
         return cupy
     return np
 
 
-def _setup(mc, root, nfrozen, xp):
+def _setup(mc, root, nfrozen, xp, *, density_fit=None):
     """Canonical orbitals, integrals and strings for one CASCI root."""
     from electrolites.caspt2_gpu import spin_project
     ncore, ncas, nelecas = int(mc.ncore), int(mc.ncas), tuple(int(k) for k in mc.nelecas)
@@ -346,10 +368,21 @@ def _setup(mc, root, nfrozen, xp):
     act = mo[:, ncore:ncore + ncas]
     dmc = 2 * mo[:, :ncore] @ mo[:, :ncore].T
     hcore = mc.get_hcore()
-    vj, vk = scf.hf.get_jk(mc.mol, dmc)
+
+    def get_jk(d):
+        if density_fit is None:
+            return scf.hf.get_jk(mc.mol, d)
+        return density_fit.get_jk(d)
+
+    def integrals(c):
+        g = (ao2mo.full(mc.mol, c, compact=False) if density_fit is None
+             else density_fit.ao2mo(c, compact=False))
+        return g.reshape((c.shape[1],)*4)
+
+    vj, vk = get_jk(dmc)
     vc = vj - .5 * vk
     heff = act.T @ (hcore + vc) @ act
-    g = ao2mo.full(mc.mol, act, compact=False).reshape((ncas,) * 4)
+    g = integrals(act)
     e_core = mc.energy_nuc() + np.einsum('ij,ji', hcore + .5 * vc, dmc)
     # the CAS vector must be an eigenstate of the integrals in use
     sp = FullSpace(ncas, nelecas)
@@ -367,9 +400,9 @@ def _setup(mc, root, nfrozen, xp):
     err = np.linalg.norm(hc - e_act * ci)
     if err > 1e-5:
         raise ValueError(f'the CI vector is not an eigenstate of H_act (residual {err:.1e}); '
-                         'converge the CASCI with exact integrals')
+                         'converge the CASCI with the same integrals')
     dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
-    vj, vk = scf.hf.get_jk(mc.mol, act @ dm @ act.T)
+    vj, vk = get_jk(act @ dm @ act.T)
     fock = hcore + vc + vj - .5 * vk
     if nfrozen:
         occupied = mo[:, :ncore + ncas]
@@ -380,11 +413,11 @@ def _setup(mc, root, nfrozen, xp):
         mo[:, part] = mo[:, part] @ u
         energies.append(e)
     frozen = 2 * mo[:, :nfrozen] @ mo[:, :nfrozen].T
-    vj, vk = scf.hf.get_jk(mc.mol, frozen)
+    vj, vk = get_jk(frozen)
     c = mo[:, nfrozen:]
     norb, nc = c.shape[1], ncore - nfrozen
     h1 = c.T @ (hcore + vj - .5 * vk) @ c
-    eri = ao2mo.full(mc.mol, c, compact=False).reshape((norb,) * 4)
+    eri = integrals(c)
     a = slice(nc, nc + ncas)
     u = np.zeros((norb, norb))
     u[a, a] = h1[a, a] - heff
@@ -424,14 +457,16 @@ def _small_problem(a, v, factor, target='reference'):
 
 
 def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
-             max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+             max_cycle=60, backend='cpu', max_cas=8, target='reference', density_fit=None):
     """FIC-MRCI ('mrci'), DDCI3 ('ddci3'), CEPA(0), ACPF or AQCC for one CASCI root.
 
-    mc: a converged PySCF CASSCF or CASCI with exact integrals. The
-    contraction coefficients of |0> stay fixed. thresh removes directions
-    of the overlap of E_pq E_rs |0>. conv_tol bounds the residual norm,
-    the error of the energy is quadratic in it. backend 'gpu' contracts
-    with CuPy. root selects the CAS state |0>. target='reference' follows
+    Use a converged PySCF CASSCF or CASCI with exact integrals, or
+    supply density_fit=mc.with_df for one common Coulomb fit. See
+    docs/M5_FIC_MRCI_RI.md. The contraction coefficients of |0> stay fixed.
+    thresh removes directions of the overlap of E_pq E_rs |0>. conv_tol
+    bounds the residual norm. The energy error is quadratic in that
+    norm. backend='gpu' contracts with CuPy. root selects the CAS
+    state |0>. target='reference' follows
     the largest weight of |0> in the iterative subspace. target='lowest'
     follows its lowest Ritz root for MRCI or DDCI3. A root decoupled from
     |0> cannot be targeted by this reference-based iteration.
@@ -448,9 +483,10 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
         raise ValueError('the requested CASCI root is not available')
     if not conv_tol > 0:
         raise ValueError('conv_tol must be positive')
-    xp = _check(mc, thresh, backend, max_cas)
+    xp = _check(mc, thresh, backend, max_cas, density_fit=density_fit)
     log = logger.new_logger(mc)
-    data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(mc, root, nfrozen, xp)
+    data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(
+        mc, root, nfrozen, xp, density_fit=density_fit)
     factor = _lambda(method, nelec)
     space = _Space(data, thresh, ec, ev, include_ijab=method != 'ddci3')
     v = space.coupling()
@@ -492,16 +528,18 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
         log.warn('FIC-%s did not converge: residual %.2e', method, res)
     c0 = 1. / (1. + float(x @ x))
     out = FICResult(method, conv, e_ref, e, c0, cycle, space.size, res, mo, nfrozen,
-                    space, x, factor, dm0, target)
+                    space, x, factor, dm0, target, thresh=float(thresh),
+                    _projected_ref=e0, _mol=mc.mol.copy(), _density_fit=density_fit)
     log.note('FIC-%s E = %.10f  E_c = %.10f  reference weight %.4f', method, out.e_tot, e, c0)
     return out
 
 
 def fic_ddci3(mc, *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
-              max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+              max_cycle=60, backend='cpu', max_cas=8, target='reference', density_fit=None):
     """FIC-DDCI3 energy and unrelaxed one-particle density for one CAS root.
 
     Retain the FIC-MRCI metric, couplings and eigenproblem on classes A-G.
+    Pass density_fit=mc.with_df to use the CAS reference Coulomb fit.
     Class H excites two inactive electrons to two external orbitals and is
     excluded even when the two holes or particles share a spatial index.
     The reference coefficients remain fixed. For an energy gap solve the
@@ -510,4 +548,4 @@ def fic_ddci3(mc, *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
     """
     return fic_mrci(mc, 'ddci3', root=root, nfrozen=nfrozen, thresh=thresh,
                     conv_tol=conv_tol, max_cycle=max_cycle, backend=backend, max_cas=max_cas,
-                    target=target)
+                    target=target, density_fit=density_fit)

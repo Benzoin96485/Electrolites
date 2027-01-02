@@ -96,9 +96,11 @@ No matching ORCA analytic gradient is assumed.
 ## Applicability
 
 Use an unchanged molecular reference with a complete real orbital
-basis, exact Coulomb integrals, point nuclei and the field-free
-all-electron nonrelativistic Hamiltonian. Density fitting, external
-potentials, relativistic decoupling, solvent and state averaging are
+basis, point nuclei and the field-free all-electron nonrelativistic
+Hamiltonian. Use exact Coulomb integrals or the [common density
+fit](M5_FIC_NEVPT_RI.md), which replaces the four-centre derivative
+contraction above. External potentials, relativistic decoupling,
+solvent and state averaging are
 outside this calculation. The code checks the geometry, basis, core
 Hamiltonian and nuclear energy, including when the response is cached.
 It cannot infer geometry derivatives of user-defined operators that

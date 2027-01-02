@@ -66,9 +66,9 @@ def test_vcd_energy_and_expectation(monkeypatch):
     monkeypatch.setattr(_Response, 'overlap', unused)
     solve = _Response._solve
 
-    def electric(self, rhs, odd):
-        assert not odd
-        return solve(self, rhs, odd)
+    def electric(self, rhs, odd, *, triplet=False):
+        assert not odd and not triplet
+        return solve(self, rhs, odd, triplet=triplet)
 
     monkeypatch.setattr(_Response, '_solve', electric)
     a = mp2_ir.kernel(mf, frozen=1)

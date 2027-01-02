@@ -26,7 +26,7 @@ def _sym(x):
 
 def _check_close(x, y, what, tol=1e-8):
     if not np.allclose(host(x), host(y), atol=tol, rtol=tol):
-        raise ArithmeticError(f'inconsistent {what} in FIC-NEVPT response')
+        raise ArithmeticError(f'inconsistent {what} in FIC response')
 
 
 def _jk(xp, g, d):
@@ -61,10 +61,10 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory, pairs):
+def _check_size(r, max_memory, pairs, nstates):
     """Conservative working array estimate before building string links."""
     data = r._space.data
-    n, m, nc = len(r._dm0), r.order, data.dims['c']
+    n, m, nc = len(r._dm0), nstates, data.dims['c']
     ci = data.string._half[()]
     na, nb = data.string.sp.nelec
     ndet = comb(n, nc + na) * comb(n, nc + nb)
@@ -75,6 +75,12 @@ def _check_size(r, max_memory, pairs):
              + (24 * ci.size + 6*m) * nraw + 14 * (m+1) * n**4)
     if pairs:
         words += (12 * (m+1) + 8) * (n+r.nfrozen)**4
+        if r._density_fit is not None:
+            aux = r._density_fit.auxmol
+            if aux is None:
+                raise ValueError('the auxiliary basis changed after the energy solve')
+            p, nao = aux.nao, r.mo_coeff.shape[0]
+            words += (14 + 6*(m+1))*p*nao**2 + (10 + 5*(m+1))*p*p
     mb = words * 8e-6
     if mb > max_memory:
         raise MemoryError(f'small-system FIC response needs about {mb:.1f} MB for '
@@ -159,32 +165,43 @@ class _Metric:
     def add_states(self, psi):
         psi[:, self.support] = (self.coeff @ self.raw).transpose(1, 0, 2)
 
-    def pullback(self, residual, gradient):
-        """Add 2 <rho | (dB) x> through the raw maps and the metric cutoff."""
+    def _orthogonal(self, residual, tol):
         q = residual[:, self.support].transpose(1, 0, 2)
         proj = q @ self.basis.swapaxes(-1, -2)
-        _check_close(proj, 0., 'projected perturbation residual', 2e-7)
-        q = q - proj @ self.basis
+        _check_close(proj, 0., 'projected residual', tol)
+        return q - proj @ self.basis
+
+    def _gradient(self, coeff, q):
+        """2 <rho | (dB) x> through the raw maps and the metric cutoff."""
+        direct = coeff.swapaxes(1, 2) @ q
         u, v = self.retained, self.removed
+        if v.shape[1]:
+            # Only discarded-kept mixing moves the retained projector.
+            a = v.T @ self.raw @ direct.swapaxes(1, 2) @ u / self.gaps
+            a = v @ a @ u.T
+            direct += (a + a.swapaxes(1, 2)) @ self.raw
+        return 2 * (self.map.T @ direct.ravel())
+
+    def pullback(self, residual, gradient):
+        """Accumulate the derivative of a perturbation series."""
+        q = self._orthogonal(residual, 2e-7)
         for k in range(2, len(gradient)):
-            direct = self.coeff[:, 1:k].swapaxes(1, 2) @ q[:, k-1:0:-1]
-            if v.shape[1]:
-                # Only discarded-kept mixing moves the retained projector.
-                a = v.T @ self.raw @ direct.swapaxes(1, 2) @ u / self.gaps
-                a = v @ a @ u.T
-                direct += (a + a.swapaxes(1, 2)) @ self.raw
-            gradient[k] += 2 * (self.map.T @ direct.ravel())
+            gradient[k] += self._gradient(self.coeff[:, 1:k], q[:, k-1:0:-1])
+
+    def stationary_gradient(self, residual):
+        """Derivative of a single FIC functional at stationary amplitudes."""
+        q = self._orthogonal(residual[None], 2e-6)
+        return self._gradient(self.coeff[:, 1:2], q)
 
 
-def _blocks(r, links, embed, metric_tol, psi):
+def _blocks(r, links, embed, metric_tol, psi, x):
     """Build the raw maps in solver order, also checking wholly omitted blocks."""
     space = r._space
     xp, dims = space.data.xp, space.data.dims
-    x = _amplitudes(r) if space.size else xp.empty((r.order, 0))
     ci = psi[0, xp.asarray(embed)]
     at, margin, blocks = 0, np.inf, []
     for cls in space.C.CLASSES:
-        if any(0 in space.shapes[p] for p in space.C.PATTERNS[cls]):
+        if any(p not in space.shapes or 0 in space.shapes[p] for p in space.C.PATTERNS[cls]):
             continue
         for sub in space.C._subcases(cls, dims['a'], dims['c'], dims['v']):
             ne = sub.next
@@ -200,7 +217,7 @@ def _blocks(r, links, embed, metric_tol, psi):
                 raw = (matrix @ ci).reshape(ne, nraw, -1)
                 vals, vecs = np.linalg.eigh(host(raw[0] @ raw[0].T))
             margin = min(margin, np.min(abs(vals - r.thresh)))
-            if margin <= metric_tol:
+            if metric_tol is not None and margin <= metric_tol:
                 raise ValueError(f'contracted metric near rank cutoff in {sub.name} '
                                  f'(margin {margin:.3g})')
             keep = vals > r.thresh
@@ -209,15 +226,34 @@ def _blocks(r, links, embed, metric_tol, psi):
                 continue
             _, transform, count = space.blocks[len(blocks)]
             if transform.shape != (nraw, nk) or count != ne:
-                raise ArithmeticError('inconsistent metric rank in FIC-NEVPT response')
-            xi = x[:, at:at + nk*ne].reshape(r.order, nk, ne)
+                raise ArithmeticError('inconsistent metric rank in FIC response')
+            xi = x[:, at:at + nk*ne].reshape(len(x), nk, ne)
             at += nk * ne
             block = _Metric(matrix, support, raw, vals, vecs, keep, transform, xi, xp)
             block.add_states(psi)
             blocks.append(block)
     if at != space.size:
-        raise ArithmeticError('incomplete contracted space in FIC-NEVPT response')
+        raise ArithmeticError('incomplete contracted space in FIC response')
     return blocks, margin
+
+
+def _state_vectors(r, amplitudes, metric_tol):
+    """Map amplitude rows to determinant vectors, keeping the CAS state in row 0."""
+    data = r._space.data
+    xp, dims, n = data.xp, data.dims, len(r._dm0)
+    ci = data.string._half[()]
+    ids, nelec = embed_ci(np.arange(1, ci.size + 1).reshape(ci.shape),
+                          dims['c'], dims['a'], data.string.sp.nelec, n)
+    embed = np.flatnonzero(ids)
+    embed = embed[np.argsort(ids.ravel()[embed])]
+    psi = xp.zeros((len(amplitudes), ids.size))
+    psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
+    excitations = _excitations(n, nelec)
+    blocks, margin = _blocks(r, excitations, embed, metric_tol, psi, amplitudes)
+    links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
+    del excitations
+    q = (links @ psi.T).T.reshape(len(amplitudes), n, n, -1)
+    return psi, q, links, embed, blocks, margin
 
 
 def _action(xp, links, q, h, g):
@@ -291,11 +327,13 @@ class _Response:
     orbital_gap: float | None
     pair: np.ndarray | None
     weighted: np.ndarray | None
+    fitting: object | None = None
+    df_info: dict | None = None
 
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     pairs = pairs or reference != 'casci'
-    _check_size(r, max_memory, pairs)
+    _check_size(r, max_memory, pairs, r.order)
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
     xp, dims = data.xp, data.dims
@@ -304,19 +342,10 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     inactive = slice(0, nc), slice(active.stop, n)
     ci = data.string._half[()]
     resolvent, gap = _resolvent(data, gap_tol)
-    ids, nelec = embed_ci(np.arange(1, ci.size + 1).reshape(ci.shape),
-                          nc, dims['a'], data.string.sp.nelec, n)
-    embed = np.flatnonzero(ids)
-    embed = embed[np.argsort(ids.ravel()[embed])]
     if space.size and float(abs(space.diag).min()) <= gap_tol:
         raise ValueError('near-zero retained Dyall gap in FIC-NEVPT response')
-    psi = xp.zeros((m, ids.size))
-    psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
-    excitations = _excitations(n, nelec)
-    blocks, margin = _blocks(r, excitations, embed, metric_tol, psi)
-    links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
-    del excitations
-    q = (links @ psi.T).T.reshape(m, n, n, -1)
+    x = _amplitudes(r) if space.size else xp.empty((m, 0))
+    psi, q, links, embed, blocks, margin = _state_vectors(r, x, metric_tol)
     hp, rho = _residual(r, links, psi, q, active, inactive)
 
     norms = xp.zeros(m+1)
@@ -358,17 +387,29 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     if pairs:
         from electrolites._fic_nevpt_orbitals import _two_body
         gamma = _two_body(r, q, one, norms, delta, cv, z, embed, links, density)
+    fit = info = ri = None
+    if pairs and r._density_fit is not None:
+        from electrolites._dcdcas_df import Fit
+        from electrolites._mrpt_ri import check_fit
+        if mc is not None and check_fit(mc, reference) is not r._density_fit:
+            raise ValueError('the CAS reference and FIC-NEVPT energy must share one fit')
+        info = {}
+        fit = Fit(xp, r._density_fit, r.mo_coeff, info)
+        _check_close(fit.g[(slice(f, None),)*4], data.eri, 'stored fitted ERIs')
     if reference != 'casci':
         from electrolites._fic_nevpt_orbitals import orbital_response
         orbital, orbital_gap, change, weighted = orbital_response(
-            r, mc, reference, resolvent, gap_tol, density, gamma)
+            r, mc, reference, resolvent, gap_tol, density, gamma,
+            fitted_eri=None if fit is None else fit.g)
         density += orbital
         gamma += change
     if pairs and not np.all(np.isfinite(gamma)):
         raise ArithmeticError('nonfinite two-electron derivative')
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
-    return _Response(density, gap, margin, orbital_gap, gamma, weighted)
+    if fit is not None:
+        ri = fit.derivative(xp.asarray(.5*gamma), info)
+    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info)
 
 
 class RelaxedProperties(Properties):
@@ -391,7 +432,7 @@ class RelaxedProperties(Properties):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
         self._options = gap_tol, metric_tol, max_memory, reference, mc
-        self._cache = None
+        self._cache = self._ri_parts = None
 
     def _response(self, pairs=False):
         if self._cache is None or (pairs and self._cache.pair is None):
@@ -422,6 +463,48 @@ class RelaxedProperties(Properties):
             dm = dm.sum(axis=0)
         c = self._result.mo_coeff
         return c @ dm @ c.T if ao_repr else dm
+
+    @property
+    def df_info(self):
+        """Fit dimensions, gap and consistency checks, or None for exact integrals."""
+        if self._result._density_fit is None:
+            return None
+        return self._response(pairs=True).df_info.copy()
+
+    def _fitting(self):
+        if self._result._density_fit is None:
+            raise ValueError('fitting derivatives require a density-fitted energy')
+        return self._response(pairs=True).fitting
+
+    def fitting_derivatives(self, *, by_order=False):
+        """Raw dE/dB and dE/dV for (P|ij) and (P|Q), optionally by order."""
+        fit = self._fitting()
+        db, dv = fit.gamma, fit.lam
+        if not by_order:
+            db, dv = db.sum(0), dv.sum(0)
+        return host(db).copy(), -.5*host(dv)
+
+    def _nuclear_reference(self):
+        from electrolites._fic_nevpt_nuclear import _reference
+        r = self._result
+        reference, mc = self._options[-2:]
+        if r._density_fit is not None and mc is not None:
+            from electrolites._mrpt_ri import check_fit
+            if check_fit(mc, reference) is not r._density_fit:
+                raise ValueError('the density fit changed after the energy solve')
+        _reference(r._mol, reference, mc, fit=r._density_fit)
+
+    def _fitting_terms(self):
+        if self._ri_parts is None:
+            mol = self._result._mol
+            self._ri_parts = self._fitting().terms(mol, range(mol.natm))
+        return self._ri_parts
+
+    def fitting_gradient_components(self, *, by_order=False):
+        """Primary, auxiliary and metric terms of the two-body gradient in Eh/bohr."""
+        self._nuclear_reference()
+        return {k: host(x if by_order else x.sum(0)).copy()
+                for k, x in self._fitting_terms().items()}
 
     def nuclear_gradient(self, *, by_order=False, components=False):
         """Analytic Cartesian energy gradient in Eh/bohr for RHF or CASSCF.

@@ -5,8 +5,13 @@ from ._mp2_vcd import _transform
 from ._population import host
 
 
-def pair_density(r, p, tau):
-    """Eightfold symmetric density paired with a real ERI derivative."""
+def pair_matrix(a, b):
+    """All pairwise contractions over the trailing dimensions."""
+    return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
+
+
+def pair_density(r, p, tau, *, complex_pairs=False):
+    """Pair density for real orbitals or Hermitian transition densities."""
     xp, a, i = r.xp, r.a, r.i
     if r.g.ndim == 4:
         g = jk = xp.einsum('pq,rs->pqrs', p, r.d0)
@@ -19,18 +24,23 @@ def pair_density(r, p, tau):
         jk, correlation = g[-2], g[-1]
     jk -= .5*xp.einsum('ps,qr->pqrs', p, r.d0)
     correlation[a, i, a, i] += 2*tau.transpose(2, 0, 3, 1)
-    g = .5*(g+g.swapaxes(-4, -3))
-    g = .5*(g+g.swapaxes(-2, -1))
+    if complex_pairs:
+        # An imaginary field derivative reverses sign when both pairs
+        # are conjugated. Its square need not be symmetric in either pair.
+        g = .5*(g+g.swapaxes(-4, -3).swapaxes(-2, -1))
+    else:
+        g = .5*(g+g.swapaxes(-4, -3))
+        g = .5*(g+g.swapaxes(-2, -1))
     return .5*(g+g.swapaxes(-4, -2).swapaxes(-3, -1))
 
 
 class Curvature:
     """Keep quadratic orbital data and first-order amplitudes, never G'(R) for all R."""
 
-    def __init__(self, response):
+    def __init__(self, response, *, complex_pairs=False):
         r = self.r = response
         self.d = r.d0+r.relaxed
-        self.gamma = pair_density(r, .5*r.d0+r.relaxed, r.tau)
+        self.gamma = pair_density(r, .5*r.d0+r.relaxed, r.tau, complex_pairs=complex_pairs)
         w = self.w(r.h, r.g)
         self.w0 = .5*(w+w.T)
         self.frames = []
@@ -52,17 +62,14 @@ class Curvature:
         xp = r.xp
         s, u, wbare, w, tx = (xp.stack(rows) for rows in zip(*self.frames, strict=True))
 
-        def pair(a, b):
-            return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
-
         # The mixed derivative of the coefficient matrix is fixed up to
         # a rotation. Its symmetric part follows from C^T S C = I. The
         # orbital multipliers make the remaining rotation drop out.
         w0 = self.w0
-        su = pair(u @ w0, s)
-        mixed = pair(u, wbare) + pair(w-u.swapaxes(-1, -2) @ w0, u)
-        mixed -= su+su.T+pair(u @ w0, u)
-        mixed += 2*pair(r.weight(tx), tx*r.den)
+        su = pair_matrix(u @ w0, s)
+        mixed = pair_matrix(u, wbare) + pair_matrix(w-u.swapaxes(-1, -2) @ w0, u)
+        mixed -= su+su.T+pair_matrix(u @ w0, u)
+        mixed += 2*pair_matrix(r.weight(tx), tx*r.den)
         n = r.mol.natm
         h = mixed.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
         h += self._integrals()

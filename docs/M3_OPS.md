@@ -126,6 +126,8 @@ test exercises both sides of the switch, the two opposite directions
 and complex densities. This also affects
 [excited-state circular strengths](M3_ADC_ESA.md#long-wavelength-check).
 
+For conventional scalar ECP roots, [nonlocal current moments](M3_ECP_CURRENT.md)
+are available through second order with an explicit `ecp_path`.
 Both routes support real, all-electron, nonrelativistic RHF/RKS singlets
 and spin-conserving UHF/UKS roots. Use TDA or full X,Y TDHF/TDDFT
 in vacuum with spherical functions and

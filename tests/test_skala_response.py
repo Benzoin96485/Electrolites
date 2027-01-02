@@ -815,6 +815,9 @@ def test_excited_one_electron(monkeypatch, casida):
     shift = np.array([.12, -.05, .23])
     moved = solve(mol.set_geom_(mol.atom_coords()+shift, unit='Bohr', inplace=False))
     assert ref.follow_state(moved) == 1
+    z = ref.state_density()
+    np.testing.assert_array_equal(z['total'][1], 0.)
+    np.testing.assert_allclose(z['total'], moved.state_density()['total'], rtol=0, atol=5.e-8)
     left = ref.Gradients().kernel(with_dipole=True, return_info=True)
     right = moved.Gradients().kernel(with_dipole=True, return_info=True)
     for key in ('difference_dipole', 'gradient'):
@@ -850,3 +853,58 @@ def test_casida_similarity_metric(solution):
     assert left.follow_state(right, min_overlap=.85) == 1
     with pytest.raises(RuntimeError, match='ambiguous'):
         left.follow_state(right, min_overlap=.9)
+
+
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_density(solution, casida):
+    """One adjoint solution must work for spin-selective probes as well."""
+    from benchmarks.skala_density_check import _perturb, operators
+    mf, mol = solution, solution.mol
+    mf.conv_tol, mf.conv_tol_grad = 1.e-14, 1.e-10
+    mf.kernel(dm0=mf.make_rdm1())
+    assert mf.converged
+    s = mf.get_ovlp()
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    for singlet in ([None] if mol.spin else [True, False]):
+        td = _excited_roots(mf, singlet, casida=casida)
+        with pytest.raises(ValueError, match='one-based'):
+            td.state_density(False)
+        with pytest.raises(RuntimeError, match='nearly degenerate'):
+            td.state_density(min_gap=2.)
+        z = td.state_density(state=1, tol=1.e-10)
+        assert z['response_residual'] < 1.e-9 and z['trace_error'] < 1.e-12
+        assert z['energy_error'] < 1.e-9
+        for key in ('ground', 'total', 'unrelaxed_difference', 'difference',
+                    'transition', 'relaxation'):
+            d = z[key]
+            assert d.shape == (2, mol.nao, mol.nao)
+            np.testing.assert_allclose(d, d.swapaxes(1, 2), rtol=0, atol=2.e-13)
+            expected = mol.nelec if key in ('ground', 'total') else 0.
+            np.testing.assert_allclose(np.einsum('sij,ji->s', d, s), expected,
+                                       rtol=0, atol=2.e-13)
+        np.testing.assert_allclose(z['difference'], z['unrelaxed_difference']+z['relaxation'])
+        np.testing.assert_allclose(z['total'], z['ground']+z['difference'])
+        np.testing.assert_allclose(np.einsum('xij,sji->x', r, z['transition']),
+                                   td.transition_dipole()[0], rtol=0, atol=1.e-12)
+        if singlet is False:
+            assert np.linalg.norm(z['transition'][0]) > .1
+            np.testing.assert_array_equal(z['transition'].sum(axis=0), 0.)
+        mu = mol.atom_charges() @ mol.atom_coords()-np.einsum('xij,sji->x', r, z['total'])
+        np.testing.assert_allclose(mu, td.relaxed_dipole(tol=1.e-10), rtol=0, atol=2.e-9)
+        for key, v in operators(mol):
+            if key not in ('common', 'alpha', 'beta'):
+                continue
+
+            def sample(step):
+                trial = _perturb(mf, step*v)
+                other = _excited_roots(trial, singlet, casida=casida)
+                j = td.follow_state(other, min_overlap=.99)
+                w = other.e[j-1]
+                return np.array([w, trial.e_tot+w])
+
+            expected = [(z[k]*v).sum() for k in ('difference', 'total')]
+            coarse, fine = [_central(sample, 0., 1., h) for h in (4.e-4, 2.e-4)]
+            np.testing.assert_allclose((4*fine-coarse)/3, expected, atol=3.e-6, rtol=0)
+        td.e[0] += .01
+        with pytest.raises(RuntimeError, match='stale'):
+            td.state_density()

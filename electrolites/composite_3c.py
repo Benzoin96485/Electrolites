@@ -626,11 +626,16 @@ class _Composite:
         # self.Gradients, which would lead back here.
         driver = getattr(self.undo_3c(), name)()
         driver.base = self
-        # GPU4PySCF contracts its own ECP integrals directly on the device.
-        if (mixin is _CompositeGrad and len(self.mol._ecpbas)
-                and hasattr(driver, 'hcore_generator')):
-            from ._scalar_ecp import ScalarECPGrad
-            return lib.set_class(driver, (mixin, ScalarECPGrad, driver.__class__))
+        if len(self.mol._ecpbas):
+            from pyscf.hessian.rhf import HessianBase
+            from . import _scalar_ecp as ecp
+
+            if mixin is _CompositeGrad:
+                extra = (ecp.ScalarECPGrad if hasattr(driver, 'hcore_generator')
+                         else ecp.DeviceScalarECPGrad)
+            else:
+                extra = ecp.ScalarECPHess if isinstance(driver, HessianBase) else ecp.DeviceScalarECPHess
+            return lib.set_class(driver, (mixin, extra, driver.__class__))
         return lib.set_class(driver, (mixin, driver.__class__))
 
     def nuc_grad_method(self):
@@ -647,6 +652,16 @@ class _Composite:
 
 class _CompositeGrad:
     __name_mixin__ = 'Composite3c'
+
+    def get_veff(self, *args, **kwargs):
+        if (len(self.mol._ecpbas) and getattr(self, 'grid_response', False)
+                and hasattr(self, 'grids') and hasattr(self, 'hcore_generator')):
+            from ._ecp_grid import response_grid
+            # Resolve the grid at evaluation time, including after a scan.
+            driver = lib.view(self, type(self))
+            driver.grids = response_grid(self.grids if self.grids is not None else self.base.grids)
+            return super(_CompositeGrad, driver).get_veff(*args, **kwargs)
+        return super().get_veff(*args, **kwargs)
 
     def get_dispersion(self, *args, **kwargs):
         return correction_gradient(self.mol, self.base.method_3c)

@@ -194,7 +194,7 @@ register('stability', 'stability',
          doc='[S2] RHF/RKS, UHF/UKS internal + external, ROHF/ROKS internal')
 register('smartscf', 'smartscf',
          doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
-             'with frozen orbitals, subspace constraints and stability checks')
+             'with Lean startup, frozen orbitals, subspace constraints and stability checks')
 register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_magnetism', 'soc_magnetism',
@@ -587,14 +587,16 @@ register('ormas', 'ormas',
          doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci_response', 'fic_mrci_response',
+         doc='[H07] Integral derivatives of stationary FIC functionals with optional CI relaxation')
 register('fic_mrci', 'fic_mrci',
-         doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC for small active spaces')
+         doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC with optional shared RI')
 register('sci_nevpt2', 'sci_nevpt2',
          doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
-             'expectations, static response and analytic gradients on '
+             'expectations, optional common RI, static response and analytic gradients on '
              'canonical RHF and isolated CASSCF states')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
@@ -837,7 +839,15 @@ register('mp2_hessian', 'mp2_hessian',
 register('mp2_raman', 'mp2_raman',
          doc='[D04, I12, I13] Compute static Raman spectra and the electric first hyperpolarizability at MP2.')
 register('mp2_vcd', 'mp2_vcd',
-         doc='[D04, I13] Compute analytic conventional MP2 IR and VCD spectra.')
+         doc='[D04, I13] Compute MP2 IR and VCD spectra with optional density fitting.')
+register('mp2_magnetizability', 'mp2_magnetizability',
+         doc='[D04, I04] Closed-shell MP2 orbital magnetizability')
+register('mp2_ssc', 'mp2_ssc',
+         doc='[D04, I07] MP2 nuclear spin coupling with spin-dipolar, contact and orbital terms')
+register('mp2_shielding', 'mp2_shielding',
+         doc='[D04, I05] Closed-shell MP2 chemical shielding and NICS in London and common gauges')
+register('mp2_rotation', 'mp2_rotation',
+         doc='[D04, I06] MP2 spin-rotation and rotational g with London or common-origin orbitals')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
@@ -1063,7 +1073,7 @@ register('dh_td', 'dh_td',
 
 register('stda', 'stda',
          doc='[G04, M6] Simplified TDA and TD-DFT absorption and ECD with '
-             'vacuum or solvent-polarized all-electron orbitals on CPU and GPU')
+             'vacuum or solvent-polarized orbitals, including scalar ECPs on CPU and GPU')
 register('stda_grad', 'stda_grad',
          doc='[G04, M6] Analytic sTDA and sTD-DFT gradients with response '
              'of the selected pairs, perturbative energy shifts and static solvent')

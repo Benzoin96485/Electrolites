@@ -191,6 +191,20 @@ class CASPT2K(C.CASPT2):
         return CASCIProperties(self, gap_tol=gap_tol, metric_tol=metric_tol,
                                max_memory=max_memory)
 
+    def integral_derivatives(self, reference='casci', *, gap_tol=1.e-7, metric_tol=1.e-10,
+                             max_memory=2000.):
+        """One- and two-electron energy derivatives with reference response.
+
+        'casci' keeps the input MOs fixed. 'rhf' follows RHF orbital spaces
+        and 'casscf' follows a stationary single-state CASSCF. The latter
+        two also provide nuclear gradients. Use exact integrals or the
+        same Coulomb fit throughout the reference and perturbation.
+        See M5_CASPT2K_ORBITALS.md and M5_CASPT2K_RI.md.
+        """
+        from electrolites.caspt2k_orbitals import IntegralDerivatives
+        return IntegralDerivatives(self, reference, gap_tol=gap_tol, metric_tol=metric_tol,
+                                   max_memory=max_memory)
+
     def kernel(self, mo_coeff=None, ci=None):
         """The correlation energy; also sets e_corr, e_tot and e_class."""
         self.converged = False

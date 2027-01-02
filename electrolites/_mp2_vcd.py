@@ -26,14 +26,14 @@ def _pair_sym(g, sign=1):
     return g + g.transpose(2, 3, 0, 1)
 
 
-def _rotate(g, z):
-    """Four-index covariant derivative for real orbital coefficients."""
+def _rotate(g, z, sign=1):
+    """Pair derivative with a relative minus sign for an imaginary rotation."""
     if g.ndim == 5:
         out = array_module(g).empty_like(g)
         for j, channel in enumerate(g):
-            out[j] = _rotate(channel, z)
+            out[j] = _rotate(channel, z, sign)
         return out
-    return _pair_sym((z.T @ g.reshape(len(z), -1)).reshape(g.shape))
+    return _pair_sym((z.T @ g.reshape(len(z), -1)).reshape(g.shape), sign)
 
 
 def _jk_eri(g):
@@ -194,10 +194,11 @@ class _Response:
         b = w-u if odd else w+u
         return b+_transpose_pair(b)
 
-    def _solve(self, rhs, odd):
-        """Factor the real or imaginary restricted orbital Hessian once."""
+    def _solve(self, rhs, odd, *, triplet=False):
+        """Factor each restricted orbital Hessian once."""
         xp, g, a, o = self.xp, self.g, self.a, self.o
-        if odd not in self._solvers:
+        key = odd, triplet
+        if key not in self._solvers:
             if xp is np:
                 from scipy import linalg
             else:
@@ -207,12 +208,14 @@ class _Response:
             m = -gk[a, a, o, o].transpose(0, 2, 1, 3)
             if odd:
                 m += b.transpose(0, 3, 2, 1)
+            elif triplet:
+                m -= b.transpose(0, 3, 2, 1)
             else:
                 m += 4*gj[a, o, a, o]-b.transpose(0, 3, 2, 1)
             m = xp.ascontiguousarray(m.reshape(self.gap.size, -1))
             m.ravel()[::len(m)+1] += self.gap.ravel()
-            self._solvers[odd] = m, linalg.lu_factor(m), linalg.lu_solve
-        h, lu, solve = self._solvers[odd]
+            self._solvers[key] = m, linalg.lu_factor(m), linalg.lu_solve
+        h, lu, solve = self._solvers[key]
         x = solve(lu, -rhs.ravel())
         err = float(abs(h @ x + rhs.ravel()).max())
         if not np.isfinite(err) or err > 1.e-8:
@@ -236,14 +239,20 @@ class _Response:
         d[o, a] = d[a, o].T
         return d
 
-    def orbitals(self, explicit, odd=False):
+    def orbitals(self, explicit, odd=False, *, triplet=False):
         """Return the orthonormal rotation, density change and relaxed Fock derivative."""
         a, o, i, k = self.a, self.o, self.i, self.k
         z = self.xp.zeros_like(self.h)
-        z[a, o] = self._solve(explicit[a, o], odd)
+        z[a, o] = self._solve(explicit[a, o], odd, triplet=triplet)
         z[o, a] = (1 if odd else -1)*z[a, o].T
         d = z @ self.d0-self.d0 @ z
-        f = explicit + _jk(self.g, d, self.xp)
+        if triplet:
+            # d is the alpha minus beta response. Each spin sees only
+            # exchange from its own density, with no induced Coulomb term.
+            _, keri = _jk_eri(self.g)
+            f = explicit - .5*self.xp.einsum('prsq,rs->pq', keri, d)
+        else:
+            f = explicit + _jk(self.g, d, self.xp)
         if self.frozen:
             z[i, k] = -f[i, k]/(self.e[i, None]-self.e[k])
             z[k, i] = (1 if odd else -1)*z[i, k].T
@@ -315,6 +324,21 @@ class _Response:
         grad = .5*_dot(self.d0, dh+df) + 2*_dot(self.tau, pair)+_dot(self.p, df)
         return z-b, z, dg, df, tx, grad
 
+    def london_integrals(self):
+        """Explicit odd MO integral derivatives divided by i."""
+        mol, xp, c = self.mol, self.xp, self.c
+        h = -.5*mol.intor('int1e_giao_irjxp', 3)
+        h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
+
+        def conventional():
+            for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
+                term = _transform(-xp.asarray(eri), [c]*4)
+                yield term+term.transpose(2, 3, 0, 1)
+
+        ig = conventional() if self.interactions is None else self.interactions.london()
+        for op, dg in zip(h, ig, strict=True):
+            yield c.T @ xp.asarray(op) @ c, dg
+
     def _london(self, r, centers):
         """Magnetic response in an orthonormal frame transported with the AOs.
 
@@ -324,22 +348,12 @@ class _Response:
         """
         from ._vcd import _london
 
-        mol, c, xp = self.mol, self.c, self.xp
+        c, xp = self.c, self.xp
         connection = c.T @ _london(r, centers, xp) @ c
-        h = -.5*mol.intor('int1e_giao_irjxp', 3)
-        h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
-        # The AO integrals are independent of the gauge origin. The
-        # common phase cancels between bra and ket at each electron.
-        ig = mol.intor('int2e_ig1', comp=3, aosym='s1')
         fields = []
-        for lket, op, eri in zip(connection, h, ig):
-            dh = c.T @ xp.asarray(op) @ c + lket.T @ self.h - self.h @ lket
-            term = _transform(-xp.asarray(eri), [c]*4)
-            dg = term + term.transpose(2, 3, 0, 1)
-            del term
-            first = (lket.T @ self.g.reshape(len(c), -1)).reshape(self.g.shape)
-            dg += _pair_sym(first, sign=-1)
-            del first
+        for lket, (op, dg) in zip(connection, self.london_integrals(), strict=True):
+            dh = op + lket.T @ self.h - self.h @ lket
+            dg += _rotate(self.g, lket, sign=-1)
             z, d, f = self.orbitals(dh+_fock(dg, self.o, xp), odd=True)
             t1 = self.amplitudes(self._pair(dg)+self._d_pair(self.g, z, True), f)
             fields.append((z, d, t1))

@@ -127,6 +127,8 @@ same choice.
 
 ## Spin-spin couplings
 
+See also the [closed-shell MP2 response](M3_MP2_SSC.md) in the same units and index order.
+
 With the reduced coupling
 $K_{AB} = \partial^2E/\partial\mathbf m_A\partial\mathbf m_B$ and
 $J = g_Ag_B\mu_N^2K/h$, the operators in atomic units are

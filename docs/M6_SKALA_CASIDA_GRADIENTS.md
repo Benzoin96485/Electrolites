@@ -7,6 +7,10 @@ derivatives include orbital relaxation and the de-excitation amplitudes.
 They test the response equations of the given functional. They provide
 no assessment of its accuracy against measured spectra.
 
+[Relaxed AO densities](M6_SKALA_STATE_DENSITY.md) give the response to
+general one-electron operators and separate orbital relaxation from
+the change of populations.
+
 ## API
 
 ```python

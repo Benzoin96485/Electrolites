@@ -123,6 +123,11 @@ def test_checkpoint_excitation_gradients(name, channel, spin, device, casida):
         result = driver.kernel(state=index+1, with_dipole=True, return_info=True)
         assert result['energy_error'] < 1.e-7 and result['translation_error'] < 1.e-6
         np.testing.assert_allclose(_deltas(result), _deltas(ref), atol=3.e-6, rtol=0)
+        z = driver.state_density(index+1)
+        r = mol.intor_symmetric('int1e_r', comp=3)
+        assert z['trace_error'] < 1.e-11
+        mu = -np.einsum('xij,sji->x', r, z['difference'])
+        np.testing.assert_allclose(mu, result['difference_dipole'], atol=3.e-6, rtol=0)
 
 
 @pytest.mark.parametrize('device', ['cpu', 'cuda'])
@@ -260,3 +265,47 @@ def test_nh2_rotation_slopes():
     assert (delta[1] > delta[2]).all() and (delta[2] < 8.e-5).all()
     assert (delta[3] > delta[2]).all()  # amplification of energy noise
     assert np.abs(moving).max() < 1.1e-4
+
+
+@pytest.mark.parametrize('device', ['cpu', 'cuda'])
+def test_density_operators(device):
+    """Independent Microsoft SCF and dense eigensolutions in common and spin fields."""
+    def read(key):
+        f = Path(__file__).parents[1]/'benchmarks/data'/f'skala_density_{key}.json'
+        return json.loads(f.read_text())['cases']
+
+    cpu, analytic, reference = read('cpu'), read(device), read('ref')
+    assert set(analytic) == set(reference) == {'water', 'amidogen'}
+    offsets = []
+    for name, ref in reference.items():
+        calc = analytic[name]
+        assert calc['ngrid'] == ref['ngrid'] and calc['atom'] == ref['atom']
+        assert abs(calc['ground']-ref['ground']) < 1.e-7
+        assert set(ref['data']) == ({'common', 'local', 'alpha', 'beta'}
+                                    if ref['spin'] else {'common', 'local'})
+        channels = ['unrestricted'] if ref['spin'] else ['singlet', 'triplet']
+        assert set(calc['data']) == {s+'_'+m for s in channels for m in ('tda', 'casida')}
+        for channel, roots in calc['data'].items():
+            assert len(roots) == 2
+            for i, row in enumerate(roots):
+                assert row['state'] == i+1 and row['root_gap'] > .001
+                assert row['trace_error'] < 1.e-12 and row['residual'] < 3.e-7
+                assert row['energy_error'] < 3.e-8 and row['response_residual'] < 1.e-7
+                assert row['dipole_error'] < 2.e-7 and row['transition_error'] < 1.e-12
+                for probe, samples in ref['data'].items():
+                    np.testing.assert_array_equal([p['step'] for p in samples],
+                                                  [-.002, .002, -.001, .001, -.0005, .0005])
+                    np.testing.assert_allclose(row[probe], cpu[name]['data'][channel][i][probe],
+                                               atol=4.e-7, rtol=0)
+                    ground, total, diff, unrelaxed = row[probe]
+                    assert abs(ground+diff-total) < 1.e-13
+                    offsets.append(abs(diff-unrelaxed))
+                    energy = np.array([[p['energy'], p['energy']+p[channel][i], p[channel][i]]
+                                       for p in samples])
+                    slopes = (energy[1::2]-energy[::2])/np.array([.004, .002, .001])[:, None]
+                    error = slopes-[ground, total, diff]
+                    assert abs(error).max() < 1.5e-4
+                    coarse, fine = (4*error[1:]-error[:-1])/3
+                    assert abs(coarse).max() < 7.e-5
+                    assert abs(fine).max() < 1.2e-4
+    assert len(offsets) == 32 and max(offsets) > .25

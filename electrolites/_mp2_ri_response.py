@@ -31,7 +31,7 @@ def _mo(raw, c):
 class _Fit:
     """Symmetric Coulomb product and its derivative at fixed MO coefficients."""
 
-    def __init__(self, mol, aux, c, moving, out):
+    def __init__(self, mol, aux, c, moving, out, *, magnetic=False):
         self.xp = xp = array_module(c)
         self.c = c
         m = xp.asarray(aux.intor('int2c2e', hermi=1))
@@ -43,9 +43,10 @@ class _Fit:
         y = _solve(lower, b.reshape(len(m), -1), xp)
         self.shape = out.shape
         out[:] = (y.T @ y).reshape(self.shape)
-        if moving:
+        if moving or magnetic:
             self.lower = lower
             self.x = _solve(lower, y, xp, trans=True)
+        if moving:
             self.ao = xp.asarray(_atoms(mol))
             self.aux = xp.asarray(_atoms(aux))
             self.db = -xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3))
@@ -137,7 +138,7 @@ class _Fit:
 class Interactions:
     """Build the channels and estimate dense memory before evaluating integrals."""
 
-    def __init__(self, mf, auxbasis, moving):
+    def __init__(self, mf, auxbasis, moving, *, magnetic=False):
         if not isinstance(auxbasis, (str, dict, list, tuple)) or not auxbasis:
             raise ValueError('use a nonempty MP2 auxiliary basis or "auto"')
         self.mol = mol = mf.mol
@@ -154,6 +155,7 @@ class Interactions:
             self.jk = df.addons.make_auxmol(mol, scf_fit.auxbasis)
         self.exact = self.jk is None or getattr(mf, 'only_dfj', False)
         self.moving = moving
+        self.magnetic = magnetic
         self.channels = 2+int(self.jk is not None and self.exact)
 
     def words(self, work_arrays, hessian=False):
@@ -162,6 +164,8 @@ class Interactions:
         for aux in (self.mp2, self.jk):
             if aux is not None:
                 total += (17 if hessian else 6)*(aux.nao**2+aux.nao*n**2)
+                if self.magnetic:
+                    total += (4 if self.moving else 16)*aux.nao*n**2
         return total
 
     def build(self, c):
@@ -176,10 +180,36 @@ class Interactions:
                 self.ip = -xp.asarray(self.mol.intor('int2e_ip1', comp=3, aosym='s1'))
         for index, aux in ((0, self.jk), (-1, self.mp2)):
             if aux is not None:
-                fit = _Fit(self.mol, aux, c, self.moving, g[index])
-                if self.moving:
+                fit = _Fit(self.mol, aux, c, self.moving, g[index], magnetic=self.magnetic)
+                if self.moving or self.magnetic:
                     self.fits[index] = fit
         return g
+
+    def london(self):
+        """Explicit imaginary ERI derivatives divided by i, one field at a time.
+
+        The London phase follows only the orbital pair. The real charge
+        fitting functions and their Coulomb metric have no field response.
+        """
+        xp, c = self.xp, self.c
+        if self.exact:
+            exact = self.mol.intor('int2e_ig1', comp=3, aosym='s1')
+        phase = {}
+        for index, aux in ((0, self.jk), (-1, self.mp2)):
+            if aux is not None:
+                phase[index] = df.incore.aux_e2(self.mol, aux, intor='int3c2e_ig1', comp=3)
+        for axis in range(3):
+            dg = xp.empty((self.channels,)+(self.mol.nao,)*4)
+            if self.exact:
+                term = _transform(-xp.asarray(exact[axis]), [c]*4)
+                dg[-2] = term+term.transpose(2, 3, 0, 1)
+                del term
+            for index, fit in self.fits.items():
+                db = _mo(-xp.asarray(phase[index][axis]), c).reshape(fit.x.shape)
+                half = fit.x.T @ db
+                dg[index] = (half+half.T).reshape(fit.shape)
+                del db, half
+            yield dg
 
     def curvature(self, density):
         """Fitted channels only. Exact exchange uses four-center integrals."""

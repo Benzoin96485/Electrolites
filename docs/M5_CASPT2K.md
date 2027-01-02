@@ -269,9 +269,11 @@ python -m benchmarks.caspt2k_reference --extract "$work"
   (organic excitation energies, Cr2).
 - [One-electron densities and dipoles](M5_CASPT2K_RESPONSE.md) are
   available at fixed reference or with [CASCI relaxation](M5_CASPT2K_CASCI.md).
-  The regularized energy derivative can
-  differ in trace from the normalized expectation. No nuclear gradient
-  or IPEA shift.
+  The regularized energy derivative can differ in trace from the normalized
+  expectation. [Integral derivatives and nuclear gradients](M5_CASPT2K_ORBITALS.md)
+  include RHF or single-state CASSCF orbital response on small systems
+  with exact integrals or a [common Coulomb density fit](M5_CASPT2K_RI.md).
+  The IPEA shift remains unsupported.
 
 ## Sources
 

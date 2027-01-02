@@ -1,6 +1,7 @@
 # London orbitals for correlated vibrational circular dichroism
 
-[Conventional MP2 VCD](M3_MP2_VCD.md) accepts `gauge='london'` on the
+[Conventional MP2 VCD](M3_MP2_VCD.md) and [RI-MP2 VCD](M3_MP2_RI_VCD.md)
+accept `gauge='london'` on the
 CPU and GPU. Use the `expectation` spectrum to pair the magnetic response
 of the normalized first-order wavefunction with the electric response
 of that same state. Both the electric and magnetic responses are analytic.

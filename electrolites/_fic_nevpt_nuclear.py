@@ -7,7 +7,7 @@ from electrolites._population import host
 from electrolites.fic_nevpt_relax import _check_close, _sym
 
 
-def _reference(mol, reference, mc):
+def _reference(mol, reference, mc, *, fit=None):
     """Check the field-free Hamiltonian even if the response is cached."""
     if reference == 'casci':
         raise ValueError("choose 'rhf' or 'casscf' orbital response for nuclear gradients")
@@ -15,8 +15,10 @@ def _reference(mol, reference, mc):
         raise ValueError('a converged reference is required for nuclear gradients')
     if (mol.has_ecp() or mol._pseudo or mol.omega
             or np.any(mol._atm[:, gto.mole.NUC_MOD_OF] != gto.mole.NUC_POINT)
+            or any(getattr(obj, 'with_df', None) is not None and obj.with_df is not fit
+                   for obj in (mc, mc._scf))
             or any(getattr(obj, key, None) is not None for obj in (mc, mc._scf)
-                   for key in ('with_df', 'with_x2c', 'with_solvent', 'mm_mol'))):
+                   for key in ('with_x2c', 'with_solvent', 'mm_mol'))):
         raise NotImplementedError('use a vacuum all-electron point-nucleus Coulomb Hamiltonian')
     # The result owns a copy of the molecule. Exclude changes to centres,
     # basis data or the interaction since the energy calculation.
@@ -39,13 +41,13 @@ def _transform(xp, c, pair):
     return pair
 
 
-def _contract(xp, mol, density, pair, weighted):
-    """Atom-blocked contraction of the four independent AO terms."""
+def _contract(xp, mol, density, pair, weighted, *, fitted_two=None):
+    """Atom-blocked AO terms, optionally with a precontracted RI derivative."""
     hcore = rhf_grad.Gradients(scf.RHF(mol)).hcore_generator(mol)
     ds = xp.asarray(rhf_grad.get_ovlp(mol))
     shape = (len(density), mol.natm, 3)
     one = xp.empty(shape)
-    two = xp.zeros(shape)
+    two = xp.zeros(shape) if fitted_two is None else xp.asarray(fitted_two)
     pulay = xp.empty(shape)
     for a, (sh0, sh1, p0, p1) in enumerate(mol.aoslice_by_atom()):
         dh = xp.asarray(hcore(a))
@@ -54,7 +56,7 @@ def _contract(xp, mol, density, pair, weighted):
         # makes an equal contribution for real symmetric W.
         block = slice(p0, p1)
         pulay[:, a] = -2 * xp.einsum('kij,xij->kx', weighted[:, block], ds[:, block])
-        if sh0 == sh1:
+        if fitted_two is not None or sh0 == sh1:
             continue
         # ip1 is the electronic gradient on the first AO. Each of the four
         # slots gives the same contraction with the eightfold ERI derivative
@@ -70,7 +72,7 @@ def _contract(xp, mol, density, pair, weighted):
 
 def nuclear_gradient(properties, *, by_order, components):
     r = properties._result
-    _reference(r._mol, *properties._options[-2:])
+    properties._nuclear_reference()
     response = properties._response(pairs=True)
     # After all orbital constraints have been eliminated, rotations of the
     # complete orthonormal frame cannot change any energy increment.
@@ -84,8 +86,14 @@ def nuclear_gradient(properties, *, by_order, components):
     c = xp.asarray(r.mo_coeff)
     dm = c @ xp.asarray(density) @ c.T
     weighted = c @ xp.asarray(_sym(a)) @ c.T
-    pair = _transform(xp, c, xp.asarray(gamma))
-    parts = _contract(xp, r._mol, dm, pair, weighted)
+    pair = fitted = None
+    if response.fitting is None:
+        pair = _transform(xp, c, xp.asarray(gamma))
+    else:
+        fitted = sum(properties._fitting_terms().values())
+        if not by_order:
+            fitted = fitted.sum(0, keepdims=True)
+    parts = _contract(xp, r._mol, dm, pair, weighted, fitted_two=fitted)
     if not by_order:
         parts = {key: value[0] for key, value in parts.items()}
     total = sum(parts.values())

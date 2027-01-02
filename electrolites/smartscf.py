@@ -17,10 +17,14 @@ from numbers import Integral, Real
 import numpy as np
 
 from . import trah
+from ._smartscf_kdiis import KDIIS
+from ._smartscf_lean import Ordinary
+from ._smartscf_multi import multistart
+from ._smartscf_start import Opening
 from ._population import array_module, host, real_array
 from .scf_recovery import strict_builds
 
-__all__ = ['kernel']
+__all__ = ['kernel', 'multistart']
 
 
 class _Secants:
@@ -55,6 +59,9 @@ class _Pulay:
 
     def __init__(self, limit):
         self.data = deque(maxlen=limit)
+
+    def clear(self):
+        self.data.clear()
 
     def move(self, step):
         # The free orbital labels stay fixed during the local solve. Use
@@ -195,8 +202,9 @@ def _stability(point, limit):
 class _Run:
     """Single-call state. Rejected points are never used as optimizer history."""
 
-    def __init__(self, model, callback):
+    def __init__(self, model, callback, offset=0):
         self.model, self.callback = model, callback
+        self.offset = offset
         self.history, self.events = [], []
         self.macro = self.builds = self.products = 0
         self.point = self.evaluate(model.start)
@@ -211,19 +219,22 @@ class _Run:
         return trah._Point(self.model, coeff)
 
     def event(self, reason, **details):
-        self.events.append(dict(macro=self.macro, reason=reason, **details))
+        self.events.append(dict(macro=self.macro+self.offset, reason=reason, **details))
 
     def search(self, step, kind, radius, retries, **details):
         """Try the proposal and shorter steps from *the same* orbitals."""
         xp, point = self.model.xp, self.point
         dot = float(point.g @ step)
         norm = float(xp.linalg.norm(step))
-        if not (np.isfinite(norm) and norm > 0 and dot < 0):
+        rescue = kind == 'camp_king'
+        if not (np.isfinite(norm) and norm > 0 and np.isfinite(dot) and (rescue or dot < 0)):
             self.event('non_descent', kind=kind)
             return None
         local = kind in ('bfgs', 'bdiis', 'ah', 'nr')
-        scale = min(1., radius/norm)
-        if not local:
+        # An AO proposal already obeys the first-order coefficient
+        # bound. Test its physical full-diagonalization endpoint first.
+        scale = 1. if radius is None else min(1., radius/norm)
+        if radius is not None and not local:
             scale = min(scale, .1/float(abs(step).max()))
         for retry in range(retries+1):
             dx = scale*step
@@ -232,11 +243,13 @@ class _Run:
             # At the precision floor the sign of the energy change is
             # unreliable. Gradient reduction is mandatory there and on
             # every local step, including extrapolated BFGS proposals.
-            quiet = abs(change) <= self.floor and -2*scale*dot <= 10*self.floor
-            descent = quiet or change <= 2.e-4*scale*dot
+            quiet = abs(change) <= self.floor and abs(2*scale*dot) <= 10*self.floor
+            # A Camp–King endpoint can improve even with an uphill
+            # initial tangent, but must never be accepted uphill.
+            descent = change < 0 if rescue else quiet or change <= 2.e-4*scale*dot
             accepted = bool(np.isfinite(change) and np.isfinite(trial.norm) and descent
                             and (trial.norm < point.norm or not (quiet or local)))
-            row = dict(macro=self.macro, kind=kind, trial=trial.energy, gradient=trial.norm,
+            row = dict(macro=self.macro+self.offset, kind=kind, trial=trial.energy, gradient=trial.norm,
                        energy=trial.energy if accepted else point.energy, step=scale*norm,
                        scale=scale, accepted=accepted, retry=retry, **details)
             self.history.append(row)
@@ -267,10 +280,19 @@ class _Run:
                     backend='cpu' if self.model.xp is np else 'gpu', fallback=None, saddles=0)
 
 
+def _stationary(run, check, max_micro):
+    if not check:
+        return run.finish('converged')
+    stable, w, res, n = _stability(run.point, max_micro)
+    run.products += n
+    status = 'converged' if stable else 'unstable' if stable is False else 'stability_unresolved'
+    return run.finish(status, stable, w, res)
+
+
 def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_start, so_start,
-           radius, active, memory, bdiis, max_searches, max_so_steps, check):
+           radius, active, memory, bdiis, max_searches, max_so_steps, check, ao=None):
     history = _Secants(memory)
-    first, extrapolate = _Pulay(memory), _Pulay(memory)
+    first, extrapolate = ao or _Pulay(memory), _Pulay(memory)
     use_bfgs = method in ('bfgs', 'auto')
     use_so = method in ('ah', 'nr', 'auto')
     so_method = 'nr' if method == 'nr' else 'ah'
@@ -281,12 +303,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
     while True:
         p = run.point
         if p.norm <= grad_tol:
-            if not check:
-                return run.finish('converged')
-            stable, w, res, n = _stability(p, max_micro)
-            run.products += n
-            status = 'converged' if stable else 'unstable' if stable is False else 'stability_unresolved'
-            return run.finish(status, stable, w, res)
+            return _stationary(run, check, max_micro)
         if run.macro >= max_macro:
             return run.finish('macro_limit')
         norms.append(p.norm)
@@ -296,7 +313,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
         # AUTO retains the BFGS stage. Its AH escape is conditional on
         # a plateau, unsuccessful BFGS, or a long quasi-Newton tail.
         auto = method == 'auto'
-        if (use_so and (local or so_live or peak <= so_start)
+        if (use_so and (ao is None or run.macro) and (local or so_live or peak <= so_start)
                 and (not auto or so_live or plateau or not use_bfgs or steps >= 5)):
             if not so_live:
                 run.event('launch', kind=so_method, threshold=so_start, peak=peak)
@@ -318,7 +335,7 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
                     return run.finish('local_rejected')
                 # After a rollback take at least one first-order step.
                 # Discard all local secants before accepting a fresh pair.
-                first.data.clear()
+                first.clear()
                 use_bfgs = bfgs_live = False
             else:
                 use_bfgs = bfgs_live = False
@@ -347,11 +364,20 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
                 extrapolate.move(step)
                 # Keep a first-order safety net for two accepted BFGS
                 # steps. Only its endpoint coordinates need recentering.
-                if steps <= 2:
+                if steps > 2:
+                    first.clear()
+                elif ao is None:
                     first.move(step)
-                else:
-                    first.data.clear()
-        if step is None:
+        if step is None and ao is not None:
+            step = ao.step(run)
+            if step is None:
+                step = ao.rescue(run, 'no_descent')
+                if step is None:
+                    return run.finish('no_descent')
+                history.pairs.clear()
+                norms.clear()
+                continue
+        elif step is None:
             raw = -p.g / run.model.xp.maximum(p.diagonal(), .05)
             proposal = first.propose(p.g, raw)
             if proposal is not None:
@@ -371,22 +397,44 @@ def _solve(run, method, local, max_macro, max_micro, grad_tol, collect, bfgs_sta
             else:
                 history.pairs.clear()
         if not local and not so_live and plateau and len(norms) >= 14:
-            return run.finish('stagnation')
+            if ao is None:
+                return run.finish('stagnation')
+            if run.macro >= max_macro or run.point.norm <= grad_tol:
+                continue
+            if not ao.restart(run) and ao.rescue(run, 'stagnation') is None:
+                return run.finish('stagnation')
+            use_bfgs = bfgs_live = False
+            history.pairs.clear()
+            norms.clear()
 
 
 def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='diis',
            frozen=None, window=None, conv_tol=None, conv_tol_grad=None, max_macro=100, max_micro=32,
            collect=3.33e-3, bfgs_start=1.e-4, so_start=None, radius=.005, active=8,
            memory=15, bdiis=True, max_searches=3, max_so_steps=3, check=True,
-           fallback=True, callback=None):
+           fallback=True, callback=None, max_first_order=.1, camp_king=True,
+           mo_collect=3.33e-2, mo_start=.01, mo_memory=6, mo_min=3, mo_start_iter=3,
+           handover_threshold=None):
     """Optimize a real, integer-occupation determinant in the free rotations.
 
-    `method` chooses `'bfgs'`, `'ah'`, `'nr'` or `'auto'`. The last tries
+    `method` chooses `'diis'`, `'bfgs'`, `'ah'`, `'nr'` or `'auto'`. The last tries
     AH after a slow or failed BFGS tail. `start='local'` applies just the
     requested finalizer to explicit orbitals and returns control on failure.
     `start='diis'` uses a safeguarded projected orbital opening and can
-    continue with TRAH on stagnation or a confirmed saddle. `fallback=False`
-    disables that continuation. Internal stability is checked by default.
+    continue with TRAH on stagnation or a confirmed saddle. `start='ao'`
+    opens with shifted full diagonalization and AO commutator DIIS, using
+    `max_first_order` to bound the predictor and `camp_king` to allow one
+    unshifted rescue. `start='mixed'` collects MO rotation updates and
+    switches to KDIIS once either the AO error or the orbital gradient
+    meets `mo_start`. `start='mo'` starts KDIIS after one physical step,
+    bypassing the mixed startup thresholds. These three openings support
+    RHF, RKS, UHF and UKS. With `method='diis'` there is no local finalizer.
+    `start='lean'` hands ordinary SCF to the mixed route (use `method='bfgs'`
+    for LeanSCFStart). `start='lean2ah'` with `method='ah'` hands it directly
+    to AH. The default handover thresholds are 3.33e-2 and 1.e-4. These
+    two routes use unconstrained RHF, RKS, UHF or UKS with optional dm0.
+    `fallback=False` disables both the return to ordinary SCF after a
+    failed handover and TRAH. Internal stability is checked by default.
 
     `active` caps the number of frontier orbital pairs in the initial
     Hessian block. Zero gives diagonal preconditioning. `frozen` and
@@ -394,31 +442,53 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     Callbacks receive one copy of each trial record, including rejections.
     """
     trah._check(mf)
-    if not isinstance(method, str) or method.lower() not in ('bfgs', 'ah', 'nr', 'auto'):
-        raise ValueError("method must be 'bfgs', 'ah', 'nr' or 'auto'")
+    if not isinstance(method, str) or method.lower() not in ('diis', 'bfgs', 'ah', 'nr', 'auto'):
+        raise ValueError("method must be 'diis', 'bfgs', 'ah', 'nr' or 'auto'")
     method = method.lower()
-    local = start == 'local'
-    if start not in ('diis', 'local') or (local and method == 'auto'):
-        raise ValueError("use start='diis', or 'local' with an explicit method")
+    lean = start in ('lean', 'lean2ah')
+    local = start in ('local', 'lean2ah')
+    staged = start in ('ao', 'mixed', 'mo', 'lean')
+    if not staged and not local and start != 'diis':
+        raise ValueError("start must be 'diis', 'ao', 'mixed', 'mo', 'lean', 'lean2ah' or 'local'")
+    if start == 'local' and method in ('auto', 'diis'):
+        raise ValueError("start='local' requires an explicit finalizer")
+    if start == 'lean2ah' and method != 'ah':
+        raise ValueError("start='lean2ah' requires method='ah'")
+    if lean:
+        if mo_coeff is not None or frozen is not None or window is not None:
+            raise ValueError('ordinary SCF openings require unconstrained orbitals and an optional dm0')
+        if handover_threshold is None:
+            handover_threshold = 1.e-4 if local else 3.33e-2
+        if (isinstance(handover_threshold, bool) or not isinstance(handover_threshold, Real)
+                or not np.isfinite(handover_threshold) or handover_threshold <= 0):
+            raise ValueError('handover_threshold must be finite and positive')
+    elif handover_threshold is not None:
+        raise ValueError('handover_threshold requires an ordinary SCF opening')
+    if (staged or lean) and mf.istype('ROHF'):
+        raise NotImplementedError(f"start='{start}' requires RHF, RKS, UHF or UKS")
     if (mo_coeff is None) != (mo_occ is None) or (dm0 is not None and mo_coeff is not None):
         raise ValueError('supply mo_coeff and mo_occ together, or dm0')
-    if local and mo_coeff is None:
+    if start == 'local' and mo_coeff is None:
         raise ValueError('a pure local finalizer needs explicit mo_coeff and mo_occ')
     if callback is not None and not callable(callback):
         raise ValueError('callback must be callable')
-    if any(not isinstance(v, (bool, np.bool_)) for v in (check, bdiis, fallback)):
-        raise ValueError('check, bdiis and fallback must be boolean')
+    if any(not isinstance(v, (bool, np.bool_)) for v in (check, bdiis, fallback, camp_king)):
+        raise ValueError('check, bdiis, fallback and camp_king must be boolean')
     for key, x in dict(max_macro=max_macro, max_micro=max_micro, active=active, memory=memory,
-                       max_searches=max_searches, max_so_steps=max_so_steps).items():
+                       max_searches=max_searches, max_so_steps=max_so_steps, mo_memory=mo_memory,
+                       mo_min=mo_min, mo_start_iter=mo_start_iter).items():
         lower = 0 if key in ('active', 'max_searches') else 2 if key == 'memory' else 1
         if isinstance(x, bool) or not isinstance(x, Integral) or x < lower:
             raise ValueError(f'{key} must be an integer >= {lower}')
+    if start in ('mixed', 'lean') and mo_min > mo_memory:
+        raise ValueError('mo_min cannot exceed mo_memory for the mixed opening')
     if so_start is None:
-        so_start = 5.e-4 if method == 'auto' else 3.33e-4
+        so_start = 5.e-4 if method == 'auto' or start == 'lean2ah' else 3.33e-4
     if conv_tol is None:
         conv_tol = mf.conv_tol
     for key, x in dict(conv_tol=conv_tol, collect=collect, bfgs_start=bfgs_start,
-                       so_start=so_start, radius=radius).items():
+                       so_start=so_start, radius=radius, max_first_order=max_first_order,
+                       mo_collect=mo_collect, mo_start=mo_start).items():
         if isinstance(x, bool) or not isinstance(x, Real) or not np.isfinite(x) or x <= 0:
             raise ValueError(f'{key} must be finite and positive')
     if conv_tol_grad is None:
@@ -431,21 +501,48 @@ def kernel(mf, dm0=None, mo_coeff=None, mo_occ=None, *, method='auto', start='di
     mf.build()
     with strict_builds(mf):
         xp = array_module(mf.get_ovlp())
-        if mo_coeff is None:
-            if dm0 is not None:
-                dm0 = real_array(xp, dm0, 'initial density')
+        if dm0 is not None:
+            dm0 = real_array(xp, dm0, 'initial density')
+        budget = max_macro
+        offset = 0
+        if lean:
+            ordinary = Ordinary(mf, handover_threshold, max_macro, conv_tol, conv_tol_grad,
+                                callback, fallback)
+            mo_coeff, mo_occ, rows, trigger = ordinary.run(dm0)
+            offset = len(rows)
+            budget = max_macro-offset if trigger in ('diis', 'gradient') else 0
+        elif mo_coeff is None:
             mo_coeff, mo_occ = trah._guess(mf, dm0)
         c = real_array(xp, mo_coeff, 'orbital coefficients')
         occ = real_array(xp, mo_occ, 'occupations')
         model = trah._Model(mf, c, occ, frozen, window)
         mf.converged = False
-        result = _solve(_Run(model, callback), method, local, max_macro, max_micro, conv_tol_grad,
+        mo = None
+        if start in ('mixed', 'mo', 'lean'):
+            mo = KDIIS(start == 'mo', max_first_order, mo_collect, mo_start, mo_memory,
+                       mo_min, mo_start_iter)
+        ao = Opening(memory, max_first_order, camp_king, mo) if staged else None
+        run = _Run(model, callback, offset)
+        result = _solve(run, method, local, budget, max_micro, conv_tol_grad,
                         collect, bfgs_start, so_start, radius, active, memory, bdiis,
-                        max_searches, max_so_steps, check)
+                        max_searches, max_so_steps, check, ao)
+        if lean:
+            ordinary.prepend(result, rows, trigger)
+            # A pure AH failure returns the saved physical point. Far
+            # outside its local region use TRAH instead of another DIIS.
+            close = result['status'] == 'local_rejected' and float(abs(run.point.g).max()) <= so_start
+            if (fallback and trigger != 'stagnation' and result['macro'] < max_macro
+                    and (close or result['status'] in ('no_descent', 'stagnation'))):
+                c, occ, tail, stop = ordinary.run(mf.make_rdm1(), result['macro'])
+                audit = _Run(trah._Model(mf, c, occ), None)
+                verified = (_stationary(audit, check, max_micro)
+                            if audit.point.norm <= conv_tol_grad else audit.finish('macro_limit'))
+                ordinary.append(result, tail, verified, stop)
     result['method'] = method
+    result['start'] = start
     remaining = max_macro-result['macro']
-    if (fallback and not local and remaining > 0
-            and result['status'] in ('no_descent', 'stagnation', 'unstable')):
+    if (fallback and start != 'local' and remaining > 0
+            and result['status'] in ('no_descent', 'stagnation', 'unstable', 'local_rejected')):
         reason = result['status']
         result['fallback'] = 'trah'
         result['events'].append(dict(macro=result['macro'], kind='trah', reason=reason))

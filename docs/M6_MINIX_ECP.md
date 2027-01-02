@@ -107,8 +107,8 @@ eight directions using the fourth-order central stencil with steps of
 0.004 and 0.002 bohr. The two estimates agree within 2.11e−8 Eh/bohr.
 The CPU analytic gradients agree with the smaller-step estimates within
 5.96e−8 Eh/bohr, including both atoms in Rn–He. These tests assess
-implementation agreement. Heavy-element chemical accuracy and ECP
-Hessians remain unverified.
+implementation agreement. Heavy-element chemical accuracy remains open. See the independent
+[Hessian checks](M6_MINIX_HESSIAN.md) for displaced gradients.
 
 ### Rn–He gradient balance
 
@@ -158,8 +158,9 @@ For XeF₂ at ±1.98 Å, moving the positive F along z, the maximum matrix
 residual against a four-point derivative drops from 5.70e−5 to
 4.69e−12. The residual contracted with the density drops from
 +4.05e−5 to −8.06e−12 Eh/bohr. This preserves the screening convention
-of the energy. The GPU driver uses its own integral kernels. There is
-no global modification to PySCF.
+of the energy. The original A100 results above used the GPU integral
+kernels. The [current driver](M6_MINIX_HESSIAN.md) also uses the contracted
+scalar derivatives for device calculations. All adapters are local.
 
 ## Reproduction
 
