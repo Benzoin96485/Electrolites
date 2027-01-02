@@ -683,6 +683,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
 | [Analytic MP2 Raman](docs/M3_MP2_RAMAN.md) | `mp2_raman.kernel` [E] | Differentiate the MP2 energy three times for polarizability derivatives and static first hyperpolarizability. |
 | [Static MP2 hyper-Raman](docs/M3_MP2_HYPER_RAMAN.md) | `mp2_hyper_raman.kernel` [E] | Compute the second hyperpolarizability, nuclear derivatives of beta and polarized harmonic bands. |
+| [Fitted and spin-scaled MP2 spectra](docs/M3_MP2_RI_RAMAN.md) | `mp2_raman` and `mp2_hyper_raman` [E] | Project full tensors with independent SCF and correlation fits and optional SCS or SOS weights onto normal modes. |
 | [Relaxed MP2 charge transport](docs/M3_MP2_DENSITY_MOTION.md) | `mp2_density_motion.kernel` [E] | Resolve the nuclear derivative and the first three field derivatives into total or correlation-only charge profiles. |
 | [Spatial MP2 Raman profiles](docs/M3_MP2_SPATIAL_RAMAN.md) | `mp2_spatial_raman.kernel` [E] | Map Raman and hyper-Raman derivatives onto planes in the laboratory or along a vibrating bond. |
 | [RI-MP2 density response](docs/M3_MP2_RI_MOTION.md) | `mp2_density_motion.nuclear` [E] | Choose an independent correlation fit for charge transport, field response and spatial Raman on conventional, RI-J or RI-JK orbitals. |
