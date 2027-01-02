@@ -139,16 +139,30 @@ def boys_response(mol, c_lmo, dc_transport, r, dr, tol=1e-9):
     return dc_transport + c_lmo @ loc.unpack_uniq_var(k), info
 
 
-def validate_reference(reference):
-    """Check derivative scope without constructing derivative integrals."""
+def has_reaction_field(mf):
+    """A solvent object, or a reaction field kept inside the core Hamiltonian."""
+    return any(getattr(mf, name, None) is not None
+               for name in ('with_solvent', '_solvent_reference', 'reaction_field'))
+
+
+def validate_reference(reference, *, solvent=False):
+    """Check derivative scope without constructing derivative integrals.
+
+    solvent=True is for callers that add the response and the nuclear
+    derivatives of the reaction field themselves (dlpno_pcm_grad.py).
+    """
+    # The conversion of a device object can lose the solvent: look first.
+    if has_reaction_field(reference.mf) and not solvent:
+        raise NotImplementedError('Solvent responses are not implemented here: use '
+                                  'electrolites.dlpno_pcm_grad.kernel for closed shells')
     mf = reference.mf.to_cpu() if hasattr(reference.mf, 'to_cpu') else reference.mf
     mol, occ = mf.mol, np.asarray(mf.mo_occ)
     if mol.spin or occ.ndim != 1 or not np.all((occ == 0) | (occ == 2)):
         raise NotImplementedError('The current response driver requires closed-shell RHF')
     if hasattr(mf, 'xc') or mol.ecp or getattr(mf, 'with_x2c', None):
         raise NotImplementedError('Response currently supports nonrelativistic all-electron RHF')
-    if getattr(mf, 'with_solvent', None) or getattr(mol, 'pbc_intor', None):
-        raise NotImplementedError('Solvent and periodic responses are not implemented')
+    if getattr(mol, 'pbc_intor', None):
+        raise NotImplementedError('Periodic responses are not implemented')
     if np.iscomplexobj(mf.mo_coeff):
         raise NotImplementedError('Complex orbital response is not implemented')
     if not mf.converged:

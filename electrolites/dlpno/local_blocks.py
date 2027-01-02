@@ -75,6 +75,11 @@ class SparseMatrix:
     def copy(self):
         return SparseMatrix(self.shape, self.getter, self.primal_getter, dict(self.entries))
 
+    def plus(self, other):
+        """Sum with a dense matrix, evaluated for the requested elements only."""
+        return SparseMatrix(self.shape, lambda key: self[key]+other[key],
+                            lambda key: host(self[key])+host(other[key]))
+
     def primal_copy(self):
         return SparseMatrix(self.shape, self.primal_getter,
                             entries={k: host(v) for k, v in self.entries.items()})
