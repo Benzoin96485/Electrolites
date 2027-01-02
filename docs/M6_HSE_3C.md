@@ -326,6 +326,13 @@ against displaced gradients (0.001 and 0.0005 bohr) gave maximum errors
 of $2.12\times10^{-5}$ Eh/bohr² on the host and $1.95\times10^{-5}$
 Eh/bohr² on the A100. Converge the grid separately for second derivatives.
 
+For the [moving-grid Hessian and IR spectra](M6_KS_3C_HESSIAN.md) use
+`mf.Hessian().set(grid_response=True).kernel()`. With density fitting,
+PySCF and GPU4PySCF use different short-range exchange approximations
+in the tested versions. The [separate-fit controls](M6_KS_3C_HESSIAN.md#fitted-hse-3c-exchange)
+quantify the effect and check the response with the same approximation
+on the two backends.
+
 ## Reproduction
 
 Run in an installed checkout. The benchmark prints JSON records in Eh

@@ -59,10 +59,15 @@ def _apt(mf, mo1, total):
     return mu
 
 
-def coupled(mf, fixed, response_tol, max_cycle, level_shift, *, reaction=None, label='DRACO'):
-    """Backend electronic derivatives and equilibrium solve. fixed=None is vacuum."""
+def coupled(mf, fixed, response_tol, max_cycle, level_shift, *, reaction=None, label='DRACO',
+            inner=None):
+    """Equilibrium solve. A vacuum model may supply its own bare Hessian driver."""
     xp = array_module(mf.mo_coeff)
-    if fixed is None:
+    if inner is not None:
+        if (fixed is not None or reaction is not None or inner.base is not mf
+                or getattr(mf, 'with_solvent', None) is not None):
+            raise ValueError('a custom Hessian requires its own vacuum reference')
+    elif fixed is None:
         inner = mf.Hessian()
     elif reaction is None:
         inner = mf.undo_solvent().Hessian()
