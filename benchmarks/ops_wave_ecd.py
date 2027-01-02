@@ -70,12 +70,11 @@ def stable(mf):
     """Follow both signs of the UHF instability, then refine the lower minimum."""
     if not mf.converged:
         raise RuntimeError('peroxide SCF did not converge')
-    if not mf.mol.spin:
-        return mf
     import numpy as np
 
-    coeff, _, ok, _ = mf.stability(return_status=True)
-    if not ok:
+    if mf.mol.spin:
+        coeff, _, ok, _ = mf.stability(return_status=True)
+    if mf.mol.spin and not ok:
         # Reflect the virtual components of the trial occupied orbitals.
         # The two signs need not yield the same local minimum in an asymmetric geometry.
         reflection = 2*mf.make_rdm1() @ mf.get_ovlp()-np.eye(mf.mol.nao)
@@ -90,8 +89,8 @@ def stable(mf):
         mf.kernel(mf.make_rdm1())
         if mf.converged:
             break
-    if not mf.converged or not mf.stability(return_status=True)[2]:
-        raise RuntimeError('no stable, converged UHF solution')
+    if not mf.converged or (mf.mol.spin and not mf.stability(return_status=True)[2]):
+        raise RuntimeError('no stable, converged HF solution')
     return mf
 
 
@@ -102,7 +101,7 @@ def calculate(key, gpu=False, points=110, *, mirror=False):
     if mirror:
         mol.set_geom_(mol.atom_coords()*[1., -1., 1.], unit='Bohr')
     mf = (scf.UHF if spin else scf.RHF)(mol)
-    mf = stable(mf.run(conv_tol=1.e-13, direct_scf_tol=1.e-16, max_cycle=160))
+    mf = stable(mf.run(conv_tol=1.e-11, direct_scf_tol=1.e-15, max_cycle=160))
     if gpu:
         mf = mf.to_gpu()
     td = mf.TDA() if theory == 'tda' else mf.TDHF()

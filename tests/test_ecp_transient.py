@@ -142,8 +142,13 @@ def test_origin_diagnostic(species):
         cmp = bench.compare(name, ref[name])['canonical']
         assert cmp['diagnostic'] < 2.e-7
         assert cmp['esa_f_length'] > .1
-    for key in ('f_length', 'f_velocity', 'energy', 'dipole'):
+    for key in ('initial', 'final', 'f_length', 'f_velocity', 'energy'):
         assert_allclose(rows[0][key], rows[1][key], atol=2.e-10, rtol=0.)
+    # Each projected solve can reverse individual eigenvector signs.
+    # Match one sign per line and require it for both vectors.
+    left, right = [np.column_stack((s['dipole'], s['velocity'])) for s in rows]
+    phase = np.where((left*right).sum(axis=1) < 0., -1., 1.)
+    assert_allclose(left, phase[:, None]*right, atol=2.e-10, rtol=0.)
 
 
 @pytest.mark.parametrize('spin', [0, 1])

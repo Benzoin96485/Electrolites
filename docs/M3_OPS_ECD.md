@@ -71,9 +71,9 @@ for the CPU calculation at 110 directions follow.
 
 | Lines | Count | Gap (eV) | Full absorption | Full rotatory strength (10⁻⁴⁰ cgs) |
 |---|---:|---:|---:|---:|
-| Unrestricted donor space, both spins | 20 | 1.32×10⁻⁶ | 5.66×10⁻⁷ | 9.02×10⁻⁴ |
+| All donors, both spins | 20 | 1.33×10⁻⁶ | 5.66×10⁻⁷ | 9.02×10⁻⁴ |
 | O 1s donors, both spins | 20 | 5.41×10⁻⁵ | 1.85×10⁻⁷ | 1.35×10⁻⁵ |
-| Pairs in both windows | 40 | 1.32×10⁻⁶ | 3.43×10⁻⁷ | 1.79×10⁻³ |
+| Pairs in both windows | 40 | 1.27×10⁻⁶ | 3.43×10⁻⁷ | 1.79×10⁻³ |
 
 The largest change from velocity to finite wavelength for the neutral O 1s
 TDHF roots is 0.0040645 in the same rotatory strength units. The table checks
