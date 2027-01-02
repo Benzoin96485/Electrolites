@@ -29,7 +29,11 @@ def _rotation(m):
 
 def _coeff(m, aug, field, origin=0.):
     """Expand exp(-i B·(R×r)/2) to second order about each AO center."""
-    factor = -.5j*np.cross(field, m.atom_coords()-origin)
+    return _polynomial(m, aug, -.5j*np.cross(field, m.atom_coords()-origin))
+
+
+def _polynomial(m, aug, factor):
+    """Cartesian blocks for 1, f·(r-R), and half its square about each center."""
     rotation = _rotation(m)
     loc, n = aug.ao_loc_nr(), m.nbas
     c = np.zeros((aug.nao, loc[n]), dtype=complex)

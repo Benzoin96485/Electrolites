@@ -21,7 +21,12 @@ def _common_first(r, curv, point):
     xp, c, m = r.xp, r.c, r.mol
     with m.with_common_orig(point):
         bare = -.5*xp.asarray(m.intor('int1e_cg_irxp', 3, hermi=2))
-    dh = c.T @ bare @ c
+    return _odd_fields(r, curv, c.T @ bare @ c)
+
+
+def _odd_fields(r, curv, dh):
+    """Responses to imaginary operators on a field-independent orbital basis."""
+    xp = r.xp
     u, density, t = (xp.stack(items) for items in
                      zip(*(r.field(op, True) for op in dh), strict=True))
     # dC/dB = i C U with U symmetric. Acting twice on the same

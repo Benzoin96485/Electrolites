@@ -26,7 +26,7 @@ def _sym(x):
 
 def _check_close(x, y, what, tol=1e-8):
     if not np.allclose(host(x), host(y), atol=tol, rtol=tol):
-        raise ArithmeticError(f'inconsistent {what} in FIC-NEVPT response')
+        raise ArithmeticError(f'inconsistent {what} in FIC response')
 
 
 def _jk(xp, g, d):
@@ -61,10 +61,10 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory, pairs):
+def _check_size(r, max_memory, pairs, nstates):
     """Conservative working array estimate before building string links."""
     data = r._space.data
-    n, m, nc = len(r._dm0), r.order, data.dims['c']
+    n, m, nc = len(r._dm0), nstates, data.dims['c']
     ci = data.string._half[()]
     na, nb = data.string.sp.nelec
     ndet = comb(n, nc + na) * comb(n, nc + nb)
@@ -165,32 +165,43 @@ class _Metric:
     def add_states(self, psi):
         psi[:, self.support] = (self.coeff @ self.raw).transpose(1, 0, 2)
 
-    def pullback(self, residual, gradient):
-        """Add 2 <rho | (dB) x> through the raw maps and the metric cutoff."""
+    def _orthogonal(self, residual, tol):
         q = residual[:, self.support].transpose(1, 0, 2)
         proj = q @ self.basis.swapaxes(-1, -2)
-        _check_close(proj, 0., 'projected perturbation residual', 2e-7)
-        q = q - proj @ self.basis
+        _check_close(proj, 0., 'projected residual', tol)
+        return q - proj @ self.basis
+
+    def _gradient(self, coeff, q):
+        """2 <rho | (dB) x> through the raw maps and the metric cutoff."""
+        direct = coeff.swapaxes(1, 2) @ q
         u, v = self.retained, self.removed
+        if v.shape[1]:
+            # Only discarded-kept mixing moves the retained projector.
+            a = v.T @ self.raw @ direct.swapaxes(1, 2) @ u / self.gaps
+            a = v @ a @ u.T
+            direct += (a + a.swapaxes(1, 2)) @ self.raw
+        return 2 * (self.map.T @ direct.ravel())
+
+    def pullback(self, residual, gradient):
+        """Accumulate the derivative of a perturbation series."""
+        q = self._orthogonal(residual, 2e-7)
         for k in range(2, len(gradient)):
-            direct = self.coeff[:, 1:k].swapaxes(1, 2) @ q[:, k-1:0:-1]
-            if v.shape[1]:
-                # Only discarded-kept mixing moves the retained projector.
-                a = v.T @ self.raw @ direct.swapaxes(1, 2) @ u / self.gaps
-                a = v @ a @ u.T
-                direct += (a + a.swapaxes(1, 2)) @ self.raw
-            gradient[k] += 2 * (self.map.T @ direct.ravel())
+            gradient[k] += self._gradient(self.coeff[:, 1:k], q[:, k-1:0:-1])
+
+    def stationary_gradient(self, residual):
+        """Derivative of a single FIC functional at stationary amplitudes."""
+        q = self._orthogonal(residual[None], 2e-6)
+        return self._gradient(self.coeff[:, 1:2], q)
 
 
-def _blocks(r, links, embed, metric_tol, psi):
+def _blocks(r, links, embed, metric_tol, psi, x):
     """Build the raw maps in solver order, also checking wholly omitted blocks."""
     space = r._space
     xp, dims = space.data.xp, space.data.dims
-    x = _amplitudes(r) if space.size else xp.empty((r.order, 0))
     ci = psi[0, xp.asarray(embed)]
     at, margin, blocks = 0, np.inf, []
     for cls in space.C.CLASSES:
-        if any(0 in space.shapes[p] for p in space.C.PATTERNS[cls]):
+        if any(p not in space.shapes or 0 in space.shapes[p] for p in space.C.PATTERNS[cls]):
             continue
         for sub in space.C._subcases(cls, dims['a'], dims['c'], dims['v']):
             ne = sub.next
@@ -206,7 +217,7 @@ def _blocks(r, links, embed, metric_tol, psi):
                 raw = (matrix @ ci).reshape(ne, nraw, -1)
                 vals, vecs = np.linalg.eigh(host(raw[0] @ raw[0].T))
             margin = min(margin, np.min(abs(vals - r.thresh)))
-            if margin <= metric_tol:
+            if metric_tol is not None and margin <= metric_tol:
                 raise ValueError(f'contracted metric near rank cutoff in {sub.name} '
                                  f'(margin {margin:.3g})')
             keep = vals > r.thresh
@@ -215,15 +226,34 @@ def _blocks(r, links, embed, metric_tol, psi):
                 continue
             _, transform, count = space.blocks[len(blocks)]
             if transform.shape != (nraw, nk) or count != ne:
-                raise ArithmeticError('inconsistent metric rank in FIC-NEVPT response')
-            xi = x[:, at:at + nk*ne].reshape(r.order, nk, ne)
+                raise ArithmeticError('inconsistent metric rank in FIC response')
+            xi = x[:, at:at + nk*ne].reshape(len(x), nk, ne)
             at += nk * ne
             block = _Metric(matrix, support, raw, vals, vecs, keep, transform, xi, xp)
             block.add_states(psi)
             blocks.append(block)
     if at != space.size:
-        raise ArithmeticError('incomplete contracted space in FIC-NEVPT response')
+        raise ArithmeticError('incomplete contracted space in FIC response')
     return blocks, margin
+
+
+def _state_vectors(r, amplitudes, metric_tol):
+    """Map amplitude rows to determinant vectors, keeping the CAS state in row 0."""
+    data = r._space.data
+    xp, dims, n = data.xp, data.dims, len(r._dm0)
+    ci = data.string._half[()]
+    ids, nelec = embed_ci(np.arange(1, ci.size + 1).reshape(ci.shape),
+                          dims['c'], dims['a'], data.string.sp.nelec, n)
+    embed = np.flatnonzero(ids)
+    embed = embed[np.argsort(ids.ravel()[embed])]
+    psi = xp.zeros((len(amplitudes), ids.size))
+    psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
+    excitations = _excitations(n, nelec)
+    blocks, margin = _blocks(r, excitations, embed, metric_tol, psi, amplitudes)
+    links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
+    del excitations
+    q = (links @ psi.T).T.reshape(len(amplitudes), n, n, -1)
+    return psi, q, links, embed, blocks, margin
 
 
 def _action(xp, links, q, h, g):
@@ -303,7 +333,7 @@ class _Response:
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     pairs = pairs or reference != 'casci'
-    _check_size(r, max_memory, pairs)
+    _check_size(r, max_memory, pairs, r.order)
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
     xp, dims = data.xp, data.dims
@@ -312,19 +342,10 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     inactive = slice(0, nc), slice(active.stop, n)
     ci = data.string._half[()]
     resolvent, gap = _resolvent(data, gap_tol)
-    ids, nelec = embed_ci(np.arange(1, ci.size + 1).reshape(ci.shape),
-                          nc, dims['a'], data.string.sp.nelec, n)
-    embed = np.flatnonzero(ids)
-    embed = embed[np.argsort(ids.ravel()[embed])]
     if space.size and float(abs(space.diag).min()) <= gap_tol:
         raise ValueError('near-zero retained Dyall gap in FIC-NEVPT response')
-    psi = xp.zeros((m, ids.size))
-    psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
-    excitations = _excitations(n, nelec)
-    blocks, margin = _blocks(r, excitations, embed, metric_tol, psi)
-    links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
-    del excitations
-    q = (links @ psi.T).T.reshape(m, n, n, -1)
+    x = _amplitudes(r) if space.size else xp.empty((m, 0))
+    psi, q, links, embed, blocks, margin = _state_vectors(r, x, metric_tol)
     hp, rho = _residual(r, links, psi, q, active, inactive)
 
     norms = xp.zeros(m+1)

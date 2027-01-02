@@ -54,7 +54,11 @@ along a dissociation curve.
 `make_rdm1` is the derivative of the energy functional
 $`E_{CAS} + \langle\Psi|H-E_{CAS}|\Psi\rangle/(1+\lambda\langle x|x\rangle)`$
 at fixed orbitals and reference coefficients (unrelaxed). For
-MRCI it is the expectation value.
+MRCI it is the expectation value. For one- and two-electron derivatives
+including the option of CASCI response, see
+[stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md).
+For relaxed properties and gradients see
+[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md).
 
 ## Usage
 
@@ -246,7 +250,8 @@ both zero. Track the same active space along each displacement series.
 - The ACPF equations may lack a stable solution when the reference is
   poor. For triplet BeH2 with CAS(2,2) in STO-3G ACPF does not converge, while
   the other three methods do. `converged` is then False.
-- The reference coefficients do not relax. The strongly contracted MRCI of Sivalingam et al.
+- The FIC energy solve keeps the reference coefficients fixed.
+  The strongly contracted MRCI of Sivalingam et al.
   and the cumulant approximation of the four-particle density of Saitow et al. are not
   implemented.
 - [FIC-DDCI3](M5_FIC_DDCI3.md) excludes the IJAB sector. FIC-MRCC and

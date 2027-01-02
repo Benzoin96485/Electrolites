@@ -30,7 +30,9 @@ Use `'cepa0'`, `'acpf'` or `'aqcc'` as the method in `fic_mrci` to change
 the energy functional. The Davidson correction is separate and only
 defined for `'mrci'`. The density from `make_rdm1` is the derivative of
 the total functional before the correction, with fixed orbitals and CAS
-coefficients. Both entry points require the actual fit object of a fitted
+coefficients. For two-body and raw integral derivatives or CASCI response,
+see [FIC integral derivatives](M5_FIC_MRCI_RESPONSE.md).
+Both entry points require the actual fit object of a fitted
 PySCF CASCI or CASSCF, with a co-moving atom-centred full-range auxiliary
 basis and fitting of both J and K. Omitting the option requires exact
 integrals throughout.
@@ -93,7 +95,8 @@ All retained class dimensions matched. The maximum absolute error in
 On A100, the tests compared MRCI for H₂O, DDCI3 for BeH₂ and AQCC for
 NH₂ to the same determinant control within 1.e−9 Eh in both energies
 and 1.e−8 for the densities and field slopes.
- The [tests](../tests/test_fic_mrci_ri.py) include a
+
+The [tests](../tests/test_fic_mrci_ri.py) include a
 rank-70 fit with 71 auxiliaries, a two-electron comparison to fitted
 FCI in 6-31G, a full-CAS limit, and invalid mixed fits. These comparisons
 test the chosen fitted Hamiltonian. They do not measure the fit error

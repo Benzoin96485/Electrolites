@@ -19,11 +19,12 @@ import numpy as np
 from . import trah
 from ._smartscf_kdiis import KDIIS
 from ._smartscf_lean import Ordinary
+from ._smartscf_multi import multistart
 from ._smartscf_start import Opening
 from ._population import array_module, host, real_array
 from .scf_recovery import strict_builds
 
-__all__ = ['kernel']
+__all__ = ['kernel', 'multistart']
 
 
 class _Secants:

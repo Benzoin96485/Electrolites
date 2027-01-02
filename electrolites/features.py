@@ -587,6 +587,8 @@ register('ormas', 'ormas',
          doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci_response', 'fic_mrci_response',
+         doc='[H07] Integral derivatives of stationary FIC functionals with optional CI relaxation')
 register('fic_mrci', 'fic_mrci',
          doc='[H07, M5] FIC-MRCI, DDCI3, CEPA(0), ACPF and AQCC with optional shared RI')
 register('sci_nevpt2', 'sci_nevpt2',
@@ -840,6 +842,10 @@ register('mp2_vcd', 'mp2_vcd',
          doc='[D04, I13] Compute MP2 IR and VCD spectra with optional density fitting.')
 register('mp2_magnetizability', 'mp2_magnetizability',
          doc='[D04, I04] Closed-shell MP2 orbital magnetizability')
+register('mp2_ssc', 'mp2_ssc',
+         doc='[D04, I07] MP2 nuclear spin coupling with spin-dipolar, contact and orbital terms')
+register('mp2_shielding', 'mp2_shielding',
+         doc='[D04, I05] Closed-shell MP2 chemical shielding and NICS in London and common gauges')
 register('mp2_rotation', 'mp2_rotation',
          doc='[D04, I06] MP2 spin-rotation and rotational g with London or common-origin orbitals')
 register('mp2_magnetic', 'mp2_magnetic',

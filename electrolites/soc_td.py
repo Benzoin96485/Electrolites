@@ -195,11 +195,11 @@ def _assemble(es, et, s, t, transition, z, r, xp, response_triplets=None):
     return Spectrum(labels, levels, so, e, u, u.conj().T @ mu @ u, {})
 
 
-def _reference(mf, solvent=False):
+def _reference(mf, solvent=False, *, scalar_ecp=False):
     if not mf.converged:
         raise ValueError('the reference must be converged')
     mol = mf.mol
-    if (mol.spin or mol.has_ecp() or getattr(mol, 'pseudo', None)
+    if (mol.spin or (mol.has_ecp() and not scalar_ecp) or getattr(mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) is not None
             or (not solvent and getattr(mf, 'with_solvent', None) is not None)):
         raise NotImplementedError('requires a nonrelativistic all-electron closed shell in vacuum')
