@@ -255,7 +255,8 @@ def _prepare(base, backend, energy_tolerance):
     if not np.isfinite(energy_tolerance) or energy_tolerance < 0:
         raise ValueError('energy_tolerance must be finite and nonnegative')
     mf = base.mf
-    if (hasattr(mf, 'xc') or getattr(mf, 'with_x2c', None) is not None
+    if (hasattr(mf, 'xc') or mf.mol.has_ecp_soc() or getattr(mf.mol, 'pseudo', None)
+            or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'mm_mol', None) is not None):
         raise NotImplementedError('analytic unrestricted Hessians require a UHF reference')
     if base.reference_on_gpu and not np.allclose(
@@ -319,9 +320,8 @@ def nuclear_hessian(base, directions, fields, backend, energy_tolerance):
     from ._second_integrals import Interactions, OneElectron
 
     mf = base.mf
-    if (base.mol.has_ecp() or not np.allclose(mf.get_hcore(), scf.hf.get_hcore(base.mol),
-                                              atol=1.e-10, rtol=1.e-12)):
-        raise NotImplementedError('nuclear curvature needs the bare all-electron core Hamiltonian')
+    if not np.allclose(mf.get_hcore(), scf.hf.get_hcore(base.mol), atol=1.e-10, rtol=1.e-12):
+        raise NotImplementedError('nuclear curvature needs the bare molecular core Hamiltonian')
     xp, u = _prepare(base, backend, energy_tolerance)
     if base.pair:
         _workspace(base, xp)

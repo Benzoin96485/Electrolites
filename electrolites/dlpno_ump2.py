@@ -849,7 +849,7 @@ class DLPNO_UMP2(lib.StreamObject):
         return field_hessian(self, operators, backend, energy_tolerance)
 
     def hessian(self, *, backend=None, energy_tolerance=2.e-8):
-        """Analytic energy curvature (atom, atom, xyz, xyz) for all-electron UHF."""
+        """Analytic energy curvature (atom, atom, xyz, xyz) for molecular UHF."""
         from .dlpno_field import nuclear_hessian
         h = nuclear_hessian(self, backend=backend, energy_tolerance=energy_tolerance)
         n = self.mol.natm

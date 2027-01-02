@@ -44,11 +44,11 @@ def gradient(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
 def kernel(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
     """Total gradient and Hessian (atom, atom, xyz, xyz) in atomic units.
 
-    Use canonical RHF or all-electron UHF orbitals. Specify an independent
+    Use canonical RHF or UHF orbitals. Specify an independent
     correlation fit in auxbasis for RI-MP2 with exact, RI-J or RI-JK SCF.
     Omitting it selects conventional MP2 with exact SCF. Frozen orbitals
     remain in the reference response. c_os and c_ss weight the opposite-
-    and same-spin energies. Scalar molecular ECPs on RHF use effective ionic
+    and same-spin energies. Scalar molecular ECPs use effective ionic
     charges and include motion of each potential center. This in-core
     calculation returns host arrays.
     """
@@ -57,7 +57,7 @@ def kernel(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
 
 def directional(mf, directions=None, *, fields=None, frozen=0, auxbasis=None, c_os=1.,
                 c_ss=1., backend=None):
-    """Joint energy derivatives using spin-resolved, all-electron MP2.
+    """Joint energy derivatives using spin-resolved molecular MP2.
 
     directions in bohr has shape (n, natm, 3) or (natm, 3) for a single
     direction. Omit it for Cartesian derivatives. fields (n, 3) gives
@@ -73,7 +73,7 @@ def directional(mf, directions=None, *, fields=None, frozen=0, auxbasis=None, c_
 
 def infrared(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1., mass=None, cutoff=0.,
              backend=None):
-    """All-electron HF-based MP2 harmonic IR with an analytic polar tensor."""
+    """Molecular HF-based MP2 harmonic IR with an analytic polar tensor."""
     from .vibrations import ir_modes
 
     mol = mf.mol

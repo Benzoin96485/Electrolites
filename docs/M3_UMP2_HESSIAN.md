@@ -34,7 +34,8 @@ harmonic spectra. The example geometry only illustrates the interface.
   the SCF response. A boundary through a degenerate subspace is rejected.
 - This in-core implementation requires real canonical orbitals, a
   complete overlap-orthonormal frame, separated occupied and virtual
-  spaces and an all-electron molecular Hamiltonian in vacuum. An RHF
+  spaces and a bare molecular Hamiltonian in vacuum. Both all-electron
+  and [scalar ECP](M3_MP2_ECP_NUCLEAR.md) references work. An RHF
   input to `directional` or `infrared` is split into spin orbitals.
   RHF `gradient` and `kernel` keep the separate
   [closed-shell calculation](M3_MP2_RI_HESSIAN.md).
