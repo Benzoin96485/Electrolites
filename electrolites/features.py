@@ -880,6 +880,8 @@ register('cosx', 'cosx',
 register('cosx_mp2', 'cosx_mp2',
          doc='[D02, M6] RI-MP2 energy, relaxed density and nuclear gradient '
              'on a CPU RHF or UHF RIJCOSX reference. See dfmp2_grad for GPU.')
+register('composite_3c_hessian', 'composite_3c_hessian',
+         doc='[A06, M6] Moving-grid KS-3c Hessians, dipole derivatives and IR intensities')
 register('composite_3c', 'composite_3c',
          doc='[A06, M6] HF-3c, PBEh-3c, B3LYP-3c and HSE-3c with molecular basis sets, '
              'energy corrections, nuclear gradients and Hessians.')
