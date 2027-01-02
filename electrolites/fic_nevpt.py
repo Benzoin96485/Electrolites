@@ -41,6 +41,11 @@ class NEVPTResult(F._State):
     _shared: object = field(default=None, repr=False)
 
     @property
+    def wavefunction_order(self):
+        """Highest amplitude order retained in normalized matrix elements."""
+        return self.order // 2
+
+    @property
     def external_fock(self):
         """Dyall external operator used for this energy."""
         return 'state' if self._shared is None else 'shared-diagonal'
@@ -68,6 +73,15 @@ class NEVPTResult(F._State):
         For derivatives of the energy increments use properties() instead.
         """
         return super().make_rdm1(ao_repr)
+
+    def transition(self, other, *, max_memory=2000.):
+        """Raw overlap and transition density of the normalized truncated states.
+
+        This result supplies the bra. Each wavefunction contains amplitudes
+        through its own order // 2. See docs/M5_FIC_NEVPT_TRANSITIONS.md.
+        """
+        from electrolites.fic_nevpt_transitions import transition
+        return transition(self, other, max_memory=max_memory)
 
     def properties(self):
         """One-electron properties for orders >= 3, computed on first use."""
