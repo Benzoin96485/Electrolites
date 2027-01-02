@@ -63,16 +63,25 @@ def _complex(mf, h, s, field, *, fixed_fit=False):
     raise RuntimeError('complex RHF failed to converge')
 
 
-def finite(mf, method, frozen, gauge, point, direction, step, seed, *, fixed_fit=False):
+def finite(mf, method, frozen, gauge, point, direction, step, seed, *,
+           fixed_fit=False, auxbasis=ri.PAIR, field_ecp=None):
     """Evaluate the phase of the normalized overlap around a closed path."""
     m = mf.mol
+    if bool(m.has_ecp()) != (field_ecp is not None):
+        raise ValueError('supply an independent field_ecp only for ECP calculations')
     rng = np.random.default_rng(seed)
     xyz, charges = m.atom_coords(), m.atom_charges()
     centers = np.array([xyz[k[0]] for k in m.ao_labels(fmt=False)])-point
 
     def wave(state, field=None):
         phase = rng.normal(size=m.nao)
-        eri = fitted(state.mol, ri.PAIR, None if fixed_fit else field)
+        if auxbasis is None:
+            eri = state.mol.intor('int2e')
+            if field is not None:
+                u = -1j*np.einsum('x,xpqrs->pqrs', field, m.intor('int2e_ig1', comp=3))
+                eri = eri+u+u.transpose(2, 3, 0, 1)
+        else:
+            eri = fitted(state.mol, auxbasis, None if fixed_fit else field)
         return determinants(state, frozen, phase=phase, eri=eri)
 
     def metric(left, field):
@@ -91,7 +100,7 @@ def finite(mf, method, frozen, gauge, point, direction, step, seed, *, fixed_fit
     lo, hi = [dipole(x) for x in displaced]
     expectation = (hi-lo)/(2*step)
 
-    hcore = mf.get_hcore()
+    hcore = mf.get_hcore() if field_ecp is None else m.intor('int1e_kin')+m.intor('int1e_nuc')
     metric0 = mf.get_ovlp()
     if gauge == 'london':
         b = -.5*m.intor('int1e_giao_irjxp', 3)
@@ -106,7 +115,14 @@ def finite(mf, method, frozen, gauge, point, direction, step, seed, *, fixed_fit
         if gauge == 'london' and i < 3:
             field = step*np.eye(3)[i]
             s = s+1j*step*ds[i]
-        state = _complex(mf, hcore+1j*step*op, s, field, fixed_fit=fixed_fit)
+        h = hcore+1j*step*op
+        if field_ecp is not None:
+            origin = point if gauge == 'common' else None
+            if i < 3:
+                h += field_ecp(m, step*np.eye(3)[i], origin=origin)
+            else:
+                h += field_ecp(m, np.zeros(3), vector=step*np.eye(3)[i-3])
+        state = _complex(mf, h, s, field, fixed_fit=fixed_fit)
         psi = wave(state, field)
         end = overlap(zero, psi, metric=metric(zero, field)).conjugate()
         lo, hi = [a*overlap(x, psi, metric=metric(x, field))*end

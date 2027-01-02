@@ -3,7 +3,8 @@
 [MP2 VCD](M3_MP2_VCD.md) supports a separate correlation auxiliary basis
 on canonical closed-shell RHF orbitals. Use conventional, RI-J or RI-JK
 integrals in the SCF. Choose a common magnetic origin or London orbitals
-and optionally freeze leading occupied orbitals.
+and optionally freeze leading occupied orbitals. Both gauges support
+[scalar ECPs](M3_MP2_ECP_VCD.md) with an explicit magnetic path.
 
 ```python
 from benchmarks.mp2_ri_vcd import ri, system, MASS

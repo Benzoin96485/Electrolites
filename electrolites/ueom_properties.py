@@ -14,16 +14,26 @@ def _densities(t1, t2, l1, l2, r1, r2, x1, x2, r0, gamma, einsum):
     The other ordering contains r0 Lambda and the singles part of
     Lambda_2 R_1. The reference cancels by ground-state orthogonality.
     """
+    g = _right_density(t1, t2, l1, l2, r1, r2, r0, gamma, einsum)
+    h = gamma(t1, t2, x1, x2)
+    for b, t in zip(h, t1):
+        b[len(t):, :len(t)] -= t.T
+    return g, h
+
+
+def _right_density(t1, t2, l1, l2, r1, r2, r0, gamma, einsum, *, excited=False):
+    """Ordered density for an orthogonal excited ket and a general bra.
+
+    In the excited case L replaces Lambda and the reference bra has zero
+    weight. Hence the commutator term from the bare reference is absent.
+    """
     za = einsum('ijab,jb->ia', l2[0], r1[0]) + einsum('ijab,jb->ia', l2[1], r1[1])
     zb = einsum('ijab,jb->ia', l2[2], r1[1]) + einsum('ijab,ia->jb', l2[1], r1[0])
     z1 = (za + r0*l1[0], zb + r0*l1[1])
     g = gamma(t1, t2, z1, tuple(r0*a for a in l2))
-    h = gamma(t1, t2, x1, x2)
     # gamma(T,0) has only one nonzero block, T1 transposed.
-    for a, b, t in zip(g, h, t1):
-        no = len(t)
-        a[no:, :no] -= t.T
-        b[no:, :no] -= t.T
+    for a, t in zip(g, t1):
+        a[len(t):, :len(t)] -= t.T
 
     # The raw density is at most quadratic in T. Polarization at +/-R
     # gives the exact coefficient of R without a small difference step.
@@ -33,7 +43,10 @@ def _densities(t1, t2, l1, l2, r1, r2, x1, x2, r0, gamma, einsum):
         for a, d in zip(g, gamma(u1, u2, l1, l2)):
             a += (.5 * sign) * d
         del u1, u2
-    return g, h
+    if excited:
+        for a, r in zip(g, r1):
+            a[len(r):, :len(r)] -= r.T
+    return g
 
 
 def _dipoles(cc):

@@ -1,6 +1,6 @@
 # D04 · Double-hybrid magnetic response
 
-The [RI-MP2 magnetic API](M3_MP2_MAGNETIC.md) also accepts conventional RKS
+The [RI-MP2 magnetic API](M3_MP2_MAGNETIC.md) also accepts RKS
 and UKS references with real, canonical orbitals. It differentiates the
 chosen KS energy plus the scaled opposite- and same-spin RI-MP2 energies.
 The UKS EPR operators and the distinction between an SCF and a relaxed
@@ -23,9 +23,9 @@ a = mag.hyperfine(mf, mean_field='relaxed', **opts)
 For a bare KS reference pass **both** scales explicitly. Unspecified
 scales default to unity. A completed GPU `DoubleHybrid` supplies the
 reference, scales, auxiliary basis and frozen core directly, e.g.
-`mag.shielding(obj)` after `obj.kernel()`. Set `density_fit=False` when
-constructing `obj` for GIAOs. This keeps the SCF conventional and leaves
-the perturbation energy density fitted. For manually composed GPU
+`mag.shielding(obj)` after `obj.kernel()`. London [orbital shielding](M3_MP2_MAGNETIC.md#fitted-shielding)
+and [London EPR g](M3_EPR_RESPONSE.md#fitted-london-g) support conventional,
+RI-J or RI-JK references. For manually composed GPU
 range-separated references call `electrolites.xc_omega.apply()` before
 the SCF as in the [benchmark](../benchmarks/mp2_magnetic.py).
 

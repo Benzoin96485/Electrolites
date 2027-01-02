@@ -1,9 +1,8 @@
 """Indirect nuclear spin couplings of closed-shell MP2 (D04, I07)."""
-from numbers import Integral
-
 import numpy as np
 
 from . import nmr, nuclear_isotopes as ni
+from .nmr import _moment_spin as _spin_operators
 from ._mp2_raman import _fit
 from ._mp2_vcd import _Response, _jk_eri, _mp2_eri, _rotate, _transpose_pair
 from ._mp2_vcd_hessian import Curvature, pair_matrix
@@ -15,37 +14,26 @@ __all__ = ['kernel', 'TERMS']
 TERMS = nmr.TERMS
 
 
-def _gyro(mol, g_factors):
-    g = nmr.atom_gyro_list(mol)
-    for i, value in (g_factors or {}).items():
-        if not ni._integer(i) or not 0 <= i < mol.natm:
-            raise ValueError('expected a zero-based isotope site')
-        if isinstance(value, ni.Isotope):
-            value = ni._check_site(mol, i, value).g_N
-        if not ni._number(value):
-            raise ValueError('nuclear g factors must be finite real numbers')
-        g[i] = value
-    return g
-
-
-def _dso(r, pairs, nquad):
+def _dso(r, pairs, nquad, zeta):
     """Diamagnetic term from the two Coulomb fields and the relaxed density."""
     m, c = r.mol, r.c
     ao = host(c @ r.xp.stack((r.d0+r.relaxed, r.d0)) @ c.T)
     entries = []
     for a, b in pairs:
-        integrals = nmr.dso_integral(m, m.atom_coord(a), m.atom_coord(b), nquad)
+        integrals = nmr.dso_integral(m, m.atom_coord(a), m.atom_coord(b), nquad,
+                                     zetas=(zeta[a], zeta[b]))
         raw = np.einsum('xyij,kji->kyx', integrals, ao)
         entries.append(np.eye(3)*np.trace(raw, axis1=1, axis2=2)[:, None, None]-raw)
     return np.stack(entries, axis=1)
 
 
-def _pso(r, pairs, sites):
+def _pso(r, pairs, sites, zeta):
     """Paramagnetic term from derivatives of orbitals and doubles at both sites."""
     curv = Curvature(r, complex_pairs=True)
     fields = {}
     for i in sites:
-        op = r.xp.asarray(nmr._pso(r.mol, r.mol.atom_coord(i)))
+        with r.mol.with_rinv_zeta(zeta[i]):
+            op = r.xp.asarray(nmr._pso(r.mol, r.mol.atom_coord(i)))
         fields[i] = _odd_fields(r, curv, r.c.T @ op @ r.c)
 
     def mixed(a, b):
@@ -102,11 +90,11 @@ def _triplet(r, curv, op):
     return z, d, os, ss, w
 
 
-def _spin(r, pairs, sites, terms):
+def _spin(r, pairs, sites, terms, zeta):
     curv = Curvature(r)
     fields = {}
     for site in sites:
-        h = nmr._spin_operators(r.mol, r.mol.atom_coord(site))
+        h = _spin_operators(r.mol, site, zeta[site])
         if 'sd' not in terms:
             h = h[:1]
         h = r.c.T @ r.xp.asarray(h) @ r.c
@@ -126,7 +114,7 @@ def _spin(r, pairs, sites, terms):
 
 
 def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_ss=1.,
-           nquad=100, g_factors=None):
+           nquad=100, g_factors=None, magnetization='point'):
     """Indirect nuclear coupling in (pair, moment A, moment B) order.
 
     Supply a real canonical RHF reference. An independent correlation
@@ -137,7 +125,10 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
     Select zero-based nuclear pairs or keep all distinct pairs. DSO
     uses nquad radial quadrature points. Request both fc and sd to also
     obtain their cross term fc_sd. g_factors maps atom indices
-    to nuclear g factors or isotopes. The J, K and isotropic dictionaries
+    to nuclear g factors or isotopes. magnetization can be 'point', 'charge'
+    for the nuclear charge model or a positive exponent in bohr**-2. A
+    mapping of atom indices overrides the point default at selected sites.
+    The J, K and isotropic dictionaries
     follow nmr.spin_spin (Hz and 10^19 T²/J). The total is the sum of
     the requested terms. scf and corr contain the same dictionaries for
     the reference and correction. Reciprocity errors are in raw atomic
@@ -149,14 +140,7 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
         raise ValueError(f'choose one or more terms from {TERMS}')
     if not ni._integer(nquad) or nquad < 1:
         raise ValueError('nquad must be a positive integer')
-    if pairs is not None:
-        pairs = list(pairs)
-        if any(not isinstance(i, Integral) or isinstance(i, bool) for p in pairs for i in p):
-            raise ValueError('use zero-based integer indices')
-    pairs = nmr._pairs(m, pairs)
-    if not pairs:
-        raise ValueError('expected at least one pair of non-ghost nuclei')
-    g = _gyro(m, g_factors)
+    pairs, g, zeta = nmr._coupling_sites(m, pairs, g_factors, magnetization)
     sites = sorted({i for p in pairs for i in p})
     parts, ref = {}, {}
     error = 0.
@@ -170,11 +154,11 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
         r = _Response(mf, frozen, interactions=fit, c_os=c_os, c_ss=c_ss,
                       work_arrays=13+extra)
         if 'dso' in terms:
-            parts['dso'], ref['dso'] = _dso(r, pairs, nquad)
+            parts['dso'], ref['dso'] = _dso(r, pairs, nquad, zeta)
         if 'pso' in terms:
-            (parts['pso'], ref['pso']), error = _pso(r, pairs, sites)
+            (parts['pso'], ref['pso']), error = _pso(r, pairs, sites, zeta)
         if 'fc' in terms or 'sd' in terms:
-            spin, scf, spin_error = _spin(r, pairs, sites, terms)
+            spin, scf, spin_error = _spin(r, pairs, sites, terms, zeta)
             parts.update(spin)
             ref.update(scf)
             error = max(error, spin_error)
@@ -182,7 +166,8 @@ def kernel(mf, pairs=None, *, terms=TERMS, frozen=0, auxbasis=None, c_os=1., c_s
     if not np.isfinite(list(corr.values())).all() or not error < 1.e-7:
         raise RuntimeError('nonfinite or asymmetric MP2 coupling response')
     return dict(**nmr._coupling_units(parts, pairs, g), pairs=pairs, g_factors=g,
-                scf=nmr._coupling_units(ref, pairs, g), corr=nmr._coupling_units(corr, pairs, g),
+                magnetization_exponents=zeta, scf=nmr._coupling_units(ref, pairs, g),
+                corr=nmr._coupling_units(corr, pairs, g),
                 reciprocity_error=error, e_corr=r.emp2, frozen=r.frozen, c_os=r.c_os, c_ss=r.c_ss,
                 residual=r.residual, canonical_residual=r.canonical,
                 backend='cpu' if r.xp is np else 'gpu')

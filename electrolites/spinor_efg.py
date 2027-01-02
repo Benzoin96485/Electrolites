@@ -5,6 +5,7 @@ from pyscf import gto, lib
 from . import efg_hfc, x2c_spinor as sp
 from ._efg_hfc_grad import _nuclear_efg
 from ._population import host
+from .efg_hfc import _scalar_derivatives
 
 __all__ = ['kernel', 'gradients']
 
@@ -114,30 +115,6 @@ def _explicit(sys, coeff):
         total[k] = -total.sum(axis=0)
         return host(basis), host(probe), host(total)
     return derivative
-
-
-def _scalar_derivatives(record, dv):
-    """Do not differentiate a nonunique eigenvalue or principal-axis label."""
-    v, e, p = record['V'], record['principal'], record['axes']
-    gap = 1.e-9*max(1., max(abs(e)))
-    isolated = np.diff(abs(e)) > gap
-    de = np.einsum('ik,...ij,jk->...k', p, dv, p)
-    out = dict(dprincipal=None, dVzz=None, deta=None, dC_Q_MHz=None)
-    if isolated[-1]:
-        out['dVzz'] = de[..., 2]
-        if record['C_Q_MHz'] is not None:
-            out['dC_Q_MHz'] = de[..., 2]*record['Q']*efg_hfc.AU_BARN_TO_MHZ
-        if isolated[0]:
-            out['dprincipal'] = de
-            out['deta'] = (de[..., 0]-de[..., 1]-record['eta']*de[..., 2])/e[2]
-    if 'mossbauer_dEQ_mm_s' in record:
-        # The absolute splitting is proportional to the Frobenius norm.
-        norm2 = np.sum(v*v)
-        out['dmossbauer_dEQ_mm_s'] = None if norm2 <= gap**2 else (
-            record['mossbauer_dEQ_mm_s']*np.einsum('ij,...ij->...', v, dv)/norm2)
-        out['dmossbauer_e2qQ_MHz'] = (None if not isolated[-1] else
-                                      record['mossbauer_e2qQ_MHz']*de[..., 2]/e[2])
-    return out
 
 
 def gradients(state, atoms=None, *, quad_moments=None, directions=None, max_memory=None):

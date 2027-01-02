@@ -24,7 +24,11 @@ j = nmr.spin_spin(mf, [(0, 1)])
 
 For Gaussian surface charges use `mf = base.PCM()` and
 `mf.with_solvent.set(lebedev_order=17, eps=80.151)` before `run`.
-Both discretizations use the stationary ground-state charges. ISWIG and
+Both discretizations use the stationary ground-state charges.
+[RI-J and RI-JK shielding](M3_NMR.md#fitted-and-finite-moment-shieldings)
+and its orbital decompositions support Gaussian surface charges.
+The point-potential solver requires conventional SCF. Probe magnetization
+is independent of the surface charge distribution. ISWIG and
 SWIG are supported with real, collinear RHF, UHF, RKS and UKS determinants.
 This extension is confined to the SCF properties in `nmr` and `ncs`.
 The NMR [reference restrictions](M3_NMR.md#supported-references)
@@ -64,6 +68,9 @@ is nonsymmetric. This checks its index order as well as its scale.
 
 ## Nuclear spin coupling
 
+Conventional, RI-J and RI-JK SCF support [point or Gaussian nuclear
+moments](M3_NMR.md#finite-magnetic-moments-and-fitted-scf) with Gaussian
+surface charges. Keep the point-surface driver on conventional SCF.
 In the [Ramsey convention](M3_NMR.md), DSO uses the solution density.
 The PSO perturbation is imaginary and has zero first-order surface
 charge. For FC and SD the restricted triplet density responses cancel

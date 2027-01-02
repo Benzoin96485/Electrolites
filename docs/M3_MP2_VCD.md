@@ -5,6 +5,8 @@ isotope substitution and signed atomic contributions.
 
 `electrolites.mp2_vcd` differentiates conventional and [RI-MP2](M3_MP2_RI_VCD.md)
 closed-shell calculations with a common gauge origin or [London orbitals](M3_MP2_VCD_LONDON.md).
+For [scalar ECPs](M3_MP2_ECP_VCD.md), specify `ecp_path='center'` or
+`'straight'` in either gauge.
 It returns analytic nuclear gradients,
 harmonic force constants, length and velocity atomic polar tensors (APTs),
 atomic axial tensors (AATs) and mode-resolved rotatory strengths. The Hessian
@@ -48,8 +50,8 @@ origin is zero. A supplied Hessian uses Eh/bohr² in Cartesian (3N,3N) or
 | `rotatory_strength_lgoi`, `lgoi_defined` | Common gauge only. Origin-independent length-gauge strength and a mask for a resolved velocity direction. |
 
 This in-core method requires complete real RHF orbitals without symmetry
-adaptation, a positive gap, no ECP, solvent or
-external fields, and a molecular all-electron basis. Choose a number of leading
+adaptation, a positive gap and a molecular basis in vacuum. It excludes
+spin–orbit ECPs, solvent and external fields. Choose a number of leading
 occupied orbitals to freeze without splitting a degenerate shell. AO integrals
 use libcint on the host. MO contractions, pair derivatives, linear solves and
 Hessian assembly use the RHF array backend. The largest individual tensors

@@ -125,18 +125,24 @@ def gammas(mol, par, hardness=None):
     return damped(mean, alpha), damped(ax*mean, beta) if ax else np.zeros_like(mean)
 
 
-def _solvent(mf, solvent):
+def _solvent(mf, solvent, optical_eps=None):
     """Validate a self-consistent reaction field without evaluating its response."""
     pcm = getattr(mf, 'with_solvent', None)
+    if solvent is not None and (not isinstance(solvent, str) or solvent not in ('orbitals', 'response')):
+        raise ValueError("choose None, 'orbitals' for static polarization or 'response' for linear response")
+    if solvent == 'response':
+        if optical_eps is None:
+            raise ValueError("solvent='response' requires optical_eps")
+        optical_eps = _positive(optical_eps, 'optical_eps')
+    elif optical_eps is not None:
+        raise ValueError("optical_eps requires solvent='response'")
     if solvent is None:
         if pcm is not None:
-            raise NotImplementedError("for SCF solvent polarization only, pass solvent='orbitals' "
-                                      "(no linear response)")
+            raise NotImplementedError("pass solvent='orbitals' for static SCF polarization or "
+                                      "solvent='response' with optical_eps for linear response")
         return None
-    if not isinstance(solvent, str) or solvent != 'orbitals':
-        raise ValueError("solvent must be None or 'orbitals' (no linear response)")
     if pcm is None:
-        raise ValueError("solvent='orbitals' needs a solvated SCF reference")
+        raise ValueError(f"solvent={solvent!r} needs a solvated SCF reference")
     method = str(getattr(pcm, 'method', '')).upper()
     if method not in ('C-PCM', 'CPCM', 'COSMO'):
         raise NotImplementedError('only C-PCM and COSMO SCF references are supported')
@@ -164,7 +170,12 @@ def _solvent(mf, solvent):
     tol = max(1.e-10, min(1.e-6, 10*mf.conv_tol))
     if not np.isclose(energy, float(mf.scf_summary['e_solvent']), atol=tol, rtol=0.):
         raise ValueError('stale solvent energy, rerun SCF')
-    return dict(mode='orbitals', method=method, eps=eps, linear_response=False)
+    result = dict(mode=solvent, method=method, eps=eps, linear_response=solvent == 'response')
+    if optical_eps is not None:
+        if not 1. <= optical_eps <= eps:
+            raise ValueError('optical_eps must lie between 1 and the static dielectric')
+        result.update(optical_eps=optical_eps, selection='orbitals')
+    return result
 
 
 def _reference(mf):
@@ -304,7 +315,7 @@ def _select(ints, ethresh, pthresh, ptlimit, xp, record=None):
 
 
 def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, window, par, block_size,
-           max_memory, solvent, *, record=None):
+           max_memory, solvent, *, optical_eps=None, record=None):
     if not all(isinstance(k, (bool, np.bool_)) for k in (tda, singlet, pt_shift)):
         raise ValueError('tda, singlet and pt_shift must be booleans')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
@@ -316,7 +327,7 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, wind
     if ptlimit < ethresh:
         raise ValueError('ptlimit must not be below ethresh')
     mol, xp, restricted, occ, energy, coeff = _reference(mf)
-    field = _solvent(mf, solvent)
+    field = _solvent(mf, solvent, optical_eps)
     if not restricted and not singlet:
         raise ValueError('singlet applies only to a restricted reference')
     par = parameters(mf) if par is None else Parameters(*map(float, par))
@@ -353,11 +364,26 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, wind
                 multiplicity=(1 if singlet else 3) if restricted else None)
     if field is not None:
         info['solvent'] = field
+        if field['linear_response'] or record is not None:
+            from . import _stda_field
+            surface = _stda_field.build(
+                mf, xp, limit-work, field.get('optical_eps'), gradients=record is not None,
+                pairs=n if field['linear_response'] and s else 0, spin_factor=s, block=block_size)
+            if field['linear_response']:
+                field.update(optical_factor=surface.transition, spin_factor=s)
+                if s and surface.transition:
+                    kernel = _stda_field.kernel(surface, ints, index)
+                    a += kernel
+                    if not tda:
+                        b += kernel
+            if record is not None:
+                record['surface'] = surface
     return a, b, channels, index, info
 
 
 def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
-             pt_shift=True, mo_window=None, parameters=None, block_size=256, max_memory=None, solvent=None):
+             pt_shift=True, mo_window=None, parameters=None, block_size=256, max_memory=None,
+             solvent=None, optical_eps=None):
     """Dense A and B (None for TDA) on the SCF device, in Hartree.
 
     configurations has one row (spin, occupied MO, virtual MO) per axis with
@@ -365,13 +391,14 @@ def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh
     the second-order diagonal shift. See analyze for the arguments.
     """
     a, b, _, _, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                              mo_window, parameters, block_size, max_memory, solvent)
+                              mo_window, parameters, block_size, max_memory, solvent,
+                              optical_eps=optical_eps)
     return dict(a=a, b=b, **info)
 
 
 def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
             pt_shift=True, mo_window=None, parameters=None, nroots=None, origin='mass', multipoles=True,
-            block_size=256, max_memory=None, solvent=None, ecp_path=None):
+            block_size=256, max_memory=None, solvent=None, ecp_path=None, optical_eps=None):
     """sTDA (tda=True) or sTD-DFT roots, oscillator and rotatory strengths.
 
     hardness defaults to HARDNESS. It maps element symbols to (I-A)/2 in eV,
@@ -388,7 +415,9 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
 
     For converged C-PCM or COSMO references pass solvent='orbitals'.
     Polarization enters through the SCF orbital energies and coefficients
-    alone. No transition-density response or excited-state field is added.
+    alone. For solvent='response', specify optical_eps between unity and
+    the static dielectric. The optical reaction field enters A and B in
+    the retained space. Screening and PT2 use the polarized orbitals only.
     block_size limits both dimensions of the configuration-pair tiles.
 
     All roots up to ethresh are returned, or the lowest nroots. Rows of x and
@@ -403,7 +432,8 @@ def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     a, b, channels, index, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                                         mo_window, parameters, block_size, max_memory, solvent)
+                                         mo_window, parameters, block_size, max_memory, solvent,
+                                         optical_eps=optical_eps)
     xp, n = array_module(a), len(a)
     if nroots is not None and nroots > n:
         raise ValueError(f'only {n} configurations were selected')

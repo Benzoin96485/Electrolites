@@ -152,7 +152,7 @@ class _Spin(NamedTuple):
     difference: object
 
 
-def build(mol, overlap, coeff, occ, energy, index, x, y, record, par, weak, gap_tol):
+def build(mol, overlap, coeff, occ, energy, index, x, y, record, par, weak, gap_tol, *, extra=None):
     """Return spin sources in the complete basis including window spectators."""
     ints = record['integrals']
     xp = ints.xp
@@ -173,7 +173,7 @@ def build(mol, overlap, coeff, occ, energy, index, x, y, record, par, weak, gap_
             raise ValueError('a positive reference orbital gap is required')
         active = np.argsort(order)[channel.order]
         t = xp.zeros_like(c)
-        t[:, xp.asarray(active)] = c.T @ bc[m]
+        t[:, xp.asarray(active)] = c.T @ (bc[m] if extra is None else bc[m]+extra[m])
         n = channel.ci.shape[1]
         io, iv = active[:n], active[n:]-no
         i, a = xp.asarray(io), xp.asarray(iv)

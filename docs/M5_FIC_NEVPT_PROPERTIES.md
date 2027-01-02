@@ -12,6 +12,10 @@ orbitals, reference CI vector and retained contracted space fixed.
 | `'fixed'` | Derivative with the **gaps** of the projected Dyall Hamiltonian held fixed | Isolate the effect of changing those blocks |
 | `'expectation'` | Expectation in the normalized truncated state | Existing `result.make_rdm1()` and natural orbitals |
 
+For [shared external axes](M5_FIC_NEVPT_SHARED_RESPONSE.md), the
+`'dyall'` derivative includes their response to the ensemble Fock
+matrix at fixed input orbitals and fixed CI coefficients of all roots.
+
 The derivative densities are not required to be positive semidefinite.
 Use the expectation for natural occupations. There is no response of
 the optimized orbitals, reference CI or contraction coefficients in any

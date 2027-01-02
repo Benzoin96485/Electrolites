@@ -8,6 +8,7 @@ import numpy as np
 
 from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
+from electrolites import _mrpt_casscf as ensemble
 from electrolites import fic_nevpt_relax as det
 from electrolites._mrpt_ri import check_fit
 from electrolites._population import host, real_array
@@ -29,7 +30,7 @@ def _restore(r, one, pair):
     return dm+dc, orbitals._sym8(gamma)
 
 
-def _derivatives(r, relax, gap_tol, metric_tol, orbital):
+def _derivatives(r, relax, gap_tol, metric_tol, orbital, davidson):
     """Differentiate E0 + (<Psi|H|Psi> - E0 <Psi|Psi>) / (1 + lambda x.x)."""
     data = r._space.data
     xp, n = data.xp, len(r._dm0)
@@ -54,6 +55,15 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
     one = (full-weight*one0)/den
     pair = (orbitals._pair(xp, qfull, qfull, full)-weight*pair0)/den
 
+    davidson_gap = None
+    if davidson:
+        from electrolites._fic_mrci_davidson import weight_derivative
+        dw1, dw2, dwc, davidson_gap = weight_derivative(
+            r, psi, qfull, hp, blocks, links, embed, gap_tol, relax)
+        # E+Q = E_ref + (2-w) E_corr with w equal to the result's c0.
+        one += (1.-r.c0)*(one-one0) + dw1
+        pair += (1.-r.c0)*(pair-pair0) + dw2
+
     gap = z = inverse = None
     if relax:
         inverse, gap = det._resolvent(data, gap_tol)
@@ -64,7 +74,10 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
         grad = 2.*hp[1, embed]
         for block in blocks:
             grad += block.stationary_gradient(residual)
-        z = -(xp.asarray(inverse) @ grad)/den
+        grad /= den
+        if davidson:
+            grad = (2.-r.c0)*grad + dwc
+        z = -(xp.asarray(inverse) @ grad)
         det._check_close(z @ psi[0, embed], 0., 'tangent CASCI multiplier')
         embedded = xp.zeros_like(psi[0])
         embedded[embed] = z
@@ -79,16 +92,22 @@ def _derivatives(r, relax, gap_tol, metric_tol, orbital):
     if not np.isfinite(gamma).all():
         raise ArithmeticError('nonfinite FIC two-electron derivative')
     state = (_restore(r, one0, pair0), inverse) if orbital else None
-    return dm, gamma, gap, margin, z, state
+    return dm, gamma, gap, margin, z, state, davidson_gap
 
 
 class IntegralDerivatives:
-    """Derivatives of e_tot, including frozen orbitals and excluding +Q."""
+    """Total derivatives including frozen orbitals. MRCI +Q is opt-in."""
 
-    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory, mc=None):
-        if reference not in ('fixed', 'casci', 'rhf', 'casscf'):
-            raise ValueError("reference must be 'fixed', 'casci', 'rhf' or 'casscf'")
-        orbital = reference in ('rhf', 'casscf')
+    def __init__(self, result, reference, *, gap_tol, metric_tol, max_memory, mc=None,
+                 davidson=False):
+        if not isinstance(davidson, (bool, np.bool_)):
+            raise ValueError('davidson must be a boolean')
+        if davidson and result.method != 'mrci':
+            raise ValueError('the Davidson correction belongs to MRCI')
+        self.davidson = bool(davidson)
+        if reference not in ('fixed', 'casci', 'rhf', 'casscf', 'sa-casscf'):
+            raise ValueError("reference must be 'fixed', 'casci', 'rhf', 'casscf' or 'sa-casscf'")
+        orbital = reference in ('rhf', 'casscf', 'sa-casscf')
         if orbital != (mc is not None):
             raise ValueError('provide the matching mc only for orbital response')
         if not result.converged or not result.residual <= 1.e-6:
@@ -97,7 +116,12 @@ class IntegralDerivatives:
                             ('max_memory', max_memory)):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
-        det._check_size(result, max_memory, pairs=True, nstates=2)
+        if reference == 'sa-casscf':
+            extra = ensemble.extra_mb(mc)
+            if extra >= max_memory:
+                raise MemoryError(f'state-average response needs about {extra:.1f} MB before FIC work')
+            max_memory -= extra
+        det._check_size(result, max_memory, pairs=True, nstates=2, davidson=davidson)
         self.reference = reference
         self._mol = result._mol
         self._mo = result.mo_coeff.copy()
@@ -117,17 +141,25 @@ class IntegralDerivatives:
             det._check_close(fit.g[(slice(result.nfrozen, None),)*4], data.eri, 'stored fitted ERIs')
 
         (self._dm, self._gamma, self.casci_gap, self.metric_margin,
-         self.ci_multiplier, state) = _derivatives(
-            result, reference != 'fixed', gap_tol, metric_tol, orbital)
-        self.orbital_gap = self._weighted = None
+         self.ci_multiplier, state, self.davidson_gap) = _derivatives(
+            result, reference != 'fixed', gap_tol, metric_tol, orbital, davidson)
+        self.orbital_gap = self._weighted = self._sa_info = None
         if orbital:
             (dm0, gamma0), inverse = state
-            # The shared orbital adjoint acts separately on the CAS
-            # reference and the correlation increment, including +core.
-            delta, self.orbital_gap, pair, weighted = orbitals.orbital_response(
-                result, mc, reference, inverse, gap_tol,
-                np.stack((dm0, self._dm-dm0)), np.stack((gamma0, self._gamma-gamma0)),
-                fitted_eri=None if fit is None else fit.g)
+            fitted = None if fit is None else fit.g
+            if reference == 'sa-casscf':
+                # One state need not be stationary on shared orbitals.
+                # Retain the complete target source including the CAS part.
+                delta, self.orbital_gap, pair, weighted, self._sa_info = ensemble.solve(
+                    result, mc, result.root, inverse, self.casci_gap, gap_tol,
+                    self._dm[None], self._gamma[None], fitted)
+            else:
+                # RHF and single-state CASSCF act separately on the CAS
+                # reference and the correlation increment, including +core.
+                delta, self.orbital_gap, pair, weighted = orbitals.orbital_response(
+                    result, mc, reference, inverse, gap_tol,
+                    np.stack((dm0, self._dm-dm0)), np.stack((gamma0, self._gamma-gamma0)),
+                    fitted_eri=fitted)
             self._dm += delta.sum(0)
             self._gamma += pair.sum(0)
             self._weighted = weighted.sum(0)
@@ -136,6 +168,13 @@ class IntegralDerivatives:
                 raise ArithmeticError('nonfinite orbital-relaxed two-electron derivative')
         if fit is not None:
             self._ri = fit.derivative(data.xp.asarray(.5*self._gamma), self.df_info)
+
+    @property
+    def sa_info(self):
+        """Ensemble weights, electron sectors, CAS gaps and orbital residual."""
+        if self._sa_info is None:
+            return None
+        return {k: x.copy() if isinstance(x, np.ndarray) else x for k, x in self._sa_info.items()}
 
     def make_rdm1(self, ao_repr=False):
         """Spin-free dE/dh in result MO order or the AO basis."""
@@ -187,7 +226,10 @@ class IntegralDerivatives:
 
     def _check_reference(self):
         if self._mc is None:
-            raise ValueError("choose 'rhf' or 'casscf' orbital response for nuclear gradients")
+            raise ValueError("choose 'rhf', 'casscf' or 'sa-casscf' orbital response for nuclear gradients")
+        if self._sa_info is not None and not np.array_equal(
+                ensemble.weights(self._mc), self._sa_info['weights']):
+            raise ValueError('the CASSCF state weights changed after the response solve')
         if self._df is not None and check_fit(self._mc, self.reference) is not self._df:
             raise ValueError('the density fit changed after the response solve')
         nuclear._reference(self._mol, self.reference, self._mc, fit=self._df)

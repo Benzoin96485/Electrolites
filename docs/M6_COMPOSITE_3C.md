@@ -227,9 +227,22 @@ Independent checks in `tests/test_composite_3c.py`:
 For ECPs, [moving grid radii](M6_ECP_GRID_RESPONSE.md) use the same
 partition as the SCF. The CsF example separates this CPU derivative
 issue from the ORCA radial quadrature comparison.
+[HF-3c force constants](M6_MINIX_HESSIAN.md) have separate checks.
 
 DFT Hessians neglect the response of the grid by default, as in the parent
-programs. In a separate (70, 302) check the CPU and A100 Hessians differ
+programs. Set `mf.Hessian().set(grid_response=True).kernel()` after
+a converged KS calculation with `small_rho_cutoff=0` to include moving
+grid points, atomic partitions and the corresponding CPKS source.
+[Moving KS-3c Hessians and IR spectra](M6_KS_3C_HESSIAN.md)
+covers the checked response, independent gradient stencil, scalar
+ECP and fitted-exchange tests and ORCA 7 vibrational results.
+For static spectra, `mf.raman_response()` differentiates the
+polarizability analytically. `mf.raman()` projects it onto modes of the
+full 3c Hessian. [Static 3c Raman spectra](M6_3C_RAMAN.md) includes
+displaced controls, the sensitivity of AgH to quadrature and an ORCA
+7.0.0 integral-mode failure in the HF-3c property calculation.
+
+In a separate fixed-grid (70, 302) check the CPU and A100 Hessians differ
 by 1.78e−5 for water with B3LYP-3c and by 1.08e−4 for open-shell NH₂ with
 PBEh-3c (Eh/bohr²). For PH3 with PBEh-3c the CPU and GPU Hessians differ by 4.3e-5 on a
 (60, 194) grid; plain PBE0 differs by 4.0e-5. Against finite differences the
@@ -375,9 +388,8 @@ tests how integration, screening and two XC conventions affect this result.
 
 - Accuracy against experiment or high-level references.
 - Excited states, NMR and other properties of the returned object.
-- KS Hessians of molecules with ECPs. [HF-3c force constants](M6_MINIX_HESSIAN.md) have separate checks.
 - Geometry optimization on the GPU, except HF-3c for water.
-- B3LYP-3c Hessians against a separate external program.
+- Explicitly screened HSE-3c Hessians against a separate external program.
 
 ## Sources
 

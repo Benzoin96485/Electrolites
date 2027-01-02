@@ -106,9 +106,8 @@ def test_spin_orbit_finite_fields(xc, frozen):
 
     a = mp2_magnetic.hyperfine(mf, [0], **options)[0]
     e = mp2_magnetic.hyperfine(mf, [0], **{**options, 'c_os': 0., 'c_ss': 0.})[0]
-    if xc != TPSS:
-        ref0 = epr_response.hyperfine_soc(mf, [0], conv_tol=1e-11)
-        assert abs(e['A_orb']-ref0.A[0]).max() < 1e-8
+    ref0 = epr_response.hyperfine_soc(mf, [0], conv_tol=1e-11)
+    assert abs(e['A_orb']-ref0.A[0]).max() < 1e-8
     pso = np.einsum('x,xij->ij', b, nmr._pso(mol, mol.atom_coord(0)))
 
     class Two(PerturbedMP2):
@@ -228,8 +227,8 @@ def test_batches(monkeypatch):
 
 def test_errors():
     mf = _run(WATER)
-    with pytest.raises(NotImplementedError):
-        mp2_magnetic.shielding(mf.density_fit().run())
+    with pytest.raises(ValueError, match='magnetization'):
+        mp2_magnetic.shielding(mf, magnetization=-1.)
     with pytest.raises(ValueError):
         mp2_magnetic.g_tensor(mf)
     with pytest.raises(NotImplementedError):

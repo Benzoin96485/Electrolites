@@ -23,12 +23,16 @@ def _dipole_ints(mol):
         return cp.asarray(mol.intor_symmetric('int1e_r', comp=3))
 
 
-def polarizability(mf, freq=0., tol=1e-9, max_cycle=50):
-    """alpha(freq), (3, 3) a.u., for a GPU4PySCF RHF/RKS or UHF/UKS."""
+def polarizability(mf, freq=0., tol=1e-9, max_cycle=50, *, tau='canonical'):
+    """alpha(freq), (3, 3) a.u. Set tau='dobson' for meta-GGA current response."""
     from ._polar_response import susceptibility
+    from .multipole import _current, _reference
     if not np.isscalar(freq) or not np.isfinite(freq) or (np.real(freq) and np.imag(freq)):
         raise ValueError('expected a real or purely imaginary frequency')
-    alpha, _ = susceptibility(mf, _dipole_ints(mf.mol), cp, tol, max_cycle, freq)
+    if tau != 'canonical':
+        _reference(mf, tol, max_cycle)
+    alpha, _ = susceptibility(mf, _dipole_ints(mf.mol), cp, tol, max_cycle, freq,
+                              current=_current(mf, cp, tau))
     return cp.asnumpy(alpha)
 
 

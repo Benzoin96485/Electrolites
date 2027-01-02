@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .nbo import _same_density, nbo
-from .nmr import PPM, _london_response, _magnetic_reference, _points, _shielding_operators, analyze
+from .nmr import PPM, _london_response, _magnetic_reference, _probes, _site_operators, analyze
 from ._population import host
 
 __all__ = ['ncs', 'NCS']
@@ -73,10 +73,11 @@ class NCS:
     """
 
     def __init__(self, atoms, coords, origin, result, orbitals, residual, backend,
-                 nlmo_method='polar'):
+                 nlmo_method='polar', magnetization_exponents=None):
         self.atoms, self.coords, self.origin, self.nbo = atoms, coords, origin, result
         self.orbitals, self.residual, self.backend = orbitals, residual, backend
         self.nlmo_method = nlmo_method
+        self.magnetization_exponents = magnetization_exponents
         for part in PARTS:
             setattr(self, part, sum(x.nlmo(part).sum(axis=1) for x in orbitals))
 
@@ -151,10 +152,10 @@ class NCS:
 
 
 def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='polar',
-        tol=1e-10, max_cycle=80, block_size=4096, **kwargs):
+        magnetization='point', tol=1e-10, max_cycle=80, block_size=4096, **kwargs):
     """Divide the GIAO shielding tensors of an SCF object into NBO contributions.
 
-    atoms and points are those of nmr.shielding. result is an NBO analysis of the same
+    atoms, points and magnetization follow nmr.shielding. result is an NBO analysis of the same
     SCF density; without it one is made with the keywords of nbo.nbo. origin (bohr) is
     the zero of the coordinates in the London phases, by default the center of
     nuclear charge. The total does not depend on it, but the contributions do.
@@ -167,7 +168,7 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
     if result is not None and kwargs:
         raise ValueError('give either an NBO result or options for the search')
     mol = mf.mol
-    atoms, coords = _points(mol, atoms, points)
+    atoms, coords, zeta = _probes(mol, atoms, points, magnetization)
     origin = charge_center(mol) if origin is None else np.array(origin, dtype=float)
     if origin.shape != (3,) or not np.isfinite(origin).all():
         raise ValueError('origin must be one Cartesian point in bohr')
@@ -200,8 +201,7 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
 
     pairs = [{p: [] for p in PARTS} for _ in blocks]
     mos = [{p: [] for p in PARTS} for _ in blocks]
-    for r in coords:
-        h2, h1 = _shielding_operators(mol, r)
+    for h2, h1 in _site_operators(mol, coords, zeta):
         left = phase[:, None, :, None]*h1[None]
         h2 = .5*(h2+h2.swapaxes(-1, -2)) + left + left.swapaxes(-1, -2)
         for x, pair, mo in zip(blocks, pairs, mos):
@@ -219,4 +219,4 @@ def ncs(mf, atoms=None, *, points=None, result=None, origin=None, nlmo_method='p
                               {p: np.array(v) for p, v in b.items()})
                 for o, a, b in zip(result.orbitals, pairs, mos)]
     return NCS(atoms, coords, origin, result, orbitals, first.residual,
-               'cpu' if xp is np else 'gpu', nlmo_method)
+               'cpu' if xp is np else 'gpu', nlmo_method, zeta)

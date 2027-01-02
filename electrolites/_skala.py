@@ -11,6 +11,8 @@ import numpy as np
 from pyscf import dft
 from pyscf.grad.rks import grids_response_cc
 
+from ._ecp_grid import response_grid
+
 # Original public Microsoft Skala 1.1 artifacts (protocol 2), also pinned
 # in skala.functional._hashes. No model weights in this package.
 _DIGEST = {
@@ -131,7 +133,7 @@ def _nuclear(mol, grids, dm, adj, block_size):
     grad = adj['coarse_0_atomic_coords'].cpu().numpy().copy()
     basis = mol.aoslice_by_atom()[:, 2:]
     start = 0
-    for i, (xyz, w, wr) in enumerate(grids_response_cc(grids)):
+    for i, (xyz, w, wr) in enumerate(grids_response_cc(response_grid(grids))):
         end = start + len(w)
         if (not np.allclose(xyz, grids.coords[start:end], rtol=0, atol=1.e-12) or
                 not np.allclose(w, grids.weights[start:end], rtol=1.e-10, atol=1.e-12)):

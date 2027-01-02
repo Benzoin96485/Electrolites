@@ -69,7 +69,8 @@ def test_native_parent_and_spectrum(case):
             np.testing.assert_allclose(result['parent'][key], value, atol=2.e-13, rtol=0., err_msg=key)
         else:
             assert result['parent'][key] == value
-    assert 'parent' not in raw and 'R_semiclassical' not in raw
+    assert 'parent' not in raw
+    assert {'R_semiclassical', 'R_semiclassical_cgs', 'df_semiclassical'} <= raw.keys()
     for row in (result, result['parent']):
         grid = np.linspace(min(row['energy_ev'])-5., max(row['energy_ev'])+5., 500)
         for model, key in (('dipole', 'f_length'), ('semiclassical', 'f_semiclassical'),

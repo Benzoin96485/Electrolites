@@ -286,10 +286,6 @@ def test_gpu(xc):
     gpu.kernel(cp.asarray(cpu.make_rdm1()))
     tol = 1e-3 if xc == 'HF' else .5
     for origin in ('charge', 'giao'):
-        if xc == 'camb3lyp' and origin == 'giao':
-            with pytest.raises(NotImplementedError, match='range-separated'):
-                epr.g_tensor(gpu, origin)
-            continue
         np.testing.assert_allclose(epr.g_tensor(gpu, origin).shift_ppm,
                                    epr.g_tensor(cpu, origin).shift_ppm, atol=tol)
     np.testing.assert_allclose(epr.hyperfine_soc(gpu).A, epr.hyperfine_soc(cpu).A, atol=1e-4)
@@ -307,7 +303,7 @@ def test_unsupported():
     with pytest.raises(ValueError, match='formula'):
         epr.zfs(run(CH2, 2, 'HF'), formula='x')
     with pytest.raises(NotImplementedError, match='meta-GGA'):
-        epr.hyperfine_soc(run(NH2, 1, 'tpss'))
+        epr.zfs(run(CH2, 2, 'tpss'))
     with pytest.raises(NotImplementedError, match='UHF'):
         epr.g_tensor(scf.ROHF(mf.mol).run())
     with pytest.raises(NotImplementedError, match='hcore'):

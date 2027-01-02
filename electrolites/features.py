@@ -587,6 +587,10 @@ register('ormas', 'ormas',
          doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
 register('frozen_core', 'frozen_core',
          doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci_projected', 'fic_mrci_projected',
+         doc='[H07, I03] Nonorthogonal FIC-CI projections and spin-orbit state interaction')
+register('fic_mrci_transitions', 'fic_mrci_transitions',
+         doc='[H07, I03] Transition spin densities and spin-orbit state interaction for FIC-MRCI and DDCI3')
 register('fic_mrci_response', 'fic_mrci_response',
          doc='[H07] Integral derivatives of stationary FIC functionals with optional CI relaxation')
 register('fic_mrci', 'fic_mrci',
@@ -597,7 +601,7 @@ register('sci_nevpt2', 'sci_nevpt2',
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations, optional common RI, static response and analytic gradients on '
-             'canonical RHF and isolated CASSCF states')
+             'canonical RHF and isolated CAS roots with specific or state-averaged orbitals')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',
@@ -844,6 +848,8 @@ register('mp2_magnetizability', 'mp2_magnetizability',
          doc='[D04, I04] Closed-shell MP2 orbital magnetizability')
 register('mp2_ssc', 'mp2_ssc',
          doc='[D04, I07] MP2 nuclear spin coupling with spin-dipolar, contact and orbital terms')
+register('mp2_efg', 'mp2_efg',
+         doc='[D04, I02, I08] MP2 electric field gradients, contact densities and analytic nuclear derivatives')
 register('mp2_shielding', 'mp2_shielding',
          doc='[D04, I05] Closed-shell MP2 chemical shielding and NICS in London and common gauges')
 register('mp2_rotation', 'mp2_rotation',
@@ -878,6 +884,12 @@ register('cosx', 'cosx',
 register('cosx_mp2', 'cosx_mp2',
          doc='[D02, M6] RI-MP2 energy, relaxed density and nuclear gradient '
              'on a CPU RHF or UHF RIJCOSX reference. See dfmp2_grad for GPU.')
+register('composite_3c_raman', 'composite_3c_raman',
+         doc='[A06, I13] Static Raman tensors and mode activities for molecular 3c models')
+register('eom_ops', 'eom_ops',
+         doc='[G06, G08, G09] Paired EOM-EE absorption and circular dichroism from the ground or an excited state.')
+register('composite_3c_hessian', 'composite_3c_hessian',
+         doc='[A06, M6] Moving-grid KS-3c Hessians, dipole derivatives and IR intensities')
 register('composite_3c', 'composite_3c',
          doc='[A06, M6] HF-3c, PBEh-3c, B3LYP-3c and HSE-3c with molecular basis sets, '
              'energy corrections, nuclear gradients and Hessians.')
@@ -927,7 +939,7 @@ register('pnmr_relaxation', 'pnmr_relaxation',
          doc='[I01, I02, I10] Compute nuclear relaxation from paramagnetic fluctuations and diffusion.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
-             'NICS and nuclear spin couplings at the SCF level in vacuum or C-PCM.')
+             'NICS and spin couplings with conventional or fitted SCF and finite magnetic moments.')
 register('pnmr', 'pnmr',
          doc='[I05, M3] Thermal spin shielding with zero-field splitting, '
              'state sums, susceptibility and point-dipole estimates.')

@@ -125,8 +125,12 @@ class Properties:
 
         'casci' holds the orbital subspaces fixed. 'rhf' follows canonical
         RHF subspaces. 'casscf' follows a stationary, single-state CASSCF.
-        Both orbital choices need the original mc. A partial freeze in
-        CASSCF-based PT follows the selected-state canonical core split.
+        'sa-casscf' follows shared CASSCF orbitals at fixed weights,
+        returning the response of the selected state at each order.
+        For external_fock='shared-diagonal' choose 'sa-casscf' or
+        'sa-casci' (all CI roots respond at fixed orbital subspaces).
+        Both require mc, as do 'rhf' and 'casscf'. A partial freeze in
+        CASSCF-based PT follows the corresponding canonical core split.
         All include changes to the contracted basis and Dyall blocks.
         Memory is in MB.
         See docs/M5_FIC_NEVPT_RELAX.md for limits and gap/rank checks.
@@ -171,7 +175,12 @@ class Properties:
                     j = f + data.off[s]
                     part = slice(j, j + data.dims[s])
                     local = slice(j-f, j-f + data.dims[s])
-                    dm[2:, part, part] = q[2:, local, local]
+                    if r._shared is not None and s != 'a':
+                        label = 'core' if s == 'c' else 'virtual'
+                        x = q[2:, local, local]-q[1:-1, local, local]
+                        dm[2:, part, part] += r._shared.fixed(label, x)
+                    else:
+                        dm[2:, part, part] = q[2:, local, local]
             if not by_order:
                 dm = dm.sum(axis=0)
         return c @ dm @ c.T if ao_repr else dm

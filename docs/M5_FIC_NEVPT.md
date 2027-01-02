@@ -20,9 +20,10 @@ D=B^\dagger(H_D-E_0)B,\qquad v=B^\dagger H|0\rangle,\qquad W=B^\dagger V B .
 
 The inverse used below is that of the retained matrix $`D`$. Applying the
 full-space inverse before projection would in general change the result.
-Frozen core, correlated core and virtual Fock blocks are diagonalized
-separately for the selected root. The active orbitals stay active even for
-occupations of zero or two.
+By default, frozen core, correlated core and virtual Fock blocks are
+diagonalized separately for the selected root. On state averages
+[shared external axes](M5_FIC_NEVPT_SHARED.md) are an explicit option.
+The active orbitals stay active even for occupations of zero or two.
 
 The **default** recursion uses only the projected singles and doubles.
 For $`\Psi^{(n)}=B x_n`$, the first amplitude, its updates and the energy
@@ -68,6 +69,8 @@ for the same normalized state as `result.make_rdm1()`.
 `result.properties().relaxed()` additionally differentiates the CASCI
 root and retained contracted directions. [Static relaxation](M5_FIC_NEVPT_RELAX.md)
 also includes selected orbital responses and ERI derivatives.
+[State-averaged CASSCF orbitals](M5_FIC_NEVPT_STATE_AVERAGE.md)
+can be reoptimized at fixed weights for a single target energy.
 [Common-fit RI-FIC-NEVPT](M5_FIC_NEVPT_RI.md) adds raw three-centre
 and metric derivatives and fitted nuclear gradients.
 
@@ -231,11 +234,11 @@ calculation with PySCF CASSCF orbitals agreed with FIC-CEPA(0) to 2e-11 Eh.
 With two CASSCF roots in CH₂ CAS(4,4)/STO-3G the largest deviations per
 order are 8.9e-8 and 5.5e-8 Eh for roots zero and one. Kempfer et al.,
 p. 3955, describe using state-averaged pseudocanonical orbitals and treating
-each state's Fock matrix as diagonal. A historical calculation using this
-choice matched ORCA to 5e-10 Eh. Here we diagonalize each state's Fock
-matrix in the external blocks for invariance to rotations within them.
-This comparison supports an orbital-convention explanation without
-establishing the internal choices of every ORCA run.
+each state's Fock matrix as diagonal. Selecting
+[`external_fock='shared-diagonal'`](M5_FIC_NEVPT_SHARED.md)
+reproduces both roots and 18 further root records to 5e-10 Eh. The
+same test distinguishes these target diagonals from the eigenvalues
+of the averaged Fock matrix.
 
 ## Limits
 
@@ -250,7 +253,8 @@ establishing the internal choices of every ORCA run.
   with CASSCF orbitals satisfying the generalized Brillouin condition.
 - [Static relaxed densities](M5_FIC_NEVPT_RELAX.md) are available for isolated
   roots. [Analytic nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) follow
-  canonical RHF orbitals or one unconstrained stationary CASSCF state.
+  canonical RHF orbitals or unconstrained stationary CASSCF orbitals
+  for one state or a fixed-weight average.
 - The projected denominator must be invertible. A small-gap warning does
   not guarantee a convergent series or resolve a reference degeneracy.
 

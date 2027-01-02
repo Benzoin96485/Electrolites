@@ -145,7 +145,7 @@ def _state(pt, amplitudes, metric=None, weight=1., coupled=False, linear=False):
     if metric is not None:
         metric.add(raw, weight, coupled, linear)
     coeff = {p: host(v).reshape(C._shape(p, pt._data.dims)) for p, v in raw.items()}
-    return N.first_order(pt.ci, pt.mc.ncas, pt.mc.nelecas, coeff)
+    return N.first_order(pt.ci, pt.mc.ncas, pt.nelecas, coeff)
 
 
 def _densities(pt, fixed_space, relaxation=None):
@@ -153,7 +153,7 @@ def _densities(pt, fixed_space, relaxation=None):
     dims = pt._data.dims
     nc, n, nv = (dims[s] for s in 'cav')
     act = slice(nc, nc+n)
-    ref = N._reference(pt.ci, pt.mc.nelecas)
+    ref = N._reference(pt.ci, pt.nelecas)
 
     def dm(psi):
         return N.rdm1s(psi, nc, n, nv).sum(axis=0)

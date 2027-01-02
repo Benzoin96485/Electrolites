@@ -1,6 +1,4 @@
 """Closed-shell MP2 chemical shielding and off-nucleus probes (D04, I05)."""
-from numbers import Integral
-
 import numpy as np
 from pyscf.data import nist
 
@@ -57,7 +55,7 @@ def _site(r, curv, point, origin, fields, ao, local):
     return xp.stack((total, scf, *dia))
 
 
-def _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss, *, local=False):
+def _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss, *, zeta, local=False):
     """For a site gauge use one origin per target. None selects London orbitals."""
     london = origin is None
     fit = None
@@ -70,31 +68,32 @@ def _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss, *, local=False):
     shared = london or origin.ndim == 1
     fields = _fields(r, curv, origin) if shared else None
     values = []
-    for point in coords:
+    for point, width in zip(coords, zeta, strict=True):
         if not shared:
             fields = _fields(r, curv, point)
-        values.append(_site(r, curv, point, origin if shared else point, fields, ao, local))
+        # Apply the same distribution to PSO, explicit field-moment
+        # terms, London phase derivatives and the local subtraction.
+        with r.mol.with_rinv_zeta(width):
+            values.append(_site(r, curv, point, origin if shared else point, fields, ao, local))
     tensors = host(r.xp.stack(values, axis=1))
     if not np.isfinite(tensors).all():
         raise RuntimeError('nonfinite MP2 shielding')
     return r, tensors
 
 
-def _atoms(values):
-    atoms = list(values)
-    if any(not isinstance(i, Integral) or isinstance(i, bool) for i in atoms):
-        raise ValueError('use zero-based atom indices')
-    return atoms
-
-
 def kernel(mf, atoms=None, *, points=None, origin='giao', frozen=0, auxbasis=None,
-           c_os=1., c_ss=1.):
+           c_os=1., c_ss=1., magnetization='point'):
     """Orbital shielding in ppm, indexed by site, field and magnetic moment.
 
     Provide zero-based atoms (default all), or points in bohr. The default
     origin selects London orbitals. A common origin can be a Cartesian vector
     in bohr, 'charge' for the electronic centroid, 'nuclear' for the nuclear
     charge centroid, or 'site' for a separate origin at each probe.
+
+    magnetization specifies a point (default), 'charge' for the nuclear
+    charge model, or a positive Gaussian exponent in bohr**-2. Override
+    selected atoms with a mapping by atom index. For free points use a
+    point or Gaussian, with mapping keys indexing the supplied points.
 
     Use canonical closed-shell RHF orbitals. A correlation auxiliary basis
     selects RI-MP2, with optional RI-J or RI-JK SCF. frozen counts leading
@@ -103,7 +102,7 @@ def kernel(mf, atoms=None, *, points=None, origin='giao', frozen=0, auxbasis=Non
     from .epr_response import _origin as common
 
     m = mf.mol
-    atoms, coords = nmr._points(m, None if atoms is None else _atoms(atoms), points)
+    atoms, coords, zeta = nmr._probes(m, atoms, points, magnetization)
     with _origin(m):
         if isinstance(origin, str) and origin == 'giao':
             point = None
@@ -114,9 +113,9 @@ def kernel(mf, atoms=None, *, points=None, origin='giao', frozen=0, auxbasis=Non
                 raise ValueError('invalid shielding origin')
             dm = host(mf.make_rdm1()) if isinstance(origin, str) and origin == 'charge' else None
             point = common(m, dm, None, origin)
-        r, tensors = _response(mf, coords, point, frozen, auxbasis, c_os, c_ss)
+        r, tensors = _response(mf, coords, point, frozen, auxbasis, c_os, c_ss, zeta=zeta)
     total, scf, dia, scf_dia = tensors*nmr.PPM
-    return dict(atoms=atoms, coords=coords, origin=point,
+    return dict(atoms=atoms, coords=coords, origin=point, magnetization_exponents=zeta,
                 total=total, isotropic=np.trace(total, axis1=1, axis2=2)/3,
                 dia=dia, para=total-dia, scf=scf, corr=total-scf,
                 scf_dia=scf_dia, scf_para=scf-scf_dia,
@@ -132,7 +131,7 @@ def nics(mf, ring, heights=(0., 1.), **kwargs):
     Use zero-based ring atoms. Heights are signed distances in angstrom
     along the normal of the least-squares plane. Other options follow kernel.
     """
-    ring = _atoms(ring)
+    ring = nmr._indices(ring)
     if len(set(ring)) != len(ring) or min(ring, default=-1) < 0 or max(ring) >= mf.mol.natm:
         raise ValueError('expected distinct zero-based ring atoms')
     center, normal = nmr.ring_plane(mf.mol.atom_coords()[ring])
@@ -148,4 +147,5 @@ def nics(mf, ring, heights=(0., 1.), **kwargs):
 
     return dict(heights=h, center=center, normal=normal, coords=x['coords'],
                 **shifts(x['total']), scf=shifts(x['scf']), corr=shifts(x['corr']),
+                magnetization_exponents=x['magnetization_exponents'],
                 residual=x['residual'], backend=x['backend'], origin=x['origin'])

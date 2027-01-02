@@ -6,6 +6,8 @@ CASCI or CASSCF reference. The default still requires exact integrals.
 The fit defines a single approximate electronic Hamiltonian for the
 reference and all coefficients of the [FIC-NEVPT series](M5_FIC_NEVPT.md).
 The change to the integrals applies to either choice of `renormalize`.
+The [shared-diagonal energy](M5_FIC_NEVPT_SHARED.md) on state averages
+uses this same fit in the target and ensemble Fock matrices.
 
 The definition of the projected SD energy and the [source and
 contraction conventions](M5_FIC_NEVPT.md#checks-against-the-original-definitions)
@@ -39,7 +41,8 @@ print(p.dipole(), g.sum(0), p.df_info)
 
 Use `backend='gpu'` for the device contractions. The default
 `r.properties().relaxed()` follows a single CI vector at fixed orbital
-subspaces. Use `'rhf'` or `'casscf'` with the original `mc` to include
+subspaces. Use `'rhf'`, `'casscf'` or [state-averaged CASSCF](M5_FIC_NEVPT_STATE_AVERAGE.md)
+(`'sa-casscf'`) with the original `mc` to include
 orbital relaxation and basis motion in a nuclear gradient. The
 [reference conditions](M5_FIC_NEVPT_RELAX.md) and
 [gradient units and components](M5_FIC_NEVPT_NUCLEAR.md) apply.
@@ -75,7 +78,7 @@ derivative](M5_FIC_NEVPT_RELAX.md#static-derivative-with-respect-to-the-eris)
 $R_k$ defined by $\delta E_k=\gamma_k:\delta h+
 \tfrac12 R_k:\delta g$ in an orthonormal basis. The orbital
 adjoint uses the fitted integrals for both the source and
-the RHF or single-state CASSCF Hessian. In AO coordinates the
+the RHF, single-state or state-averaged CASSCF Hessian. In AO coordinates the
 additional coefficients are
 
 ```math

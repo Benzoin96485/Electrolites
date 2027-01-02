@@ -83,10 +83,16 @@ class _Response:
     """An in-core MP2 reference in the canonical MO basis."""
 
     def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None,
-                 c_os=1., c_ss=1.):
+                 c_os=1., c_ss=1., ecp_path=None, allow_ecp=False):
         from .multipole import _reference
 
-        xp = _reference(mf, 1.e-11, 1)
+        if ecp_path is not None:
+            from ._magnetic_ecp import check
+            check(mf.mol, ecp_path)
+        elif allow_ecp and mf.mol.has_ecp_soc():
+            raise NotImplementedError('spin-orbit ECP channels require a spinor treatment')
+        self.ecp_path = ecp_path
+        xp = _reference(mf, 1.e-11, 1, allow_ecp=allow_ecp or ecp_path is not None)
         if (hasattr(mf, 'field_components')
                 or (interactions is None and getattr(mf, 'with_df', None) is not None)):
             raise NotImplementedError('specify an unperturbed reference and an explicit MP2 fit '
@@ -324,11 +330,16 @@ class _Response:
         grad = .5*_dot(self.d0, dh+df) + 2*_dot(self.tau, pair)+_dot(self.p, df)
         return z-b, z, dg, df, tx, grad
 
-    def london_integrals(self):
+    def london_integrals(self, ecp1=None):
         """Explicit odd MO integral derivatives divided by i."""
         mol, xp, c = self.mol, self.xp, self.c
         h = -.5*mol.intor('int1e_giao_irjxp', 3)
         h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
+        if self.ecp_path is not None:
+            if ecp1 is None:
+                from ._magnetic_ecp import derivatives
+                ecp1, _ = derivatives(mol, None, self.ecp_path)
+            h += ecp1
 
         def conventional():
             for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
@@ -383,9 +394,20 @@ class _Response:
         mixed -= (left @ ds[rows] @ c) @ connection
         return xp.einsum('pq,ypq->y', self.density, mixed)
 
+    def _gradient(self):
+        """Fresh host driver for the nuclear derivative of the one-electron integrals."""
+        from pyscf import lib, scf
+
+        grad = scf.RHF(self.mol).nuc_grad_method()
+        if len(self.mol._ecpbas):
+            from ._scalar_ecp import ScalarECPGrad
+            lib.set_class(grad, (ScalarECPGrad, type(grad)))
+        return grad
+
     def tensors(self, origin, curvature=None, *, gauge='common', electric_only=False):
         """Energy dipole and APT with optional normalized-state VCD responses."""
-        from pyscf import scf
+        if not electric_only and len(self.mol._ecpbas) and self.ecp_path is None:
+            raise NotImplementedError('scalar ECP magnetic response requires ecp_path')
 
         mol, c, xp = self.mol, self.c, self.xp
         n = mol.nao
@@ -406,24 +428,37 @@ class _Response:
         moment = xp.asarray(charges @ mol.atom_coords())-xp.einsum('pq,xpq->x', d, dip)
         if not electric_only:
             moment_exp = moment + xp.einsum('pq,xpq->x', d-self.density, dip)
+            if self.ecp_path is not None:
+                from ._ecp_current import moments
+                current, first, _ = moments(mol, origin, self.ecp_path, gauge == 'common')
             if gauge == 'london':
                 centers = xp.asarray(np.repeat(positions, slices[:, 1]-slices[:, 0], axis=0))
                 odd, connection = self._london(r, centers)
             else:
                 with mol.with_common_orig(origin):
                     b = -.5*xp.asarray(mol.intor('int1e_cg_irxp', comp=3, hermi=2))
+                if self.ecp_path is not None:
+                    # The current integrates from ket to bra. Divide
+                    # the Hamiltonian derivative by i, reversing the path.
+                    i, j = [1, 2, 0], [2, 0, 1]
+                    b -= .5*xp.asarray(first[i, j]-first[j, i])
                 odd = [self.field(op, True) for op in c.T @ b @ c]
         ds = -xp.asarray(mol.intor('int1e_ipovlp', comp=3))
         # <p|-grad|q> equals <grad p|q>.
         efield = [self.field(op, False) for op in dip]
         if not electric_only:
-            odd.extend(self.field(op, True) for op in c.T @ (-ds) @ c)
+            momentum = -ds
+            if self.ecp_path is not None:
+                # p/i = -grad, plus [V, r]. Keep the derivative of the
+                # overlap (ds) separate from the physical velocity.
+                momentum -= xp.asarray(current)
+            odd.extend(self.field(op, True) for op in c.T @ momentum @ c)
         dr = -xp.asarray(mol.intor('int1e_irp', comp=9)).reshape(3, 3, n, n)
         dr = dr.transpose(1, 0, 3, 2)
         ip = None
         if self.interactions is None:
             ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
-        grad = scf.RHF(mol).nuc_grad_method()
+        grad = self._gradient()
         hd = grad.hcore_generator(mol)
         gradient = xp.asarray(grad.grad_nuc())
         for atom, (p, q) in enumerate(slices):
@@ -459,4 +494,6 @@ class _Response:
             data.update(apt_velocity=host(velocity), aat=host(axial),
                         apt_expectation=host(expectation), dipole_expectation=host(moment_exp),
                         gauge=gauge, norm_squared=float(self.norm2))
+            if self.ecp_path is not None:
+                data.update(ecp_path=self.ecp_path, velocity_convention='nonlocal')
         return data

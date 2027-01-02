@@ -31,7 +31,7 @@ r["iso"], r["zz"]
 | RHF, UHF, RKS, UKS | yes | yes |
 | LDA, GGA, global and range-separated hybrids | yes | yes |
 | meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
-| density fitting | rejected | accepted, not tested |
+| molecular density fitting | RI-J and RI-JK | RI-J and RI-JK |
 | [Equilibrium C-PCM](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
 
 ROHF/ROKS, ECPs, X2C, other solvents, QM/MM, nonlocal correlation, Laplacian
@@ -39,6 +39,162 @@ meta-GGAs and fractional occupations are rejected. The perturbative part of a
 double hybrid is not included. The SCF must be converged to an orbital
 gradient below 1e-4. Contact terms need basis functions with tight s
 exponents, such as pcJ-n.
+
+### GPU UHF and UKS class
+
+The GPU class `nmr_uks.NMR` also differentiates RI-J and RI-JK
+references, retaining its `mo10` orbital coefficients, `shielding_nuc`
+selection, `cphf` switch and per-stage timings.
+
+```python
+from electrolites.nmr_uks import NMR
+
+# gpu_mf is a converged molecular UHF or UKS reference on the GPU
+obj = NMR(gpu_mf)
+obj.shielding_nuc = [2, 0]
+sigma = obj.kernel()
+```
+
+The class uses `host_2e` for explicit conventional two-electron
+derivatives, including direct exchange for RI-J. The fitted terms
+use host auxiliary integrals and device contractions. With `cphf=True`
+a pure meta-GGA still requires a coupled solve because the current
+responds to the field. Both the explicit and induced operators use the
+spin-resolved Dobson correction. Use `nmr.shielding` for finite moments,
+C-PCM or arbitrary probe positions. The class excludes nonlocal
+correlation and Laplacian-dependent functionals.
+
+In the earlier class the explicit London potential used conventional
+J and K on a fitted SCF reference. Its odd response also went through
+[the native fitted J contraction](M3_EPR_RESPONSE.md#fitted-exchange-for-antisymmetric-densities).
+The [diagnostic](../benchmarks/nmr_uks_ri.py) uses the same orbitals
+in all comparisons. It switches independently between conventional
+and fitted explicit fields and between the native GPU response and
+the antisymmetric exchange kernel. On an A100 with GPU4PySCF 1.8.1
+the largest differences from CPU `nmr.shielding` for NH₂/STO-3G
+with `weigend`, across all nuclear tensors, were
+
+| Reference | Earlier RI-J (ppm) | Earlier RI-JK (ppm) | Corrected maximum (ppm) |
+|---|---:|---:|---:|
+| UHF | 0.01347 | 375.03442 | 2.43e-9 |
+| PBE | 0.01420 | 0.01420 | 6.26e-13 |
+| CAM-B3LYP | 0.01399 | 468.94829 | 2.87e-9 |
+
+The large discrepancies arise for fitted exchange with a nonzero
+fraction of exact exchange. PBE has no exchange coupling between
+the perturbed orbitals and exhibits only the explicit-field error.
+For RI-JK UHF the native response with a corrected explicit source
+still differs by 375.03081 ppm. Changing only the response leaves
+0.03800 ppm. The analogous CAM-B3LYP values are 468.94774 and
+0.01881 ppm.
+
+Independent complex UHF energies with a Cartesian expansion of the
+London orbitals verify projected shieldings of N and one H with both
+fits. The largest discrepancy at steps 0.001 and 0.0005 a.u. is
+4.46e-6 ppm. At twice these steps the N error reaches 2.56e-5 ppm.
+
+```sh
+python -m benchmarks.nmr_uks_ri --diagnostic
+python -m benchmarks.nmr_uks_ri --atom 0
+python -m pytest -q tests/test_nmr_uks_ri.py
+```
+
+### One-electron references
+
+PySCF's `scf.UHF(mol)` with one electron uses `HF1e`. This solver
+diagonalizes the core Hamiltonian directly, including for virtual
+orbitals. The same convention must hold in the stationarity check,
+the explicit London derivative and the even and odd induced fields.
+A density-fitting wrapper preserves that eigensolver.
+An explicitly constructed `scf.uhf.UHF(mol)` may retain a virtual
+Coulomb and exchange block. Its response still differentiates the full
+Fock matrix, as does a UKS calculation with its exchange-correlation
+potential.
+
+For the asymmetric H₃²⁺ ion in [the control](../benchmarks/hf1e_magnetic.py)
+with 6-31G*, the former conventional result for the first proton was
+$\sigma_{xx}=19.09869$ ppm. The RI-JK value was 19.09855 ppm.
+Rebuilding a fitted J with exact K for RI-J gave a spurious
+occupied–virtual gradient of $2.68\times10^{-4}$. Direct generalized
+diagonalization in a Cartesian expansion of the London basis gives
+19.457747668 ppm for the point moment and 10.205841013 ppm for
+a Gaussian exponent of 2.5 bohr⁻². With the core Fock, all three
+settings agree with both complete tensors within $1.2\times10^{-12}$
+ppm. The residual gradient is $2.3\times10^{-16}$ or less.
+
+Projecting the one-body spin–orbit operator on the independent
+imaginary density reproduces its g contribution within
+$1.4\times10^{-13}$ ppm. A separate real-space integration with
+two Gaussian moments and re-diagonalization under each sign of the
+perturbation verifies all five projected spin-spin contributions
+within $3\times10^{-10}$ in $10^{19}$ T²/J. This example tests the
+one-electron response equations, with no pair correlation energy.
+
+```sh
+python -m benchmarks.hf1e_magnetic --method ri-j --width 2.5
+python -m pytest -q tests/test_hf1e_magnetic.py
+```
+
+## Fitted and finite-moment shieldings
+
+```python
+fit = dft.RKS(mol, xc="camb3lyp").density_fit(auxbasis="weigend", only_dfj=True)
+fit.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+opts = dict(atoms=[1, 0], magnetization={0: "charge", 1: 2.5})
+sigma = nmr.shielding(fit, **opts)
+parts = nmr.orbital_shielding(fit, **opts)
+probe = nmr.nics(fit, ring=[0, 1, 2], heights=[0., .8], magnetization={1: 2.5})
+```
+
+Here the three sites place two illustrative probes relative to the
+molecular plane. The NICS sign is minus the shielding. Heights are
+signed distances in angstrom, while explicit `points` are in bohr.
+
+The [London derivative](M3_MP2_MAGNETIC.md#fitted-shielding) uses the
+SCF auxiliary basis for J and, in RI-JK, for K. `only_dfj=True` retains
+direct exchange including its range-separated term. In RI-JK the
+long-range interaction uses its own erf metric. For GPU4PySCF RI-J
+load the [fastdfj patch](README_fastdfj.md) before SCF. Both fits support
+[Gaussian surface charges in C-PCM](M3_NMR_CPCM.md). The point-surface
+driver still requires conventional SCF.
+
+`magnetization` specifies the magnetic moment's spatial distribution.
+Choose `"point"` (default), `"charge"` for the nuclear charge model or
+a positive Gaussian exponent in bohr$^{-2}$. A mapping addresses absolute
+zero-based atom indices. For `points` or NICS use indices in the list
+of probes or heights, and give point or Gaussian moments. A probe
+away from a nucleus has no charge model. Unspecified sites stay point
+moments. The result field `magnetization_exponents` records the widths
+in the selected order, with zero denoting a point. Probe width affects
+the moment and mixed field operators. The orbitals, SCF potential and
+cavity remain those of the supplied calculation.
+
+The [independent current calculation](../benchmarks/nmr_ri.py) rebuilds
+complex HF densities with Cartesian phase expansions and full
+four-index integrals. For C-PCM it solves for the surface charges at
+each iteration. The mechanical current uses the full phase on a real
+grid. For a normalized Gaussian of exponent $z$, displacement $\mathbf u$
+from the probe and regularized incomplete gamma function $P$, the
+integrand contracted with the moment is
+
+$$
+ \frac{P(3/2,z|\mathbf u|^2)}{|\mathbf u|^3}
+ \mathbf u\times\mathbf j(\mathbf r).
+$$
+
+The response uses all three Cartesian directions, time reversal and
+extrapolation from 0.002 and 0.001 a.u. For H₂O RHF and NH₂ UHF in
+STO-3G, with RI-J or RI-JK in vacuum or C-PCM, the largest of 72
+element differences at $z=2.5$ is $9.62\times10^{-6}$ ppm on grid
+level 3 and $3.35\times10^{-6}$ ppm on level 4. Twelve more KS cases
+exercise LDA, PBE, hybrid TPSS, B2PLYP orbitals, CAM-B3LYP and
+RSX-QIDH orbitals with explicit complex fields. The projected
+differences are below $4\times10^{-5}$ ppm.
+
+```sh
+python -m benchmarks.nmr_ri --spin 1 --only --cavity gaussian --level 4
+python -m pytest -q tests/test_nmr_ri.py tests/test_nmr_ri_gpu.py
+```
 
 ## Shieldings
 
@@ -155,6 +311,54 @@ hyperfine splitting are excluded.
 
 An FC or SD response is meaningless if the reference has a triplet
 instability. Check this first, for example with `mf.stability()`.
+
+### Finite magnetic moments and fitted SCF
+
+```python
+j = nmr.spin_spin(fit, pairs=[(0, 1), (1, 0)], magnetization={0: 2.5, 1: 1.2})
+```
+
+Choose a point, the charge model or a positive Gaussian exponent
+in bohr$^{-2}$ [as for shieldings](#fitted-and-finite-moment-shieldings).
+The result `magnetization_exponents` lists **all** atoms in molecular
+order. `g_factors` still sets the isotope or signed gyromagnetic
+factor independently. It changes $J$ and leaves $K$ invariant.
+
+Use the field of the chosen distribution for each factor of DSO and
+each PSO perturbation. For a normalized Gaussian with potential $G$,
+Poisson's equation gives the contact operator $C=-\nabla^2 G/3$.
+The six independent components of SD are
+$(\nabla\nabla G + C\,I)/2$. Contracting each collinear spin component
+gives the SD coupling. The traceless cross term sums the contact at A
+with the dipole at B and the dipole at A with the contact at B. These
+two responses can have opposite signs. Exchanging A and B transposes
+the complete coupling, including the generally nonsymmetric SD term.
+
+The RI-J kernel uses fitted Coulomb and direct exchange, while RI-JK
+fits both. On unrestricted references the spin perturbation can induce
+a Coulomb and solvent response. The [independent calculation](../benchmarks/nmr_ri_ssc.py)
+uses real-space Gaussian field integrals and reoptimizes separate complex
+alpha and beta orbitals in each sign of the local perturbation. In C-PCM it
+also solves for the new surface charges each iteration. The two steps
+are 0.003 and 0.0015 a.u. The following maxima are projected differences
+in $10^{19}$ T²/J over RHF H₂O and UHF NH₂ with STO-3G, RI-J or RI-JK,
+in vacuum and with Gaussian C-PCM surface charges.
+
+| DSO | PSO | FC | SD | FC–SD |
+|---:|---:|---:|---:|---:|
+| 1.90e-8 | 2.66e-8 | 9.61e-9 | 1.38e-8 | 4.53e-8 |
+
+For example, the two cross responses for NH₂ in solution with RI-JK
+are $+0.28897561$ and $-0.12045188$. Their sum $+0.16852373$ agrees
+with the analytic cross response within $1.1\times10^{-8}$.
+The [tests](../tests/test_nmr_ri_ssc.py) additionally check KS finite
+perturbations, point/Gaussian pairs, isotope scaling, reversal of the
+nuclei and the SCF part of the independent MP2 energy derivative.
+
+```sh
+python -m benchmarks.nmr_ri_ssc --spin 1 --cavity gaussian
+python -m pytest -q tests/test_nmr_ri_ssc.py tests/test_nmr_ri_ssc_gpu.py
+```
 
 ### Two Coulomb fields
 

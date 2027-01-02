@@ -262,6 +262,9 @@ def _london_potential(st, dm, rsh):
     """London derivative of the Coulomb and exchange matrices of a density."""
     from ._vcd import _jk
 
+    if getattr(st.mf, 'with_df', None) is not None:
+        from ._london_df import potential
+        return potential(st.mf, dm, rsh, st.xp)
     omega, alpha, hyb = rsh
     fac = .5 if st.restricted else 1.
     j, k = _jk(st.mol, dm, hyb != 0, st.xp)
@@ -295,7 +298,7 @@ def _prepare(mf, options, tol, max_cycle, *, london=False, spin=False):
     st = _setup(mf, options, tol, max_cycle)
     if spin and (st.restricted or st.mol.spin < 1):
         raise ValueError('EPR parameters need a UHF or UKS reference with unpaired electrons')
-    _, _, rsh, _ = nmr._prepare(st.mf, tol, max_cycle, london=london)
+    _, _, rsh, _ = nmr._prepare(st.mf, tol, max_cycle, london=london, allow_df=True)
     fitted = _London(st.mol, st.auxbasis, st.xp)
     return st, rsh, fitted, _relax(st, fitted)
 
@@ -336,28 +339,33 @@ def _field(st, rsh, origin):
     return point, first
 
 
-def _expectation(mol, d0, d1, coords, origin):
-    """The common-gauge diamagnetic operator has no London phase term."""
-    if origin is None:
-        return nmr._expectation(mol, d0, d1, coords)
+def _expectation(mol, d0, d1, coords, origin, zeta=None):
+    """Contract the same point or Gaussian operators against both densities."""
+    from .mp2_shielding import _common_dia
+
     dia, para = [], []
-    with mol.with_common_orig(origin):
-        for r in coords:
-            with mol.with_rinv_origin(r):
-                a = mol.intor('int1e_cg_a11part', comp=9)
-                h = mol.intor_asymmetric('int1e_prinvxp', 3)
-            t = np.einsum('xij,ij->x', a, d0).reshape(3, 3)
-            dia.append(t-np.eye(3)*t.trace())
-            para.append(2*np.einsum('xji,yij->xy', d1, h))
-    return np.array(dia)*nmr.PPM, np.array(para)*nmr.PPM
+    if zeta is None:
+        zeta = np.zeros(len(coords))
+    for r, width in zip(coords, zeta, strict=True):
+        with mol.with_rinv_zeta(width):
+            if origin is None:
+                a, h = nmr._shielding_operators(mol, r)
+            else:
+                a = _common_dia(mol, r, origin)
+                with mol.with_rinv_origin(r):
+                    h = mol.intor_asymmetric('int1e_prinvxp', 3)
+        dia.append(np.einsum('xyij,...ij->...xy', a, d0))
+        para.append(2*np.einsum('...xji,yij->...xy', d1, h))
+    return np.stack(dia, axis=-3)*nmr.PPM, np.stack(para, axis=-3)*nmr.PPM
 
 
 def shielding(mf, atoms=None, *, points=None, origin='giao', c_os=None, c_ss=None,
-              frozen=None, auxbasis=None, tol=1e-10, max_cycle=80):
+              frozen=None, auxbasis=None, magnetization='point', tol=1e-10, max_cycle=80):
     """Orbital shielding tensors sigma[k, B, m] in ppm of MP2 or a double hybrid.
 
-    mf is a converged SCF object without density fitting, or a finished
+    mf is a converged conventional, RI-J or RI-JK SCF object, or a finished
     GPU4PySCF DF-MP2 or DoubleHybrid, which supplies the other settings.
+    auxbasis is the correlation fit, independent of any SCF auxiliary basis.
     atoms are zero-based (default all). points are coordinates in bohr
     instead of atoms. Returns the total, its dia- and paramagnetic parts,
     the SCF part and the correlation part. Open-shell results are the orbital
@@ -367,25 +375,34 @@ def shielding(mf, atoms=None, *, points=None, origin='giao', c_os=None, c_ss=Non
     'charge', 'spin' or 'nuclear' centre uses field-independent orbitals.
     This choice is origin-dependent at finite basis. The origin in the
     result is None for London orbitals.
+
+    magnetization is 'point' (default), 'charge' for the nuclear charge
+    model, or a positive Gaussian exponent in bohr**-2. A mapping uses
+    atom indices, or point indices for free probes (no 'charge' option).
     """
+    from ._nuclear_response import _origin
+
     london = isinstance(origin, str) and origin == 'giao'
     st, rsh, fitted, r2 = _prepare(mf, _options(c_os, c_ss, frozen, auxbasis), tol, max_cycle,
                                    london=london)
     mol = st.mol
-    atoms, coords = nmr._points(mol, atoms, points)
-    point, first = _field(st, rsh, origin)
-    p1, residual = _response(st, r2, fitted, first, rsh)
-    dm0, corr = _density(st, r2)
-    if not st.restricted:
-        dm0, corr = dm0.sum(axis=0), corr.sum(axis=0)
-    scf = _expectation(mol, dm0, host(sum(first.d1)), coords, point)
-    mp2 = _expectation(mol, corr, .5*host(p1.sum(axis=0)), coords, point)
-    dia, para = (x+y for x, y in zip(scf, mp2))
+    atoms, coords, zeta = nmr._probes(mol, atoms, points, magnetization)
+    with _origin(mol):
+        point, first = _field(st, rsh, origin)
+        p1, residual = _response(st, r2, fitted, first, rsh)
+        dm0, corr = _density(st, r2)
+        if not st.restricted:
+            dm0, corr = dm0.sum(axis=0), corr.sum(axis=0)
+        d1 = np.stack((host(sum(first.d1)), .5*host(p1.sum(axis=0))))
+        d, p = _expectation(mol, np.stack((dm0, corr)), d1, coords, point, zeta)
+    dia, para = d.sum(axis=0), p.sum(axis=0)
     total = dia+para
     if not np.isfinite(total).all():
         raise RuntimeError('nonfinite shielding')
-    return dict(atoms=atoms, coords=coords, total=total, dia=dia, para=para, scf=sum(scf),
-                corr=sum(mp2), isotropic=np.trace(total, axis1=1, axis2=2)/3,
+    return dict(atoms=atoms, coords=coords, total=total, dia=dia, para=para,
+                magnetization_exponents=zeta, scf=d[0]+p[0], corr=d[1]+p[1],
+                scf_dia=d[0], scf_para=p[0], corr_dia=d[1], corr_para=p[1],
+                isotropic=np.trace(total, axis1=1, axis2=2)/3,
                 e_corr=r2.e_corr, e_tot=float(st.mf.e_tot)+r2.e_corr,
                 residual=max(first.residual, r2.residual, residual), origin=point,
                 backend='cpu' if st.xp is np else 'gpu')

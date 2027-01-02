@@ -88,41 +88,6 @@ def _state(a, b, state, min_gap, xp):
     return w, x, y, dict(root_residual=float(xp.linalg.norm(r)), root_gap=gap, root_norm=norm)
 
 
-def _static_field(mf, xp, max_memory):
-    """Differentiate only the self-consistent static surface polarization."""
-    from . import _tda_cpcm
-
-    if xp is np:
-        from pyscf.solvent.pcm import PCM
-    else:
-        from gpu4pyscf.solvent.pcm import PCM
-    pcm = mf.with_solvent
-    if pcm.method.upper() == 'COSMO':
-        # stda._solvent has checked geometry, SCF provenance, frozen flag
-        # and the different (epsilon-1)/(epsilon+1/2) prefactor. COSMO
-        # shares the conductor matrix and integral derivatives with C-PCM.
-        method = pcm.surface_discretization_method.upper()
-        if (type(pcm) is not PCM or method not in ('SWIG', 'ISWIG')
-                or getattr(pcm, 'lowmem_intermediate_storage', False)):
-            raise NotImplementedError('requires standard COSMO with a stored SWIG or ISWIG surface')
-        if ('R_sw_J' in pcm.surface) != (method == 'SWIG'):
-            raise ValueError('stale COSMO surface')
-        scale = float(pcm._intermediates['f_epsilon'])
-    else:
-        scale = _tda_cpcm._check(pcm, mf.mol, PCM)
-    # The simplified matrix has no transition reaction field.
-    field = _tda_cpcm.Field(pcm, scale, 0., False)
-    work = field.workspace(False)
-    if work > (mf.max_memory if max_memory is None else max_memory):
-        raise MemoryError('estimated surface derivative workspace exceeds max_memory')
-    if xp is not np:
-        from . import _tda_gpu
-        _tda_gpu.check_memory(work)
-    field.build()
-    field.check_ground(mf)
-    return field
-
-
 def _relax(mf, xp, spins, s, metric, tol, max_cycle, solvent):
     """One coupled orbital adjoint on the complete reference, independent of spin of the root."""
     restricted = len(spins) == 1
@@ -174,7 +139,8 @@ def _relax(mf, xp, spins, s, metric, tol, max_cycle, solvent):
 def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., pthresh=1.e-4,
             ptlimit=None, pt_shift=True, mo_window=None, parameters=None, block_size=256,
             max_memory=None, solvent=None, grid_response=True, grid_block=512, tol=1.e-10, max_cycle=80,
-            min_gap=1.e-6, gap_tol=1.e-7, selection_tol=1.e-9, denom_tol=1.e-7, canonical_tol=1.e-6):
+            min_gap=1.e-6, gap_tol=1.e-7, selection_tol=1.e-9, denom_tol=1.e-7, canonical_tol=1.e-6,
+            optical_eps=None):
     """Return the analytic gradient and force of an isolated, one-based root.
 
     Selection, hardness, parameters and energy units follow stda.matrices.
@@ -184,6 +150,8 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
     including the shifts from discarded pairs when pt_shift is true.
     For C-PCM or COSMO pass solvent='orbitals'. Differentiate the static
     SCF polarization with the moving cavity, without a transition field.
+    For solvent='response' give optical_eps. This adds the response in
+    the retained space and differentiates its transition charges and cavity.
 
     min_gap protects the root, gap_tol protects inequivalent orbital
     rotations, selection_tol protects screening decisions, denom_tol
@@ -204,7 +172,7 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
         raise ValueError('grid_response must be boolean')
     mol, xp, restricted, occ, energy, coeff = stda._reference(mf)
     # Check the cached SCF field before get_fock can update it.
-    stda._solvent(mf, solvent)
+    stda._solvent(mf, solvent, optical_eps)
     bare = mf.undo_solvent() if solvent is not None else mf
     td = bare.TDA()
     _td_response._check_environment(td)
@@ -213,14 +181,19 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
     record = {}
     a, b, _, index, info = stda._build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit,
                                        pt_shift, mo_window, parameters, block_size, max_memory,
-                                       solvent, record=record)
+                                       solvent, optical_eps=optical_eps, record=record)
     weak, selection = _selection(record, occ, energy, pt_shift, selection_tol, denom_tol)
     omega, x, y, root = _state(a, b, state, min_gap, xp)
     del a, b
+    field = record.get('surface')
+    optical = transition = None
+    if field is not None and field.transition and record['integrals'].s:
+        from . import _stda_field
+        transition, optical = _stda_field.source(field, record['integrals'], index, x+y)
     spins, metric, gamma, rotations = _stda_adjoint.build(
-        mol, s, coeff, occ, energy, index, x, y, record, info['parameters'], weak, gap_tol)
+        mol, s, coeff, occ, energy, index, x, y, record, info['parameters'], weak, gap_tol,
+        extra=optical)
     del record
-    field = _static_field(mf, xp, max_memory) if solvent is not None else None
     d0, diff, w, res = _relax(bare, xp, spins, s, metric, tol, max_cycle, field)
     if len(mol._ecpbas):
         # Evaluate the conventional HF/KS terms with effective charges.
@@ -266,7 +239,11 @@ def analyze(mf, state=1, *, hardness=None, tda=True, singlet=True, ethresh=10., 
             grad[i] += ge
     if field is not None:
         d, r = (d0, diff) if restricted else (d0.sum(axis=0), diff.sum(axis=0))
-        terms = field.first(d, r, xp.zeros_like(d), components=True, split=True)
+        if transition is None:
+            transition = xp.zeros_like(d)
+        terms = field.first(d, r, transition, components=True, split=True)
+        if info['solvent']['linear_response']:
+            terms.update(optical_factor=field.transition, coupling=field.coupling)
         grad += terms['gradient']
         ground += terms['ground_gradient']
         terms.update(surface_method=field.method, point_potential=field.point, factor=field.static)

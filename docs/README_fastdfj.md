@@ -69,10 +69,10 @@ is copied from.
   RIJONX has a *larger* fitting error than full DF, not a smaller one: the
   fitted J and the fitted K of a full-DF hybrid cancel in part, and RIJONX,
   having no fitted K, cannot do that.  §5 has both columns on seven systems.
-* **The gradient does not follow.**  Nothing in `df/grad/` reads `only_dfj`,
-  so the gradient GPU4PySCF returns for such an object is the derivative of
-  the full-DF energy.  The module warns once rather than pretending otherwise
-  (§6).
+* **The molecular gradient follows the SCF fit.** A later
+  [analytic gradient update](M2_MP2_RIJ_GRAD.md) combines the fitted
+  Coulomb derivative with the direct exchange derivative for bare RHF,
+  UHF, RKS and UKS references. See §6 for scope.
 
 ---
 
@@ -427,16 +427,14 @@ change that; it only makes the flag do what it says.
 
 ## 6. What it does not cover
 
-**The gradient.**  `_DFHF.Gradients()` returns the density-fitted gradient
-whatever `only_dfj` is — nothing in `df/grad/` reads the flag — so a gradient
-taken from a converged RIJONX object is the derivative of a *different* energy.
-That is upstream's behaviour and this module does not change it; it issues one
-`RuntimeWarning` the first time such a gradient is asked for.  Making it
-consistent needs the exchange term from the direct path's
-`grad/rhf.py:_jk_energy_per_atom` (which is `fastejk`) and the Coulomb term
-from the three-centre engine's own derivative, which GPU4PySCF has only for the
-cderi route.  It is a piece of work, not an oversight, and it is why the
-benchmark takes `--no-grad`.
+**Gradient limits.** GPU4PySCF 1.8.1 ignores `only_dfj` inside its DF
+gradient. For bare molecular RHF, UHF, RKS and UKS, `fastdfj` now uses
+[a mixed driver](M2_MP2_RIJ_GRAD.md) that includes the moving auxiliary
+basis and evaluates the exchange derivative directly. Unsupported
+classes retain the original gradient dispatch and a warning. High-spin
+[ROHF-MP2](M2_ROMP2_GRAD.md) uses two semicanonical spin spaces and
+applies this driver on a UHF reference. The original `--no-grad` timings
+below measure the SCF only.
 
 **ROHF and GHF** keep `_DFHF.get_veff` (§1.2).  A GHF object keeps
 `_DFHF.get_jk` as well, because that branch is correct already.

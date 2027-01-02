@@ -52,7 +52,8 @@ def collect(root, names):
                                      for gauge in ('ELECTRIC', 'VELOCITY')]
         second = rows('QUADRUPOLE SPECTRUM (Origin Independent, Velocity)')
         wave = rows('ABSORPTION SPECTRUM VIA FULL SEMI-CLASSICAL')
-        if any(not np.array_equal(r[:, 0], length[:, 0]) for r in (velocity, cd, cdv, second, wave)):
+        rot = rows('CD SPECTRUM VIA FULL SEMI-CLASSICAL')
+        if any(not np.array_equal(r[:, 0], length[:, 0]) for r in (velocity, cd, cdv, second, wave, rot)):
             raise ValueError('mismatched transition energies')
         point = re.findall(r'Position of electric origin +\.\.\. +([-\.\d ]+)$', raw, re.M)[-1]
         e = float(re.search(r'E\(SCF\) += +(-?\d+\.\d+) Eh', raw)[1])
@@ -61,7 +62,8 @@ def collect(root, names):
                           f_velocity=velocity[:, 3].tolist(), R_length_cgs=cd[:, 3].tolist(),
                           R_velocity_cgs=cdv[:, 3].tolist(), f_magnetic=(second[:, 4]*1.e-6).tolist(),
                           f_quadrupole_velocity=(second[:, 5]*1.e-6).tolist(),
-                          f_second_velocity=second[:, 6].tolist(), f_semiclassical=wave[:, 3].tolist())
+                          f_second_velocity=second[:, 6].tolist(), f_semiclassical=wave[:, 3].tolist(),
+                          R_semiclassical_cgs=rot[:, 3].tolist())
     return cases
 
 
@@ -102,18 +104,11 @@ def compare(key, ref, gpu=False):
     td = response(key, gpu)
     origin = np.asarray(ref['origin'])
     results = {}
-    for path in (None, 'center', 'straight'):
-        if path is None:
-            # Reuse the validated valence response and switch off only
-            # the nonlocal terms. Expose this control only in the benchmark.
-            no, nmo, point, utda = ops._check(td, origin, 1.e-6, True, False, 110, scalar_ecp=True)
-            states = ops._all_orbitals(td, no, nmo, utda, 1.e-6)
-            out = ops._sticks(td, states, point, True, False, 110)
-        else:
-            out = ops.analyze(td, origin=origin, ecp_path=path)
+    for path in ('canonical', 'center', 'straight'):
+        out = ops.analyze(td, origin=origin, ecp_path=path, semiclassical=True)
         delta = {k: float(abs(out[k]-ref[k]).max()) for k in ref.keys() & out.keys() if k != 'origin'}
         delta.update(scf=float(abs(td._scf.e_tot-ref['scf'])))
-        results[path or 'canonical'] = delta
+        results[path] = delta
     return results
 
 

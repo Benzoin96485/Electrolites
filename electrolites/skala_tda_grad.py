@@ -92,6 +92,7 @@ def _similarity(left, right):
         raise ValueError('use the same excitation model on both sides of the match')
     if (left.singlet != right.singlet
             or left.mol.nelec != right.mol.nelec
+            or left.mol.elements != right.mol.elements
             or not np.array_equal(left.mol.atom_charges(), right.mol.atom_charges())):
         raise ValueError('state tracking requires matching atoms, electron counts and spin channels')
     s = gto.intor_cross('int1e_ovlp', left.mol, right.mol)

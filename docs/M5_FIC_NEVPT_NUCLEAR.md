@@ -34,7 +34,10 @@ must follow the selected-state canonical inactive Fock projector. The
 frozen orbitals are excluded from the post-CAS correlation treatment.
 Their basis motion, reference energy and the response of the selected
 projector still enter the gradient. Freezing orbitals in the reference
-CASSCF optimization is unsupported. The fixed-subspace `"casci"` option
+CASSCF optimization is unsupported. With
+[`"sa-casscf"`](M5_FIC_NEVPT_STATE_AVERAGE.md) the orbital equations
+and partial frozen-core projector follow the fixed-weight ensemble.
+The fixed-subspace `"casci"` option
 for static properties has no prescribed transport to a different basis
 and rejects nuclear gradients.
 
@@ -100,7 +103,7 @@ basis, point nuclei and the field-free all-electron nonrelativistic
 Hamiltonian. Use exact Coulomb integrals or the [common density
 fit](M5_FIC_NEVPT_RI.md), which replaces the four-centre derivative
 contraction above. External potentials, relativistic decoupling,
-solvent and state averaging are
+solvent and variable state weights are
 outside this calculation. The code checks the geometry, basis, core
 Hamiltonian and nuclear energy, including when the response is cached.
 It cannot infer geometry derivatives of user-defined operators that

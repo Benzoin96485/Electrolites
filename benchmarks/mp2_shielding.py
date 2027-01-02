@@ -14,7 +14,7 @@ from .mp2_rotation import MODELS, AXIS, SPIN, base
 ORIGIN = np.array([.9, -.2, -.48])
 
 
-def _mixed(m, aug, point, origin):
+def _mixed(m, aug, point, origin, magnetic=AXIS, moment=SPIN):
     """Integrate (B × (r-O))·(m × (r-P))/(2|r-P|^3) by parts."""
     with aug.with_rinv_origin(point):
         ip = aug.intor('int1e_iprinv', comp=3)
@@ -28,22 +28,32 @@ def _mixed(m, aug, point, origin):
         a, b, c = _polynomial(m, aug, np.broadcast_to(axis, xyz.shape))
         u = np.vstack((a, b*0, c*0)).real
         v = np.vstack(((xyz[centers, k]-origin[k])[:, None]*a, b, c*0)).real
-        field = (AXIS @ SPIN)*axis-SPIN[k]*AXIS
+        field = (magnetic @ moment)*axis-moment[k]*magnetic
         result += u.T @ np.einsum('x,xpq->pq', field, ip) @ v
     return .25*(result+result.T)
 
 
-def field(mf, gauge, auxbasis, frozen, point, origin):
+def field(mf, gauge, auxbasis, frozen, point, origin, *, evaluate=energy):
     """Only constant, linear and mixed field terms can affect the desired slope."""
     m = mf.mol
     aug = _basis(m)
-    h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
     with aug.with_rinv_origin(point):
         moment = -1j*np.einsum('i,ipq->pq', SPIN, aug.intor_asymmetric('int1e_prinvxp', 3))
+    mixed = _mixed(m, aug, point, origin)
+
+    def probe(c, step):
+        return c.conj().T @ (step*moment) @ c+step**2*mixed
+
+    return slopes(mf, gauge, auxbasis, frozen, aug, origin, AXIS, probe, evaluate=evaluate)
+
+
+def slopes(mf, gauge, auxbasis, frozen, aug, origin, axis, probe, *, evaluate=energy):
+    """Rebuild magnetic orbitals in opposite moment perturbations."""
+    m = mf.mol
+    h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
     with aug.with_common_orig(origin):
         angular = aug.intor('int1e_cg_irxp', comp=3, hermi=2)
-    zeeman = -.5j*np.einsum('i,ipq->pq', AXIS, angular)
-    mixed = _mixed(m, aug, point, origin)
+    zeeman = -.5j*np.einsum('i,ipq->pq', axis, angular)
     fit = getattr(mf, 'with_df', None)
     if fit is None or mf.only_dfj or auxbasis is None:
         exact = _exact(aug)
@@ -52,17 +62,17 @@ def field(mf, gauge, auxbasis, frozen, point, origin):
     g = _fit(m, aug, auxbasis) if auxbasis else exact
 
     def slope(step):
-        phase = AXIS*step if gauge == 'giao' else np.zeros(3)
+        phase = axis*step if gauge == 'giao' else np.zeros(3)
         coeff = _coeff(m, aug, phase, origin)
         c = np.vstack(coeff)
         gj = j(coeff)
         gk = k(coeff) if k is not j else gj
         v = g(coeff) if g is not j else gj
         f = c.conj().T @ (h+step*zeeman) @ c
-        d = c.conj().T @ (step*moment) @ c+step**2*mixed
+        d = probe(c, step)
         metric = c.conj().T @ s @ c
-        plus = energy(mf, f+d, metric, gj, gk, v, frozen)
-        minus = energy(mf, f-d, metric, gj, gk, v, frozen)
+        plus = evaluate(mf, f+d, metric, gj, gk, v, frozen)
+        minus = evaluate(mf, f-d, metric, gj, gk, v, frozen)
         return (plus-minus)/(2*step**2)
 
     return slope

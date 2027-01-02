@@ -61,7 +61,7 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory, pairs, nstates):
+def _check_size(r, max_memory, pairs, nstates, *, davidson=False):
     """Conservative working array estimate before building string links."""
     data = r._space.data
     n, m, nc = len(r._dm0), nstates, data.dims['c']
@@ -81,6 +81,11 @@ def _check_size(r, max_memory, pairs, nstates):
                 raise ValueError('the auxiliary basis changed after the energy solve')
             p, nao = aux.nao, r.mo_coeff.shape[0]
             words += (14 + 6*(m+1))*p*nao**2 + (10 + 5*(m+1))*p*p
+    if davidson:
+        # Orthonormal FIC vectors, projected Hamiltonian and tangent
+        # solve, plus a batch of eight Hamiltonian actions.
+        k = r.dimension + 1
+        words += k*ndet + 16*k*k + 24*n*n*ndet
     mb = words * 8e-6
     if mb > max_memory:
         raise MemoryError(f'small-system FIC response needs about {mb:.1f} MB for '
@@ -154,6 +159,7 @@ class _Metric:
         self.map = matrix
         self.support = xp.asarray(support)
         self.raw = raw
+        self.transform = transform
         self.basis = transform.T @ raw
         self.coeff = (transform @ x).transpose(2, 0, 1)
         self.retained = xp.asarray(vecs[:, keep])
@@ -188,10 +194,12 @@ class _Metric:
         for k in range(2, len(gradient)):
             gradient[k] += self._gradient(self.coeff[:, 1:k], q[:, k-1:0:-1])
 
-    def stationary_gradient(self, residual):
-        """Derivative of a single FIC functional at stationary amplitudes."""
+    def stationary_gradient(self, residual, coordinates=None):
+        """Derivative with the solved amplitudes or specified FIC coefficients."""
         q = self._orthogonal(residual[None], 2e-6)
-        return self._gradient(self.coeff[:, 1:2], q)
+        coeff = self.coeff[:, 1:2] if coordinates is None else (
+            self.transform @ coordinates).T[:, None, :]
+        return self._gradient(coeff, q)
 
 
 def _blocks(r, links, embed, metric_tol, psi, x):
@@ -237,7 +245,7 @@ def _blocks(r, links, embed, metric_tol, psi, x):
     return blocks, margin
 
 
-def _state_vectors(r, amplitudes, metric_tol):
+def _determinants(r, amplitudes, metric_tol):
     """Map amplitude rows to determinant vectors, keeping the CAS state in row 0."""
     data = r._space.data
     xp, dims, n = data.xp, data.dims, len(r._dm0)
@@ -250,6 +258,13 @@ def _state_vectors(r, amplitudes, metric_tol):
     psi[0, xp.asarray(embed)] = xp.asarray(ci.ravel())
     excitations = _excitations(n, nelec)
     blocks, margin = _blocks(r, excitations, embed, metric_tol, psi, amplitudes)
+    return psi, excitations, embed, blocks, margin
+
+
+def _state_vectors(r, amplitudes, metric_tol):
+    """Reconstruct the states and their single-excitation images."""
+    xp, n = r._space.data.xp, len(r._dm0)
+    psi, excitations, embed, blocks, margin = _determinants(r, amplitudes, metric_tol)
     links = _device(sparse.vstack(list(excitations.values()), format='csr'), xp)
     del excitations
     q = (links @ psi.T).T.reshape(len(amplitudes), n, n, -1)
@@ -295,7 +310,8 @@ def _residual(r, links, psi, q, active, inactive):
     f = h + _jk(xp, g, xp.asarray(r._dm0))
     hd, gd = xp.zeros_like(h), xp.zeros_like(g)
     for part in inactive:
-        hd[part, part] = f[part, part]
+        block = f[part, part]
+        hd[part, part] = block if r._shared is None else xp.diag(xp.diag(block))
     hd[active, active] = data.tensors['h']
     gd[(active,)*4] = g[(active,)*4]
     hp = _action(xp, links, q, h, g)
@@ -309,8 +325,8 @@ def _residual(r, links, psi, q, active, inactive):
     if r.renormalize:
         for j in range(2, r.order-1):
             rho[j+1:] -= r.energies[j] * psi[1:-j]
-    # The solver diagonalizes the core and virtual Fock blocks. Rotations
-    # within these spaces must be a gauge of the retained contraction.
+    # The retained contracted subspace must be invariant under these
+    # rotations, even when the partition itself depends on shared axes.
     for part in inactive:
         if q[:, part, part].shape[1] > 1:
             for k in range(2, r.order+1):
@@ -329,10 +345,18 @@ class _Response:
     weighted: np.ndarray | None
     fitting: object | None = None
     df_info: dict | None = None
+    sa_info: dict | None = None
 
 
 def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     pairs = pairs or reference != 'casci'
+    averaged = reference in ('sa-casci', 'sa-casscf')
+    if averaged:
+        from electrolites import _mrpt_casscf as ensemble
+        extra = ensemble.extra_mb(mc, fixed_orbitals=reference == 'sa-casci')
+        if extra >= max_memory:
+            raise MemoryError(f'state-average response needs about {extra:.1f} MB before FIC work')
+        max_memory -= extra
     _check_size(r, max_memory, pairs, r.order)
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
@@ -357,7 +381,12 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     delta = b[2:] - b[1:-1]
     cv = xp.zeros_like(delta)
     for part in inactive:
-        cv[:, part, part] = delta[:, part, part]
+        block = delta[:, part, part]
+        # Differentiate the target Fock in fixed external axes. The
+        # response of the axes to the averaged Fock enters below.
+        if r._shared is not None:
+            block = block*xp.eye(block.shape[1])
+        cv[:, part, part] = block
 
     # Adjoint with respect to the active CI at fixed one- and two-electron
     # integrals: connection, moving contraction and spin-averaged Fock.
@@ -396,11 +425,17 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
         info = {}
         fit = Fit(xp, r._density_fit, r.mo_coeff, info)
         _check_close(fit.g[(slice(f, None),)*4], data.eri, 'stored fitted ERIs')
+    sa_info = None
     if reference != 'casci':
-        from electrolites._fic_nevpt_orbitals import orbital_response
-        orbital, orbital_gap, change, weighted = orbital_response(
-            r, mc, reference, resolvent, gap_tol, density, gamma,
-            fitted_eri=None if fit is None else fit.g)
+        fitted = None if fit is None else fit.g
+        if averaged:
+            orbital, orbital_gap, change, weighted, sa_info = ensemble.solve(
+                r, mc, r.root, resolvent, gap, gap_tol, density, gamma, fitted,
+                shared=r._shared, fixed_orbitals=reference == 'sa-casci')
+        else:
+            from electrolites._fic_nevpt_orbitals import orbital_response
+            orbital, orbital_gap, change, weighted = orbital_response(
+                r, mc, reference, resolvent, gap_tol, density, gamma, fitted_eri=fitted)
         density += orbital
         gamma += change
     if pairs and not np.all(np.isfinite(gamma)):
@@ -409,7 +444,7 @@ def _response(r, gap_tol, metric_tol, max_memory, reference, mc, pairs=False):
     _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
     if fit is not None:
         ri = fit.derivative(xp.asarray(.5*gamma), info)
-    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info)
+    return _Response(density, gap, margin, orbital_gap, gamma, weighted, ri, info, sa_info)
 
 
 class RelaxedProperties(Properties):
@@ -423,10 +458,13 @@ class RelaxedProperties(Properties):
 
     def __init__(self, result, gap_tol, metric_tol, max_memory, reference='casci', mc=None):
         super().__init__(result)
-        if reference not in ('casci', 'rhf', 'casscf'):
-            raise ValueError("reference must be 'casci', 'rhf' or 'casscf'")
+        if result._shared is not None:
+            if reference not in ('sa-casci', 'sa-casscf'):
+                raise ValueError("shared-diagonal response requires 'sa-casci' or 'sa-casscf'")
+        elif reference not in ('casci', 'rhf', 'casscf', 'sa-casscf'):
+            raise ValueError("reference must be 'casci', 'rhf', 'casscf' or 'sa-casscf'")
         if (reference == 'casci') != (mc is None):
-            raise ValueError("provide the matching mc only for orbital response")
+            raise ValueError("provide the matching mc for orbital or state-average response only")
         for name, value in zip(('gap_tol', 'metric_tol', 'max_memory'),
                                (gap_tol, metric_tol, max_memory)):
             if not np.isfinite(value) or value <= 0:
@@ -435,6 +473,10 @@ class RelaxedProperties(Properties):
         self._cache = self._ri_parts = None
 
     def _response(self, pairs=False):
+        if self._result._shared is not None:
+            from electrolites._mrpt_casscf import ensemble_weights
+            if not np.array_equal(ensemble_weights(self._options[-1]), self._result._shared.weights):
+                raise ValueError('state weights changed after the shared-diagonal energy solve')
         if self._cache is None or (pairs and self._cache.pair is None):
             self._cache = _response(self._result, *self._options, pairs=pairs)
         return self._cache
@@ -448,6 +490,14 @@ class RelaxedProperties(Properties):
     def metric_margin(self):
         """Smallest distance of a raw overlap eigenvalue to the rank cutoff."""
         return self._response().margin
+
+    @property
+    def sa_info(self):
+        """Ensemble weights, electron sectors, CAS gaps and orbital residual."""
+        info = self._response().sa_info
+        if info is None:
+            return None
+        return {k: x.copy() if isinstance(x, np.ndarray) else x for k, x in info.items()}
 
     @property
     def orbital_gap(self):
@@ -488,6 +538,10 @@ class RelaxedProperties(Properties):
         from electrolites._fic_nevpt_nuclear import _reference
         r = self._result
         reference, mc = self._options[-2:]
+        if reference == 'sa-casscf':
+            from electrolites._mrpt_casscf import weights
+            if not np.array_equal(weights(mc), self._response().sa_info['weights']):
+                raise ValueError('the CASSCF state weights changed after the response solve')
         if r._density_fit is not None and mc is not None:
             from electrolites._mrpt_ri import check_fit
             if check_fit(mc, reference) is not r._density_fit:

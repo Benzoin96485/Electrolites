@@ -163,15 +163,32 @@ def _frequency(freq):
     return complex(freq) if freq.imag else float(freq.real)
 
 
-def _velocity(mf, freq, dipole, xp, tol, max_cycle):
+def _current(mf, xp, tau):
+    """One grid cache shared by momentum and electric response solves."""
+    if not isinstance(tau, str) or tau not in ('canonical', 'dobson'):
+        raise ValueError("tau must be 'canonical' or 'dobson'")
+    if tau == 'canonical':
+        return None
+    if not hasattr(mf, 'xc') or mf._numint._xc_type(mf.xc) != 'MGGA':
+        raise ValueError("tau='dobson' requires a meta-GGA")
+    from pyscf.dft import libxc
+    from ._london_tau import LondonTau
+
+    if libxc.needs_laplacian(mf.xc):
+        raise NotImplementedError("tau='dobson' requires density, gradient and tau only")
+    return LondonTau(mf, xp)
+
+
+def _velocity(mf, freq, dipole, xp, tol, max_cycle, current):
     p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
-    values = velocity_response(mf, p, xp, tol, max_cycle, freq, dipole)
+    values = velocity_response(mf, p, xp, tol, max_cycle, freq, dipole, current=current)
     out = {k: host(x) if hasattr(x, 'shape') else x for k, x in values.items()}
     out['sum_rule_error'] = float(abs(out['velocity_static']-mf.mol.nelectron*np.eye(3)).max())
     return out
 
 
-def velocity_polarizability(mf, freq=0., *, origin=None, tol=1e-10, max_cycle=80):
+def velocity_polarizability(mf, freq=0., *, origin=None, tau='canonical', tol=1e-10,
+                            max_cycle=80):
     """Momentum response and electric dipole polarizabilities in atomic units.
 
     For a real or purely imaginary frequency z, velocity is K(z), the
@@ -179,15 +196,19 @@ def velocity_polarizability(mf, freq=0., *, origin=None, tol=1e-10, max_cycle=80
     evaluated without subtraction even at z=0. length_velocity has the
     length index first. velocity_static gives the finite-basis sum-rule
     tensor K(0), whose maximum deviation from N times the identity is
-    sum_rule_error. Returns host arrays. See docs/M3_MULTIPOLE_RESPONSE.md.
+    sum_rule_error. Returns host arrays. For meta-GGAs, tau='dobson'
+    includes the spin current in the odd response at all frequencies.
+    The default uses canonical kinetic-energy density.
+    See docs/M3_VELOCITY_RESPONSE.md.
     """
     xp = _reference(mf, tol, max_cycle, allow_single=True)
     freq = _frequency(freq)
     origin = _origin(mf, origin)
     with mf.mol.with_common_orig(origin):
         dipole = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
+    current = _current(mf, xp, tau)
     return dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
-                **_velocity(mf, freq, dipole, xp, tol, max_cycle))
+                **_velocity(mf, freq, dipole, xp, tol, max_cycle, current))
 
 
 def _response_blocks(a):
@@ -198,13 +219,17 @@ def _response_blocks(a):
                 traceless_quadrupole_quadrupole=.75*_PROJECT@qq@_PROJECT)
 
 
-def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cycle=80):
+def polarizability(mf, freq=0., *, origin=None, velocity=None, tau='canonical',
+                   tol=1e-10, max_cycle=80):
     """Return Cartesian dipole and quadrupole response tensors on the host.
 
     freq is real or purely imaginary in atomic units, e.g. 0.08 or 0.08j.
     By default also compute the ORCA momentum response for static fields.
     Set velocity=True to include the full velocity_polarizability result
     at any frequency, or False to skip all momentum response.
+    For meta-GGAs, tau='dobson' corrects the kinetic-energy density for
+    the spin current. This affects momentum terms and dynamic length
+    response. The default is canonical kinetic-energy density.
     The first tensor index labels the measured moment, the second the field.
     The origin is a fixed point in bohr, by default the applied field origin
     or coordinate zero. Use frequencies away from response poles.
@@ -215,16 +240,17 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cy
         raise ValueError('velocity must be a boolean or None')
     origin = _origin(mf, origin)
     ops = xp.asarray(_operators(mf.mol, origin))
-    a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq)
+    current = _current(mf, xp, tau)
+    a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq, current=current)
     a = host(a)
     result = dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
                   residual=residual, reciprocity_error=float(abs(a-a.T).max()),
                   **_response_blocks(a))
     if velocity:
-        result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle))
+        result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle, current))
     elif velocity is None and freq == 0:
         p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
-        v, residual = susceptibility(mf, p, xp, tol, max_cycle, velocity=True)
+        v, residual = susceptibility(mf, p, xp, tol, max_cycle, velocity=True, current=current)
         result.update(velocity=host(v), velocity_residual=residual)
     return result
 

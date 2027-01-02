@@ -59,44 +59,53 @@ def _adjusted(e, d, v, q, m, origin, *, groups=None):
     return origin+shift, scale*terms[:, :3].sum(axis=1), scale*terms[:, 3:].sum(axis=1)
 
 
-def _expansion(result, q, a, octupole, b, *, adjusted_groups=None):
+def _expansion(result, q, a, octupole, b, *, adjusted_groups=None, paired=False):
     """Isotropic strengths through second order in the photon wave vector.
 
     a_ij and b_ijk are the antisymmetrized r_i grad_j and r_i r_j grad_k
     matrix elements. Only two traces of the latter enter the average.
+    Paired moments stack forward and transposed reverse transitions.
     """
     e, d, v = result['energy'], result['dipole'], result['velocity']
     m = _axial(a)
     qv = a+a.swapaxes(1, 2)
     scale = ALPHA**2*e
 
-    def quadrupole(t):
-        return scale*(abs(_traceless(t))**2).sum(axis=(1, 2))/20
+    def product(left, right):
+        if not paired:
+            return _dot(left, right)
+        n = len(e)
+        return .5*(_dot(left[:n], right[n:])+_dot(left[n:], right[:n]))
 
-    fm = scale*_dot(m, m)/6
-    fq = quadrupole(e[:, None, None]*q)
+    def quadrupole(t):
+        traceless = _traceless(t).reshape(len(t), 9)
+        return scale*product(traceless, traceless)/20
+
+    fm = scale*product(m, m)/6
+    fq = e**2*quadrupole(q)
     fp = quadrupole(qv)
     # The rank-three terms include the dipole interference with both
     # electric octupole and magnetic quadrupole, with their signs intact.
     u = np.einsum('niik->nk', b)
     t = np.einsum('niki->nk', b)
-    f_do = -2/45*scale*e**2*_dot(d, np.einsum('niik->nk', octupole))
-    f_po = -2/45*scale*_dot(v, u+2*t)
-    f_dm = 2/9*scale*e*_dot(d, t-u)
-    f_pm = 2/9*scale*_dot(v, t-u)
-    origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'], groups=adjusted_groups)
+    f_do = -2/45*scale*e**2*product(d, np.einsum('niik->nk', octupole))
+    f_po = -2/45*scale*product(v, u+2*t)
+    f_dm = 2/9*scale*e*product(d, t-u)
+    f_pm = 2/9*scale*product(v, t-u)
+    if not paired:
+        origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'], groups=adjusted_groups)
+        result.update(adjusted_origin=origin, f_adjusted_magnetic=adj_m,
+                      f_adjusted_quadrupole=adj_q, f_adjusted=result['f_length']+adj_m+adj_q)
     fl = result['f_length']+fm+fq
     fv = result['f_velocity']+fm+fp
     # m here is <r x grad>, the negative of Im <L> in ecd.py.
-    result['R_length'] = .5*_dot(d, m)
-    result['R_velocity'] = .5*_dot(v, m)/e
+    result['R_length'] = .5*product(d, m)
+    result['R_velocity'] = .5*product(v, m)/e
     for gauge in ('length', 'velocity'):
         result['R_'+gauge+'_cgs'] = result['R_'+gauge]*AU2CGS_R
     result.update(angular_momentum=m, quadrupole_length=q, quadrupole_velocity=qv,
                   f_magnetic=fm, f_quadrupole_length=fq, f_quadrupole_velocity=fp,
                   f_combined_length=fl, f_combined_velocity=fv,
-                  adjusted_origin=origin, f_adjusted_magnetic=adj_m,
-                  f_adjusted_quadrupole=adj_q, f_adjusted=result['f_length']+adj_m+adj_q,
                   f_do=f_do, f_dm=f_dm, f_po=f_po, f_pm=f_pm,
                   f_second_length=fl+f_do+f_dm, f_second_velocity=fv+f_po+f_pm)
 
@@ -111,10 +120,10 @@ def _wave_step(mol):
 def _wave_limit(mol, density, xp):
     """Velocity and its first spatial moment in the AO Fourier kernel's frame."""
     def evaluate(tag):
-        return xp.asarray(mol.intor(tag).reshape(-1, density.size)) @ density
+        return xp.asarray(mol.intor(tag).reshape(-1, mol.nao**2)) @ density
 
     with mol.with_common_orig((0., 0., 0.)):
-        return -evaluate('int1e_ipovlp'), evaluate('int1e_irp').reshape(3, 3)
+        return -evaluate('int1e_ipovlp'), evaluate('int1e_irp').reshape(3, 3, *density.shape[1:])
 
 
 def _wave_amplitude(mol, directions, k, density, xp, step, limit):
@@ -135,7 +144,11 @@ def _wave_amplitude(mol, directions, k, density, xp, step, limit):
     # Separate the quadratures *before* contracting a possibly complex D.
     v, a = limit
     n = xp.asarray(directions)
-    first = xp.cross(n, 1j*k*v+k*k*(n @ a)).T
+    if density.ndim == 1:
+        first = xp.cross(n, 1j*k*v+k*k*(n @ a)).T
+    else:
+        first = xp.stack([xp.cross(n, 1j*k*v[:, i]+k*k*(n @ a[:, :, i])).T
+                          for i in range(density.shape[1])], axis=2)
     x = (k/step)**2
     amplitude = first*((1-x)*(1-x/4)*(1-x/9))
     weights = (x*(4-x)*(9-x)/24, -x*(1-x)*(9-x)/60, x*(1-x)*(4-x)/360)
@@ -144,7 +157,7 @@ def _wave_amplitude(mol, directions, k, density, xp, step, limit):
     return amplitude
 
 
-def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
+def _plane_wave(mol, e, transition_density, points, xp, *, circular=False, current=None, dual=None):
     """Isotropic finite-wavelength strengths from transverse plane waves."""
     from pyscf.dft.LebedevGrid import MakeAngularGrid
 
@@ -163,6 +176,8 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
     for n, omega in enumerate(e):
         k = ALPHA*omega
         density = transition_density(n).ravel()
+        if dual is not None:
+            density = xp.stack((density, dual(n).ravel()), axis=1)
         limit = _wave_limit(mol, density, xp) if k < step else None
         total = xp.zeros(())
         if circular:
@@ -170,12 +185,24 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
         for start in range(0, len(grid), block):
             sl = slice(start, start+block)
             amplitude = _wave_amplitude(mol, directions[sl], k, density, xp, step, limit)
-            total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
+            if current is not None:
+                amplitude += current.amplitude(n, directions[sl], k, density)
+            if dual is None:
+                total += (abs(amplitude)**2).sum(axis=0) @ weights[sl]
+                if circular:
+                    cross = 2*xp.cross(amplitude.real.T, amplitude.imag.T)
+            else:
+                # Cross the two ordered transition amplitudes. A branch
+                # with an almost dark left or right moment keeps its sign.
+                left, right = amplitude[:, :, 0], amplitude[:, :, 1]
+                total += (left.conj()*right).real.sum(axis=0) @ weights[sl]
+                if circular:
+                    cross = (xp.cross(left.real.T, right.imag.T)
+                             + xp.cross(right.real.T, left.imag.T))
             if circular:
-                # n . Im(A* x A) is unchanged by the common phase and
+                # n . Im(A* x B) is unchanged by the common phase and
                 # 90-degree transverse rotation of the Fourier kernel.
-                cross = xp.cross(amplitude.real.T, amplitude.imag.T)
-                difference += 2*(normals[sl]*cross).sum(axis=1) @ weights[sl]
+                difference += (normals[sl]*cross).sum(axis=1) @ weights[sl]
         f[n] = total/(omega*k*k)
         if circular:
             df[n] = difference/(omega*k*k)
@@ -185,7 +212,19 @@ def _plane_wave(mol, e, transition_density, points, xp, *, circular=False):
 
 
 def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *,
-           excited=False, allow_casida=False, scalar_ecp=False):
+           excited=False, allow_casida=False, ecp_path=None, ecp_grid=None):
+    if ecp_path is not None:
+        from ._magnetic_ecp import check
+        if ecp_path not in ('canonical', 'center', 'straight'):
+            raise ValueError("ecp_path must be 'canonical', 'center' or 'straight'")
+        # The diagnostic uses the same scalar-ECP reference restrictions.
+        check(td.mol, 'center' if ecp_path == 'canonical' else ecp_path)
+    if ecp_grid is not None:
+        if not semiclassical or ecp_path not in ('center', 'straight'):
+            raise ValueError('ecp_grid requires a nonlocal semiclassical current')
+        from ._ecp_wave import validate_grid
+        validate_grid(ecp_grid)
+    scalar_ecp = ecp_path is not None
     mf = td._scf
     mol = mf.mol
     if (mol.cart or np.any(mol.atom_charges() == 0) or getattr(mf, 'mm_mol', None) is not None
@@ -249,9 +288,7 @@ def _read_roots(roots, occupied, virtual, root_tol):
     return _utd.States((ch,), e, tda, err)
 
 
-def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
-                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None):
-    """Contract fixed AO operators once, even when two energies label each root."""
+def _moments(mol, point, contract, multipoles):
     with mol.with_common_orig(point):
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
     v = contract(-mol.intor('int1e_ipovlp', comp=3), True)
@@ -261,15 +298,27 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
             ints = mol.intor(tag, comp=3**rank)
             if odd:
                 ints = .5*(ints-ints.transpose(0, 2, 1))
-            return contract(ints, odd).reshape((len(e),)+(3,)*rank)
+            return contract(ints, odd).reshape((len(d),)+(3,)*rank)
 
         with mol.with_common_orig(point):
             tensors = (moment('int1e_rr', 2), moment('int1e_irp', 2, True),
                        moment('int1e_rrr', 3), moment('int1e_irrp', 3, True))
+    return d, v, tensors
 
-    if ecp_path is not None:
+
+def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points,
+                *, circular=False, adjusted_groups=None, parent_energy=None, ecp_path=None, ecp_grid=None):
+    """Contract fixed AO operators once, even when two energies label each root."""
+    d, v, tensors = _moments(mol, point, contract, multipoles)
+    current = None
+    nonlocal_current = ecp_path in ('center', 'straight')
+    if nonlocal_current:
         from ._ecp_current import moments
-        dv, da, db = moments(mol, point, ecp_path, multipoles)
+        if semiclassical:
+            from ._ecp_wave import Current
+            current = Current(mol, ecp_path, contract, xp, ecp_grid)
+        dv, da, db = moments(mol, point, ecp_path, multipoles or semiclassical,
+                             record=current.record if semiclassical else None)
         extra = contract(dv, True)
         v = v+extra
         if multipoles:
@@ -280,9 +329,13 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
 
     def evaluate(energy):
         out = _strengths(mol, energy, point, xp, d, v, tensors, density, semiclassical,
-                         angular_points, circular, adjusted_groups)
-        if ecp_path is not None:
+                         angular_points, circular, adjusted_groups, current)
+        if nonlocal_current:
             out.update(velocity_ecp=extra, velocity_convention='nonlocal', ecp_path=ecp_path)
+            if current is not None:
+                out.update(ecp_grid=current.grid)
+        elif ecp_path == 'canonical':
+            out.update(velocity_convention='canonical', ecp_path=ecp_path)
         return out
 
     result = evaluate(e)
@@ -292,7 +345,7 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
 
 
 def _strengths(mol, e, point, xp, d, v, tensors, density, semiclassical, angular_points,
-               circular, adjusted_groups):
+               circular, adjusted_groups, current):
     """Use the given frequency in every prefactor, adjusted origin and wave vector."""
     result = dict(energy=e, energy_ev=e*HARTREE2EV, dipole=d, velocity=v,
                   f_length=(2./3)*e*_dot(d, d), f_velocity=(2./3)*_dot(v, v)/e,
@@ -300,7 +353,7 @@ def _strengths(mol, e, point, xp, d, v, tensors, density, semiclassical, angular
     if tensors is not None:
         _expansion(result, *tensors, adjusted_groups=adjusted_groups)
     if semiclassical:
-        wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular)
+        wave = _plane_wave(mol, e, density, angular_points, xp, circular=circular, current=current)
         if circular:
             wave, df = wave
             result['df_semiclassical'] = df
@@ -337,7 +390,7 @@ def _pairs(e, initial):
 
 
 def _excited(roots, states, initial, point, multipoles, semiclassical, angular_points,
-             *, return_density=False):
+             *, return_density=False, ecp_path=None, ecp_grid=None):
     """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
     channels, e, tda, err = states
     if not tda:
@@ -370,7 +423,8 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
         return total
 
     result = _properties(roots.mol, e[j]-e[i], point, xp, contract, density,
-                         multipoles, semiclassical, angular_points)
+                         multipoles, semiclassical, angular_points, circular=semiclassical,
+                         ecp_path=ecp_path, ecp_grid=ecp_grid)
     result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                   root_residual=err, singlet=bool(roots.singlet) if len(channels) == 1 else None,
                   tda=True, method='cis')
@@ -389,7 +443,7 @@ def _excited(roots, states, initial, point, multipoles, semiclassical, angular_p
 
 
 def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
-            transient=None, parent_energy=None, circular=False, ecp_path=None):
+            transient=None, parent_energy=None, circular=False, ecp_path=None, ecp_grid=None):
     channels, e, tda, err = states
     xp = array_module(channels[0].ci)
 
@@ -407,7 +461,7 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
 
     result = _properties(roots.mol, e, point, xp, contract, density,
                          multipoles, semiclassical, angular_points,
-                         parent_energy=parent_energy, circular=circular, ecp_path=ecp_path)
+                         parent_energy=parent_energy, circular=circular, ecp_path=ecp_path, ecp_grid=ecp_grid)
     weights = tuple(host((ch.unit**2).sum(axis=2)) for ch in channels)
     info = dict(donor_weight=weights[0] if len(channels) == 1 else weights,
                 root_residual=err, tda=tda)
@@ -421,7 +475,7 @@ def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *,
         result['parent'] = deepcopy(dict(result['parent'], **info))
     if transient is not None:
         result['transient'] = _excited(roots, states, transient, point, multipoles,
-                                       semiclassical, angular_points)
+                                       semiclassical, angular_points, ecp_path=ecp_path, ecp_grid=ecp_grid)
     return result
 
 
@@ -441,7 +495,7 @@ def _all_orbitals(td, no, nmo, utda, root_tol):
 
 
 def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_points=110,
-            root_tol=1e-6, ecp_path=None):
+            root_tol=1e-6, ecp_path=None, ecp_grid=None):
     """Analyze an existing all-orbital TDA or full X,Y response.
 
     Use restricted singlets or spin-conserving unrestricted roots. Alpha
@@ -455,26 +509,28 @@ def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_
     a finite orbital basis. Set semiclassical=True for the unexpanded
     transverse plane-wave strength averaged on a Lebedev grid. Results
     are NumPy arrays in atomic units except for energy_ev and the
-    dimensionless oscillator strengths. See docs/M3_OPS.md.
+    dimensionless oscillator strengths. Plane waves also give the left-minus-right
+    strength df_semiclassical, R_semiclassical and R_semiclassical_cgs.
+    See docs/M3_OPS.md and docs/M3_OPS_ECD.md.
 
-    Scalar ECPs require ecp_path='center' or 'straight'. The velocity
+    For scalar ECPs choose ecp_path='center' or 'straight'. The velocity
     includes the nonlocal commutator. Multipoles include the moments of
     the same path current through second order in photon wave vector.
+    With semiclassical=True the selected path is integrated at finite
+    wavelength. The optional ecp_grid=(64, 302) specifies radial and
+    angular quadrature about each ECP site, separate from angular_points
+    for photon directions. The 'canonical' control omits nonlocal terms.
     """
-    if ecp_path is not None:
-        from ._magnetic_ecp import check
-        check(td.mol, ecp_path)
-        if semiclassical:
-            raise NotImplementedError('nonlocal plane-wave operators require a finite-wavevector current')
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                                  scalar_ecp=ecp_path is not None)
+                                  ecp_path=ecp_path, ecp_grid=ecp_grid)
     states = _all_orbitals(td, no, nmo, utda, root_tol)
-    return _sticks(td, states, point, multipoles, semiclassical, angular_points, ecp_path=ecp_path)
+    return _sticks(td, states, point, multipoles, semiclassical, angular_points,
+                   circular=semiclassical, ecp_path=ecp_path, ecp_grid=ecp_grid)
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
               angular_points=110, root_tol=1e-6, method='cis', pole_tol=1e-4,
-              block_size=4096, return_density=False):
+              block_size=4096, return_density=False, ecp_path=None, ecp_grid=None):
     """Upward transitions from one excited root (one-based) or 'all'.
 
     The default method='cis' takes converged all-orbital CIS/TDA roots,
@@ -500,9 +556,12 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
     energy gap. Gaps at most 1e-8 Eh are omitted and listed in skipped_pairs.
     Optional multipoles include length and velocity ECD strengths. For a
     core window pass transient=initial to xas.analyze instead.
+    Scalar ECPs require an explicit ecp_path as in ops.analyze.
+    The plane-wave result includes natural circular dichroism as in ops.analyze.
     """
     no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                                  excited=True, allow_casida=method in ('quadratic', 'unrelaxed'))
+                                  excited=True, allow_casida=method in ('quadratic', 'unrelaxed'),
+                                  ecp_path=ecp_path, ecp_grid=ecp_grid)
     if not isinstance(return_density, (bool, np.bool_)):
         raise ValueError('return_density must be a boolean')
     if method not in ('cis', 'quadratic', 'unrelaxed'):
@@ -530,7 +589,8 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
             return host(xp.einsum('xij,nji->nx', xp.asarray(integrals), dm))
 
         result = _properties(td.mol, e[j]-e[i], point, xp, contract, lambda n: dm[n].T,
-                             multipoles, semiclassical, angular_points)
+                             multipoles, semiclassical, angular_points, circular=semiclassical,
+                             ecp_path=ecp_path, ecp_grid=ecp_grid)
         result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
                       singlet=bool(td.singlet) if utda is None else None, tda=False,
                       method=method, **diagnostics)
@@ -539,7 +599,7 @@ def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=F
         return result
     states = _all_orbitals(td, no, nmo, utda, root_tol)
     return _excited(td, states, initial, point, multipoles, semiclassical, angular_points,
-                    return_density=return_density)
+                    return_density=return_density, ecp_path=ecp_path, ecp_grid=ecp_grid)
 
 
 def spectrum(result, grid_ev, *, fwhm_ev=1., shift_ev=0., gauge='length', model='dipole'):

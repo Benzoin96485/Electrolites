@@ -1,10 +1,11 @@
 # Orbital response and analytic nuclear gradients of FIC functionals
 
 The [stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md) support
-two orbital choices. Both include the CASCI vector, the contracting
+three orbital choices. All include the CASCI vector, the contracting
 states and their metric projector. They differentiate the total
 functional of MRCI, DDCI3, CEPA(0), ACPF or AQCC as returned in `e_tot`.
-The optional MRCI Davidson energy is separate.
+To include the optional MRCI Davidson energy, set
+[davidson=True](M5_FIC_MRCI_DAVIDSON.md) in the property call.
 
 - `r.properties('rhf', mc=mc)` follows a CASCI on canonical closed-shell
   RHF subspaces. Supply the fitted or exact CASCI object used in the
@@ -14,6 +15,10 @@ The optional MRCI Davidson energy is separate.
   single-state CASSCF. For a partially frozen core, use the Fock
   matrix of the selected CAS state to separate the frozen and correlated
   inactive orbitals before solving the FIC energy.
+- `r.properties('sa-casscf', mc=mc)` follows [shared CASSCF
+  orbitals](M5_FIC_MRCI_STATE_AVERAGE.md) optimized with fixed
+  state weights. Its partial frozen-core split follows the averaged
+  Fock projector.
 
 ```python
 from pyscf import gto, mcscf, scf
@@ -46,7 +51,7 @@ The signs correspond to the gradient, so the force is its negative.
 
 The fixed-orbital [CASCI derivative](M5_FIC_MRCI_RESPONSE.md#stationarity-and-moving-contraction)
 provides $D$ and $\Gamma$. The reference and correlation increment
-are kept separate when forming orbital gradients from
+are kept separate for RHF and single-state CASSCF when forming orbital gradients from
 $D:\delta h + \Gamma:\delta g/2$. The
 [shared orbital adjoint](../electrolites/_fic_nevpt_orbitals.py)
 then acts on both terms. The RHF calculation eliminates rotations
@@ -55,7 +60,9 @@ CPHF system. For CASSCF, the projected CASCI inverse eliminates the
 active CI variables from the orbital Hessian. A partially frozen core
 adds the response of the selected-state Fock split, including its
 dependence on the CASCI density. The two paths share the
-[orbital equations and conventions](M5_FIC_NEVPT_RELAX.md).
+[orbital equations and conventions](M5_FIC_NEVPT_RELAX.md). For
+state-averaged CASSCF the [ensemble response](M5_FIC_MRCI_STATE_AVERAGE.md)
+uses the complete target derivative as the orbital source.
 
 The final $D$, $\Gamma$ and energy-weighted matrix $W$ include orbital
 response. With the AO overlap $S$, the gradient is

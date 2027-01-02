@@ -76,12 +76,13 @@ def _exact(aug):
     return perturb
 
 
-def _fit(m, aug, basis):
+def _fit(m, aug, basis, omega=0.):
     aux = df.addons.make_auxmol(m, basis)
-    metric = aux.intor('int2c2e')
-    rot = _rotation(aux)
-    aux.cart = True
-    raw = df.incore.aux_e2(aug, aux) @ rot
+    with aug.with_range_coulomb(omega), aux.with_range_coulomb(omega):
+        metric = aux.intor('int2c2e')
+        rot = _rotation(aux)
+        aux.cart = True
+        raw = df.incore.aux_e2(aug, aux) @ rot
 
     def perturb(coeff):
         c = np.vstack(coeff)
@@ -91,11 +92,17 @@ def _fit(m, aug, basis):
     return perturb
 
 
-def london(mf, auxbasis, frozen):
+def london(mf, auxbasis, frozen, *, field_ecp=None, evaluate=energy):
     """Rebuild all integral matrices at each field without GIAO operators."""
     m = mf.mol
     aug = _basis(m)
-    h, s = scf.hf.get_hcore(aug), aug.intor('int1e_ovlp')
+    s = aug.intor('int1e_ovlp')
+    if bool(m.has_ecp()) != (field_ecp is not None):
+        raise ValueError('supply an independent field_ecp only for ECP calculations')
+    if field_ecp is not None:
+        h = aug.intor('int1e_kin')+aug.intor('int1e_nuc')
+    else:
+        h = scf.hf.get_hcore(aug)
     angular = aug.intor('int1e_cg_irxp', comp=3, hermi=2)
     rr = aug.intor('int1e_rr', comp=9).reshape(3, 3, aug.nao, aug.nao)
     fit = getattr(mf, 'with_df', None)
@@ -114,7 +121,10 @@ def london(mf, auxbasis, frozen):
         gj = j(coeff)
         gk = k(coeff) if k is not j else gj
         v = g(coeff) if g is not j else gj
-        return energy(mf, c.conj().T @ (h+a+b) @ c, c.conj().T @ s @ c, gj, gk, v, frozen)
+        core = c.conj().T @ (h+a+b) @ c
+        if field_ecp is not None:
+            core += field_ecp(m, field)
+        return evaluate(mf, core, c.conj().T @ s @ c, gj, gk, v, frozen)
     return perturb
 
 

@@ -1,8 +1,9 @@
 """Two-electron and orbital response for CASPT2-K on small molecules.
 
 The differentiable reference is a fixed-orbital CASCI, a CASCI in canonical
-RHF subspaces or a stationary CASSCF state. See M5_CASPT2K_ORBITALS.md
-for exact integrals and M5_CASPT2K_RI.md for the common-fit derivative.
+RHF subspaces or a stationary single-state or fixed-weight state-averaged
+CASSCF solution. See M5_CASPT2K_ORBITALS.md, M5_CASPT2K_STATE_AVERAGE.md
+and M5_CASPT2K_RI.md.
 """
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ import numpy as np
 from electrolites import _dcdcas_df as fitting
 from electrolites import _fic_nevpt_nuclear as nuclear
 from electrolites import _fic_nevpt_orbitals as orbitals
+from electrolites import _mrpt_casscf as ensemble
 from electrolites import caspt2k_response as response
 from electrolites._mrpt_ri import check_fit
 from electrolites._population import host, real_array
@@ -90,12 +92,18 @@ class _PairRelaxation(_Relaxation):
         pt = self.pt
         # The shared FIC routines operate on energy increments. Supply
         # the CAS reference, a zero first order and the complete K increment.
-        string = _Strings(pt.ci, self.ha, self.ga, pt.mc.ncas, pt.mc.nelecas, np)
+        string = _Strings(pt.ci, self.ha, self.ga, pt.mc.ncas, pt.nelecas, np)
         data = SimpleNamespace(dims=pt._data.dims, tensors=pt._data.tensors,
                                eri=self.eri, string=string)
         state = SimpleNamespace(nfrozen=pt.nfrozen, mo_coeff=pt.mo_coeff, order=2,
                                 e_ref=pt.e_ref, _projected_ref=float(self.c0 @ self.h0),
                                 _space=SimpleNamespace(data=data))
+
+        if name == 'sa-casscf':
+            *result, self.sa_info = ensemble.solve(
+                state, pt.mc, pt.root, self.inverse, self.gap, gap_tol,
+                density[1:], gamma[1:], fitted_eri)
+            return result
 
         def increments(array):
             return np.stack([array[0], np.zeros_like(array[0]), array[1]-array[0]])
@@ -114,9 +122,10 @@ class IntegralDerivatives(CASCIProperties):
     """
 
     def __init__(self, pt, reference, *, gap_tol, metric_tol, max_memory):
-        if reference not in ('casci', 'rhf', 'casscf'):
-            raise ValueError("reference must be 'casci', 'rhf' or 'casscf'")
+        if reference not in ('casci', 'rhf', 'casscf', 'sa-casscf'):
+            raise ValueError("reference must be 'casci', 'rhf', 'casscf' or 'sa-casscf'")
         self.reference = reference
+        self.sa_info = None
         self.orbital_gap = None
         super().__init__(pt, gap_tol=gap_tol, metric_tol=metric_tol, max_memory=max_memory)
         self._mc, self._xp = pt.mc, pt.xp
@@ -141,6 +150,8 @@ class IntegralDerivatives(CASCIProperties):
         m = max(pt.mo_coeff.shape)
         # Order-batched ERIs, increments and optional orbital-Hessian work.
         pair_mb = (12 if self.reference == 'casci' else 40)*m**4*8.e-6
+        if self.reference == 'sa-casscf':
+            pair_mb += ensemble.extra_mb(pt.mc)
         if self._df is not None:
             pair_mb += fitting.extra_mb(pt.mc)
         if pair_mb >= max_memory:
@@ -161,6 +172,8 @@ class IntegralDerivatives(CASCIProperties):
             density[:, f:, f:] = [d0, derivative]
             delta, self.orbital_gap, pair, weighted = motion.orbital_changes(
                 self.reference, gap_tol, density, gamma, None if fit is None else fit.g)
+            if self.reference == 'sa-casscf':
+                self.sa_info = motion.sa_info
             self._change = delta.sum(0)
             self._gamma += pair.sum(0)
             self._weighted = weighted.sum(0)
@@ -192,6 +205,9 @@ class IntegralDerivatives(CASCIProperties):
         return host(self._ri.gamma).copy(), -.5*host(self._ri.lam)
 
     def _check_reference(self):
+        if self.sa_info is not None and not np.array_equal(
+                ensemble.weights(self._mc), self.sa_info['weights']):
+            raise ValueError('the CASSCF state weights changed after the response solve')
         if self._df is not None and check_fit(self._mc, self.reference) is not self._df:
             raise ValueError('the density fit changed after the response solve')
         nuclear._reference(self.mol, self.reference, self._mc, fit=self._df)

@@ -2,15 +2,16 @@
 
 Use `r.properties('fixed')` or `r.properties('casci')` on a converged
 [`fic_mrci`](M5_FIC_MRCI.md) or [`fic_ddci3`](M5_FIC_DDCI3.md)
-result. Both return derivatives of `r.e_tot` for real spin-free
-operators, including the frozen core. The separate MRCI Davidson
-correction has no part in these derivatives.
+result. Both default to derivatives of `r.e_tot` for real spin-free
+operators, including the frozen core. Pass [davidson=True](M5_FIC_MRCI_DAVIDSON.md)
+to include the separate MRCI correction and its weight derivative.
 
 | Reference | Fixed quantities | Response included |
 |---|---|---|
 | `'fixed'` (default) | Orbitals and CAS vector | Stationary FIC amplitudes |
 | `'casci'` | Orbital subspaces | Also the isolated CAS root and its contracted basis |
 | `'rhf'`, `'casscf'` | Orbital selection rule | Also RHF or CASSCF response and analytic nuclear gradients |
+| `'sa-casscf'` | Ensemble weights | Also [shared orbital response and nuclear gradients](M5_FIC_MRCI_STATE_AVERAGE.md) for one target |
 
 Supply the matching `mc` only for the
 [orbital and nuclear derivatives](M5_FIC_MRCI_ORBITALS.md).

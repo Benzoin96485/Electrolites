@@ -65,7 +65,10 @@ relaxation or extra solvent energy added to a root. The result records
 For [analytic gradients](M6_STDA_GRAD.md#static-solvent-polarization)
 use the same option. The static field and the cavity follow the nuclei.
 
-A solvated reference requires the explicit option. Use a converged, unfrozen
+For [optical response](M6_STDA_OPTICAL.md), use `solvent='response'`
+with `optical_eps`. This adds the transition field to the retained space.
+
+A solvated reference requires an explicit option. Use a converged, unfrozen
 C-PCM or COSMO SCF on the same molecule. Rebuild and rerun the SCF after
 changing the solvent. This example uses the PySCF surface defaults. See
 [the controls below](#orca-700-solvent-controls) for the separate calculation
@@ -478,7 +481,7 @@ gap, but give no formula. The [printed energies](#printed-energies) agree with t
   have separate gas-phase checks. ROHF, spin–orbit ECPs, X2C, MM charges,
   ghost atoms and periodic systems raise an error.
 * No spin flip or frozen orbitals. The separate `stda_grad` driver supports
-  conventional references in vacuum and with static solvent polarization.
+  conventional references in vacuum and with static or optical polarization.
 * A and B are dense. Memory grows with the square of the number of
   selected configurations. `max_memory` (MB) checks estimated charge and
   dense matrix storage. `block_size` bounds both dimensions of each

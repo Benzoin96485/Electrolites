@@ -8,9 +8,11 @@ from ._population import host, real_array
 __all__ = ['tensors', 'kernel']
 
 
-def _analyze(mf, frozen, origin, hessian, gauge, auxbasis):
+def _analyze(mf, frozen, origin, hessian, gauge, auxbasis, ecp_path):
     if gauge not in ('common', 'london'):
         raise ValueError("gauge must be 'common' or 'london'")
+    if ecp_path is None and len(mf.mol._ecpbas):
+        raise NotImplementedError("scalar ECPs require ecp_path='center' or 'straight'")
     point = real_array(np, host(origin), 'origin')
     if point.shape != (3,):
         raise ValueError('use three Cartesian coordinates for the magnetic origin')
@@ -19,7 +21,7 @@ def _analyze(mf, frozen, origin, hessian, gauge, auxbasis):
         if auxbasis is not None:
             from ._mp2_ri_response import Interactions
             fit = Interactions(mf, auxbasis, True, magnetic=gauge == 'london')
-        ref = _Response(mf, frozen, hessian, interactions=fit)
+        ref = _Response(mf, frozen, hessian, interactions=fit, ecp_path=ecp_path)
         if not hessian:
             return ref.tensors(point, gauge=gauge)
         from ._mp2_vcd_hessian import Curvature
@@ -29,7 +31,8 @@ def _analyze(mf, frozen, origin, hessian, gauge, auxbasis):
         return dict(**result, hessian=force_constants, hessian_asymmetry=asymmetry)
 
 
-def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common', auxbasis=None):
+def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common',
+            auxbasis=None, ecp_path=None):
     """MP2 polar and axial tensors in atomic units, including nuclei.
 
     Supply a canonical RHF reference, a count of frozen occupied orbitals,
@@ -42,8 +45,12 @@ def tensors(mf, *, frozen=0, origin=(0., 0., 0.), gauge='common', auxbasis=None)
     With `gauge='london'`, the AO phase follows each center and the
     origin-shift law uses `apt_expectation`. With `gauge='common'` it
     uses `apt_velocity`. No Hessian is constructed.
+
+    For scalar ECPs choose ecp_path='center' or 'straight'. The nuclear
+    terms use effective charges and the velocity includes the nonlocal
+    current. No core magnetic response or spin-orbit terms are added.
     """
-    return _analyze(mf, frozen, origin, False, gauge, auxbasis)
+    return _analyze(mf, frozen, origin, False, gauge, auxbasis, ecp_path)
 
 
 def _invariant(length, velocity):
@@ -57,7 +64,7 @@ def _invariant(length, velocity):
 
 
 def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), gauge='common',
-           mass=None, cutoff=0., auxbasis=None):
+           mass=None, cutoff=0., auxbasis=None, ecp_path=None):
     """Compute IR and VCD spectra with an analytic MP2 or supplied Hessian.
 
     Supply masses in amu and a nonnegative cutoff in cm^-1. Each of
@@ -69,13 +76,15 @@ def kernel(mf, hessian=None, *, frozen=0, origin=(0., 0., 0.), gauge='common',
     modes with a resolved velocity direction. The strength is NaN when
     that direction vanishes but the length transition is bright.
 
-    Use auxbasis as in tensors for RI-MP2 with independent reference
-    and correlation fits. Both gauges use unscaled MP2 amplitudes.
+    Specify ecp_path as in tensors for a scalar ECP. The frozen count
+    excludes the removed core. Use auxbasis as in tensors for RI-MP2
+    with independent reference and correlation fits. Both gauges use
+    unscaled MP2 amplitudes.
     Results are on the host. The calculation uses host AO integrals and
     dense contractions on the RHF backend. See docs/M3_MP2_VCD.md.
     """
     from .vibrations import vcd_modes
-    result = _analyze(mf, frozen, origin, hessian is None, gauge, auxbasis)
+    result = _analyze(mf, frozen, origin, hessian is None, gauge, auxbasis, ecp_path)
     if hessian is None:
         hessian = result['hessian']
     for name, key in [('length', 'apt'), ('velocity', 'apt_velocity'),

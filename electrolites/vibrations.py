@@ -73,16 +73,16 @@ def _modes(mol, h, mass):
     return info['freq_wavenumber'], info['norm_mode']
 
 
-def vcd_tensors(mf, *, tol=1e-10, max_cycle=80, tau='dobson', grid_response=False):
+def vcd_tensors(mf, *, tol=1e-10, max_cycle=80, tau='dobson', grid_response=False, ecp_path=None):
     """Return analytic atomic polar and axial tensors without computing a Hessian.
 
     Both tensors use (atom, displacement, field component) order in atomic
     units. The axial tensor includes the nuclear contribution R x Z / 4.
-    See vcd for the kinetic-energy and equilibrium solvent conventions.
+    See vcd for the kinetic-energy, scalar ECP and equilibrium solvent conventions.
     """
     from . import _vcd
 
-    return _vcd.response(mf, False, tol, max_cycle, tau, grid_response)[0]
+    return _vcd.response(mf, False, tol, max_cycle, tau, grid_response, ecp_path=ecp_path)[0]
 
 
 # Convert a squared mode dipole derivative in atomic units per amu to km/mol.
@@ -134,15 +134,20 @@ def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
 
 
 def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80,
-        tau='dobson', grid_response=False):
+        tau='dobson', grid_response=False, ecp_path=None):
     """VCD for real RHF/RKS or UHF/UKS in vacuum or equilibrium C-PCM.
 
-    This includes range-separated hybrids and kinetic-energy meta-GGAs.
+    All-electron references can use RI-J or RI-JK in vacuum or Gaussian
+    C-PCM. This includes range-separated hybrids and kinetic-energy meta-GGAs.
     The latter default to current-corrected tau ('dobson'). Select 'ms'
     for a covariant gradient or 'gi' for the phase-only prescription.
     The solute dipole excludes induced surface moments. Set grid_response
     to include motion of atomic XC grids and their partition weights.
     Use small_rho_cutoff=0 before SCF for moving grids on the GPU.
+
+    Scalar ECPs require ecp_path='center' or 'straight' for the magnetic
+    coupling of the nonlocal potential. The result uses valence electrons
+    and effective nuclear charges, with no core or spin-orbit terms.
 
     The default computes the analytic Hessian with the same force terms
     used for the tensors. Supply a compatible Hessian to skip that step.
@@ -150,7 +155,8 @@ def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80,
     """
     from . import _vcd
 
-    tensors, h = _vcd.response(mf, hessian is None, tol, max_cycle, tau, grid_response)
+    tensors, h = _vcd.response(mf, hessian is None, tol, max_cycle, tau, grid_response,
+                               ecp_path=ecp_path)
     result = vcd_modes(mf.mol, h if hessian is None else hessian,
                        tensors['apt'], tensors['aat'], mass=mass, cutoff=cutoff)
     result.update(tensors)

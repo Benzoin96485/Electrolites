@@ -16,7 +16,7 @@ def gamma(t1, t2, l1, l2):
     return tuple(np.block([[oo, ov], [vo, vv]]) for oo, ov, vo, vv in zip(*blocks))
 
 
-def direct(nmo, nocc, t, lam, right, left):
+def direct(nmo, nocc, t, lam, right, left, pairs=None):
     """Evaluate both ordered matrix elements for arbitrary packed rows."""
     na, nb = nocc
     no = na + nb
@@ -41,17 +41,31 @@ def direct(nmo, nocc, t, lam, right, left):
     assert_allclose(bra @ ket_k, 0, atol=2e-13)
     assert_allclose(bra_k.T @ ket, 0, atol=2e-13)
 
+    if pairs is not None:
+        # Use the fluctuation operator, as in the analytical formula.
+        # The reference bra here has no Lambda de-excitations. Compute
+        # each term in Fock space, including the residual overlap.
+        ref_bra = _exp_action(-T.T, ref, no)
+        overlap = bra_k.T @ ket_k
+        assert_allclose(overlap, left @ right.T, atol=2.e-13)
+
     # [p,q] denotes q^+ p. Keep both off-diagonal blocks.
     forward, reverse = [], []
     for s in (0, 1):
         idx = np.flatnonzero(spin == s)
-        shape = (len(right), len(idx), len(idx))
+        shape = (len(right) if pairs is None else len(pairs[0]), len(idx), len(idx))
         g, h = np.empty(shape), np.empty(shape)
         for i, p in enumerate(idx):
             for j, q in enumerate(idx):
                 op = ops[q].T @ ops[p]
-                g[:, i, j] = (op.T @ bra) @ ket_k
-                h[:, i, j] = bra_k.T @ (op @ ket)
+                if pairs is None:
+                    g[:, i, j] = (op.T @ bra) @ ket_k
+                    h[:, i, j] = bra_k.T @ (op @ ket)
+                else:
+                    u, v = pairs
+                    elements = bra_k.T @ (op @ ket_k) - overlap * (ref_bra @ (op @ ket))
+                    g[:, i, j] = elements[u, v]
+                    h[:, i, j] = elements[v, u]
         forward.append(g)
         reverse.append(h)
     return r0, forward, reverse

@@ -8,14 +8,14 @@ from math import comb
 from types import SimpleNamespace
 
 import numpy as np
-from pyscf.fci import direct_spin1, spin_op
-from scipy import linalg, sparse
+from scipy import sparse
 
 from electrolites import caspt2_gpu as C
 from electrolites import caspt2k as K
 from electrolites import caspt2k_response as R
 from electrolites import fic_nevpt_relax as maps
 from electrolites._caspt2k_metric import MetricResponse
+from electrolites._mrpt_casscf import _resolvent
 from electrolites._population import host
 from electrolites.mrpt2_ref import embed_ci
 
@@ -25,7 +25,7 @@ __all__ = ['CASCIProperties']
 def _check_memory(pt, max_memory):
     dims = pt._data.dims
     n, nc = sum(dims.values()), dims['c']
-    na, nb = pt.mc.nelecas
+    na, nb = pt.nelecas
     if n >= 64 or pt.ci.size > 2000:
         raise NotImplementedError('CASCI response requires <64 correlated orbitals '
                                   'and at most 2000 active determinants')
@@ -36,35 +36,6 @@ def _check_memory(pt, max_memory):
     if mb > max_memory:
         raise MemoryError(f'CASPT2-K CASCI response needs about {mb:.1f} MB for '
                           f'{ndet} correlated determinants (max_memory={max_memory} MB)')
-
-
-def _resolvent(h, g, ci, nelec, gap_tol):
-    """Inverse of H-E in the spin block orthogonal to the selected state."""
-    n, k = len(h), ci.size
-    c = ci.ravel()
-    addr, matrix = direct_spin1.pspace(h, g, n, nelec, np=k)
-    order = np.argsort(addr)
-    matrix = matrix[np.ix_(order, order)]
-    e = c @ matrix @ c
-    residual = np.linalg.norm(matrix @ c-e*c)
-    if abs(c @ c-1.) > 1.e-9 or residual > 1.e-8:
-        raise ValueError('expected a converged CASCI eigenstate of the PT integrals, '
-                         f'residual {residual:.3g} Eh')
-    s2 = np.array([spin_op.contract_ss(a, n, nelec).ravel()
-                   for a in np.eye(k).reshape((k,)+ci.shape)])
-    spin = c @ s2 @ c
-    if np.linalg.norm(s2 @ c-spin*c) > 1.e-8:
-        raise ValueError('expected a spin eigenstate')
-    w, u = np.linalg.eigh(s2)
-    v = u[:, abs(w-spin) < 1.e-7]
-    v = v @ linalg.null_space((c @ v)[None])
-    w, u = np.linalg.eigh(v.T @ matrix @ v)
-    w -= e
-    gap = np.min(abs(w), initial=np.inf)
-    if gap <= gap_tol:
-        raise ValueError(f'near-degenerate same-spin CASCI roots, gap {gap:.3g} Eh')
-    basis = v @ u
-    return (basis/w) @ basis.T, gap
 
 
 def _strings_adjoint(pt, gradients, d):
@@ -163,10 +134,10 @@ class _Relaxation(MetricResponse):
         n, nc, na = sum(dims.values()), dims['c'], dims['a']
         self.active = a = slice(nc, nc+na)
         self.ha, self.ga, self.dm = pt._active_hamiltonian(pt.ci)
-        self.inverse, self.gap = _resolvent(self.ha, self.ga, pt.ci, pt.mc.nelecas, gap_tol)
+        self.inverse, self.gap = _resolvent(self.ha, self.ga, pt.ci, pt.nelecas, gap_tol)
         self.margin = np.inf
         ids, ne = embed_ci(np.arange(1, pt.ci.size+1).reshape(pt.ci.shape),
-                           nc, na, pt.mc.nelecas, n)
+                           nc, na, pt.nelecas, n)
         address = np.flatnonzero(ids)
         embed = address[np.argsort(ids.ravel()[address])]
         self.embed = xp.asarray(embed)
@@ -259,7 +230,7 @@ class _Relaxation(MetricResponse):
         gee += d2
 
         # <E_tu E_vw> = (E_ut c).T (E_vw c)
-        e = sparse.vstack(list(maps._excitations(n, pt.mc.nelecas).values()), format='csr')
+        e = sparse.vstack(list(maps._excitations(n, pt.nelecas).values()), format='csr')
         t = (e @ pt.ci.ravel()).reshape(n*n, -1)
         g = gee.swapaxes(0, 1).reshape(n*n, n*n)
         rhs = host(self.gradient) + 2.*R._sym(gd).ravel() @ t

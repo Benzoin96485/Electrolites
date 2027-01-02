@@ -39,6 +39,8 @@ $`c_0^2 = 1/\langle\Psi|\Psi\rangle`$ (`c0` is this weight), as in ORCA. Saitow 
 other forms, among them the renormalized one $`(1-c_0^2)E_c/c_0^2`$, which is larger in
 magnitude. Their "+Q" energies are therefore not comparable with `e_davidson`.
 Sivalingam et al. apply no size-consistency correction.
+For derivatives of `e_tot + e_davidson`, including the changing
+reference weight, use [the optional +Q response](M5_FIC_MRCI_DAVIDSON.md).
 
 The code derives $`\langle\Phi_P|H|\Phi_Q\rangle`$ with the operator algebra of
 `mrpt2_sym`. Active strings hold at most four $`E`$ operators, that is, up to
@@ -58,7 +60,8 @@ MRCI it is the expectation value. For one- and two-electron derivatives
 including the option of CASCI response, see
 [stationary integral derivatives](M5_FIC_MRCI_RESPONSE.md).
 For relaxed properties and gradients see
-[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md).
+[orbital and nuclear response](M5_FIC_MRCI_ORBITALS.md) and the
+[fixed-weight state-average extension](M5_FIC_MRCI_STATE_AVERAGE.md).
 
 ## Usage
 
@@ -240,8 +243,8 @@ both zero. Track the same active space along each displacement series.
   for the denominators in Table III to be defined.
 - `nfrozen` freezes the first orbitals of the reference. They can be mixed with doubly occupied
   active orbitals. This is checked, see [M5_FROZEN_CORE.md](M5_FROZEN_CORE.md).
-- One reference state at a time: no coupling between roots of the same spin, no
-  transition densities and no spin-orbit coupling.
+- Each energy solve uses one reference. For pairs of converged MRCI roots see
+  [transition densities and spin-orbit coupling](M5_FIC_MRCI_TRANSITIONS.md).
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.
   Exact integrals are the default. Fitted references require explicit
   [density_fit=mc.with_df](M5_FIC_MRCI_RI.md).

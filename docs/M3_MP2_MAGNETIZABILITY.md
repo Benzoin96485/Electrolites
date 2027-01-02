@@ -19,8 +19,10 @@ result = mag.kernel(mf, frozen=1, auxbasis='def2-svp-ri',
 print(result['total'], result['corr'], result['isotropic_si'])
 ```
 
-Use a real canonical RHF reference without symmetry adaptation, ECPs,
-solvent or applied fields. Occupied, frozen and virtual spaces must be
+Use a real canonical RHF reference without symmetry adaptation, solvent
+or applied fields. [Scalar ECPs](M3_MP2_ECP_MAGNETIZABILITY.md) require
+`gauge='london'` and an explicit `ecp_path`. The common gauge requires
+all electrons. Occupied, frozen and virtual spaces must be
 separated by gaps. The MP2 fit is independent of the exact, RI-J or
 RI-JK SCF. A fitted SCF requires `auxbasis`. To choose a default MP2
 fit pass `'auto'`. The opposite-spin and same-spin weights both default

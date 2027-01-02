@@ -52,13 +52,17 @@ def _common(r, curv, point):
     return dia, -mixed, scf
 
 
-def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1., gauge='common'):
+def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1.,
+           gauge='common', ecp_path=None):
     """Return the orbital magnetizability -d²E/dB² in atomic units.
 
     Specify canonical, closed-shell RHF orbitals and optionally freeze
     leading occupied orbitals. For RI-MP2 give a correlation auxiliary
     basis or 'auto' separately from any RI-J or RI-JK reference fit.
     c_os and c_ss are fixed weights on the two MP2 energy components.
+    Scalar molecular ECPs require gauge='london' and ecp_path='center'
+    or 'straight' for the nonlocal potential. The result includes only
+    the explicit electrons. Frozen orbitals are counted in that space.
 
     The magnetic origin is a point in bohr, the center of mass by default.
     The default common gauge retains an origin dependence in a finite
@@ -74,6 +78,10 @@ def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1., gauge=
     m = mf.mol
     if gauge not in ('common', 'london'):
         raise ValueError("gauge must be 'common' or 'london'")
+    if ecp_path is not None and gauge != 'london':
+        raise ValueError("ecp_path requires gauge='london'")
+    if ecp_path is None and len(m._ecpbas):
+        raise NotImplementedError("scalar ECPs require gauge='london' and ecp_path")
     if origin is None:
         mass = _masses(m, None)
         xyz = m.atom_coords()
@@ -88,7 +96,7 @@ def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1., gauge=
             from ._mp2_ri_response import Interactions
             fit = Interactions(mf, auxbasis, False, magnetic=london)
         r = _Response(mf, frozen, interactions=fit, c_os=c_os, c_ss=c_ss,
-                      work_arrays=24 if london else 13)
+                      work_arrays=24 if london else 13, ecp_path=ecp_path)
         curv = Curvature(r, complex_pairs=True)
         if london:
             from ._mp2_london import curvature
@@ -105,10 +113,13 @@ def kernel(mf, *, frozen=0, auxbasis=None, origin=None, c_os=1., c_ss=1., gauge=
         raise RuntimeError(f'asymmetric MP2 magnetic curvature ({asymmetry:.3g})')
     total, scf, dia = [.5*(x+x.T) for x in (total, scf, dia)]
     iso = float(total.trace()/3)
-    return dict(total=total, diamagnetic=dia, paramagnetic=total-dia,
-                explicit=explicit, response=response, scf=scf, corr=total-scf,
-                origin=point.copy(), gauge=gauge,
-                principal=np.linalg.eigvalsh(total), isotropic=iso, isotropic_si=iso*AU2SI,
-                asymmetry=asymmetry, e_corr=r.emp2, frozen=r.frozen, c_os=r.c_os, c_ss=r.c_ss,
-                response_residual=r.residual, canonical_residual=r.canonical,
-                backend='cpu' if r.xp is np else 'gpu')
+    out = dict(total=total, diamagnetic=dia, paramagnetic=total-dia,
+               explicit=explicit, response=response, scf=scf, corr=total-scf,
+               origin=point.copy(), gauge=gauge,
+               principal=np.linalg.eigvalsh(total), isotropic=iso, isotropic_si=iso*AU2SI,
+               asymmetry=asymmetry, e_corr=r.emp2, frozen=r.frozen, c_os=r.c_os, c_ss=r.c_ss,
+               response_residual=r.residual, canonical_residual=r.canonical,
+               backend='cpu' if r.xp is np else 'gpu')
+    if ecp_path is not None:
+        out['ecp_path'] = ecp_path
+    return out

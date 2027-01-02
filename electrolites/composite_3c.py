@@ -11,6 +11,7 @@ atom-pairwise corrections that depend on the geometry only:
     mf.components_3c()                               # SCF, D3, gCP, SRB
     mf.nuc_grad_method().kernel()
     mf.Hessian().kernel()
+    mf.Hessian().set(grid_response=True).kernel()  # moving KS quadrature
 
 ``composite`` replaces the basis set of ``mol``. The default MINIX polarization
 may be overridden with ``polarization``, and ``basis`` can supply complete shells.
@@ -612,6 +613,16 @@ class _Composite:
     def to_cpu(self):
         return _wrap(self.undo_3c().to_cpu(), self.method_3c)
 
+    def raman_response(self, **kwargs):
+        """Static polarizability, first hyperpolarizability and Cartesian Raman tensor."""
+        from .composite_3c_raman import raman_response
+        return raman_response(self, **kwargs)
+
+    def raman(self, hessian=None, **kwargs):
+        """Harmonic Raman activities including the 3c corrections in the modes."""
+        from .composite_3c_raman import raman
+        return raman(self, hessian, **kwargs)
+
     def _unsupported(self, *args, **kwargs):
         raise NotImplementedError(
             'not available for a composite method; the corrections would be '
@@ -626,6 +637,12 @@ class _Composite:
         # self.Gradients, which would lead back here.
         driver = getattr(self.undo_3c(), name)()
         driver.base = self
+        mixins = [mixin]
+        if (name == 'Hessian' and self.method_3c == 'HSE-3c'
+                and getattr(self, 'with_df', None) is not None and not getattr(self, 'only_dfj', False)):
+            from pyscf.df.hessian import rks, uks
+            if isinstance(driver, (rks.Hessian, uks.Hessian)):
+                mixins.append(_FittedShortRange)
         if len(self.mol._ecpbas):
             from pyscf.hessian.rhf import HessianBase
             from . import _scalar_ecp as ecp
@@ -635,8 +652,8 @@ class _Composite:
                          else ecp.DeviceScalarECPGrad)
             else:
                 extra = ecp.ScalarECPHess if isinstance(driver, HessianBase) else ecp.DeviceScalarECPHess
-            return lib.set_class(driver, (mixin, extra, driver.__class__))
-        return lib.set_class(driver, (mixin, driver.__class__))
+            mixins.append(extra)
+        return lib.set_class(driver, (*mixins, driver.__class__))
 
     def nuc_grad_method(self):
         driver = self._derivative('nuc_grad_method', _CompositeGrad)
@@ -647,7 +664,8 @@ class _Composite:
     Gradients = nuc_grad_method
 
     def Hessian(self):
-        return self._derivative('Hessian', _CompositeHess)
+        mixin = _CompositeHess if self.method_3c == 'HF-3c' else _CompositeKSHess
+        return self._derivative('Hessian', mixin)
 
 
 class _CompositeGrad:
@@ -672,6 +690,62 @@ class _CompositeHess:
 
     def get_dispersion(self, *args, **kwargs):
         return correction_hessian(self.mol, self.base.method_3c)
+
+
+class _FittedShortRange:
+    """Use the short-range fit used by PySCF for HSE-3c energies and gradients."""
+    __name_mixin__ = 'FittedShortRange'
+
+    def _short_range(self):
+        # The DF Hessian uses hyb*K(0) + (alpha-hyb)*K(omega). Fitting
+        # full and long range separately does not reproduce the short-
+        # range fit. Select K(-omega) alone in these two routines.
+        driver = lib.view(self, type(self))
+        driver.base = self.base.copy()
+        ni = self.base._numint
+        omega, alpha, hyb = ni.rsh_and_hybrid_coeff(self.base.xc, spin=self.mol.spin)
+        if omega <= 0 or alpha != 0:
+            raise ValueError('expected the HSE-3c short-range exchange operator')
+        local = driver.base._numint = lib.view(ni, type(ni))
+        local.rsh_and_hybrid_coeff = lambda xc, spin=0: (-omega, hyb, 0.)
+        return super(_FittedShortRange, driver)
+
+    def partial_hess_elec(self, *args, **kwargs):
+        return self._short_range().partial_hess_elec(*args, **kwargs)
+
+    def make_h1(self, *args, **kwargs):
+        return self._short_range().make_h1(*args, **kwargs)
+
+
+class _CompositeKSHess(_CompositeHess):
+    """Keep the backend default, with checked moving-grid response on request."""
+    _keys = {'response_tol', 'response_residual', 'dipole_derivative'}
+    grid_response = False
+    response_tol = 1.e-9
+    response_residual = dipole_derivative = None
+
+    def kernel(self, mo_energy=None, mo_coeff=None, mo_occ=None, atmlst=None):
+        self.response_residual = self.dipole_derivative = self.de = None
+        if not isinstance(self.grid_response, (bool, np.bool_)):
+            raise ValueError('grid_response must be boolean')
+        if not self.grid_response:
+            return super().kernel(mo_energy, mo_coeff, mo_occ, atmlst)
+        from .composite_3c_hessian import Hessian
+        if self.mol is not self.base.mol:
+            raise ValueError('construct a new 3c Hessian after changing the molecule')
+        if getattr(self, 'grids', None) is not None and self.grids is not self.base.grids:
+            raise ValueError('moving 3c Hessians require the SCF grid')
+        if getattr(self, 'auxbasis_response', 2) != 2:
+            raise ValueError('moving 3c Hessians require full auxiliary basis response')
+        driver = Hessian(self.base)
+        for key in ('max_memory', 'max_cycle', 'level_shift', 'response_tol', 'atmlst'):
+            setattr(driver, key, getattr(self, key))
+        self.de = driver.kernel(mo_energy, mo_coeff, mo_occ, atmlst)
+        self.response_residual = driver.response_residual
+        self.dipole_derivative = driver.dipole_derivative
+        return self.de
+
+    hess = kernel
 
 
 def _wrap(mf, method):

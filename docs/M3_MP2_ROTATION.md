@@ -27,6 +27,9 @@ inertia. The calculation requires a real canonical closed-shell RHF
 reference in vacuum. Choose conventional integrals or use a separate
 MP2 fit with exact, RI-J or RI-JK SCF. The dense CPU and GPU responses
 support frozen occupied orbitals and fixed `c_os` and `c_ss` energy weights.
+For spin-rotation, `magnetization` can select
+[finite Gaussian probes](M3_MP2_GAUSSIAN_MOMENTS.md#orbital-shielding-and-spin-rotation)
+for the electronic contribution.
 
 ## Units and tensor order
 

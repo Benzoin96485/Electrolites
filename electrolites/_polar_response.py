@@ -70,7 +70,7 @@ def _project(operators, spaces, xp):
 
 
 def _channels(mf, h, spaces, xp, tol, max_cycle, freq=0., odd=False, *,
-              orbitals=False, density=False):
+              orbitals=False, density=False, current=None):
     """Solve in the even and odd combinations (X+Y)/2 and (X-Y)/2.
 
     At imaginary frequency remove i from the odd combination. For a real
@@ -90,9 +90,14 @@ def _channels(mf, h, spaces, xp, tol, max_cycle, freq=0., odd=False, *,
         hermi=0 if dynamic or odd else 1)
 
     def resp(dms):
-        if restricted:
-            return xp.asarray(kernel(dms[0]))[None]
-        return xp.asarray(kernel(xp.stack(dms)))
+        dm = dms[0] if restricted else xp.stack(dms)
+        induced = xp.asarray(kernel(dm))
+        if current is not None and (dynamic or odd):
+            # The dynamic density contains both channels. The odd part
+            # is the coefficient of the imaginary perturbation.
+            anti = dm if odd else .5*(dm-dm.swapaxes(-1, -2))
+            induced = induced+current.response(anti)
+        return induced[None] if restricted else induced
 
     def unpack(u):
         offset = 0
@@ -176,7 +181,7 @@ def density_response(mf, operators, xp, tol, max_cycle, freq=0.):
                      freq, density=True)
 
 
-def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None):
+def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None, *, current=None):
     """Momentum and modified velocity tensors, including the analytic zero limit.
 
     Write M=A-B, P=A+B, t=M^-1 p and x=(P-z² M^-1)^-1 t. The response
@@ -186,10 +191,10 @@ def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None):
     """
     spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
     p = _project(momentum, spaces, xp)
-    minus_t, _, r0 = _channels(mf, p, spaces, xp, tol, max_cycle, odd=True)
+    minus_t, _, r0 = _channels(mf, p, spaces, xp, tol, max_cycle, odd=True, current=current)
     weight = 2*spaces[-1]
     k0 = -weight*(p @ minus_t.T)
-    x, px, r = _channels(mf, minus_t, spaces, xp, tol, max_cycle, freq)
+    x, px, r = _channels(mf, minus_t, spaces, xp, tol, max_cycle, freq, current=current)
     values = dict(velocity=k0 if freq == 0 else weight*(p @ px.T),
                   velocity_static=k0, modified_velocity=-weight*(minus_t @ x.T),
                   velocity_static_residual=r0, velocity_residual=max(r0, r))
@@ -199,12 +204,13 @@ def velocity_response(mf, momentum, xp, tol, max_cycle, freq, dipole=None):
     return values
 
 
-def susceptibility(mf, operators, xp, tol, max_cycle, freq=0., velocity=False):
+def susceptibility(mf, operators, xp, tol, max_cycle, freq=0., velocity=False, *, current=None):
     """Return a real response tensor and its unpreconditioned orbital residual."""
     if velocity and freq:
-        values = velocity_response(mf, operators, xp, tol, max_cycle, freq)
+        values = velocity_response(mf, operators, xp, tol, max_cycle, freq, current=current)
         return values['velocity'], values['velocity_residual']
     spaces = _orbitals(mf, xp, one_electron=_one_electron(mf))
     h = _project(operators, spaces, xp)
-    u, _, residual = _channels(mf, h, spaces, xp, tol, max_cycle, freq, odd=velocity)
+    u, _, residual = _channels(mf, h, spaces, xp, tol, max_cycle, freq, odd=velocity,
+                                current=current)
     return -2*spaces[-1]*(h @ u.T), residual

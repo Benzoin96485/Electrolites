@@ -878,6 +878,29 @@ the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
 
+## EOM-CCSD singlet roots and paired optical strengths
+
+On H₄²⁺ the EE singles and doubles span the entire excited problem.
+For 6-31G, changing only the requested AUTOCI root count from one to
+two or three adds one or two zero energies ahead of 16.865661 eV.
+The full-CI energies start at 16.865663, 23.393205 and 27.098303 eV.
+Both sides report convergence, with reference amplitudes up to 4.19×10⁵⁹.
+A separate neutral H₄ launch returned status zero after the program
+reported a diagonalization failure. Inspect the amplitudes and the
+program termination as well as the exit status.
+
+The [OPS documentation](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
+limits EOM-CCSD to length electric dipoles. The extra tables printed
+on request show two distinct effects on this example. AUTOCI gives
+zero velocity and CD even for optically bright lines. With exact left
+states, MDCI gives the correct velocity CD but the full-wavelength
+left-right table divided by full CI is 0.499965–0.500034 over six
+lines in two bases. Separate left and right tables, a mirror geometry,
+CIS and numerical integration localize the factor to the paired
+output in this test. See the [evidence](M3_EOM_OPS.md#orca-700-diagnostics)
+and [19 input and output records](../benchmarks/data/eom_ops_orca7.json).
+Electrolites retains the independently checked product normalization.
+
 ## Left and right ADC(2) rotatory strengths
 
 The [ORCA OPS notes](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/ops.html#notes)
@@ -3075,6 +3098,7 @@ The numerical observations are reproducible without an ORCA installation.
 | [NH₂ static hyperpolarizability](M3_MULTIPOLE_RESPONSE.md). LibXC TPSS and TPSSh give βzzz of −9.25 million and −52.81 million a.u. Permuting indices changes components by 85298 and 241726. | Static energy derivatives should be symmetric. ORCA finite-field dipoles give −29.26395 and −27.85720, with permutation errors below 0.00286. The analytic values are unreliable for these inputs. |
 | [Water O 1s second-order velocity table](M3_OPS.md). Changing the origin changes the third RHF TDA entry from 0.05716219881 to 0.05717239684. | The table is labeled origin independent. The gap and ordinary velocity strength are unchanged. Full plane-wave strengths agree between codes within 4 × 10⁻¹⁰ on this line. |
 | [Open-shell transient dipoles](M3_UXAS.md). For NH₂ UHF roots 2 → 4, translating the origin changes the length strength from 0.00011230 to 0.23525414. | Orthogonality cancels a constant shift of the position operator. The velocity and plane-wave strengths are invariant. Four molecules show the effect. The documented spin-block overlap model explains the trend empirically. |
+| [Transient absorption with ECPs](M3_ECP_TRANSIENT.md#open-shell-transient-length-strengths). Moving the electric origin changes TeO 2 → 4 from 0.151993212 to 0.447048324. | The velocity strength is unchanged. The empirical spin overlap term predicts the native length results within 10⁻⁷ for 60 IO and TeO pairs. The orthogonal singles contraction remains invariant. |
 | [Frozen-core IP-EOM Dyson export](M3_UEOM_DYSON.md). For NH₂ the printed alpha hole indices are 3, 4, 4. The largest exported MO components are 2, 3, 3. Beta shows the same one-position offset. | With all electrons, indices agree. Restoring a zero core row raises the frozen-core overlaps above 0.9985. This suggests an export indexing issue. The test does not validate pole strengths. |
 | [H₂ fluorescence](M3_VIBRONIC.md). Of 18 rigid translations, ten gave 1.876299 × 10⁹ and eight gave 4.579361 × 10⁹ s⁻¹. | The product of the dipole and derivative changes sign between groups. Translation leaves the stretch physics unchanged. Independent dipole norms and transition-density tracking support the higher group after grid extrapolation. |
 
@@ -3493,8 +3517,10 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [CAM-B3LYP magnetizability](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The isotropic value changes from −4.012 to −5.980 a.u. when the molecule is translated. | With PBE0 it changes by 2e-7. Full-range exchange with coefficient 1 in one term reproduces both ORCA values. |
 | [Spin-rotation tensor](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The electronic part contracts the inverse inertia tensor with the nuclear index of the shielding, unlike the nuclear part. | The transposed shielding reproduces the printed digits. A finite-field current distinguishes the orders. |
 | [RI-MP2 spin-rotation](M3_MP2_ROTATION.md#orca-700-diagnostic) | Five RI-MP2 cases on water agree within 0.000498 ppm for shielding. Electronic spin-rotation elements differ by up to 13.904 kHz. | Transposing shielding before the inverse inertia reproduces the native values within 0.000491 kHz. Independent mixed energy derivatives support the field-index contraction, including a 4.04 kHz separation for a projected RI-JK result. |
+| [Two-electron EOM-CCSD](M3_EOM_OPS.md#orca-700-diagnostics) | AUTOCI gives extra zero roots for 6-31G. The MDCI full circular left-right table gives half the exact values to four decimal places in the ratio. | Compare full CI, explicit current integration and CIS. Treat the extra optical tables outside the documented scope as diagnostic. |
 | [MP2 shielding and NICS](M3_MP2_SHIELDING.md#orca-700-diagnostic) | Nine common-origin controls show up to 7.95 ppm difference. Transposing only the diamagnetic tensor reduces it below 1.8×10⁻⁷ ppm. Eight London cases agree directly. | Independent mixed field and moment energies favor consistent field-first ordering. The isotropic part cannot diagnose this difference. |
 | [ECP transition current](M3_ECP_CURRENT.md) | Forty RHF TDA and TDHF transitions match the canonical velocity strength within 5.46e−6. The nonlocal operator differs from the native values by up to 0.02350. | Direct integration of both paths and a finite-basis commutator identity check the extra term. This identifies an operator convention in the tested spectra. |
+| [IO O 1s windows](M3_ECP_TRANSIENT.md#missing-io-root) | Five requested UHF roots miss a line near 564.009 eV in TDA and 564.008 eV in full TDHF. The IO TDA export also aborts when reshaping 47 coefficients to 23 slots. | Six, eight, twelve and sixteen requested roots recover it. Independently projected full A and B agree with the dense action within 10⁻¹⁰ Eh. Use the printed spectrum for the export control. |
 | [QD-NEVPT2 hyperfine](M5_CAS_MAGNETIC.md#h₂cn-hyperfine-control) | H₂CN has a reproducible carbon discrepancy of 0.10 MHz. | Invariant to swapping H, reorienting and changing the field step. Equivalent representations of the scalar Hamiltonian agree here. A deliberately inconsistent operator rotation is a diagnostic only. |
 | [Zero-field susceptibility](M5_CAS_MAGNETIC.md#h₂cn-susceptibility-control) | The spread of H₂CN χT across four orientations or orders drops from 6.97e−4 to 6.73e−8 cm³ K/mol. | Increasing the field step from 100 to 10000 G is consistent with less cancellation in a second derivative. The hyperfine discrepancy remains. |
 | [Coupled NMR spectra](M3_NMR_SPECTRUM.md#orca-700) | In 34 resolved AB controls ORCA prints four equal intensities. | Halving the transverse coupling reproduces positions within 0.00484 ppm. The isotropic two-spin solution predicts stronger inner peaks. The implementation inside ORCA is unknown. |
@@ -3512,6 +3538,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [Broken-symmetry DLPNO-MP2](M5_DLPNO_UMP2.md#why-broken-symmetry-p-benzyne-can-differ) | For p-benzyne, NormalPNO energies differ by 10.06 µEh at matched Mulliken settings. | The same occupied space supports two Boys minima, each with positive curvature. Aligning their localized orbitals reduces the gap to 0.0711 µEh. This is evidence of localization sensitivity. |
 | [RIJCOSX final integration](M6_COSX_ORCA7.md) | Toggling `UseFinalGridX` changes the energy while all 270 printed gradient components remain unchanged at 27 geometries. | Differencing the energy change at the smallest step gives +897, −338 and +46 µEh/bohr for H₂O, NH₂ and H₂CO. We converge the final grid for gradients and expose the fixed-density reevaluation separately. |
 | [HF-3c force balance](M6_COMPOSITE_3C.md#missing-balance-in-the-hf-3c-gradient) | The axial components in the Be–Ne gradient sum to −0.0016784 Eh/bohr. | Derivatives of ORCA energies sum to less than 2e−9. Isolated gCP tests point to a missing partner term when a virtual count vanishes. For [Rn–He](M6_MINIX_ECP.md#rnhe-gradient-balance), the standalone gCP gradient on Rn is zero. The He component alone reproduces the full imbalance of −3.02748e−6 Eh/bohr. |
+| [Conventional HF Raman](M6_3C_RAMAN.md#orca-700-conventional-hf-raman-termination) | Three water runs in conventional mode stop at `ILIST4` without a spectrum. HF-3c selects this mode by default here. | Direct mode gives the same energies and completes all three spectra. All six runs return zero. The separate [AgH derivative comparison](M6_3C_RAMAN.md#agh-grid-test) is sensitive to response grids. |
 | [HF-3c Rn–He force constants](M6_MINIX_HESSIAN.md) | Differentiating ORCA EnGrad gives a nonzero row sum of −2.78908e−6 Eh/bohr² for Rn z. Displacing He reverses the sign. | Adding only the derivative of the missing Rn gCP gradient leaves less than 1.8e−9 at 0.004 bohr. The archive keeps the original EnGrad values. |
 | [SmartSCF MO-DIIS/BFGS](M1_SMARTSCF_KDIIS.md#orca-700-explicit-mo-diisbfgs-stall) | Six `SmartSCF(MODIIS-BFGS)` jobs label iteration zero BFGS and stall after a Camp–King step. | Water repeats the same energy and gradient 96 times. Changing only `SmartBDIIS false` restores convergence on all six cases. Different stationary states remain possible. |
 | [Lean2AH return to SOSCF](M1_SMARTSCF_LEAN.md#orca-700-fails-on-returning-from-ah-to-soscf) | After returning from AH, seven tight inputs report a fatal `dgetrf` error with info −4. | Changing only `NoSOSCF` allows all seven to finish. Independent UHF curvatures show that convergence alone misses saddles, including two negative modes in quintet FeO. |

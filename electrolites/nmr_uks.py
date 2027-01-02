@@ -11,11 +11,12 @@ on a GPU4PySCF UHF/UKS:
 * the GIAO two-electron term on the device through shifted-basis J/K
   (``electrolites.giao_jk``; ``host_2e=True``: libcint ``int2e_ig1`` on
   the host as GPU4PySCF's RKS path), K only for hybrids;
+* RI-J or RI-JK through the field derivative of the SCF fit, and
+  spin-resolved current-corrected kinetic-energy density for meta-GGAs;
 * the coupled equations with the first-order overlap (pyscf ``ucphf``
   ``solve_withs1``: occupied-occupied block -S1/2, Krylov in the
-  virtual-occupied block) on the device, the response
-  ``mf.gen_response(hermi=2)`` (only -hyb K for imaginary perturbations;
-  pure functionals are uncoupled, as pyscf-properties);
+  virtual-occupied block) on the device. The induced potential consists
+  of exchange and, for meta-GGAs, the Dobson current operator;
 * diamagnetic and paramagnetic terms from the per-nucleus one-electron
   operators (host libcint, one set per nucleus, as GPU4PySCF's RKS path).
 
@@ -145,7 +146,13 @@ def get_jk_giao(mol, dm, with_k=True, host=None):
 
 class NMR(lib.StreamObject):
     """GIAO shielding (ppm) of a GPU4PySCF UHF/UKS; ``shielding_nuc``,
-    ``cphf``, ``conv_tol``, ``max_cycle_cphf`` as pyscf-properties."""
+    ``cphf``, ``conv_tol``, ``max_cycle_cphf`` as pyscf-properties.
+
+    ``host_2e`` chooses where to form explicit conventional two-electron
+    derivatives, including exact exchange for RI-J. The fit itself uses
+    host integrals and device contractions. Use ``nmr.shielding`` for
+    C-PCM solvent or finite nuclear moments.
+    """
 
     def __init__(self, mf):
         self._scf = mf
@@ -166,25 +173,47 @@ class NMR(lib.StreamObject):
             return 0., 1., 1.
         return mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
 
+    def _current(self):
+        mf = self._scf
+        if getattr(mf, 'with_solvent', None) is not None:
+            raise NotImplementedError('use nmr.shielding for C-PCM response')
+        if not hasattr(mf, 'xc'):
+            return None
+        if mf.do_nlc():
+            raise NotImplementedError('GPU UKS NMR with nonlocal correlation')
+        if mf._numint._xc_type(mf.xc) == 'MGGA':
+            from pyscf.dft import libxc
+            from ._london_tau import LondonTau
+            if libxc.needs_laplacian(mf.xc):
+                raise NotImplementedError('GPU UKS NMR with a Laplacian-dependent functional')
+            return LondonTau(mf, cp)
+        return None
+
     def get_fock(self):
         """Imaginary first-order Fock matrices (2, 3, nao, nao)."""
         mf = self._scf
         mol = self.mol
         dm0 = cp.asarray(mf.make_rdm1())
         omega, alpha, hyb = self._hyb()
-        if hasattr(mf, 'xc'):
+        tau = self._current()
+        if tau is not None:
+            h1 = tau.fock()
+        elif hasattr(mf, 'xc') and mf._numint._xc_type(mf.xc) != 'HF':
             h1 = cp.asarray(get_vxc_giao(mf._numint, mol, mf.grids, mf.xc,
                                          mf.mo_coeff, mf.mo_occ))
         else:
             h1 = cp.zeros((2, 3, mol.nao, mol.nao))
-        vj, vk = get_jk_giao(mol, dm0, with_k=abs(hyb) > 1e-10,
-                             host=self.host_2e)
-        h1 += (vj[0] + vj[1])[None]
-        if vk is not None:
-            h1 -= hyb * vk
-        if omega != 0:
-            from electrolites.nmr import long_range_k
-            h1 -= (alpha - hyb) * long_range_k(mol, dm0, omega, cp)
+        if getattr(mf, 'with_df', None) is not None:
+            from ._london_df import potential
+            h1 += potential(mf, dm0, (omega, alpha, hyb), cp, host_2e=self.host_2e)
+        else:
+            vj, vk = get_jk_giao(mol, dm0, with_k=abs(hyb) > 1e-10, host=self.host_2e)
+            h1 += (vj[0] + vj[1])[None]
+            if vk is not None:
+                h1 -= hyb * vk
+            if omega != 0 and alpha != hyb:
+                from .nmr import long_range_k
+                h1 -= (alpha - hyb) * long_range_k(mol, dm0, omega, cp, host_2e=self.host_2e)
         h1e = .5 * mol.intor('int1e_giao_irjxp', 3)
         h1e += mol.intor_asymmetric('int1e_ignuc', 3)
         if mol.has_ecp():
@@ -216,9 +245,11 @@ class NMR(lib.StreamObject):
             m[:, occ[s]] = -.5 * s1[s][:, occ[s]]
             mo1.append(m)
         omega, _, hyb = self._hyb()
-        if not self.cphf or (abs(hyb) < 1e-10 and omega == 0):
+        tau = self._current()
+        if not self.cphf or (tau is None and abs(hyb) < 1e-10 and omega == 0):
             return mo1
-        vresp = mf.gen_response(hermi=2)
+        from .nmr import magnetic_kernel
+        vresp = magnetic_kernel(mf, tau)
         nv = [int((~occ[s]).sum()) for s in (0, 1)]
 
         def vind(m):
@@ -236,8 +267,8 @@ class NMR(lib.StreamObject):
             return cp.hstack([a.reshape(len(a), -1), b.reshape(len(b), -1)])
 
         def unpack(x):
-            return (x[:, :n0].reshape(-1, nv[0], nocc[0]),
-                    x[:, n0:].reshape(-1, nv[1], nocc[1]))
+            return (x[:, :n0].reshape(len(x), nv[0], nocc[0]),
+                    x[:, n0:].reshape(len(x), nv[1], nocc[1]))
 
         def full(xa, xb, with_oo):
             out = []

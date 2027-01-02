@@ -1,0 +1,65 @@
+{
+  "program": "ORCA 7.0.0",
+  "cases": {
+    "hf3c_auto": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF HF-3c VeryTightSCF\n%scf Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Conventional",
+      "energy": -75.511933649152,
+      "normal": false,
+      "spectrum": false,
+      "property_error": true,
+      "ilist4": true
+    },
+    "hf3c_direct": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF HF-3c VeryTightSCF\n%scf SCFMode Direct Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Direct",
+      "energy": -75.511933649152,
+      "normal": true,
+      "spectrum": true,
+      "property_error": false,
+      "ilist4": false
+    },
+    "minix_auto": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF RHF MINIX NoRI NoCOSX VeryTightSCF\n%scf Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Direct",
+      "energy": -75.503578826928,
+      "normal": true,
+      "spectrum": true,
+      "property_error": false,
+      "ilist4": false
+    },
+    "minix_conventional": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF RHF MINIX NoRI NoCOSX VeryTightSCF\n%scf SCFMode Conventional Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Conventional",
+      "energy": -75.503578826928,
+      "normal": false,
+      "spectrum": false,
+      "property_error": true,
+      "ilist4": true
+    },
+    "svp_auto": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF RHF def2-SVP NoRI NoCOSX VeryTightSCF\n%scf Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Direct",
+      "energy": -75.960677277594,
+      "normal": true,
+      "spectrum": true,
+      "property_error": false,
+      "ilist4": false
+    },
+    "svp_conventional": {
+      "input": "! Freq Raman NoAutoStart NoSym NoSOSCF RHF def2-SVP NoRI NoCOSX VeryTightSCF\n%scf SCFMode Conventional Thresh 1e-14 TCut 1e-15 ConvCheckMode 0 MaxIter 250 TolE 1e-12 TolG 1e-10 TolErr 1e-10 TolX 1e-10 TolMaxP 1e-10 TolRMSP 1e-11 end\n%output Print[P_gCP] 3 end\n* xyz 0 1\nO 0 0 0\nH 0 .757 .587\nH 0 -.757 .6\n*\n",
+      "returncode": 0,
+      "mode": "Conventional",
+      "energy": -75.960677277594,
+      "normal": false,
+      "spectrum": false,
+      "property_error": true,
+      "ilist4": true
+    }
+  }
+}
