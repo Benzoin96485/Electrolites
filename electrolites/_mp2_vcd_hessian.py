@@ -5,6 +5,11 @@ from ._mp2_vcd import _transform
 from ._population import host
 
 
+def pair_matrix(a, b):
+    """All pairwise contractions over the trailing dimensions."""
+    return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
+
+
 def pair_density(r, p, tau, *, complex_pairs=False):
     """Pair density for real orbitals or Hermitian transition densities."""
     xp, a, i = r.xp, r.a, r.i
@@ -57,17 +62,14 @@ class Curvature:
         xp = r.xp
         s, u, wbare, w, tx = (xp.stack(rows) for rows in zip(*self.frames, strict=True))
 
-        def pair(a, b):
-            return a.reshape(len(a), -1) @ b.reshape(len(b), -1).T
-
         # The mixed derivative of the coefficient matrix is fixed up to
         # a rotation. Its symmetric part follows from C^T S C = I. The
         # orbital multipliers make the remaining rotation drop out.
         w0 = self.w0
-        su = pair(u @ w0, s)
-        mixed = pair(u, wbare) + pair(w-u.swapaxes(-1, -2) @ w0, u)
-        mixed -= su+su.T+pair(u @ w0, u)
-        mixed += 2*pair(r.weight(tx), tx*r.den)
+        su = pair_matrix(u @ w0, s)
+        mixed = pair_matrix(u, wbare) + pair_matrix(w-u.swapaxes(-1, -2) @ w0, u)
+        mixed -= su+su.T+pair_matrix(u @ w0, u)
+        mixed += 2*pair_matrix(r.weight(tx), tx*r.den)
         n = r.mol.natm
         h = mixed.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
         h += self._integrals()

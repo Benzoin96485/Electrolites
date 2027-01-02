@@ -31,7 +31,7 @@ def _mo(raw, c):
 class _Fit:
     """Symmetric Coulomb product and its derivative at fixed MO coefficients."""
 
-    def __init__(self, mol, aux, c, moving, out):
+    def __init__(self, mol, aux, c, moving, out, *, magnetic=False):
         self.xp = xp = array_module(c)
         self.c = c
         m = xp.asarray(aux.intor('int2c2e', hermi=1))
@@ -43,9 +43,10 @@ class _Fit:
         y = _solve(lower, b.reshape(len(m), -1), xp)
         self.shape = out.shape
         out[:] = (y.T @ y).reshape(self.shape)
-        if moving:
+        if moving or magnetic:
             self.lower = lower
             self.x = _solve(lower, y, xp, trans=True)
+        if moving:
             self.ao = xp.asarray(_atoms(mol))
             self.aux = xp.asarray(_atoms(aux))
             self.db = -xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3))
@@ -164,7 +165,7 @@ class Interactions:
             if aux is not None:
                 total += (17 if hessian else 6)*(aux.nao**2+aux.nao*n**2)
                 if self.magnetic:
-                    total += 4*aux.nao*n**2
+                    total += (4 if self.moving else 16)*aux.nao*n**2
         return total
 
     def build(self, c):
@@ -179,8 +180,8 @@ class Interactions:
                 self.ip = -xp.asarray(self.mol.intor('int2e_ip1', comp=3, aosym='s1'))
         for index, aux in ((0, self.jk), (-1, self.mp2)):
             if aux is not None:
-                fit = _Fit(self.mol, aux, c, self.moving, g[index])
-                if self.moving:
+                fit = _Fit(self.mol, aux, c, self.moving, g[index], magnetic=self.magnetic)
+                if self.moving or self.magnetic:
                     self.fits[index] = fit
         return g
 

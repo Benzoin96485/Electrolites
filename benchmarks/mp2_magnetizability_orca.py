@@ -31,7 +31,7 @@ def inputs():
             yield f'{key}-{gauge}', '\n'.join(lines)
 
 
-def generate(root, exe, workers):
+def generate(root, exe, workers, *, cases=inputs):
     def run(item):
         key, deck = item
         path = root/key
@@ -44,7 +44,7 @@ def generate(root, exe, workers):
         print(key, result.returncode, flush=True)
 
     with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(run, inputs()))
+        list(pool.map(run, cases()))
 
 
 CORE_REJECT = '2nd derivative MP2 calculations with frozen core orbitals are not supported'
@@ -53,13 +53,13 @@ REJECT = {'mp2-common': CORE_REJECT, 'mp2-london': CORE_REJECT, 'all-london': GI
 REFERENCES = {'exact': 'hf', 'riall': 'hf', 'j': 'hfj', 'jk': 'hfjk', 'dedicated': 'hfjk'}
 
 
-def extract(root):
+def extract(root, *, cases=inputs):
     """Check both the printed method and whether a property is actually present."""
     import re
     from .magnetizability import _rows
 
     data = {}
-    for key, deck in inputs():
+    for key, deck in cases():
         path = root/key
         text = (path/'calc.out').read_text()
         prop = (path/'calc.property.txt').read_text() if (path/'calc.property.txt').exists() else ''

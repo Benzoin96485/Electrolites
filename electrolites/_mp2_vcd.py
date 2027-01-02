@@ -315,6 +315,21 @@ class _Response:
         grad = .5*_dot(self.d0, dh+df) + 2*_dot(self.tau, pair)+_dot(self.p, df)
         return z-b, z, dg, df, tx, grad
 
+    def london_integrals(self):
+        """Explicit odd MO integral derivatives divided by i."""
+        mol, xp, c = self.mol, self.xp, self.c
+        h = -.5*mol.intor('int1e_giao_irjxp', 3)
+        h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
+
+        def conventional():
+            for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
+                term = _transform(-xp.asarray(eri), [c]*4)
+                yield term+term.transpose(2, 3, 0, 1)
+
+        ig = conventional() if self.interactions is None else self.interactions.london()
+        for op, dg in zip(h, ig, strict=True):
+            yield c.T @ xp.asarray(op) @ c, dg
+
     def _london(self, r, centers):
         """Magnetic response in an orthonormal frame transported with the AOs.
 
@@ -324,21 +339,11 @@ class _Response:
         """
         from ._vcd import _london
 
-        mol, c, xp = self.mol, self.c, self.xp
+        c, xp = self.c, self.xp
         connection = c.T @ _london(r, centers, xp) @ c
-        h = -.5*mol.intor('int1e_giao_irjxp', 3)
-        h -= mol.intor_asymmetric('int1e_ignuc', 3)+mol.intor('int1e_igkin', 3)
-        # The AO integrals are independent of the gauge origin. The
-        # common phase cancels between bra and ket at each electron.
-        def conventional():
-            for eri in mol.intor('int2e_ig1', comp=3, aosym='s1'):
-                term = _transform(-xp.asarray(eri), [c]*4)
-                yield term+term.transpose(2, 3, 0, 1)
-
-        ig = conventional() if self.interactions is None else self.interactions.london()
         fields = []
-        for lket, op, dg in zip(connection, h, ig, strict=True):
-            dh = c.T @ xp.asarray(op) @ c + lket.T @ self.h - self.h @ lket
+        for lket, (op, dg) in zip(connection, self.london_integrals(), strict=True):
+            dh = op + lket.T @ self.h - self.h @ lket
             dg += _rotate(self.g, lket, sign=-1)
             z, d, f = self.orbitals(dh+_fock(dg, self.o, xp), odd=True)
             t1 = self.amplitudes(self._pair(dg)+self._d_pair(self.g, z, True), f)
