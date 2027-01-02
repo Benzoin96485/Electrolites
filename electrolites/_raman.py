@@ -14,7 +14,9 @@ def reference(mf, *, ground_state=False):
     if not mf.converged:
         raise ValueError('converge the reference before computing Raman activities')
     mol = mf.mol
-    if (hasattr(mol, 'lattice_vectors') or mol.has_ecp() or getattr(mol, 'pseudo', None)
+    ecp = bool(len(mol._ecpbas))
+    if (hasattr(mol, 'lattice_vectors') or (mol.has_ecp() and not (ecp and ground_state))
+            or getattr(mol, 'pseudo', None)
             or getattr(mf, 'with_x2c', None) is not None or hasattr(mf, 'field_components')
             or getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'electric_field', None) is not None):
         raise NotImplementedError('Raman requires an all-electron molecule without external fields')
@@ -33,6 +35,11 @@ def reference(mf, *, ground_state=False):
     obj.chkfile = None
     pcm = getattr(mf, 'with_solvent', None)
     fitted = getattr(obj, 'with_df', None) is not None
+    if ecp:
+        from ._magnetic_ecp import check_scalar
+        check_scalar(mol)
+        if fitted:
+            raise NotImplementedError('scalar ECP Raman requires SCF without density fitting')
     if core_only(mf):
         # HF1e never solves for a reaction field and diagonalizes h even
         # with only_dfj=True. Its derivatives must use the same Hamiltonian.
@@ -53,7 +60,9 @@ def reference(mf, *, ground_state=False):
         point = _is_point(pcm)
         if point and not ground_state:
             raise NotImplementedError('point potentials require ground-state Raman')
-        if point or (ground_state and type(pcm) is PCM and pcm.method.upper() not in ('C-PCM', 'CPCM')):
+        if ecp and (point or type(pcm) is not PCM or pcm.method.upper() not in ('C-PCM', 'CPCM')):
+            raise NotImplementedError('scalar ECP Raman supports vacuum and Gaussian C-PCM')
+        if point or ecp or (ground_state and type(pcm) is PCM and pcm.method.upper() not in ('C-PCM', 'CPCM')):
             # Only opt in for the ground-state Raman entry points.
             # Recheck the stationary charges, energy and AO potential.
             from ._magnetic_pcm import prepare, response
@@ -80,7 +89,7 @@ def hessian(mf, obj):
     """Use the same force model for field and nuclear perturbations."""
     pcm = getattr(mf, 'with_solvent', None)
     if (hasattr(mf, 'xc') or getattr(mf, 'only_dfj', False) or mf.mol.nelectron == 1
-            or hasattr(mf, '_point_model')
+            or hasattr(mf, '_point_model') or len(mf.mol._ecpbas)
             or (pcm is not None and pcm.method.upper() not in ('C-PCM', 'CPCM'))):
         # The native CPU KS driver holds its integration grid fixed.
         # Keep the original stationary field for solution validation.
@@ -238,6 +247,11 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
     slices = mol.aoslice_by_atom()[:, 2:]
     cycles = []
     residuals = []
+    polish_tol = 2.e-11
+    if len(mol._ecpbas) and step < .0005:
+        # Reducing a field difference amplifies residual gradient noise
+        # as 1 / step**2. Follow that scaling down to the SCF noise floor.
+        polish_tol = max(5.e-13, polish_tol*(step/.0005)**2)
 
     def gradient(field):
         e = xp.asarray(field)
@@ -248,7 +262,7 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         cycles.append(getattr(mf, 'cycles', -1))
         if not mf.converged:
             raise RuntimeError(f'unconverged Raman field SCF at {field}')
-        residuals.append(_polish(mf, xp, h, s, 2e-11))
+        residuals.append(_polish(mf, xp, h, s, polish_tol))
         if point is not None:
             grad = mf.undo_solvent().Gradients()
         elif xp is not np and getattr(mf, 'only_dfj', False):
@@ -264,6 +278,19 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         if (point is None and getattr(mf, 'with_solvent', None) is not None
                 and not hasattr(grad, 'de_solvent')):
             raise NotImplementedError('attached gradient driver does not include the solvent')
+        if len(mol._ecpbas):
+            # Differentiate the contracted potential seen by each field
+            # calculation. The effective ionic field term is added below.
+            from pyscf import lib
+            from ._scalar_ecp import DeviceScalarECPGrad, ScalarECPGrad
+            mixin = ScalarECPGrad if xp is np else DeviceScalarECPGrad
+            if not isinstance(grad, mixin):
+                lib.set_class(grad, (mixin, type(grad)))
+            if xp is np and hasattr(mf, 'grids'):
+                # The atomic partition uses element radii. Only its
+                # derivative needs the full-Z view on affected releases.
+                from ._ecp_grid import response_grid
+                grad.grids = response_grid(mf.grids)
         if hasattr(grad, 'grid_response'):
             grad.grid_response = True
         g = xp.asarray(grad.kernel())
@@ -281,13 +308,21 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         return host(g).copy()
 
     g0 = gradient(np.zeros(3))
+    changes = []
 
     def second(direction):
         def central(h):
             return (2*g0-gradient(h*direction)-gradient(-h*direction))/h**2
 
         large = central(step)
-        return (4*central(step/2)-large)/3 if extrapolate else large
+        if not extrapolate:
+            return large
+        small = central(step/2)
+        if len(mol._ecpbas):
+            # Strongly polarizable sites can leave the perturbative
+            # regime before the field SCF shows any sign of trouble.
+            changes.append(abs(small-large).max()/max(abs(small).max(), 1.e-4))
+        return (4*small-large)/3
 
     da = np.empty((mol.natm, 3, 3, 3))
     unit = np.eye(3)
@@ -298,4 +333,9 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         da[:, :, i, j] = da[:, :, j, i] = (total-da[:, :, i, i]-da[:, :, j, j])/2
     if not np.isfinite(da).all():
         raise RuntimeError('nonfinite polarizability derivative')
+    if changes and max(changes) > .01:
+        import warnings
+        warnings.warn(f'ECP Raman field curvature changed by {max(changes):.1%} when halving '
+                      f'the step from {step:g}. Check convergence at smaller field steps.',
+                      RuntimeWarning, stacklevel=3)
     return da, cycles, max(residuals)

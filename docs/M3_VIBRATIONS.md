@@ -36,8 +36,9 @@ Use a converged, real, integer-occupation molecular RHF/RKS or UHF/UKS
 reference in vacuum or unfrozen C-PCM, COSMO, IEF-PCM or SS(V)PE. Set
 `mf.with_solvent.method` before running SCF. The calculation uses static
 equilibrium response on a private driver. The electric field couples to the
-solute. There is no optical local-field factor. This route excludes ECPs,
-X2C, nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
+solute. There is no optical local-field factor. [Scalar molecular ECPs](#scalar-ecp-raman)
+require direct SCF in vacuum or Gaussian C-PCM. This route excludes X2C,
+nonlocal XC, external fields and embedded point charges. The example uses the Gaussian
 [ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
 For [point-solute C-PCM](M3_TD_POINT_POTENTIAL.md) attach the point
 driver before SCF on the desired CPU or GPU backend.
@@ -131,6 +132,70 @@ give the activity S = 45a² + 7γ² in Å⁴/amu and depolarization ratio
 `stokes` gives relative weights proportional to
 (1 − ν/ν₀)⁴ S / [ν (1 − exp(−hcν/kT))] for 0 < ν < ν₀ and zero elsewhere.
 The laser affects the Stokes factor only. The polarizabilities are static.
+
+### Scalar ECP Raman
+
+Direct ground-state RHF, UHF, RKS and UKS with local and semilocal
+scalar molecular ECPs support both `vibrations.raman_derivative` and
+`vibrations.raman` on CPU and GPU. The GPU `raman_uks` wrappers use
+the same solver. The field gradients and the optional analytic Hessian
+include motion of the contracted potential and its AO centers. The field
+couples to the effective ions and the valence electrons, while the normal
+modes use [full element masses](M3_SCF_IR.md#scalar-ecps-and-partial-isotope-substitution).
+The host ECP integral derivative also enters the GPU gradient. The
+SCF partition uses element radii in PySCF 2.13, so the host gradient
+uses the same radii through a private grid view. In the NaH₂ PBE example
+with `step=.0005`, the maximum directional derivative error changed
+from 6.128 to 0.000523 bohr² with that grid correction.
+
+Use vacuum or equilibrium Gaussian C-PCM. Orbital shells through g and
+ECP channels through h are supported. Spin-orbit channels, additional
+solvent models, point-solute couplings, fitted SCF and excited-state
+derivatives with ECPs are outside this route.
+
+**Check the field step.** The two-scale ECP calculation warns if halving
+the step changes any of the six raw directional second differences by
+more than 1% of the corresponding smaller-step maximum (denominator
+floor $10^{-4}$ bohr²). The indicator is a diagnostic. A small
+commutator alone does not guarantee a perturbative field. There is no
+step comparison in the 13-gradient calculation. For ECP steps below
+0.0005 a.u. the field commutator target decreases quadratically from
+$2\times10^{-11}$ to a floor of $5\times10^{-13}$.
+
+```sh
+python -m benchmarks.raman_ecp --archive teoh ion iooh --native --step .001
+python -m benchmarks.raman_ecp --case rhf-pcm --field .001
+python -m benchmarks.raman_ecp --case pbe --step .0005
+python -m benchmarks.raman_ecp --case cam-pcm --step .004 --displacement .001
+python -m benchmarks.raman_ecp --case cam-pcm --step .00003125 --displacement .001
+python -m benchmarks.raman_ecp --case cam-pcm --step .00003125 --displacement .001 --gpu
+```
+
+The ORCA controls use the three inputs, Cartesian Hessians, derivatives
+and printed spectra in `benchmarks/data/raman_ecp_orca7.json`. Regenerate
+using `--run DIR --orca /path/to/orca` in a fresh directory. The decks
+use direct RHF or UHF, def2-SVP and a 28-electron core. Differences from
+ORCA 7.0.0 are maxima over all Cartesian derivatives (bohr²), wavenumbers
+(cm⁻¹) and activities (Å⁴/amu) for each molecule. The final column
+reprojects the same derivatives with the archived Hessian.
+
+| Case | Δ derivative | Δ frequency | Δ activity | Δ activity, archived Hessian |
+|---|---:|---:|---:|---:|
+| HTeOH | 4.70e−5 | 0.000196 | 0.000227 | 0.000227 |
+| HTeOH⁺ | 1.31e−4 | 0.000199 | 0.000311 | 0.000311 |
+| IOOH | 7.52e−5 | 0.000213 | 0.000287 | 0.000192 |
+
+The independent displaced references use either static electric response
+at each geometry or 12 separate finite-field dipoles per geometry.
+NaH₂⁺ RHF C-PCM agreed with the latter within $8\times10^{-7}$ bohr².
+The non-equilibrium neutral NaH₂ CAM-B3LYP C-PCM case has a directional
+derivative scale of 60.55 bohr². The default step gave a warning (346%
+change in a raw directional curvature) and an error of 84.29 bohr².
+Reducing `step` to 0.00003125 gave 0.00591 on CPU and 0.00603 on A100
+against the independently displaced static polarizability. The very
+small step increases roundoff, with a maximum translation residual of
+$1.61\times10^{-5}$ bohr² on the A100. Converge the field for each
+system before using the activities.
 
 ## Iron NRVS
 
