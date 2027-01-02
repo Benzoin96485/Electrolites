@@ -546,16 +546,21 @@ def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cyc
             parts['sd'] = sum(e[:, idx[:, w]][:, :, idx[:, w]] for w in range(3))
             if 'fc' in terms:
                 parts['fc_sd'] = e[:, 0][:, idx]+e[:, :, 0][:, idx]
-    unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
-    gg = np.array([g[a]*g[b] for a, b in pairs])
-    parts['total'] = sum(parts.values())
-    j = {t: k*unit/nist.PLANCK*gg[:, None, None] for t, k in parts.items()}
-    k = {t: k*unit/nist.NUC_MAGNETON**2*1e-19 for t, k in parts.items()}
-    return dict(pairs=pairs, J=j, K=k,
-                J_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in j.items()},
-                K_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in k.items()},
+    return dict(pairs=pairs, **_coupling_units(parts, pairs, g),
                 g_factors=g, residual=residual[0], orbital_gradient=grad,
                 backend='cpu' if xp is np else 'gpu')
+
+
+def _coupling_units(parts, pairs, g):
+    """Convert raw magnetic energy curvatures to Hz and 10^19 T²/J."""
+    unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
+    gg = np.array([g[a]*g[b] for a, b in pairs])
+    parts = dict(parts, total=sum(parts.values()))
+    j = {t: k*unit/nist.PLANCK*gg[:, None, None] for t, k in parts.items()}
+    k = {t: k*unit/nist.NUC_MAGNETON**2*1e-19 for t, k in parts.items()}
+    return dict(J=j, K=k,
+                J_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in j.items()},
+                K_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in k.items()})
 
 
 def paramagnetic_shielding(hyperfine, nuclear_g, temperature, *, spin=.5, g=None):
