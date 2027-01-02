@@ -9,8 +9,8 @@ from electrolites.fic_nevpt_relax import _check_close, _sym
 
 def _reference(mol, reference, mc, *, fit=None):
     """Check the field-free Hamiltonian even if the response is cached."""
-    if reference == 'casci':
-        raise ValueError("choose 'rhf' or 'casscf' orbital response for nuclear gradients")
+    if reference in ('casci', 'sa-casci'):
+        raise ValueError("choose 'rhf', 'casscf' or 'sa-casscf' orbital response for nuclear gradients")
     if not np.all(mc.converged) or (reference == 'rhf' and not mc._scf.converged):
         raise ValueError('a converged reference is required for nuclear gradients')
     if (mol.has_ecp() or mol._pseudo or mol.omega

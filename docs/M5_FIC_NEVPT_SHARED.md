@@ -29,9 +29,10 @@ indices follow PySCF order. Use `density_fit=mc.with_df` for an
 [explicit common fit](M5_FIC_NEVPT_RI.md). The switch works with
 either setting of `renormalize` and on CPU or GPU.
 `shared.make_rdm1()` returns the normalized truncated-wavefunction
-expectation. Energy derivatives for this approximation require
-additional terms for rotations of the shared axes. This version rejects
-`shared.properties()`.
+expectation. From third order, the
+[analytic derivatives](M5_FIC_NEVPT_SHARED_RESPONSE.md) include
+rotations of the common axes and can also follow the CI roots and
+optimized state-averaged orbitals.
 
 ## Definition
 

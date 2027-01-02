@@ -85,8 +85,8 @@ def test_explicit_ensemble():
         single = mcscf.CASCI(mc._scf, mc.ncas, mc.nelecas)
         single.ci = mc.ci[0]
         fic_nevpt(single, external_fock=SHARED)
-    with pytest.raises(NotImplementedError, match='shared-diagonal'):
-        fic_nevpt(mc, external_fock=SHARED).properties()
+    with pytest.raises(ValueError, match='shared-diagonal'):
+        fic_nevpt(mc, external_fock=SHARED).properties().relaxed()
     bad = copy(mc)
     bad.ci = [mc.ci[0], mc.ci[0]]
     with pytest.raises(ValueError, match='orthogonal'):
