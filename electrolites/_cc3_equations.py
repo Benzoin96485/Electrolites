@@ -7,10 +7,13 @@ The triples are never part of the unknowns. They follow from
     (D3 - w) T3 + <mu3|[U^,T2] + [X^,T3] + [[X^,T2],T2]/2|0> = 0
 
 in batches of occupied triples, for each spin case i<j<k (or i<j, k).
+
+Orbitals that follow a perturbation enter through changes of the three-index
+factors and of the oo and vv Fock blocks (cc3_relaxed.py).
 """
 import numpy as np
 
-from ._cc3_graph import (Constant, Leaf, Node, Program, accumulate, add_rows,
+from ._cc3_graph import (_SPLIT, Constant, Leaf, Node, Program, accumulate, add_rows,
                          contract)
 from ._population import array_module
 
@@ -38,12 +41,37 @@ def _ladder_integrals(b, nocc):
     return out
 
 
+class _Pair(Constant):
+    """v - v' for v = A B, with v' the exchange of two axes. A constant of
+    the ground state. Its changes follow from those of the factors."""
+
+    def __init__(self, script, a, b, order):
+        self.script, self.factors, self.order = script, (a, b), order
+        self.parts = {'': self._value('')}
+
+    def _value(self, part):
+        a, b = self.factors
+        out = None
+        for p, q in _SPLIT[part]:
+            x, y = a.get(p), b.get(q)
+            if x is not None and y is not None:
+                v = contract(self.script, x, y)
+                out = v if out is None else out+v
+        return None if out is None else out-out.transpose(self.order)
+
+    def get(self, part):
+        if part not in self.parts:
+            self.parts[part] = self._value(part)
+        return self.parts[part]
+
+
 class _Ladder:
     """sum_cd (ac|bd) t_ij^cd with bare integrals, its own transpose."""
     constant = False
 
-    def __init__(self, program, t2, integrals, virtual):
+    def __init__(self, program, t2, integrals, virtual, bvv, restricted, batch):
         self.t2, self.integrals, self.virtual = t2, integrals, virtual
+        self.bvv, self.restricted, self.batch = bvv, restricted, batch
         self.parts = {}
         program.append(self)
 
@@ -61,10 +89,42 @@ class _Ladder:
                 out[:, :, a, b] = y if s <= r else y.swapaxes(2, 3)
         return out
 
+    def _changed(self, part, t):
+        """The same sum with changed integrals, for antisymmetric t."""
+        xp, out = array_module(t), 0*t
+        o2 = t.shape[0]*t.shape[1]
+        for s, r in ((0, 0), (0, 1), (1, 1)):
+            a, b = self.virtual[s], self.virtual[r]
+            na, nb = a.stop-a.start, b.stop-b.start
+            if s == r == 1 and self.restricted or min(na, nb) == 0:
+                continue
+            x = t[:, :, a, b].reshape(o2, -1).T
+            pairs = [(self.bvv.get(p), self.bvv.get(q)) for p, q in _SPLIT[part]]
+            pairs = [(p[a, a], q[b, b].reshape(nb*nb, -1).T) for p, q in pairs]
+            step = max(1, int(self.batch/(24.*na*nb*nb)))
+            for start in range(0, na, step):
+                sel = slice(start, min(na, start+step))
+                g = sum(p[sel].reshape(-1, p.shape[2]) @ q for p, q in pairs)
+                g = g.reshape(-1, na, nb, nb).transpose(0, 2, 1, 3)
+                y = xp.ascontiguousarray(g).reshape(-1, na*nb) @ x
+                out[:, :, a, b][:, :, sel] = y.T.reshape(*t.shape[:2], -1, nb)
+            if s != r:
+                out[:, :, b, a] = -out[:, :, a, b].swapaxes(2, 3)
+        if self.restricted:
+            a, b = self.virtual
+            n = t.shape[0]//2
+            out[:, :, b, b] = xp.roll(out[:, :, a, a], (n, n), (0, 1))
+        return out
+
     def get(self, part):
         if part not in self.parts:
             t = self.t2.get(part)
-            self.parts[part] = None if t is None else self._apply(t)
+            out = None if t is None else self._apply(t)
+            for p, q in _SPLIT[part]:
+                if p and self.bvv.get(p) is not None and self.t2.get(q) is not None:
+                    v = self._changed(p, self.t2.get(q))
+                    out = v if out is None else out+v
+            self.parts[part] = out
         return self.parts[part]
 
     def push(self, bar, bars):
@@ -359,14 +419,12 @@ class Equations:
         self._build(boo, bov, bvv, ladder, triples, batch)
 
     def _build(self, boo, bov, bvv, ladder, triples, batch):
-        con = contract
-        v = con('iaP,jbP->ijab', bov, bov)
-        oovv = Constant(v-v.transpose(0, 1, 3, 2))
-        v = con('bcP,kdP->kbcd', bvv, bov)
-        ovvv = Constant(v-v.transpose(0, 1, 3, 2))
-        v = con('kcP,ljP->kljc', bov, boo)
-        ooov = Constant(v-v.transpose(1, 0, 2, 3))
         boo, bov, bvv = map(Constant, (boo, bov, bvv))
+        self.factors = dict(oo=boo, ov=bov, vv=bvv)
+        oovv = _Pair('iaP,jbP->ijab', bov, bov, (0, 1, 3, 2))
+        ovvv = _Pair('bcP,kdP->kbcd', bvv, bov, (0, 1, 3, 2))
+        ooov = _Pair('kcP,ljP->kljc', bov, boo, (1, 0, 2, 3))
+        self.pairs = oovv, ovvv, ooov
         foo, fvv = (Constant(self.xp.diag(e)) for e in self.eps)
         self.t1, self.t2 = t1, t2 = Leaf(), Leaf()
         self.field = {k: Leaf() for k in ('oo', 'ov', 'vo', 'vv')}
@@ -406,7 +464,7 @@ class Equations:
         woooo = node((.25, 'kiP,ljP->klij', oo, oo))
         ring = node((1., 'kcP,jbP->kcjb', bov, vo), (-1., 'kjP,bcP->kcjb', oo, vv),
                     (.5, 'klcd,jlbd->kcjb', oovv, t2))
-        lad = _Ladder(prog, t2, ladder, self.vir)
+        lad = _Ladder(prog, t2, ladder, self.vir, bvv, self.restricted, batch)
         core = [(.5, 'iaP,jbP->ijab', vo, vo), (.5, 'ijac,bc->ijab', t2, wvv),
                 (-.5, 'ikab,kj->ijab', t2, woo), (.25, 'ijab->ijab', lad),
                 (-.5, 'ka,kbij->ijab', t1, wz), (1., 'klab,klij->ijab', tau, q),
@@ -451,12 +509,21 @@ class Equations:
         r1, r2 = self.r1.get(''), self.r2.get('')
         return float(self.energy.get('')), r1*self.m1, r2*self.m2
 
-    def _direction(self, part, freq, vector=None, field=None, parity=1):
-        """Assign one perturbation: amplitudes and/or an external field."""
-        t1, t2 = (None, None) if vector is None else vector
-        self.t1.parts[part], self.t2.parts[part] = t1, t2
+    def _operators(self, part, field=None, factors=None):
+        """Changes of the one-electron operator and of the three-index factors."""
         for k, leaf in self.field.items():
             leaf.parts[part] = None if field is None else field[k]
+        for k, leaf in self.factors.items():
+            leaf.parts[part] = None if factors is None else factors[k]
+        for pair in self.pairs:
+            pair.parts.pop(part, None)
+            pair.parts.pop('xy', None)
+
+    def _direction(self, part, freq, vector=None, field=None, parity=1, factors=None):
+        """Assign one perturbation: amplitudes, external field, moving orbitals."""
+        t1, t2 = (None, None) if vector is None else vector
+        self.t1.parts[part], self.t2.parts[part] = t1, t2
+        self._operators(part, field, factors)
         self.parity[part] = parity
         self.parity['xy'] = self.parity.get('x', 1)*self.parity.get('y', 1)
         if self.triples is not None:
@@ -464,9 +531,9 @@ class Equations:
             self.triples.store.pop(part, None)
         self.program.clear_parts(part, 'xy')
 
-    def first(self, freq, vector=None, field=None, parity=1):
+    def first(self, freq, vector=None, field=None, parity=1, factors=None):
         """(dE, dR1, dR2) at a frequency: Jacobian action and/or field source."""
-        self._direction('x', freq, vector, field, parity)
+        self._direction('x', freq, vector, field, parity, factors)
         e = self.energy.get('x')
         out = (0. if e is None else e), self.r1.get('x')*self.m1, self.r2.get('x')*self.m2
         self.program.clear_parts('x', 'xy')
@@ -499,29 +566,34 @@ class Equations:
             total = total+float((left[1]*out['r2']).sum())
         return total
 
-    def leg(self, freq, vector, field=None, parity=1):
+    def leg(self, freq, vector, field=None, parity=1, factors=None):
         """A perturbation with its triples, for repeated use in ``second``."""
         store = None
         if self.triples is not None:
-            self._direction('x', freq, vector, field, parity)
+            self._direction('x', freq, vector, field, parity, factors)
             store = self.triples.keep('x')
             self.program.clear_parts('x', 'xy')
-        return freq, vector, field, parity, store
+        return freq, vector, field, parity, factors, store
 
     def _attach(self, part, leg):
-        freq, vector, field, parity, store = leg
-        self._direction(part, freq, vector, field, parity)
+        *leg, store = leg
+        self._direction(part, *leg)
         if store is not None:
             self.triples.store[part] = store
 
-    def second(self, left, x, legs):
-        """d2 (E + L.R) / dx dy for one leg x and several legs y."""
+    def second(self, left, x, legs, mixed=None):
+        """d2 (E + L.R) / dx dy for one leg x and several legs y.
+
+        mixed(n) returns the second-order changes (field, factors) for leg n.
+        """
         out = []
         self._attach('x', x)
-        for y in legs:
+        for n, y in enumerate(legs):
             self._attach('y', y)
+            if mixed is not None:
+                self._operators('xy', *mixed(n))
             total = 0.
-            e, r1, r2 = (n.get('xy') for n in (self.energy, self.r1, self.r2))
+            e, r1, r2 = (v.get('xy') for v in (self.energy, self.r1, self.r2))
             if e is not None:
                 total = total+e
             if r1 is not None:
@@ -531,4 +603,5 @@ class Equations:
             out.append(complex(total))
         for p in ('x', 'y'):
             self._direction(p, 0.)
+        self._operators('xy')
         return out

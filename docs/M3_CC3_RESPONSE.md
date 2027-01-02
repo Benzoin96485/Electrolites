@@ -229,7 +229,8 @@ python -m benchmarks.cc3_response --relaxed
 - Canonical, converged, real RHF or UHF references. No ROHF, DFT orbitals,
   solvent or periodic systems.
 - The orbitals do not respond to the field. The polarizability differs from
-  the second derivative of the relaxed CC3 energy.
+  the second derivative of the relaxed CC3 energy, which
+  [cc3_relaxed](M3_CC3_RELAXED.md) gives for static fields.
 - `cc.dipole` differs slightly from `fixed_dipole` of
   [projected_grad](M6_APPROX_GRAD.md), by 1.2e-5 a.u. for H₂O/STO-3G. That
   module adds the bare field to $F$ in the triples equation and has neither the

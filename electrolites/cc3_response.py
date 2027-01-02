@@ -206,6 +206,7 @@ class CC3:
         if max_memory is not None:
             calc.max_memory = max_memory
         self.mf, self.method, self.tol = mf, method, tol
+        self.frozen, self.auxbasis, self.cd_tol = calc.frozen, auxbasis, calc.cd_tol
         self.max_cycle, self.max_space = max_cycle, max_space
         self.restricted, self.log = calc.restricted, logger.new_logger(mf)
         f = self._move(calc.build(), device)
@@ -264,6 +265,7 @@ class CC3:
         from pyscf import cc
         mf, mol = self.mf, self.mf.mol
         mask = cc.CCSD(calc._cpu_mf(), frozen=calc.frozen).get_frozen_mask()
+        self.active = [np.asarray(mask)] if self.restricted else list(map(np.asarray, mask))
         c = host(mf.mo_coeff)
         self._mo = ([c[:, mask]]*2 if self.restricted
                     else [x[:, m] for x, m in zip(c, mask)])
