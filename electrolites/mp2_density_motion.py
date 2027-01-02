@@ -4,7 +4,7 @@ from numbers import Integral
 from types import SimpleNamespace
 
 import numpy as np
-from pyscf import gto, scf
+from pyscf import gto
 
 from . import displacement_motion as motion
 from . import eda_displacement as cd
@@ -73,8 +73,11 @@ class Electric:
         return None if self.third is None else -self.third.first_moment
 
 
-def _ao(ref, d):
-    return ref.c @ (.5*(d+d.swapaxes(-1, -2))) @ ref.c.T
+def _ao(c, d):
+    # For large higher derivatives, even an exactly symmetric MO input
+    # can acquire visible antisymmetric roundoff in the two products.
+    ao = c @ (.5*(d+d.swapaxes(-1, -2))) @ c.T
+    return .5*(ao+ao.swapaxes(-1, -2))
 
 
 def _check(value):
@@ -111,7 +114,8 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False, auxbasis=N
             c_os=1., c_ss=1.):
     """Differentiate the MP2 energy density matrix in an atom-centered basis.
 
-    Supply a closed-shell all-electron RHF reference. For RI-MP2 set
+    Supply a canonical closed-shell RHF reference. Scalar molecular ECPs
+    use the explicit electrons and effective ion charges. For RI-MP2 set
     auxbasis to an MP2 fit or 'auto'. This is independent of an optional
     RI-J or RI-JK reference fit. c_os and c_ss scale the opposite-spin and
     same-spin correlation energy respectively. The default returns all Cartesian
@@ -124,7 +128,8 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False, auxbasis=N
     v = motion._modes(mol, directions)
     with _origin(mol):
         fit = _fit(mf, auxbasis, v.any())
-        ref = Static(mf, frozen, False, False, interactions=fit, c_os=c_os, c_ss=c_ss)
+        ref = Static(mf, frozen, False, False, interactions=fit, c_os=c_os, c_ss=c_ss,
+                     allow_ecp=True)
         xp = ref.xp
         base = ref.relaxed if correlation_only else ref.full
         if fit is not None and v.any():
@@ -132,7 +137,7 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False, auxbasis=N
         else:
             ddm = xp.zeros((len(v), mol.nao, mol.nao))
         if fit is None and v.any():
-            generator = scf.RHF(mol).nuc_grad_method().hcore_generator(mol)
+            generator = ref._gradient().hcore_generator(mol)
             ds = -xp.asarray(mol.intor('int1e_ipovlp', 3))
             ip = -xp.asarray(mol.intor('int2e_ip1', 3, aosym='s1'))
             for atom in range(mol.natm):
@@ -146,8 +151,8 @@ def nuclear(mf, directions=None, *, frozen=0, correlation_only=False, auxbasis=N
                         continue
                     d = _atom(ref, atom, axis, h, ip, ds, base)
                     ddm[idx] += xp.asarray(weight[idx])[:, None, None]*d
-        density = _ao(ref, base)
-        change = _ao(ref, ddm)
+        density = _ao(ref.c, base)
+        change = _ao(ref.c, ddm)
     return NuclearDensity(mol.copy(), density, change, v.copy(), ref.frozen,
                           correlation_only, ref.residual)
 
@@ -220,7 +225,7 @@ def electric(mf, distances, *, order=1, frozen=0, correlation_only=False, auxbas
     of the frozen orbitals. The origin and normal are fixed. Only the small
     projected arrays are transferred from the device for tensor expansion.
     An explicit auxbasis selects RI-MP2 as in nuclear. c_os and c_ss
-    apply the same energy weights at each order.
+    apply the same energy weights at each order. Scalar ECPs give valence profiles.
     """
     if isinstance(order, bool) or not isinstance(order, Integral) or not 1 <= order <= 3:
         raise ValueError('order must be 1, 2 or 3')
@@ -228,16 +233,16 @@ def electric(mf, distances, *, order=1, frozen=0, correlation_only=False, auxbas
     kw = dict(origin=origin, axis=axis, block_size=block_size)
     with _origin(mf.mol):
         ref = Cubic(mf, frozen, False, False, work_arrays=28 if order == 3 else 22,
-                    interactions=_fit(mf, auxbasis, False), c_os=c_os, c_ss=c_ss)
+                    interactions=_fit(mf, auxbasis, False), c_os=c_os, c_ss=c_ss, allow_ecp=True)
         xp = ref.xp
         base = ref.relaxed if correlation_only else ref.full
-        ground = cd.project(mf.mol, _ao(ref, base), distances, **kw)
+        ground = cd.project(mf.mol, _ao(ref.c, base), distances, **kw)
         vectors = _directions()
         if order < 3:
             # Three axes plus their three distinct positive pair sums span
             # the symmetric second-order response.
             vectors = vectors[:3] if order == 1 else vectors[[0, 1, 2, 4, 6, 8]]
         values = xp.stack([_field(ref, u, order, correlation_only) for u in xp.asarray(vectors)])
-        profile = cd.project(mf.mol, _ao(ref, values), distances, **kw)
+        profile = cd.project(mf.mol, _ao(ref.c, values), distances, **kw)
     terms = [_tensor(profile, vectors, k) if k <= order else None for k in (1, 2, 3)]
     return Electric(ground, *terms, ref.frozen, correlation_only, ref.residual)

@@ -22,9 +22,10 @@ def direction(mol):
     return v/np.linalg.norm(v)
 
 
-def check(label, method, frozen, *, gpu=False, step=.001, corr=False, c_os=1., c_ss=1.):
+def check(label, method, frozen, *, gpu=False, step=.001, corr=False, c_os=1., c_ss=1.,
+          make_mol=molecule):
     """Differentiate the separate three-center Lagrangian and its polarizability."""
-    mol = molecule(label)
+    mol = make_mol(label)
     mf = solve(mol, method=method)
     v = direction(mol)
     device = mf.to_gpu() if gpu else mf
@@ -54,7 +55,7 @@ def check(label, method, frozen, *, gpu=False, step=.001, corr=False, c_os=1., c
 
 
 def energy(label, method, frozen, *, gpu=False, step=.002, probe=.002, c_os=1., c_ss=1.,
-           auxbasis=PAIR):
+           auxbasis=PAIR, make_mol=molecule):
     """Mixed second derivative of 16 independently relaxed MP2 energies.
 
     A local step potential translates, rotates and stretches with the bond.
@@ -62,7 +63,7 @@ def energy(label, method, frozen, *, gpu=False, step=.002, probe=.002, c_os=1., 
     """
     if auxbasis is None and method != 'exact':
         raise ValueError('conventional MP2 control requires exact SCF')
-    mol = molecule(label)
+    mol = make_mol(label)
     mf = solve(mol, method=method)
     v = direction(mol)
     frac = .43

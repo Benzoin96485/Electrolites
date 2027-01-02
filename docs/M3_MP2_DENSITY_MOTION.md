@@ -123,8 +123,10 @@ bounds the useful finite-difference range for this example.
 
 ## Scope and reproduction
 
-Use a converged real all-electron canonical RHF reference with full
-occupied and virtual spaces, no symmetry adaptation and at least two atoms.
+Use a converged real canonical RHF reference with full occupied and
+virtual spaces, no symmetry adaptation and at least two atoms. For
+[scalar molecular ECPs](M3_MP2_ECP_MOTION.md), these are the explicit
+electrons and effective ion charges.
 The default uses conventional integrals throughout. An explicit
 `auxbasis` selects [RI-MP2 response](M3_MP2_RI_MOTION.md) on top of
 a conventional, RI-J or RI-JK reference. `frozen` counts leading occupied orbitals and

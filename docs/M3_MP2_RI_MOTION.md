@@ -82,8 +82,9 @@ three-center and two-center integrals. The conventional and RI-J paths
 also require exact four-center exchange. Memory checks include the fit
 and work arrays. AO integrals are evaluated on the host. Orbital
 transformations, linear solves and relaxed densities use the SCF device.
-Use a real canonical, closed-shell, all-electron RHF without symmetry
-or solvent, a complete orbital space and a full-rank Coulomb metric.
+Use a real canonical, closed-shell RHF without symmetry or solvent, a
+complete orbital space and a full-rank Coulomb metric. Both all-electron
+and [scalar molecular ECP](M3_MP2_ECP_MOTION.md) references are supported.
 The smallest metric eigenvalue must exceed both 10⁻¹⁰ and 10⁻¹² times
 the largest eigenvalue. The response assumes the fitted space is fixed
 in dimension across the displacements.

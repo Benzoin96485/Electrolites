@@ -103,6 +103,7 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
     The detector can move independently of the incident polarization.
     Pass an explicit auxbasis or 'auto' to select the independent MP2 fit.
     c_os and c_ss weight the opposite-spin and same-spin energies.
+    Scalar molecular ECPs give valence density profiles.
     """
     if isinstance(order, bool) or not isinstance(order, Integral) or order not in (1, 2):
         raise ValueError('order must be 1 or 2')
@@ -122,7 +123,8 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
         vectors = polarization[None]/amplitude
     with _origin(mol):
         ref = Cubic(mf, frozen, False, False, work_arrays=32,
-                    interactions=md._fit(mf, auxbasis, bool(len(axes))), c_os=c_os, c_ss=c_ss)
+                    interactions=md._fit(mf, auxbasis, bool(len(axes))), c_os=c_os, c_ss=c_ss,
+                    allow_ecp=True)
         xp = ref.xp
         field = xp.asarray(vectors)
         base = xp.stack([md._field(ref, u, order, correlation_only) for u in field])
@@ -142,8 +144,8 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
                 dd = xp.tensordot(xp.asarray(weights), changes[:, j, k-1], axes=1)*amplitude**k
             else:
                 dd = xp.zeros((len(v), *d.shape))
-            dm = c @ (.5*(d+d.T)) @ c.T
-            dm1 = c @ (.5*(dd+dd.swapaxes(1, 2))) @ c.T
+            dm = md._ao(c, d)
+            dm1 = md._ao(c, dd)
             line = motion._motion(mol, dm, dm1, distances, v, frame, block_size,
                                   residual=residual)
             lines.append(replace(line, dipole=-line.derivative.first_moment))
