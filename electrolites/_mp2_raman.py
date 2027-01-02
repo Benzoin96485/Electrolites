@@ -1,4 +1,4 @@
-"""Field differentiation of the relaxed conventional MP2 nuclear gradient."""
+"""Field differentiation of relaxed conventional and RI-MP2 nuclear gradients."""
 from itertools import combinations_with_replacement
 from types import SimpleNamespace
 
@@ -18,6 +18,13 @@ from ._mp2_vcd_hessian import Curvature, pair_density
 from ._population import host
 
 
+def _fit(mf, auxbasis, moving):
+    if auxbasis is None:
+        return None
+    from ._mp2_ri_response import Interactions
+    return Interactions(mf, auxbasis, moving)
+
+
 def _comm(a, b):
     return a @ b-b @ a
 
@@ -27,8 +34,8 @@ class Static(_Response):
 
     def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None,
                  c_os=1., c_ss=1.):
-        if (nuclear or hessian) and (interactions is not None or c_os != 1. or c_ss != 1.):
-            raise NotImplementedError('independent fits and scaling support density responses only')
+        if hessian and interactions is not None:
+            raise NotImplementedError('RI-MP2 spectra require an external Cartesian Hessian')
         super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions,
                          c_os=c_os, c_ss=c_ss)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
@@ -168,6 +175,12 @@ class Static(_Response):
         for field, density in terms:
             derivative += xp.einsum('rij,ij->r', field, density)
         # Four equivalent bra/ket terms and the connection of the nuclear frame.
+        if self.interactions is not None:
+            metric = xp.zeros_like(self.h)
+            for eri, pair in zip(self.g, gamma, strict=True):
+                metric += eri.reshape(len(c), -1) @ pair.reshape(len(c), -1).T
+            derivative -= 4*xp.einsum('rij,ij->r', self.b, metric)
+            return -derivative.reshape(-1, 3)-self.interactions.gradient(gamma)
         metric = 4*self.g.reshape(len(c), -1) @ gamma.reshape(len(c), -1).T
         derivative -= xp.einsum('rij,ij->r', self.b, metric)
         ao = _transform(gamma, [c.T]*4)

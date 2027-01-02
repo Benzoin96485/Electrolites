@@ -1,5 +1,8 @@
 # Static MP2 hyper-Raman spectra and second hyperpolarizability
 
+For `auxbasis`, `c_os` and `c_ss` see the [RI-MP2 and spin-scaled
+tensor and mode calculations](M3_MP2_RI_RAMAN.md).
+
 `electrolites.mp2_hyper_raman` differentiates the conventional RHF-MP2
 energy four times. The field response includes the occupied and virtual
 orbitals, changes of the frozen-core projector, MP2 amplitudes, orbital

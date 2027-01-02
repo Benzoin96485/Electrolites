@@ -78,9 +78,9 @@ Use a canonical closed-shell RHF with the same requirements as
 [conventional MP2 density response](M3_MP2_DENSITY_MOTION.md).
 [RI-MP2](M3_MP2_RI_MOTION.md) supports a separate correlation fit with
 exact, RI-J or RI-JK Hartree–Fock. These small-system calculations
-retain dense four-index tensors in memory. Scaling is available on
-the four density entry points above and leaves the separate VCD and
-molecular Raman interfaces unchanged. The
+retain dense four-index tensors in memory. The [molecular Raman and hyper-Raman
+interfaces](M3_MP2_RI_RAMAN.md) also accept both weights. The VCD
+wavefunction remains conventional. The
 [spatial Raman documentation](M3_MP2_SPATIAL_RAMAN.md) describes the
 detector axis and polarization conventions.
 
