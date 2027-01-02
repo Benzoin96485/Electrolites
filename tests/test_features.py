@@ -311,6 +311,7 @@ drivers = {
     'dmrg_density': 'state_densities', 'dmrg_csf': 'DMRGCSFNEVPT2',
     'dmrg': 'DMRGCI', 'dmrg_nevpt2': 'DMRGQDNEVPT2',
     'selected_ci': 'SelectedCI', 'sci_nevpt2': 'SCIQDNEVPT2',
+    'fic_mrci_transitions': 'transition',
     'fic_mrci_response': 'IntegralDerivatives',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
