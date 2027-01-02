@@ -9,7 +9,9 @@ three-index densities and ground-state Z-vector are shared with the
 [double-hybrid response](M3_MP2_MAGNETIC_DH.md) for KS orbitals, the explicit
 XC derivative and ORCA 7.0.0 translation and request-order tests.
 The [fitted shielding](#fitted-shielding) path supports RI-J and RI-JK
-references including open shells. For conventional MP2, a moving local
+references including open shells. The [one-electron limit](M3_NMR.md#one-electron-references)
+of `HF1e` has zero pair energy and returns the SCF shielding and g tensor.
+For conventional MP2, a moving local
 origin or ring NICS see [closed-shell shielding and NICS](M3_MP2_SHIELDING.md).
 The [MP2 EFG derivatives](M3_MP2_EFG.md) include contact density and
 quadrupole slopes along Cartesian and mass-normalized coordinates.

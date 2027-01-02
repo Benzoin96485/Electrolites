@@ -149,8 +149,9 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
   exchange, with conventional, RI-J and RI-JK references. No VV10 or implicit solvent.
 - Refused: ROHF/ROKS, meta-GGA, X2C and external fields for g, ECPs for g and for the hyperfine
   coupling of the ECP nucleus. SOMF needs a spin–orbit ECP elsewhere.
-- PySCF returns `HF1e` for one-electron UHF. Its Fock matrix has no self-interaction, so the module
-  solves its response without exchange.
+- PySCF returns `HF1e` for one-electron UHF. The core Fock enters both
+  the stationarity check and the response, including for RI-J and RI-JK.
+  See the [core diagonalization control](M3_NMR.md#one-electron-references).
 - This module omits picture-change effects and property gradients.
   For correlated g see [RI-MP2 and double hybrids](M3_MP2_MAGNETIC.md)
   and [coupled-cluster response](../electrolites/cc_magnetic.py).

@@ -21,6 +21,7 @@ from pyscf.data import nist
 from pyscf.scf import _vhf
 
 from . import somf
+from ._hf1e import stationary_fock
 from ._nuclear_response import _coupled
 from ._polar_response import _orbitals, _solve
 from ._population import array_module, host
@@ -109,7 +110,7 @@ def _reference(mf, min_spin=1):
         omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
         excess = alpha - hyb if omega else 0.
     xp = array_module(mf.mo_coeff[0])
-    f = xp.asarray(mf.get_fock())
+    f = stationary_fock(mf, xp)
     for s in (0, 1):
         c, n = xp.asarray(mf.mo_coeff[s]), host(mf.mo_occ[s])
         g = _absmax(c[:, n == 0].T @ f[s] @ c[:, n > 0])
@@ -171,17 +172,6 @@ def _spin_orbit(mf, dm, dms, soc):
                                        -h - j + 2.*js + 1.5*(k - ks)])
 
 
-class _Core:
-    """Zero induced field for PySCF's one-electron SCF.
-
-    ``scf.UHF`` of a one-electron molecule is ``HF1e``: its Fock matrix is the
-    core Hamiltonian, without the self-interaction that exchange would cancel.
-    """
-    @staticmethod
-    def gen_response(hermi=1):
-        return lambda dm: 0.*dm
-
-
 def _response(mf, f1, xp, tol, max_cycle, sb=None):
     """Real d_s with P_s^(1) = i d_s for the perturbations i f1[s] (n, nao, nao).
 
@@ -203,8 +193,6 @@ def _response(mf, f1, xp, tol, max_cycle, sb=None):
     # potential. A fitted JK builder may instead double one triangle.
     from .nmr import magnetic_kernel
     kernel = magnetic_kernel(mf)
-    if any(c.__name__ == 'HF1e' for c in type(mf).__mro__):
-        kernel = _Core.gen_response()
     u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
                               kernel=kernel)
     out = []
