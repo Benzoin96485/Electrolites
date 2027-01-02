@@ -272,7 +272,8 @@ python -m benchmarks.caspt2k_reference --extract "$work"
   The regularized energy derivative can differ in trace from the normalized
   expectation. [Integral derivatives and nuclear gradients](M5_CASPT2K_ORBITALS.md)
   include RHF or single-state CASSCF orbital response on small systems
-  with exact integrals. The IPEA shift remains unsupported.
+  with exact integrals or a [common Coulomb density fit](M5_CASPT2K_RI.md).
+  The IPEA shift remains unsupported.
 
 ## Sources
 

@@ -1,8 +1,9 @@
 # CASPT2-K integral derivatives and nuclear gradients
 
 `pt.integral_derivatives(reference)` differentiates the total
-[CASPT2-K energy](M5_CASPT2K.md) using exact integrals and a converged,
-isolated CAS eigenstate. Specify which reference should follow the
+[CASPT2-K energy](M5_CASPT2K.md) using a converged, isolated CAS
+eigenstate with exact integrals or a [common Coulomb density
+fit](M5_CASPT2K_RI.md). Specify which reference should follow the
 perturbation.
 
 | `reference` | What changes | Nuclear gradient |
@@ -216,7 +217,8 @@ python -m benchmarks.caspt2k_orbitals --gpu
 
 - Keep the [CASCI response limits](M5_CASPT2K_CASCI.md#scope),
   including stored H amplitudes and a stable unscaled metric rank.
-  Integral derivatives require exact four-index integrals.
+  The response uses dense four-index arrays for both exact and
+  [fitted integrals](M5_CASPT2K_RI.md#limits).
   Use `active_basis='natural'` or `'canonical'` for orbital response
   with more than one active orbital. Degenerate fit axes and changes
   of fit groups need separate treatment.
@@ -227,7 +229,7 @@ python -m benchmarks.caspt2k_orbitals --gpu
   orbital equations and selection boundaries.
 - Nuclear gradients use the field-free, point-nucleus all-electron
   Coulomb Hamiltonian in vacuum. They require the original reference
-  and geometry. Density fitting, ECPs, embedding and relativistic
+  and geometry. ECPs, embedding and relativistic
   transformations are outside this path.
 - The small-system memory estimate includes determinant maps and
   four-index arrays. `max_memory` defaults to 2000 MB. The determinant
