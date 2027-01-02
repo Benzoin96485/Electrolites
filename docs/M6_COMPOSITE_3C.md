@@ -7,7 +7,7 @@ are supported. GPU4PySCF 1.8.1 separately provides B97-3c, r²SCAN-3c and ωB97X
 
 | Method | Included elements | Limitations |
 |---|---|---|
-| HF-3c | H–Hg | No Tl–Rn def-ECP. See the different ECP convention for In–Xe below. |
+| HF-3c | H–Rn | The published range ends at Xe. See [heavy MINIX cores and gradient checks](M6_MINIX_ECP.md) for Cs–Rn and the In–Xe options. |
 | PBEh-3c, B3LYP-3c | H–Rn | ORCA's extensions beyond Rn are outside these tables. |
 
 PBEh-3c with Li or Be needs `pyscf-dispersion` 1.7 or later, because the older
@@ -28,6 +28,8 @@ from pyscf.geomopt.geometric_solver import optimize
 optimize(composite(mol, 'HF-3c'))
 
 composite(mol, 'HF-3c', polarization={'Na': .05})   # Li, Be, Na, Mg
+composite(mol, 'HF-3c', minix_ecp='orca7')         # 46 core electrons on In–Xe
+composite(mol, 'HF-3c', minix_ecp='def2')          # def2-ECP throughout
 composite(mol, 'PBEh-3c', basis={'F': shells})           # replace stored shells
 ```
 
@@ -122,7 +124,7 @@ analytic Hessian of the mean field.
 |---|---|---|
 | MINIX | H–Ar | scaled MINI; one p on Li, Be, Na, Mg; one d on Al–Ar |
 | | K–Zn, Ga–Kr | Ahlrichs SV, Ahlrichs SVP |
-| | Rb–Hg | def2-SVP with def2-ECP |
+| | Rb–Rn | def2-SVP with [selectable MINIX ECPs](M6_MINIX_ECP.md) |
 | def2-mSVP | H, He | def2-SV(P): H exponents times $1.2^2$, He without p |
 | | Li, Be, Na–Ca, Ga–Kr | def2-SV(P) |
 | | B–Ne | Ahlrichs DZ; d exponent 0.5 (B), 0.8 (C–F), 1.888 (Ne) |
@@ -162,11 +164,14 @@ pair energies of s-dftd3 with C and N as partners; the same analysis gives the
 known sizes 21 and 32 for Sc–Zn and Ga–Br in MINIX. The f function is therefore
 included, as in ORCA.
 
-**ECPs of HF-3c.** The article defines HF-3c up to Xe and cites the 28-electron-core
-ECPs for the heavy main group, which are the def2-ECPs. ORCA extends the method to
-Rn with def-ECPs. These are equal to the def2-ECPs for Rb–Cd and Cs–Hg only.
-The article names def2-SV(P) for Rb–Xe and the ORCA manual def2-SVP. They differ by
-the f function of Y–Cd, which is included here as in ORCA.
+**ECPs of HF-3c.** The [Bonn distribution](https://www.chemie.uni-bonn.de/grimme/de/software/hf-3c/minix.txt)
+sets 28 core electrons for every element Rb–Xe. This remains the default.
+The extension uses 78 on Tl–At and 60 on Rn. The HF-3c option
+`minix_ecp='orca7'` changes In–Xe to 46, matching ORCA 7.0.0.
+`minix_ecp='def2'` keeps 28 on In–Xe and uses 60 on Tl–At.
+The article names def2-SV(P) for Rb–Xe. The f function on Y–Cd is included
+as in the ORCA MINIX shells. [The core comparison](M6_MINIX_ECP.md)
+gives the complete element ranges, channel construction and error bounds.
 
 ## Validation
 
@@ -177,33 +182,32 @@ ORCA 7.0.0, SCF grids beyond DefGrid3; stored in
 python benchmarks/composite_3c.py
 ```
 
-The comparison replaces d(B) and d(F) by the values of ORCA (see below);
-`--published` keeps the published ones. All HF-3c rows use the packaged MINIX
-polarization defaults.
+The comparison uses the ORCA d exponents on B and F and the ORCA HF-3c
+ECP convention. `--published` keeps the package defaults and omits the SCF
+differences of HI and XeF₂ because they have different numbers of electrons.
+All HF-3c rows use the packaged MINIX polarization defaults.
 
 | largest difference from ORCA, Eh | HF-3c | PBEh-3c | B3LYP-3c |
 |---|---|---|---|
 | SCF, H–Ar without NaF | 4.1e-9 | 2.5e-6 | 2.4e-6 |
 | SCF, H–Ar without NaF and BF3 + He + Ne | 4.1e-9 | 1.3e-7 | 1.7e-7 |
-| SCF, K–Pb without alkali or silver fluoride | 7.6e-9 | 1.8e-6 | 1.5e-5 |
+| SCF, K–Pb without alkali or silver fluoride | 7.9e-9 | 1.8e-6 | 1.5e-5 |
 | SCF, NaF + Mg, KF, AgF, CsF | 4.0e-9 | 3.1e-5 | 1.2e-4 |
 | D3 | 5e-10 | 5e-10 | 5e-10 |
 | gCP, all 66 geometries | 1.94e-9 | 1.33e-9 | 7.80e-10 |
 | SRB | 2.4e-8 | – | – |
 
-HI and XeF2 with HF-3c are excluded from the SCF rows because of the different ECPs.
-PbH4 with HF-3c is not supported here.
+All 66 SCF controls can be compared with `pyscf-dispersion` 1.7.0.
+For HF-3c the SCF differences of HI, XeF₂ and PbH₄ are −8.2e−11,
++7.8e−9 and +4.2e−10 Eh. The gCP row uses `corrections` directly.
+The older 1.5.0 package reproduces the 64 applicable gCP cases.
 
-The gCP row uses `corrections` directly on all 66 geometries, including PbH4.
-The SCF controls cover 65 cases with `pyscf-dispersion` 1.7.0. The older 1.5.0
-package also reproduces the 64 applicable gCP cases.
-
-The shells were also compared atom by atom with those of ORCA. They agree for all
-76 previously stored elements of MINIX and all 86 of def2-mSVP, except for the d exponents of
-B and F. HF energies of closed-shell ions XF confirm the ECPs of 19 elements
-between Rb and Hg within 7e-8 Eh, including Ce, Yb and Lu. For the other heavy
-elements the two programs reached different SCF solutions of these highly charged
-ions, or the comparison was not made, so their ECPs are not confirmed.
+Shell checks against ORCA cover H–Rn for MINIX and def2-mSVP. The d
+exponents of B and F in def2-mSVP differ. HF energies of closed-shell ions
+XF agree within 7e−8 Eh for 19 elements between Rb and Hg, including Ce, Yb
+and Lu. Some highly charged ions reach different SCF solutions. A separate
+[check of all 50 heavy ECP tables](M6_MINIX_ECP.md) compares the operators
+directly. It also covers 29 heavy HF-3c energies and gradients on CPU and GPU.
 
 Independent checks in `tests/test_composite_3c.py`:
 
@@ -342,8 +346,9 @@ linked library.
    the PBEh-3c energy discrepancy from 5.52e−3 to 2.50e−6 Eh and the largest
    gradient discrepancy from 4.23e−4 to 1.07e−5 Eh/bohr. For B3LYP-3c
    the corresponding values are 5.97e−3 to 2.40e−6 and 4.97e−4 to 1.45e−5.
-2. **ECPs of In–Xe in HF-3c.** ORCA uses ECPs with 46 core electrons, this package
-   those of the article with 28. Total energies are not comparable.
+2. **ECPs of In–Xe in HF-3c.** For the same core size, choose
+   `minix_ecp='orca7'` here or `%basis ECP "def2-ECP" end` in ORCA.
+   [Both conventions are tested](M6_MINIX_ECP.md).
 3. **DFT grid.** The SCF differences of the fluorides come from ORCA's grid. For
    CsF with B3LYP-3c, ORCA integrates 17.996 of 18 electrons. Its energy moves
    from −119.96525 to −119.96532 Eh as the grid is enlarged, towards
@@ -362,7 +367,6 @@ for gas-phase benzene in Table S2.
 - Accuracy against experiment or high-level references.
 - Excited states, NMR and other properties of the returned object.
 - Hessians of molecules with ECPs.
-- HF-3c for In–Xe against an external reference.
 - Geometry optimization on the GPU, except HF-3c for water.
 - B3LYP-3c Hessians against a separate external program.
 
@@ -372,7 +376,7 @@ for gas-phase benzene in Table S2.
 |---|---|---|
 | Scaled MINI, Ahlrichs VDZ and pVDZ, def2-SV(P), def2-SVP, def2-ECP of Ce–Lu | Basis Set Exchange 0.12, doi:10.1021/acs.jcim.9b00725 | BSD-3-Clause, text in `electrolites/data/basis_3c.json` |
 | DZ shells of B–Ne | derived by `benchmarks/dz_basis.py`; definition and energies: Schäfer, Horn, Ahlrichs, J. Chem. Phys. 97, 2571 (1992), doi:10.1063/1.463096 | own calculation |
-| other def2-ECPs | PySCF | Apache-2.0 |
+| other def2-ECPs, Stuttgart RLC used for [large cores](M6_MINIX_ECP.md) | PySCF | Apache-2.0 |
 | composition of the methods | ORCA 7.0 manual, Secs. 2.12.2 and 3.7 | parameters only |
 | PBEh-3c functional, D3, gCP and basis | Grimme, Brandenburg, Bannwarth, Hansen, J. Chem. Phys. 143, 054107 (2015), doi:10.1063/1.4927476, Table II | parameters only |
 | HF-3c | Sure, Grimme, J. Comput. Chem. 34, 1672 (2013), doi:10.1002/jcc.23317, Table 1, Eqs. 1–4 | parameters only |
