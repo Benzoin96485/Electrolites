@@ -144,8 +144,9 @@ def test_guard_rails():
             hf.operators(ScalarHelper(mf.mol, method), 0)
     with pytest.raises(NotImplementedError, match='one-centre'):
         hf.operators(ScalarHelper(mf.mol, one_centre=True), 0)
-    with pytest.raises(NotImplementedError, match='vacuum'):
-        hf.analyze(mf.density_fit())
+    # Attaching a fit after SCF leaves orbitals for the direct Hamiltonian.
+    with pytest.raises(ValueError, match='orbitals disagree|converge'):
+        hf.analyze(mf.density_fit(auxbasis='sto-3g'))
     with pytest.raises(NotImplementedError, match='open-shell'):
         hf.analyze(scalar_relativistic(scf.ROHF(mf.mol)))
     with pytest.raises(ValueError, match='converge'):

@@ -49,11 +49,15 @@ charge and magnetization profiles of the nuclei.
   fixes the XC quadrature in space. The cavity still moves.
 
 Use real all-electron DKH1 or DKH2 orbitals with positive excitation
-gaps, conventional integrals and an independent uncontracted basis.
+gaps and an independent uncontracted basis. The SCF interaction can be
+direct, RI-J or RI-JK in vacuum or with Gaussian sampling of the solute
+potential. Point sampling requires the direct C-PCM route.
 HF, LDA, GGA and global and range-separated GGA hybrids are supported.
 For a one-electron solution in C-PCM use iterative `scf.uhf.UHF` to
-converge the reaction field. In vacuum the one-electron HF response
-uses the core spectrum. A frozen or inconsistent cavity needs a new SCF.
+converge the reaction field. In vacuum `HF1e` and one-electron UHF
+with a shared J/K interaction use the core spectrum. Iterative UHF with
+RI-J and direct exchange retains the residual J−K. A frozen or
+inconsistent cavity needs a new SCF.
 The model omits two-electron SOC, two-electron picture change, an
 independent Pauli gauge term and the meta-GGA current correction.
 The [spin-only derivative](M6_MAGNETIC_PC_GRAD.md) has broader coverage
@@ -112,6 +116,94 @@ are allowed. Host libcint supplies the one-electron derivatives.
 With GPU4PySCF the transformations, orbital solves, XC and J/K
 derivatives run on device. The operator derivatives are evaluated in
 batches of up to three displacements. Public result arrays are on host.
+
+## Auxiliary basis response
+
+Call `base.density_fit(auxbasis="def2-universal-jkfit", only_dfj=True)`
+for RI-J and set `only_dfj=False` for RI-JK. Converge this reference
+before calling either DKH entry point. The self-consistent response
+uses the reference J and K. A real antisymmetric density carries
+zero Coulomb potential, so the SOC and NOC equations use explicit K,
+including any long-range exchange. Semilocal LDA and GGA kernels
+contribute only to the even channel.
+
+For three-center integrals $B$ and Coulomb metric $M$, the
+[RI derivatives](../electrolites/_dkh_hfc_ri.py) factor the AO pair
+product $B^T M^+ B$. With a full-rank metric let $X=M^{-1}B$ and
+$T=dB-(d_1 M)X$, where $d_1 M$ moves the first metric index. Then
+
+$$
+ d(B^T M^{-1}B)=T^T X + X^T T .
+$$
+
+Both orbital centers move relative to their auxiliary center.
+The half exchange contraction $T D X$ for each auxiliary function
+combines with its transpose with a plus sign for the ground density
+and a minus sign for the SOC density. RI-J uses direct K derivatives.
+Host libcint supplies the three- and two-center integrals. The
+contractions run on the orbital backend. A single displacement
+needs storage of order $N_{aux}N_{AO}^2 + N_{aux}^2$. The result
+arrays scale linearly in the number of independent directions.
+
+The fitted exchange rank can drop for a long-range interaction.
+For retained and discarded metric eigenvalues $a$ and $b$, the
+off-diagonal divided difference of the truncated inverse is
+$1/[a(a-b)]$. Including this block accounts for the motion of the
+retained subspace. The code checks that the SCF rank matches a split
+at the backend cutoff. A full-rank metric with condition number
+at least $10^{12}$ is rejected. A perturbation that changes the
+selected rank is outside the differentiable regime.
+
+```sh
+python -m benchmarks.dkh_hfc_ri
+python -m pytest -q tests/test_dkh_hfc_ri{,_gpu}.py
+```
+
+The [fitted controls](../benchmarks/dkh_hfc_ri.py) include six
+independent complex GHF/GKS checks on NH₂ and triplet CH₂. They
+use STO-3G orbitals and a deliberately small 6-31G auxiliary basis
+to distinguish RI-J and RI-JK. Explicit dense fitted integrals
+enter the spinor Fock matrices. For HF, PBE0 and CAM-B3LYP the
+maximum discrepancy in either field order after step extrapolation
+was 1.09e−8 MHz. The two analytic solve orders agreed to 6.35e−14 MHz.
+
+Sixteen additional controls reoptimize 6-31G/def2-universal-jkfit
+orbitals at four displaced geometries with $c=17$ a.u. and both
+magnetic solve orders. The largest five-point differences are in MHz/bohr.
+
+| Interaction | Spin | Explicit mixed | Orbital | Sum |
+| --- | ---: | ---: | ---: | ---: |
+| RI-J | 1.42e−7 | 6.00e−10 | 6.11e−9 | 1.46e−7 |
+| RI-JK | 1.37e−7 | 6.00e−10 | 6.14e−9 | 1.40e−7 |
+
+The [separate spin route](M6_MAGNETIC_PC_GRAD.md) agreed to
+2.83e−11 MHz/bohr except for CAM-B3LYP with RI-JK. There the
+long-range metric retained 86 of 113 functions. In C-PCM the two
+spin routes differed by 6.61e−7 MHz/bohr, while the derivative here
+agreed with displaced spin tensors to 1.19e−7 MHz/bohr. The two
+routes use different fitted exchange derivative implementations.
+
+Run `python -m benchmarks.dkh_hfc_ri --case cutoff` to suppress only
+the rotation between the retained and discarded long-range metric
+spaces. The closest eigenvalues are 7.26e−8 and 1.16e−7 around a
+cutoff of 1e−7. The table shows the most discrepant component at
+the second H (site 2) along `benchmarks.efg_hfc_grad.DIRECTION`.
+The last column differentiates the static `efg_hfc.hfc` tensors with
+a five-point step of 0.002 bohr. Values are in MHz/bohr.
+
+| Environment and component | `hfc_grad` | Frozen subspace | Full derivative | Reoptimized |
+| --- | ---: | ---: | ---: | ---: |
+| Vacuum, zz | −68.158298925 | −68.158298955 | −68.158299538 | −68.158299516 |
+| C-PCM, yy | −71.177104502 | −71.177104576 | −71.177105163 | −71.177105062 |
+
+The rotation term accounts for 95% and 89% of these component
+differences. Across both sites, the remaining discrepancies between
+`hfc_grad` and the frozen calculation are at most 4.74e−8 and
+7.37e−8 MHz/bohr. Their exact source remains unresolved.
+Varying the step from 0.0005 to 0.002 bohr gives maximum errors
+below 1.19e−7 for the full derivative and above 5.48e−7 for
+`hfc_grad`. These comparisons test two numerical treatments of
+the same model. The ORCA magnetic-operator conventions are independent.
 
 ## Independent checks
 
