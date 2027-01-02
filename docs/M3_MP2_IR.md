@@ -5,6 +5,7 @@ and signed atomic contributions. It supports conventional MP2, RI-MP2
 and [opposite-spin and same-spin scaling](M3_MP2_SCALED_MOTION.md).
 The [analytic force constants](M3_MP2_RI_HESSIAN.md) are calculated in
 the same nuclear response pass unless an external Hessian is supplied.
+[Scalar ECPs](M3_MP2_ECP_RAMAN.md) use effective ionic charges.
 
 ```python
 from pyscf import gto, scf

@@ -42,8 +42,9 @@ CPU and GPU references both return NumPy arrays. Derivatives of the AO
 integrals are evaluated on the host. Integral transformations and
 response contractions run on the reference device.
 
-Use an unperturbed canonical, closed-shell, all-electron RHF reference
-with a complete MO space. The default uses conventional integrals.
+Use an unperturbed canonical closed-shell RHF reference with a complete
+MO space. [Molecular scalar ECPs](M3_MP2_ECP_RAMAN.md) include analytic
+potential-center derivatives. The default uses conventional integrals.
 Specify an MP2 fit or `auxbasis='auto'` for [RI-MP2](M3_MP2_RI_MOTION.md),
 independently of the SCF choice of exact, RI-J or RI-JK integrals.
 The auxiliary metric must remain full rank. The calculation keeps

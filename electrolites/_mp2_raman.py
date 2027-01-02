@@ -33,9 +33,9 @@ class Static(_Response):
     """Orthonormal frame C exp(K). Only rotations between subspaces are solved."""
 
     def __init__(self, mf, frozen, hessian, nuclear, *, work_arrays=22, interactions=None,
-                 c_os=1., c_ss=1.):
+                 c_os=1., c_ss=1., allow_ecp=False):
         super().__init__(mf, frozen, hessian, work_arrays=work_arrays, interactions=interactions,
-                         c_os=c_os, c_ss=c_ss)
+                         c_os=c_os, c_ss=c_ss, allow_ecp=allow_ecp)
         self.dip = self.c.T @ self.xp.asarray(self.mol.intor('int1e_r', 3)) @ self.c
         self.full = self.d0+self.relaxed
         self.nuclear = nuclear
@@ -44,11 +44,8 @@ class Static(_Response):
             self.gamma = pair_density(self, .5*self.d0+self.relaxed, self.tau)
 
     def _nuclear_data(self, hessian):
-        from pyscf import scf
-
         mol, c, xp = self.mol, self.c, self.xp
-        grad = scf.RHF(mol).nuc_grad_method()
-        hd = grad.hcore_generator(mol)
+        hd = self._gradient().hcore_generator(mol)
         ds = -xp.asarray(mol.intor('int1e_ipovlp', 3))
         dr = -xp.asarray(mol.intor('int1e_irp', 9)).reshape(3, 3, len(c), len(c))
         dr = dr.transpose(1, 0, 3, 2)

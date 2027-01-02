@@ -1,0 +1,731 @@
+{
+  "canonical--4": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.004000000000,0.008000000000,-0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.374137760214,
+    "gradient": [
+      -0.000461292583,
+      0.000650759832,
+      -0.003771314673,
+      0.000461292583,
+      -0.000650759832,
+      0.003771314673
+    ],
+    "dipole": [
+      -0.05343819596498195,
+      0.12143634804004746,
+      0.045711948105332745
+    ],
+    "residual": 2.6872e-11
+  },
+  "canonical--3": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.003000000000,0.006000000000,-0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.37403267234,
+    "gradient": [
+      -0.000452209656,
+      0.000602068196,
+      -0.004073059008,
+      0.000452209656,
+      -0.000602068196,
+      0.004073059008
+    ],
+    "dipole": [
+      -0.03539785453444469,
+      0.08731526860222535,
+      0.10232927484198218
+    ],
+    "residual": 2.4046e-11
+  },
+  "canonical--2": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.002000000000,0.004000000000,-0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.374126858564,
+    "gradient": [
+      -0.000425175233,
+      0.00051995628,
+      -0.00431288153,
+      0.000425175233,
+      -0.00051995628,
+      0.00431288153
+    ],
+    "dipole": [
+      -0.017361680401193846,
+      0.05317887500806842,
+      0.15869042807469347
+    ],
+    "residual": 2.0827e-11
+  },
+  "canonical--1": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.001000000000,0.002000000000,-0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.374419833734,
+    "gradient": [
+      -0.000380441869,
+      0.00040496775,
+      -0.004490883301,
+      0.000380441869,
+      -0.00040496775,
+      0.004490883301
+    ],
+    "dipole": [
+      0.0006698881651380773,
+      0.019028332082157567,
+      0.21479755249332522
+    ],
+    "residual": 3.0943e-11
+  },
+  "canonical-0": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.374911114364,
+    "gradient": [
+      -0.000318259723,
+      0.000257638826,
+      -0.004607188322,
+      0.000318259723,
+      -0.000257638826,
+      0.004607188322
+    ],
+    "dipole": [
+      0.018696419339796433,
+      -0.015135196611278462,
+      0.2706529275052332
+    ],
+    "residual": 1.7044e-11
+  },
+  "canonical-1": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.001000000000,-0.002000000000,0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.375600218897,
+    "gradient": [
+      -0.000238876275,
+      7.849781e-05,
+      -0.00466194222,
+      0.000238876275,
+      -7.849781e-05,
+      0.00466194222
+    ],
+    "dipole": [
+      0.03671748795072868,
+      -0.049310550416667695,
+      0.32625895498301505
+    ],
+    "residual": 2.9364e-11
+  },
+  "canonical-2": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.002000000000,-0.004000000000,0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.376486667955,
+    "gradient": [
+      -0.000142536086,
+      -0.000131935349,
+      -0.004655310988,
+      0.000142536086,
+      0.000131935349,
+      0.004655310988
+    ],
+    "dipole": [
+      0.054732675658685156,
+      -0.08349657307092491,
+      0.38161814734172506
+    ],
+    "residual": 3.4769e-11
+  },
+  "canonical-3": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.003000000000,-0.006000000000,0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.37756998456,
+    "gradient": [
+      -2.9480535e-05,
+      -0.000373149495,
+      -0.004587479795,
+      2.9480535e-05,
+      0.000373149495,
+      0.004587479795
+    ],
+    "dipole": [
+      0.07274157098601358,
+      -0.11769211394208401,
+      0.4367331157274241
+    ],
+    "residual": 2.0666e-11
+  },
+  "canonical-4": {
+    "input": "! MP2 NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.004000000000,-0.008000000000,0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nI 0.00000000 0.00000000 0.00000000\nH 0.21000000 -0.17000000 3.04000000\n*\n",
+    "energy": -297.378849694347,
+    "gradient": [
+      0.000100052369,
+      -0.000644642579,
+      -0.004458651844,
+      -0.000100052369,
+      0.000644642579,
+      0.004458651844
+    ],
+    "dipole": [
+      0.09074376938733035,
+      -0.15189602924448187,
+      0.49160655865263814
+    ],
+    "residual": 2.1722e-11
+  },
+  "ri--4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.004000000000,0.008000000000,-0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.428378733062,
+    "gradient": [
+      0.003145505334,
+      -0.006291010669,
+      0.010672597708,
+      -0.003145505334,
+      0.006291010669,
+      -0.010672597708
+    ],
+    "dipole": [
+      -0.19698634865976752,
+      0.39397269731952195,
+      -3.9090749085148944
+    ],
+    "residual": 3.0497e-12
+  },
+  "ri--3": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.003000000000,0.006000000000,-0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.419827511336,
+    "gradient": [
+      0.002354366038,
+      -0.004708732075,
+      0.008882318711,
+      -0.002354366038,
+      0.004708732075,
+      -0.008882318711
+    ],
+    "dipole": [
+      -0.14275279355310713,
+      0.28550558710619606,
+      -3.793510983487479
+    ],
+    "residual": 1.2179e-11
+  },
+  "ri--2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.002000000000,0.004000000000,-0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.411775975869,
+    "gradient": [
+      0.001558353729,
+      -0.003116707458,
+      0.00710712864,
+      -0.001558353729,
+      0.003116707458,
+      -0.00710712864
+    ],
+    "dipole": [
+      -0.09290008283708219,
+      0.1858001656741546,
+      -3.6687207506183444
+    ],
+    "residual": 7.4881e-12
+  },
+  "ri--3over2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.001500000000,0.003000000000,-0.003000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.407937838929,
+    "gradient": [
+      0.001162347363,
+      -0.002324694725,
+      0.006232957087,
+      -0.001162347363,
+      0.002324694725,
+      -0.006232957087
+    ],
+    "dipole": [
+      -0.06916653591984538,
+      0.13833307183968271,
+      -3.6021282127437444
+    ],
+    "residual": 7.5238e-12
+  },
+  "ri--1": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.001000000000,0.002000000000,-0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.404226578091,
+    "gradient": [
+      0.000769635974,
+      -0.001539271947,
+      0.005371858519,
+      -0.000769635974,
+      0.001539271947,
+      -0.005371858519
+    ],
+    "dipole": [
+      -0.04594755153395534,
+      0.0918951030679032,
+      -3.5321679051662778
+    ],
+    "residual": 7.5752e-12
+  },
+  "ri--3over4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.000750000000,0.001500000000,-0.001500000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.402419310487,
+    "gradient": [
+      0.000574972723,
+      -0.001149945445,
+      0.00494720507,
+      -0.000574972723,
+      0.001149945445,
+      -0.00494720507
+    ],
+    "dipole": [
+      -0.034454485918371316,
+      0.06890897183674513,
+      -3.495746399691543
+    ],
+    "residual": 7.3035e-12
+  },
+  "ri--1over2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.000500000000,0.001000000000,-0.001000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.400644862037,
+    "gradient": [
+      0.00038168472,
+      -0.00076336944,
+      0.004527033726,
+      -0.00038168472,
+      0.00076336944,
+      -0.004527033726
+    ],
+    "dipole": [
+      -0.022992639950299026,
+      0.04598527990058661,
+      -3.4582466760990553
+    ],
+    "residual": 8.7026e-12
+  },
+  "ri--3over8": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.000375000000,0.000750000000,-0.000750000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.399770112795,
+    "gradient": [
+      0.000285615565,
+      -0.000571231129,
+      0.004318763864,
+      -0.000285615565,
+      0.000571231129,
+      -0.004318763864
+    ],
+    "dipole": [
+      -0.017261271202169415,
+      0.034522542404328706,
+      -3.4390600743357562
+    ],
+    "residual": 9.9263e-12
+  },
+  "ri--1over4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.000250000000,0.000500000000,-0.000500000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.398903782813,
+    "gradient": [
+      0.000189961845,
+      -0.000379923691,
+      0.004111779278,
+      -0.000189961845,
+      0.000379923691,
+      -0.004111779278
+    ],
+    "dipole": [
+      -0.011522563003830946,
+      0.023045126007656964,
+      -3.4195629216391077
+    ],
+    "residual": 2.7502e-12
+  },
+  "ri--1over8": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.000125000000,0.000250000000,-0.000250000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.398045958055,
+    "gradient": [
+      9.4748253e-05,
+      -0.000189496505,
+      0.003906138092,
+      -9.4748253e-05,
+      0.000189496505,
+      -0.003906138092
+    ],
+    "dipole": [
+      -0.005770826190027725,
+      0.011541652380039444,
+      -3.3997391643414274
+    ],
+    "residual": 2.8616e-12
+  },
+  "ri-0": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.397196732337,
+    "gradient": [
+      -0.0,
+      -0.0,
+      0.003701900381,
+      0.0,
+      0.0,
+      -0.003701900381
+    ],
+    "dipole": [
+      0.0,
+      0.0,
+      -3.3795713858214147
+    ],
+    "residual": 3.2505e-12
+  },
+  "ri-1over8": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.000125000000,-0.000250000000,0.000250000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.396356207926,
+    "gradient": [
+      -9.4257087e-05,
+      0.000188514175,
+      0.003499128461,
+      9.4257087e-05,
+      -0.000188514175,
+      -0.003499128461
+    ],
+    "dipole": [
+      0.00579639147673747,
+      -0.011592782953490748,
+      -3.359040658397809
+    ],
+    "residual": 3.7358e-12
+  },
+  "ri-1over4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.000250000000,-0.000500000000,0.000500000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.395524496223,
+    "gradient": [
+      -0.000187996474,
+      0.000375992948,
+      0.003297887211,
+      0.000187996474,
+      -0.000375992948,
+      -0.003297887211
+    ],
+    "dipole": [
+      0.011625288270322737,
+      -0.02325057654065422,
+      -3.338126376890989
+    ],
+    "residual": 4.0563e-12
+  },
+  "ri-3over8": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.000375000000,-0.000750000000,0.000750000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.3947017185,
+    "gradient": [
+      -0.000281190803,
+      0.000562381606,
+      0.003098244446,
+      0.000281190803,
+      -0.000562381606,
+      -0.003098244446
+    ],
+    "dipole": [
+      0.017494149629018612,
+      -0.034988299258048874,
+      -3.3168060710231715
+    ],
+    "residual": 4.3137e-12
+  },
+  "ri-1over2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.000500000000,-0.001000000000,0.001000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.393888006745,
+    "gradient": [
+      -0.00037381177,
+      0.00074762354,
+      0.002900271339,
+      0.00037381177,
+      -0.00074762354,
+      -0.002900271339
+    ],
+    "dipole": [
+      0.023411016045021046,
+      -0.04682203209005638,
+      -3.29505519403437
+    ],
+    "residual": 5.2281e-12
+  },
+  "ri-3over4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.000750000000,-0.001500000000,0.001500000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.392288368361,
+    "gradient": [
+      -0.000557214801,
+      0.001114429603,
+      0.002509638573,
+      0.000557214801,
+      -0.001114429603,
+      -0.002509638573
+    ],
+    "dipole": [
+      0.03542426021632718,
+      -0.07084852043266543,
+      -3.2501516954350467
+    ],
+    "residual": 6.2912e-12
+  },
+  "ri-1": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.001000000000,-0.002000000000,0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.390726889535,
+    "gradient": [
+      -0.000737954323,
+      0.001475908646,
+      0.002126645802,
+      0.000737954323,
+      -0.001475908646,
+      -0.002126645802
+    ],
+    "dipole": [
+      0.04774385477188412,
+      -0.09548770954377657,
+      -3.2031681152643583
+    ],
+    "residual": 8.4083e-12
+  },
+  "ri-3over2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.001500000000,-0.003000000000,0.003000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.387724913662,
+    "gradient": [
+      -0.001090297542,
+      0.002180595085,
+      0.001386703861,
+      0.001090297542,
+      -0.002180595085,
+      -0.001386703861
+    ],
+    "dipole": [
+      0.07369529130942233,
+      -0.14739058261884833,
+      -3.101696094021332
+    ],
+    "residual": 3.4976e-12
+  },
+  "ri-2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.002000000000,-0.004000000000,0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.384898418661,
+    "gradient": [
+      -0.001428138045,
+      0.00285627609,
+      0.000688168689,
+      0.001428138045,
+      -0.00285627609,
+      -0.000688168689
+    ],
+    "dipole": [
+      0.10226911425617355,
+      -0.2045382285123531,
+      -2.987350302160269
+    ],
+    "residual": 6.9328e-12
+  },
+  "ri-3": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.003000000000,-0.006000000000,0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.379876691926,
+    "gradient": [
+      -0.002043912098,
+      0.004087824197,
+      -0.000533317381,
+      0.002043912098,
+      -0.004087824197,
+      0.000533317381
+    ],
+    "dipole": [
+      0.1740276527516593,
+      -0.34805530550333597,
+      -2.6973737212032156
+    ],
+    "residual": 8.1475e-12
+  },
+  "ri-4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.004000000000,-0.008000000000,0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed  end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nRb 0.00000000 0.00000000 0.00000000\nH 0.00000000 0.00000000 4.47000000\n*\n",
+    "energy": -24.376017230133,
+    "gradient": [
+      -0.00252861063,
+      0.00505722126,
+      -0.001344268476,
+      0.00252861063,
+      -0.00505722126,
+      0.001344268476
+    ],
+    "dipole": [
+      0.2866640111980065,
+      -0.5733280223960433,
+      -2.2523943568203717
+    ],
+    "residual": 9.1752e-12
+  },
+  "scs--4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.004000000000,0.008000000000,-0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.280450420605,
+    "gradient": [
+      0.000313538683,
+      0.036195493293,
+      -0.003800926777,
+      -0.002630506823,
+      -0.010156181467,
+      -0.014729916943,
+      0.00231696814,
+      -0.026039311826,
+      0.01853084372
+    ],
+    "dipole": [
+      -0.0803387817044724,
+      0.36063758352369724,
+      -0.15315009736886687
+    ],
+    "residual": 1.9099e-11
+  },
+  "scs--3": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.003000000000,0.006000000000,-0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.279501087492,
+    "gradient": [
+      0.000131429641,
+      0.036922469891,
+      -0.004938995252,
+      -0.002644654726,
+      -0.010240265137,
+      -0.014583277638,
+      0.002513225085,
+      -0.026682204754,
+      0.01952227289
+    ],
+    "dipole": [
+      -0.05460143685755481,
+      0.284715203630451,
+      -0.08343888110015074
+    ],
+    "residual": 1.9304e-11
+  },
+  "scs--2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.002000000000,0.004000000000,-0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.27886828452,
+    "gradient": [
+      -2.0629425e-05,
+      0.037556372263,
+      -0.005975601789,
+      -0.002657639561,
+      -0.01032755593,
+      -0.014438370355,
+      0.002678268986,
+      -0.027228816333,
+      0.020413972144
+    ],
+    "dipole": [
+      -0.028852954253778984,
+      0.2091036972313477,
+      -0.013897604815664266
+    ],
+    "residual": 1.2834e-11
+  },
+  "scs--1": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField -0.001000000000,0.002000000000,-0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.278551056717,
+    "gradient": [
+      -0.00014287625,
+      0.038096974862,
+      -0.006910733914,
+      -0.002669529691,
+      -0.010417752072,
+      -0.014295289725,
+      0.002812405941,
+      -0.02767922279,
+      0.02120602364
+    ],
+    "dipole": [
+      -0.00309489676521979,
+      0.13380555967210073,
+      0.055472823539141736
+    ],
+    "residual": 2.1571e-11
+  },
+  "scs-0": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.278548442482,
+    "gradient": [
+      -0.000235558159,
+      0.038544120464,
+      -0.007744471931,
+      -0.002680392671,
+      -0.010510556203,
+      -0.014154117866,
+      0.00291595083,
+      -0.028033564261,
+      0.021898589797
+    ],
+    "dipole": [
+      0.022671262558712435,
+      0.05882231134960356,
+      0.1246721902191874
+    ],
+    "residual": 2.2632e-11
+  },
+  "scs-1": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.001000000000,-0.002000000000,0.002000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.278859476845,
+    "gradient": [
+      -0.000298929858,
+      0.03889771426,
+      -0.008476980819,
+      -0.002690295176,
+      -0.010605675833,
+      -0.01401492511,
+      0.002989225034,
+      -0.028292038427,
+      0.022491905929
+    ],
+    "dipole": [
+      0.048444134152736296,
+      -0.01584541320969532,
+      0.19370090059865408
+    ],
+    "residual": 1.1788e-11
+  },
+  "scs-2": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.002000000000,-0.004000000000,0.004000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.279483194398,
+    "gradient": [
+      -0.000333251359,
+      0.039157718533,
+      -0.009108502696,
+      -0.002699302993,
+      -0.010702823767,
+      -0.013877770725,
+      0.003032554352,
+      -0.028454894766,
+      0.022986273421
+    ],
+    "dipole": [
+      0.07422240510531386,
+      -0.09019777542686389,
+      0.26255990366616233
+    ],
+    "residual": 1.311e-11
+  },
+  "scs-3": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.003000000000,-0.006000000000,0.006000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.280418631878,
+    "gradient": [
+      -0.000338786317,
+      0.03932414785,
+      -0.009639349849,
+      -0.002707480929,
+      -0.010801718445,
+      -0.013742703667,
+      0.003046267245,
+      -0.028522429406,
+      0.023382053516
+    ],
+    "dipole": [
+      0.10000483199224441,
+      -0.1642356438043908,
+      0.3312506171249141
+    ],
+    "residual": 1.5948e-11
+  },
+  "scs-4": {
+    "input": "! RI-MP2 def2-SVP/C NoRI NoFrozenCore ExtremeSCF NoSOSCF NoSym NoAutoStart def2-SVP EnGrad Bohrs\n%maxcore 1100\n%scf EField 0.004000000000,-0.008000000000,0.008000000000 EFieldOrigin 0,0,0 ConvCheckMode 0 TolE 5e-13 TolG 1e-10 TolErr 1e-11 TolX 1e-10 TolMaxP 1e-11 TolRMSP 1e-12 MaxIter 180 end\n%mp2 Density relaxed DoSCS true PS 1.2 PT 0.333333333333333 end\n%method Z_Tol 1e-11 end\n* xyz 0 1\nTe 0.00000000 0.25000000 -0.40000000\nH 0.40000000 2.50000000 1.60000000\nH 0.32000000 -2.20000000 1.90000000\n*\n",
+    "energy": -268.281664830423,
+    "gradient": [
+      -0.000315800447,
+      0.039397064836,
+      -0.010069898371,
+      -0.002714892813,
+      -0.010902084245,
+      -0.013609763324,
+      0.00303069326,
+      -0.02849498059,
+      0.023679661695
+    ],
+    "dipole": [
+      0.12579023316654742,
+      -0.2379605065615369,
+      0.3997748539898809
+    ],
+    "residual": 1.8427e-11
+  }
+}

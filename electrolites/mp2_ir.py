@@ -15,7 +15,7 @@ def _run(mf, frozen, auxbasis, c_os, c_ss, hessian):
     m = mf.mol
     with _origin(m):
         ref = _Response(mf, frozen, hessian, interactions=_fit(mf, auxbasis, True),
-                        c_os=c_os, c_ss=c_ss)
+                        c_os=c_os, c_ss=c_ss, allow_ecp=True)
         curvature = Curvature(ref) if hessian else None
         data = ref.tensors(np.zeros(3), curvature, electric_only=True)
         if curvature is not None:
@@ -37,6 +37,9 @@ def _run(mf, frozen, auxbasis, c_os, c_ss, hessian):
 
 def tensors(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
     """Return the energy dipole and atomic polar tensor without a Hessian.
+
+    For scalar molecular ECPs the ionic charges are effective charges.
+    The frozen count excludes the replaced electrons.
 
     The total apt has axes (atom, displacement, field) and includes the
     nuclei. apt_hf and apt_corr are the reference and correlation parts.

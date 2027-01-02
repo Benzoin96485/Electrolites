@@ -83,14 +83,16 @@ class _Response:
     """An in-core MP2 reference in the canonical MO basis."""
 
     def __init__(self, mf, frozen, hessian=False, *, work_arrays=13, interactions=None,
-                 c_os=1., c_ss=1., ecp_path=None):
+                 c_os=1., c_ss=1., ecp_path=None, allow_ecp=False):
         from .multipole import _reference
 
         if ecp_path is not None:
             from ._magnetic_ecp import check
             check(mf.mol, ecp_path)
+        elif allow_ecp and mf.mol.has_ecp_soc():
+            raise NotImplementedError('spin-orbit ECP channels require a spinor treatment')
         self.ecp_path = ecp_path
-        xp = _reference(mf, 1.e-11, 1, allow_ecp=ecp_path is not None)
+        xp = _reference(mf, 1.e-11, 1, allow_ecp=allow_ecp or ecp_path is not None)
         if (hasattr(mf, 'field_components')
                 or (interactions is None and getattr(mf, 'with_df', None) is not None)):
             raise NotImplementedError('specify an unperturbed reference and an explicit MP2 fit '
@@ -392,9 +394,20 @@ class _Response:
         mixed -= (left @ ds[rows] @ c) @ connection
         return xp.einsum('pq,ypq->y', self.density, mixed)
 
+    def _gradient(self):
+        """Fresh host driver for the nuclear derivative of the one-electron integrals."""
+        from pyscf import lib, scf
+
+        grad = scf.RHF(self.mol).nuc_grad_method()
+        if len(self.mol._ecpbas):
+            from ._scalar_ecp import ScalarECPGrad
+            lib.set_class(grad, (ScalarECPGrad, type(grad)))
+        return grad
+
     def tensors(self, origin, curvature=None, *, gauge='common', electric_only=False):
         """Energy dipole and APT with optional normalized-state VCD responses."""
-        from pyscf import scf
+        if not electric_only and len(self.mol._ecpbas) and self.ecp_path is None:
+            raise NotImplementedError('scalar ECP magnetic response requires ecp_path')
 
         mol, c, xp = self.mol, self.c, self.xp
         n = mol.nao
@@ -445,11 +458,7 @@ class _Response:
         ip = None
         if self.interactions is None:
             ip = -xp.asarray(mol.intor('int2e_ip1', comp=3, aosym='s1'))
-        grad = scf.RHF(mol).nuc_grad_method()
-        if self.ecp_path is not None:
-            from pyscf import lib
-            from ._scalar_ecp import ScalarECPGrad
-            lib.set_class(grad, (ScalarECPGrad, type(grad)))
+        grad = self._gradient()
         hd = grad.hcore_generator(mol)
         gradient = xp.asarray(grad.grad_nuc())
         for atom, (p, q) in enumerate(slices):
