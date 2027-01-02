@@ -242,8 +242,8 @@ both zero. Track the same active space along each displacement series.
   for the denominators in Table III to be defined.
 - `nfrozen` freezes the first orbitals of the reference. They can be mixed with doubly occupied
   active orbitals. This is checked, see [M5_FROZEN_CORE.md](M5_FROZEN_CORE.md).
-- One reference state at a time: no coupling between roots of the same spin, no
-  transition densities and no spin-orbit coupling.
+- Each energy solve uses one reference. For pairs of converged MRCI roots see
+  [transition densities and spin-orbit coupling](M5_FIC_MRCI_TRANSITIONS.md).
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.
   Exact integrals are the default. Fitted references require explicit
   [density_fit=mc.with_df](M5_FIC_MRCI_RI.md).
