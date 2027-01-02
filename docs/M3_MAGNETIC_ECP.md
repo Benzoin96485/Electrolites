@@ -22,8 +22,9 @@ for path in ("center", "straight"):
 Use `scf.RHF(mol).to_gpu()` before `run` for a GPU reference. Field
 derivatives of the ECP are built on the host. The orbital response uses
 the reference backend. The [ordinary restrictions](M3_MAGNETIZABILITY.md#supported-range)
-still apply. Only the magnetizability accepts this option. The current
-range is orbital shells through g and semilocal channels through h.
+still apply. [Valence VCD](M3_VCD_ECP.md) uses the same path conventions
+for the first field derivative. The current range is orbital shells
+through g and semilocal channels through h.
 It excludes spin–orbit channels, periodic pseudopotentials, X2C and
 density fitting. Both choices can be combined with equilibrium C-PCM.
 

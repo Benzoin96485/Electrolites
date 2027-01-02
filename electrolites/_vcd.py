@@ -204,11 +204,39 @@ def _perturbations(driver, mf, exchange, xp, native, moving):
     return h1, None
 
 
-def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False):
+def _ecp_driver(obj, xp):
+    """Use the same contracted scalar potential in both nuclear orders."""
+    from pyscf import lib
+    from ._scalar_ecp import DeviceScalarECPHess, ScalarECPGrad, ScalarECPHess
+
+    if xp is np:
+        # CPU make_h1 fetches the gradient driver from the reference.
+        # Keep this change on the private copy used in response().
+        make_grad = obj.nuc_grad_method
+
+        def gradient():
+            grad = make_grad()
+            if not isinstance(grad, ScalarECPGrad):
+                lib.set_class(grad, (ScalarECPGrad, type(grad)))
+            return grad
+
+        obj.nuc_grad_method = gradient
+    elif hasattr(obj, 'grids'):
+        obj.cphf_grids = obj.grids
+    driver = obj.Hessian()
+    mixin = ScalarECPHess if xp is np else DeviceScalarECPHess
+    if not isinstance(driver, mixin):
+        lib.set_class(driver, (mixin, type(driver)))
+    return driver
+
+
+def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False, *, ecp_path=None):
     from .magnetizability import _reference, _solvent_reference
 
     bare, pcm = _solvent_reference(mf)
-    xp, exchange = _reference(bare, tol, max_cycle)
+    if ecp_path is None and len(bare.mol._ecpbas):
+        raise NotImplementedError("scalar ECP VCD requires ecp_path='center' or 'straight'")
+    xp, exchange = _reference(bare, tol, max_cycle, ecp_path=ecp_path)
     if tau not in ('dobson', 'ms', 'gi'):
         raise ValueError('tau must be dobson, ms or gi')
     if tau != 'dobson' and exchange[-1] != 'MGGA':
@@ -220,7 +248,7 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False):
     moving = bool(grid_response and exchange[-1] != 'HF')
     obj = bare.copy()
     obj.chkfile = None
-    driver = obj.Hessian()
+    driver = obj.Hessian() if ecp_path is None else _ecp_driver(obj, xp)
     with _origin(obj.mol):
         h1, grid2 = _perturbations(driver, obj, exchange, xp, native, moving)
         field, f1 = None, None
@@ -235,10 +263,18 @@ def response(mf, native, tol, max_cycle, tau='dobson', grid_response=False):
             d = dm if dm.ndim == 2 else dm.sum(axis=0)
             zero = xp.zeros_like(d)
             field.first(d, zero, zero)
+        if ecp_path is not None:
+            # AATs contain an overlap of first derivatives of the
+            # determinant. Only the first magnetic derivative is needed.
+            from ._magnetic_ecp import derivatives
+            potential, _ = derivatives(obj.mol, None, ecp_path)
+            f1 = potential if f1 is None else f1+potential
         result, relaxed = tensors(obj, h1, exchange, xp, tol, max_cycle, native,
                                   tau=tau, field=field, f1=f1)
         result['backend'] = 'cpu' if xp is np else 'gpu'
         result['grid_response'] = moving
+        if ecp_path is not None:
+            result['ecp_path'] = ecp_path
         h = None
         if native:
             # Share the force terms with the analytic Hessian. PySCF stores
