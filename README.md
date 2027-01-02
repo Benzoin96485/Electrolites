@@ -569,6 +569,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, [fixed-reference properties](docs/M5_FIC_NEVPT_PROPERTIES.md), [relaxed densities and integral derivatives](docs/M5_FIC_NEVPT_RELAX.md) and [analytic gradients](docs/M5_FIC_NEVPT_NUCLEAR.md) for isolated roots in small active spaces |
 | [RI-FIC-NEVPT](docs/M5_FIC_NEVPT_RI.md) | `fic_nevpt(mc, density_fit=mc.with_df)` [E] | Use the same fit for the CAS, high-order energies and relaxed properties, including auxiliary motion. |
 | [Shared pseudocanonical orbitals](docs/M5_FIC_NEVPT_SHARED.md) | `fic_nevpt(mc, external_fock="shared-diagonal")` [E] | Keep common orbitals and take state-specific diagonals, with a check for near-degenerate external spaces. |
+| [Shared-orbital NEVPT response](docs/M5_FIC_NEVPT_SHARED_RESPONSE.md) | `r.properties().relaxed("sa-casscf", mc=mc)` [E] | Differentiate both the common orbitals and each state-specific diagonal for fixed ensemble weights. |
 | [FIC-NEVPT on state-averaged orbitals](docs/M5_FIC_NEVPT_STATE_AVERAGE.md) | `result.properties().relaxed("sa-casscf", mc=mc)` [E] | Fixed-weight, selected-root dipoles and gradients by order through seventh order in the tests |
 | [FIC-DDCI3](docs/M5_FIC_DDCI3.md) | `fic_mrci.fic_ddci3` [E] | CPU and GPU energies, unrelaxed 1-RDM and state selection by reference weight or lowest Ritz energy. |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals. [HF and N₂ curves](docs/M5_FIC_MRCI.md#hf-and-n₂-spectroscopic-constants) |
@@ -606,6 +607,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NMR shieldings, orbital contributions, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA in vacuum and [equilibrium C-PCM](docs/M3_NMR_CPCM.md) |
 | [Fitted NMR](docs/M3_NMR.md#fitted-and-finite-moment-shieldings) and [London g](docs/M3_EPR_RESPONSE.md#fitted-london-g) | `nmr`, `ncs`, `epr_response` [E] | RI-J and RI-JK for the standalone response drivers. Point and Gaussian probes for shielding, NICS and spin couplings |
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | HF through meta-GGA and range separation on CPU/GPU, including [equilibrium C-PCM rotation](docs/M3_SPINROT_PCM.md) for all-electron solutes and [scalar ECP paths](docs/M3_MAGNETIC_ECP.md) for magnetizabilities |
+| [Fitted magnetic curvature](docs/M3_MAGNETIZABILITY.md#fitted-reference) | `magnetizability` [E] | All-electron RI-J and RI-JK magnetizabilities and rotational tensors. |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [EDA fragment optimization](docs/M3_EDA_PREPARATION.md) | `eda_nocv.eda` [E] | Optimize isolated fragments in their own basis with or without counterpoise in the interaction. |
 | [EDA fragment populations](docs/M3_EDA_CHANNELS.md) | `eda_channels.analyze` [E] | Resolve spin, orbital, Pauli and MP2 changes on two or more fragments. |
@@ -712,6 +714,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
+| [Fitted VCD](docs/M3_VCD_RESPONSE.md#fitted-scf) | `vibrations.vcd` [E] | RI-J and RI-JK electric and magnetic responses, including moving quadrature and Gaussian C-PCM for all-electron solutes. |
 | [Scalar ECP vibrational circular dichroism](docs/M3_VCD_ECP.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Center and straight paths for nonlocal potentials, with explicit valence electrons |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [RI-MP2 VCD](docs/M3_MP2_RI_VCD.md) | `mp2_vcd.kernel(mf, auxbasis=...)` [E] | Independent correlation and SCF fits with a common magnetic origin or London orbitals. |
