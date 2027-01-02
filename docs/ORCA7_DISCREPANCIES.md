@@ -5715,3 +5715,11 @@ ORCA 7.0.0 shifts its S±1 blocks by 0.045 to 0.111 Eh in the runs tested. In ou
 of SiH₂ by 10 % and that of VF⁺ by 84 %. With the shift, most runs with the one-electron operator agree within 1e-8 Eh.
 Differences up to 1.2e-5 Eh remain with the two-electron mean field when closed-to-virtual states are present. S−1 roots with
 open-to-open transfers differ by 0.11 Eh without SOC. Both are open. See [M3_ROCIS_GENERAL_SOC.md](M3_ROCIS_GENERAL_SOC.md).
+
+## MCD of ROCIS states
+
+The high-spin ROCIS driver of ORCA 7.0.0 (`DoGenROCIS false`) omits the orbital Zeeman term. In a field of 20 T its two L₃ lines of the Na atom
+are 12.40 cm⁻¹ apart, which means g = 0.664. The Landé factor of ²P₃/₂ is 4/3, and the general-spin driver gives 24.90 cm⁻¹.
+We keep L + g_e S. A spin-only operator reproduces the high-spin driver. With the general-spin driver the plane-wave MCD
+agrees within 4e-6 of the peak, except for the two-electron mean field with closed-to-virtual states (2e-3) and GeH₂ `+-` with
+these states (9e-3). Both are open. See [M3_ROCIS_MCD.md](M3_ROCIS_MCD.md).
