@@ -364,8 +364,8 @@ def test_rejections():
             nmr.spin_spin(mf, **kwargs)
     with pytest.raises(ValueError):
         nmr.nics(mf, [0, 1])
-    with pytest.raises(NotImplementedError):
-        nmr.shielding(scf.RHF(mf.mol).density_fit().run())
+    with pytest.raises(ValueError, match='charge'):
+        nmr.shielding(mf, points=[0., 0., 0.], magnetization='charge')
     with pytest.raises(NotImplementedError):
         nmr.shielding(scf.ROHF(gto.M(atom=NH2, spin=1, verbose=0)).run())
     with pytest.raises(ValueError):

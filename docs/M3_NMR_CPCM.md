@@ -24,7 +24,11 @@ j = nmr.spin_spin(mf, [(0, 1)])
 
 For Gaussian surface charges use `mf = base.PCM()` and
 `mf.with_solvent.set(lebedev_order=17, eps=80.151)` before `run`.
-Both discretizations use the stationary ground-state charges. ISWIG and
+Both discretizations use the stationary ground-state charges.
+[RI-J and RI-JK shielding](M3_NMR.md#fitted-and-finite-moment-shieldings)
+and its orbital decompositions support Gaussian surface charges.
+The point-potential solver requires conventional SCF. Probe magnetization
+is independent of the surface charge distribution. ISWIG and
 SWIG are supported with real, collinear RHF, UHF, RKS and UKS determinants.
 This extension is confined to the SCF properties in `nmr` and `ncs`.
 The NMR [reference restrictions](M3_NMR.md#supported-references)

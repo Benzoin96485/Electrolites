@@ -1,12 +1,9 @@
 """Closed-shell MP2 chemical shielding and off-nucleus probes (D04, I05)."""
-from numbers import Integral
-
 import numpy as np
 from pyscf.data import nist
 
 from . import mp2_magnetizability as mag
 from . import nmr
-from ._mp2_nuclear_probe import exponents
 from ._mp2_vcd import _Response
 from ._mp2_vcd_hessian import Curvature, pair_matrix
 from ._nuclear_response import _origin
@@ -84,13 +81,6 @@ def _response(mf, coords, origin, frozen, auxbasis, c_os, c_ss, *, zeta, local=F
     return r, tensors
 
 
-def _atoms(values):
-    atoms = list(values)
-    if any(not isinstance(i, Integral) or isinstance(i, bool) for i in atoms):
-        raise ValueError('use zero-based atom indices')
-    return atoms
-
-
 def kernel(mf, atoms=None, *, points=None, origin='giao', frozen=0, auxbasis=None,
            c_os=1., c_ss=1., magnetization='point'):
     """Orbital shielding in ppm, indexed by site, field and magnetic moment.
@@ -112,11 +102,7 @@ def kernel(mf, atoms=None, *, points=None, origin='giao', frozen=0, auxbasis=Non
     from .epr_response import _origin as common
 
     m = mf.mol
-    atoms, coords = nmr._points(m, None if atoms is None else _atoms(atoms), points)
-    if atoms is None:
-        zeta = exponents(m, magnetization, 'magnetization', points=coords)
-    else:
-        zeta = exponents(m, magnetization, 'magnetization')[atoms]
+    atoms, coords, zeta = nmr._probes(m, atoms, points, magnetization)
     with _origin(m):
         if isinstance(origin, str) and origin == 'giao':
             point = None
@@ -145,7 +131,7 @@ def nics(mf, ring, heights=(0., 1.), **kwargs):
     Use zero-based ring atoms. Heights are signed distances in angstrom
     along the normal of the least-squares plane. Other options follow kernel.
     """
-    ring = _atoms(ring)
+    ring = nmr._indices(ring)
     if len(set(ring)) != len(ring) or min(ring, default=-1) < 0 or max(ring) >= mf.mol.natm:
         raise ValueError('expected distinct zero-based ring atoms')
     center, normal = nmr.ring_plane(mf.mol.atom_coords()[ring])

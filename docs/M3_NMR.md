@@ -31,7 +31,7 @@ r["iso"], r["zz"]
 | RHF, UHF, RKS, UKS | yes | yes |
 | LDA, GGA, global and range-separated hybrids | yes | yes |
 | meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
-| density fitting | rejected | accepted, not tested |
+| molecular density fitting | RI-J and RI-JK | accepted, not tested |
 | [Equilibrium C-PCM](M3_NMR_CPCM.md) | London response of the solvent potential | longitudinal spin and charge response |
 
 ROHF/ROKS, ECPs, X2C, other solvents, QM/MM, nonlocal correlation, Laplacian
@@ -39,6 +39,67 @@ meta-GGAs and fractional occupations are rejected. The perturbative part of a
 double hybrid is not included. The SCF must be converged to an orbital
 gradient below 1e-4. Contact terms need basis functions with tight s
 exponents, such as pcJ-n.
+
+## Fitted and finite-moment shieldings
+
+```python
+fit = dft.RKS(mol, xc="camb3lyp").density_fit(auxbasis="weigend", only_dfj=True)
+fit.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+opts = dict(atoms=[1, 0], magnetization={0: "charge", 1: 2.5})
+sigma = nmr.shielding(fit, **opts)
+parts = nmr.orbital_shielding(fit, **opts)
+probe = nmr.nics(fit, ring=[0, 1, 2], heights=[0., .8], magnetization={1: 2.5})
+```
+
+Here the three sites place two illustrative probes relative to the
+molecular plane. The NICS sign is minus the shielding. Heights are
+signed distances in angstrom, while explicit `points` are in bohr.
+
+The [London derivative](M3_MP2_MAGNETIC.md#fitted-shielding) uses the
+SCF auxiliary basis for J and, in RI-JK, for K. `only_dfj=True` retains
+direct exchange including its range-separated term. In RI-JK the
+long-range interaction uses its own erf metric. For GPU4PySCF RI-J
+load the [fastdfj patch](README_fastdfj.md) before SCF. Both fits support
+[Gaussian surface charges in C-PCM](M3_NMR_CPCM.md). The point-surface
+driver still requires conventional SCF.
+
+`magnetization` specifies the magnetic moment's spatial distribution.
+Choose `"point"` (default), `"charge"` for the nuclear charge model or
+a positive Gaussian exponent in bohr$^{-2}$. A mapping addresses absolute
+zero-based atom indices. For `points` or NICS use indices in the list
+of probes or heights, and give point or Gaussian moments. A probe
+away from a nucleus has no charge model. Unspecified sites stay point
+moments. The result field `magnetization_exponents` records the widths
+in the selected order, with zero denoting a point. Probe width affects
+the moment and mixed field operators. The orbitals, SCF potential and
+cavity remain those of the supplied calculation.
+
+The [independent current calculation](../benchmarks/nmr_ri.py) rebuilds
+complex HF densities with Cartesian phase expansions and full
+four-index integrals. For C-PCM it solves for the surface charges at
+each iteration. The mechanical current uses the full phase on a real
+grid. For a normalized Gaussian of exponent $z$, displacement $\mathbf u$
+from the probe and regularized incomplete gamma function $P$, the
+integrand contracted with the moment is
+
+$$
+ \frac{P(3/2,z|\mathbf u|^2)}{|\mathbf u|^3}
+ \mathbf u\times\mathbf j(\mathbf r).
+$$
+
+The response uses all three Cartesian directions, time reversal and
+extrapolation from 0.002 and 0.001 a.u. For H₂O RHF and NH₂ UHF in
+STO-3G, with RI-J or RI-JK in vacuum or C-PCM, the largest of 72
+element differences at $z=2.5$ is $9.62\times10^{-6}$ ppm on grid
+level 3 and $3.35\times10^{-6}$ ppm on level 4. Twelve more KS cases
+exercise LDA, PBE, hybrid TPSS, B2PLYP orbitals, CAM-B3LYP and
+RSX-QIDH orbitals with explicit complex fields. The projected
+differences are below $4\times10^{-5}$ ppm.
+
+```sh
+python -m benchmarks.nmr_ri --spin 1 --only --cavity gaussian --level 4
+python -m pytest -q tests/test_nmr_ri.py tests/test_nmr_ri_gpu.py
+```
 
 ## Shieldings
 

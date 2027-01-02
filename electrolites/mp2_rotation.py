@@ -7,7 +7,7 @@ from pyscf.data import nist
 from . import magnetizability as hf
 from . import mp2_magnetizability as mag
 from .mp2_shielding import _response
-from ._mp2_nuclear_probe import exponents
+from ._nuclear_probe import exponents
 from ._nuclear_response import _origin
 from ._population import host
 

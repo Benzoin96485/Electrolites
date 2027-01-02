@@ -151,7 +151,7 @@ def _magnetic_reference(mf, tol, max_cycle, *, london):
         # solvent charges. The stationary potential is already available.
         fock = bare.get_fock()+pcm.v
         mf = bare
-    xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=london, fock=fock)
+    xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=london, fock=fock, allow_df=True)
     return SimpleNamespace(mf=mf, xp=xp, kind=kind, rsh=rsh, grad=grad, f1=f1,
                            fock=fock, pcm=pcm)
 
@@ -194,7 +194,27 @@ def _points(mol, atoms, points):
     return None, points
 
 
-def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_size=4096):
+def _indices(values):
+    atoms = list(values)
+    if any(not isinstance(i, Integral) or isinstance(i, bool) for i in atoms):
+        raise ValueError('use zero-based atom indices')
+    return atoms
+
+
+def _probes(mol, atoms, points, magnetization):
+    """One point or Gaussian moment distribution per selected site."""
+    from ._nuclear_probe import exponents
+
+    atoms, coords = _points(mol, None if atoms is None else _indices(atoms), points)
+    if atoms is None:
+        zeta = exponents(mol, magnetization, 'magnetization', points=coords)
+    else:
+        zeta = exponents(mol, magnetization, 'magnetization')[atoms]
+    return atoms, coords, zeta
+
+
+def shielding(mf, atoms=None, *, points=None, magnetization='point', tol=1e-10,
+              max_cycle=80, block_size=4096):
     """GIAO orbital shielding tensors in ppm, sigma[k, B, m].
 
     atoms are zero-based (default all, ghost atoms included). points are
@@ -202,15 +222,22 @@ def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_siz
     Meta-GGAs use Dobson's gauge-invariant kinetic energy density. For open
     shells this excludes the temperature-dependent spin part. Equilibrium
     C-PCM includes the phase derivative of the self-consistent field.
+    Conventional, RI-J and RI-JK SCF references are supported.
+
+    magnetization is 'point' (default), 'charge' for the nuclear charge
+    model, or a positive Gaussian exponent in bohr**-2. A mapping selects
+    absolute atom indices or free-point indices, with point moments at
+    unspecified sites. Free points have no 'charge' option.
     """
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    atoms, coords = _points(mf.mol, atoms, points)
+    atoms, coords, zeta = _probes(mf.mol, atoms, points, magnetization)
     ref = _magnetic_reference(mf, tol, max_cycle, london=True)
     d, p, residual = _shielding(ref.mf, ref.xp, ref.kind, ref.rsh, coords, tol, max_cycle,
-                                block_size, ref.f1)
+                                block_size, ref.f1, zeta=zeta)
     total = d+p
-    return dict(atoms=atoms, coords=coords, dia=d, para=p, total=total,
+    return dict(atoms=atoms, coords=coords, magnetization_exponents=zeta,
+                dia=d, para=p, total=total,
                 isotropic=np.trace(total, axis1=1, axis2=2)/3, residual=residual,
                 orbital_gradient=ref.grad, backend='cpu' if ref.xp is np else 'gpu')
 
@@ -257,11 +284,11 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None)
                            residual=residual)
 
 
-def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size, f1_pcm=None):
+def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size, f1_pcm=None, *, zeta=None):
     first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm)
     dm = host(mf.make_rdm1())
     d0 = dm if dm.ndim == 2 else dm.sum(axis=0)
-    return *_expectation(mf.mol, d0, host(sum(first.d1)), coords), first.residual
+    return *_expectation(mf.mol, d0, host(sum(first.d1)), coords, zeta), first.residual
 
 
 def _shielding_operators(mol, r):
@@ -276,19 +303,28 @@ def _shielding_operators(mol, r):
         return a, mol.intor_asymmetric('int1e_prinvxp', 3)
 
 
-def _expectation(mol, d0, d1, coords):
+def _site_operators(mol, coords, zeta):
+    """Integrate all moment terms with the same width, restoring it before yielding."""
+    if zeta is None:
+        zeta = np.zeros(len(coords))
+    for r, width in zip(coords, zeta, strict=True):
+        with mol.with_rinv_zeta(width):
+            operators = _shielding_operators(mol, r)
+        yield operators
+
+
+def _expectation(mol, d0, d1, coords, zeta=None):
     """Diamagnetic and paramagnetic shieldings in ppm of the density d0 and its
     imaginary first-order part d1, of which only the antisymmetric part counts."""
     dia, para = [], []
-    for r in coords:
-        a, h = _shielding_operators(mol, r)
+    for a, h in _site_operators(mol, coords, zeta):
         dia.append(np.einsum('xyij,ij->xy', a, d0))
         para.append(2*np.einsum('xji,yij->xy', d1, h))
     return np.array(dia)*PPM, np.array(para)*PPM
 
 
-def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None, tol=1e-10,
-                      max_cycle=80, block_size=4096):
+def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None,
+                      magnetization='point', tol=1e-10, max_cycle=80, block_size=4096):
     """Shielding tensors divided over orthonormal orbitals and pairs of them.
 
     orbitals has the shape of mf.mo_coeff (the default); it may mix occupied
@@ -303,13 +339,14 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
 
     origin (bohr) is the zero of the coordinates in the London phases, by default the
     center of nuclear charge. The shielding does not depend on it, but the contributions do.
+    magnetization selects the same moment distributions as shielding.
     """
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     ref = _magnetic_reference(mf, tol, max_cycle, london=True)
     mf, xp = ref.mf, ref.xp
     mol = mf.mol
-    atoms, coords = _points(mol, atoms, points)
+    atoms, coords, zeta = _probes(mol, atoms, points, magnetization)
     c = host(mf.mo_coeff if orbitals is None else orbitals)
     shape = np.shape(host(mf.mo_coeff))
     c = np.asarray(c)
@@ -342,8 +379,7 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
         out.append((p, sc.T @ x @ sc))
     keys = ('dia', 'para_oo', 'para_ov', 'total', 'pairs')
     res = {k: [[] for _ in c] for k in keys}
-    for r in coords:
-        a, h = _shielding_operators(mol, r)
+    for a, h in _site_operators(mol, coords, zeta):
         a = (a+a.transpose(0, 1, 3, 2))/2+(phase[:, None, :, None]-phase[:, None, None])*h
         for i, (cs, (p, x), o) in enumerate(zip(c, out, occ)):
             dia = np.einsum('pq,xypq->pqxy', p, cs.T @ a @ cs)*PPM
@@ -354,7 +390,8 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None
             for k, v in zip(keys, (dia.sum(axis=1), oo, ov, dia.sum(axis=1)+oo+ov, dia+para)):
                 res[k][i].append(v)
     res = {k: np.array(v[0] if restricted else v) for k, v in res.items()}
-    return dict(atoms=atoms, coords=coords, occupied=occ[0] if restricted else occ,
+    return dict(atoms=atoms, coords=coords, magnetization_exponents=zeta,
+                occupied=occ[0] if restricted else occ,
                 residual=first.residual, **res)
 
 
@@ -405,14 +442,17 @@ def nics(mf, ring, heights=(0., 1.), **kwargs):
     angstrom from their centroid along the plane normal. NICS = -shielding.
     Keywords are those of shielding. No ghost atom is needed.
     """
-    ring = [int(a) for a in ring]
+    ring = _indices(ring)
     if len(set(ring)) != len(ring) or min(ring, default=-1) < 0 or max(ring) >= mf.mol.natm:
         raise ValueError('expected distinct zero-based ring atoms')
     center, normal = ring_plane(mf.mol.atom_coords()[ring])
     h = np.atleast_1d(np.asarray(heights, dtype=float))
+    if h.ndim != 1 or not h.size or not np.isfinite(h).all():
+        raise ValueError('expected finite heights in angstrom')
     res = shielding(mf, points=center+h[:, None]/nist.BOHR*normal, **kwargs)
     info = [analyze(-t, normal) for t in res['total']]
     return dict(heights=h, center=center, normal=normal, coords=res['coords'],
+                magnetization_exponents=res['magnetization_exponents'],
                 tensor=-res['total'], iso=np.array([a['isotropic'] for a in info]),
                 zz=np.array([a['zz'] for a in info]),
                 in_plane=np.array([a['in_plane'] for a in info]),
