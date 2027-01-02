@@ -239,7 +239,8 @@ python -m benchmarks.cc3_response --relaxed
   this choice, because the relaxed $F$ stays diagonal.
 - No spin-flip states ($\Delta M_S\neq0$), no excited-state densities, moments or
   gradients, no transition moments between excited states, no velocity
-  gauge, no quadratic response, no core-valence separation.
+  gauge, no core-valence separation. The first hyperpolarizability is in
+  [cc3_quadratic](M6_CC3_QUADRATIC.md).
 - Real roots only. Complex conjugate pairs of the Jacobian are skipped or end in
   a convergence error.
 - CC3 is less accurate for states dominated by double excitations. Check
