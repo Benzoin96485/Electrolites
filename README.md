@@ -512,6 +512,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASPT2-K](docs/M5_CASPT2K.md) with fitted attachment and removal operators | `caspt2k.CASPT2K(mc)` [E] | CPU and GPU. Includes diagonal and coupled energies. [Active orbital order](docs/M5_CASPT2K_ITUV.md) affects some native coupled totals. The solver reports a conditional class A lower bound. |
 | [CASPT2-K one-electron properties](docs/M5_CASPT2K_RESPONSE.md) | `pt.fixed_reference_properties()` [E] | With fixed orbitals and CAS vector, compare the fitted energy derivative, normalized first-order expectation and reference density. |
 | [CASPT2-K with CASCI relaxation](docs/M5_CASPT2K_CASCI.md) | `pt.casci_properties()` [E] | Differentiate a selected CI eigenstate and the contracted problem at fixed orbitals. |
+| [CASPT2-K integral derivatives](docs/M5_CASPT2K_ORBITALS.md) | `pt.integral_derivatives(reference)` [E] | One- and two-electron energy derivatives. Analytic forces for RHF and state-specific CASSCF references. |
 | FIC-CASPT2 with real, imaginary and IPEA shifts and frozen core, with exact or DF integrals | `caspt2_gpu.CASPT2(mc)` [E] | Agrees with ORCA 6.1.1 to 1e-8 Eh (1e-6 with IPEA). 23–50x faster than ORCA's fastest CPU-node run (Fe porphyrin: 14x). Naphthalene CAS(10,10)/cc-pVTZ takes 6.3 s |
 | [Spin-adapted DMRG-CI and DMRG-SCF](docs/M4_DMRG.md) | `dmrg.DMRGCI` [E] | C1, multiple roots, state averaging, overlap tracking and transition densities. Optional CPU block2 worker. Orbital optimization on CPU or GPU. |
 | [DMRG-NEVPT2](docs/M4_DMRG_NEVPT2.md) | `dmrg_nevpt2.DMRGNEVPT2` and `DMRGQDNEVPT2` [E] | SC, FIC and Van Vleck mixing. Host four-body density, CPU or GPU external contractions. |
@@ -683,6 +684,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
+| [RI-MP2 VCD](docs/M3_MP2_RI_VCD.md) | `mp2_vcd.kernel(mf, auxbasis=...)` [E] | Independent correlation and SCF fits with a common magnetic origin or London orbitals. |
 | [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
 | [Analytic MP2 Raman](docs/M3_MP2_RAMAN.md) | `mp2_raman.kernel` [E] | Differentiate the MP2 energy three times for polarizability derivatives and static first hyperpolarizability. |
 | [Static MP2 hyper-Raman](docs/M3_MP2_HYPER_RAMAN.md) | `mp2_hyper_raman.kernel` [E] | Compute the second hyperpolarizability, nuclear derivatives of beta and polarized harmonic bands. |

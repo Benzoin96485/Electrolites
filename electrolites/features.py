@@ -837,7 +837,7 @@ register('mp2_hessian', 'mp2_hessian',
 register('mp2_raman', 'mp2_raman',
          doc='[D04, I12, I13] Compute static Raman spectra and the electric first hyperpolarizability at MP2.')
 register('mp2_vcd', 'mp2_vcd',
-         doc='[D04, I13] Compute analytic conventional MP2 IR and VCD spectra.')
+         doc='[D04, I13] Compute MP2 IR and VCD spectra with optional density fitting.')
 register('mp2_magnetic', 'mp2_magnetic',
          doc='[D04] RI-MP2 and double-hybrid magnetic shielding, EFG, g and '
              'hyperfine tensors for canonical orbitals on CPU and GPU.')
