@@ -283,6 +283,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Skala excited-state densities](docs/M6_SKALA_STATE_DENSITY.md) | `td.state_density(state=1)` [E] | Relaxed total and difference densities, time-even transition and spin components for TDA or Casida roots. |
 | [SmartSCF finalizers](docs/M1_SMARTSCF.md) | `smartscf.kernel(mf, method='auto')` [E] | Orbital BFGS, augmented Hessian and Newton steps with projected DIIS, constraints and stability checks |
 | [SmartSCF AO start](docs/M1_SMARTSCF_START.md) | `smartscf.kernel(mf, start='ao')` [E] | Full diagonalization and AO commutator DIIS, with separate convergence and stability checks. |
+| [MO-DIIS and KDIIS](docs/M1_SMARTSCF_KDIIS.md) | `smartscf.kernel(mf, start='mixed')` [E] | AO to MO handoff or explicit MO startup with shared rotation coordinates and recovery steps. |
 | [TRAH SCF, frozen orbitals](docs/M1_TRAH_SCF.md) | `trah.kernel(mf)` [E] | Second-order SCF for RHF, UHF, ROHF and KS with a final Hessian check. Slower than DIIS when DIIS converges |
 | [ROHF variants, CAHF and SAHF](docs/M1_ROHF_VARIANTS.md) | `rohf_variants` [E] | Nine canonicalizations and averaged open shells |
 | [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
@@ -703,6 +704,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational averages](docs/M3_VIBRATIONAL_AVERAGE.md) | `vibrational_average.scf_surfaces`, `surfaces`, `moments`, `average` [E] | Zero-point or finite-temperature scalar and tensor properties in a fixed frame. Compact cubic force field or an existing VPT2 field. |
 | [RI-MP2 magnetic response](docs/M3_MP2_MAGNETIC.md) and [double hybrids](docs/M3_MP2_MAGNETIC_DH.md) | `mp2_magnetic.shielding`, `relaxed_density`, `efg`, `g_tensor`, `hyperfine`, `hyperfine_gauge` [E] | CPU and GPU. Real canonical orbitals, unrestricted EPR, GIAO or fixed origin, independent spin scaling and frozen cores. |
 | [MP2 orbital magnetizability](docs/M3_MP2_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel` [E] | Closed-shell response at a common origin, including RI, frozen-core and spin-scaled options. |
+| [MP2 London orbitals](docs/M3_MP2_LONDON_MAGNETIZABILITY.md) | `mp2_magnetizability.kernel(mf, gauge='london')` [E] | Gauge-origin independent magnetic curvature including moving basis and fit contributions. |
 | [CASSCF nuclear spin couplings](docs/M6_CASSCF_RAMSEY.md) | `casscf_ramsey.spin_spin` [E] | Orbital and CI response of stable isolated CASSCF ground singlets for FC, SD, both cross terms, PSO and DSO on CPU or GPU |
 | [CAS nuclear spin couplings](docs/M6_CAS_RAMSEY.md) | `cas_ramsey.spin_spin` [E] | FC, SD, cross terms, PSO and DSO for a fixed-orbital isolated multiplet. CPU or GPU. |
 | [Second-order spin–orbit splitting](docs/M6_CC_SOC_ZFS.md) | `cc_soc_zfs.zfs` [E] | UHF CCSD on CPU or GPU. Complete two-electron or two-hole triplets, or an explicitly constrained orientation response for truncated CCSD. |
