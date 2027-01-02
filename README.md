@@ -734,6 +734,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Static dielectric Raman](docs/M3_VIBRATIONS.md#equilibrium-dielectric-checks) | `vibrations.raman_derivative` [E] | Differentiate a moving Gaussian COSMO, IEF-PCM or SS(V)PE cavity with direct or fitted SCF. |
+| [Point-solute Raman](docs/M3_VIBRATIONS.md#point-solute-c-pcm) | `vibrations.raman` [E] | Equilibrium C-PCM with point-solute integrals and internal or supplied Hessian. |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [Fitted VCD](docs/M3_VCD_RESPONSE.md#fitted-scf) | `vibrations.vcd` [E] | RI-J and RI-JK electric and magnetic responses, including moving quadrature and Gaussian C-PCM for all-electron solutes. |
@@ -845,6 +846,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Triplet TDA and TDHF/TDDFT analytic gradients](docs/M3_TRIPLET_GRAD.md) | `triplet_grad.analyze`, `triplet_grad.kernel` [E] | Conventional RHF/RKS in vacuum and [LR-C-PCM](docs/M3_TRIPLET_CPCM.md) on CPU or GPU, including grid and cavity response |
 | [TDA and TDHF/TDDFT populations and transition densities](docs/M3_EXCITED_POPULATION.md) | `excited_population.analyze`, `excited_population.densities` [E] | Mulliken, Löwdin and Hirshfeld partitions. Optional orbital relaxation for RHF/RKS singlets and triplets and spin-conserving UHF/UKS states |
 | [Excited-state populations with scalar ECPs](docs/M3_EXCITED_POPULATION_ECP.md) | `excited_population.analyze` [E] | Valence charges and orbital relaxation for spin-conserving vacuum calculations. |
+| [Orbital-window populations](docs/M3_EXCITED_POPULATION_WINDOW.md) | `excited_population.solve_window` [E] | Restricted TDA and full response with individual occupied–virtual pairs and relaxed orbital boundaries. |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |
 | Orbital localisation: Foster–Boys, Pipek–Mezey, density-fitted Edmiston–Ruedenberg, IBO | `enable('lo')` [E] | PM is 14–23x and IBO 6–37x faster. ER takes 0.7 s, against 32 min on the CPU |
 | Density, orbital and electrostatic-potential cube files | `enable('cubegen')` [E] | ESP is 345x faster |
