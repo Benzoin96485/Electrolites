@@ -149,7 +149,8 @@ $ov^3$ numbers for RHF and four for UHF.
   −25.22559167 and −25.22691329, and quote −25.225592 and −25.226913 from Bozkaya and Schaefer.
   The symmetric form gives −25.227005. The article does not list the exponents of its DZP basis.
   The polarization exponents (B d 0.5, H p 1.0, Cartesian d) were identified by a scan for the
-  OCCD energy. The triples were not used for this.
+  OCCD energy. The triples were not used for this. The sp functions
+  are those of Dunning (1970) and Dunning and Hay (1977) as tabulated in the EMSL library and Psi4.
 - GPU and host agree to $10^{-8}$, exact and fitted integrals.
 
 Errors against FCI, all electrons, 6-31G, in mEh:

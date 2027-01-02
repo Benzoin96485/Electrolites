@@ -5627,3 +5627,12 @@ support an effective angular reduction at this center. They do not identify
 which internal setting accounts for it. Angular grid 8 in these tests
 produces a startup error with status zero, so a normal termination check
 is essential.
+
+## OOCCD(T) and NCPF
+
+The OOCCD(T) triples of ORCA 7.0.0 depend on atom order and orientation. For frozen-core H₂O in cc-pVDZ
+they range from −3.397 to −4.918 mEh, while OOCCD and CCSD(T) do not change. The cause is unknown.
+
+RHF NCPF differs by up to 2.7e-6 Eh. Doubling the singles–singles elements that Eq. (3.139) of the manual sets
+to zero reproduces all 21 ORCA energies to 1.6e-8 Eh. UHF NCPF/1 and /3 differ by up to 1.8e-6 Eh without an
+explanation. See [M5_COUPLED_PAIR.md](M5_COUPLED_PAIR.md).

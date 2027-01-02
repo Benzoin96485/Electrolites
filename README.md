@@ -330,8 +330,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Determinant triples](docs/M5_PROJECTED_TRIPLES.md) | `projected_triples.ProjectedTriples` [E] | CC3, CCSDT-1a/-1b/-2/-3/-4, CCSDT and CISDT on CPU or CUDA, including UHF and high-spin ROHF. For small systems. |
 | [Iterative CCSDTQ](docs/M5_CCSDTQ.md) | `ccsdtq.CCSDTQ` [E] | RHF, UHF and high-spin ROHF energies on CPU or one GPU, exact or fitted integrals and frozen orbitals. Requires the `selected-ci` extra. |
 | [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
-| [Parametrized CCSD, Brueckner and optimized doubles](docs/M5_PCCSD.md) | `pccsd.kernel` [E] | pCCSD, BCCD, BCCD(T) and OOCCD energies with RHF or UHF, exact or fitted integrals |
-| [Coupled-pair shifts](docs/M5_CC_FAMILY.md) | `cc_family.kernel` [E] | ACPF/2, NACPF and NCEPA/1 energies for RHF and UHF. NCEPA/2 and /3 for RHF |
+| [Parametrized CCSD, Brueckner and optimized doubles](docs/M5_PCCSD.md) | `pccsd.kernel` [E] | pCCSD, BCCD, BCCD(T), OOCCD and [OOCCD(T)](docs/M5_COUPLED_PAIR.md) energies with RHF or UHF, exact or fitted integrals |
+| [Coupled-pair shifts](docs/M5_CC_FAMILY.md) | `cc_family.kernel` [E] | ACPF/2, NACPF, NCEPA/1–3, [CPF/1 and NCPF/1–3](docs/M5_COUPLED_PAIR.md) energies for RHF and UHF. CPF/2 and /3 for RHF |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
 | [CC2, CC3, CCSDT-1 through -4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |

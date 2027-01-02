@@ -256,7 +256,9 @@ def test_triples_from_spin_orbitals(name, frozen):
 
 def test_published_bh():
     """BH at 2.4 bohr, DZP (Cartesian d): the OCCD and asymmetric OCCD(T)
-    energies of doi:10.3389/fchem.2022.982120, Table 1."""
+    energies of doi:10.3389/fchem.2022.982120, Table 1. Exponents and contractions
+    of T. H. Dunning, J. Chem. Phys. 53, 2823 (1970), and Dunning and Hay (1977), as
+    tabulated in the EMSL library and Psi4. Polarization exponents: see the document."""
     basis = {'B': gto.parse('''
 B S
  2788.41 .002122
