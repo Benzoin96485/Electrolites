@@ -167,25 +167,41 @@ def _frequency(freq):
     return complex(freq) if freq.imag else float(freq.real)
 
 
-def _current(mf, xp, tau):
-    """One grid cache shared by momentum and electric response solves."""
+def _prepare(mf, xp, tau, *, odd=True):
+    """Select the SCF response and share its grid work across all solves."""
     if not isinstance(tau, str) or tau not in ('canonical', 'dobson'):
         raise ValueError("tau must be 'canonical' or 'dobson'")
-    if tau == 'canonical':
-        return None
+    dobson = tau == 'dobson'
+    paired = mf.mol.nelectron == 2 and getattr(mf.mo_occ, 'ndim', None) == 1
+    if not paired and not dobson:
+        return mf, None
     if not hasattr(mf, 'xc') or mf._numint._xc_type(mf.xc) != 'MGGA':
-        raise ValueError("tau='dobson' requires a meta-GGA")
+        if dobson:
+            raise ValueError("tau='dobson' requires a meta-GGA")
+        return mf, None
     from pyscf.dft import libxc
-    from ._london_tau import LondonTau
 
     if libxc.needs_laplacian(mf.xc):
-        raise NotImplementedError("tau='dobson' requires density, gradient and tau only")
+        if dobson:
+            raise NotImplementedError("tau='dobson' requires density, gradient and tau only")
+        return mf, None
+    if paired:
+        from ._paired_mgga import Paired
+
+        model = Paired(mf, xp, canonical_current=odd and not dobson)
+        obj = mf.copy()
+        obj.gen_response = model.gen_response
+        obj._pair_mgga = model
+        return obj, None
+
+    from ._london_tau import LondonTau
+
     if mf.mol.has_ecp() and max(mf.mol.nelec) == 1:
         import warnings
-        warnings.warn("Single-orbital meta-GGA current may be sensitive to roundoff at "
-                      "tau = tau_W, as observed for TPSS. See docs/M3_MULTIPOLE_ECP.md.",
+        warnings.warn("Unrestricted single-orbital meta-GGA current can be sensitive to "
+                      "roundoff at tau = tau_W. See docs/M3_PAIRED_MGGA.md.",
                       RuntimeWarning, stacklevel=3)
-    return LondonTau(mf, xp)
+    return mf, LondonTau(mf, xp)
 
 
 def _momentum(mf, xp, convention, *, curvature):
@@ -248,7 +264,7 @@ def velocity_polarizability(mf, freq=0., *, origin=None, tau='canonical', tol=1e
     origin = _origin(mf, origin)
     with mf.mol.with_common_orig(origin):
         dipole = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
-    current = _current(mf, xp, tau)
+    mf, current = _prepare(mf, xp, tau)
     return dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
                 **_velocity(mf, freq, dipole, xp, tol, max_cycle, current, convention))
 
@@ -288,7 +304,7 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tau='canonical',
     convention = _convention(mf.mol, ecp_velocity, static or velocity)
     origin = _origin(mf, origin)
     ops = xp.asarray(_operators(mf.mol, origin))
-    current = _current(mf, xp, tau)
+    mf, current = _prepare(mf, xp, tau, odd=bool(freq or velocity or static))
     a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq, current=current)
     a = host(a)
     result = dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
@@ -350,6 +366,7 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
     kind = _cubic_kind(mf, block_size)
     with mf.mol.with_common_orig(_origin(mf, origin)):
         r = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
+    mf, _ = _prepare(mf, xp, 'canonical', odd=False)
     response = static_response(mf, r, xp, tol, max_cycle)
     return -_third(mf, response, kind, xp, block_size)
 
@@ -385,6 +402,8 @@ def _third(mf, response, kind, xp, block_size):
           + e3.transpose(0, 2, 1) + e3.transpose(1, 0, 2) + e3.transpose(2, 1, 0))
     if hasattr(mf, '_adft_kxc'):
         e3 += mf._adft_kxc(response['dms'])
+    elif hasattr(mf, '_pair_mgga'):
+        e3 += mf._pair_mgga.third(response['dms'][0], block_size)
     elif kind != 'HF':
         e3 += _kxc_term(mf, response, kind, xp, block_size)
     if not bool(xp.isfinite(e3).all()):

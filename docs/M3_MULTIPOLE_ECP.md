@@ -84,7 +84,8 @@ assembled meta-GGA current kernel.
 
 ### Single-orbital TPSS diagnostic
 
-For one occupied orbital τ equals τ_W = |∇ρ|²/(8ρ). With PySCF 2.13 and
+The original response used separate kinetic derivatives. For one
+occupied orbital τ equals τ_W = |∇ρ|²/(8ρ). With PySCF 2.13 and
 LibXC 7.0.0, two mathematically equivalent constructions of ρ, ∇ρ and τ
 on the 2,504-point LiH grid differed by at most 8.33×10⁻¹⁷. Evaluating
 TPSS on these inputs changed ∂e/∂τ by more than 10⁻⁵ at 151 points
@@ -94,7 +95,10 @@ term the resulting K(0) difference was 0.00420. The default
 2×10⁻¹⁵. A four-electron LiH₃ control reduced the Dobson K(0)
 difference to 1.34×10⁻¹³. The diagnostic is reproducible with
 `pytest -q -s tests/test_multipole_ecp.py -k single_orbital`.
-A warning marks this single-orbital current limit for ECP calculations.
+The [paired response](M3_PAIRED_MGGA.md) treats a doubly occupied
+orbital directly. The diagnostic reproduces the original formulas.
+Unrestricted ECP calculations with at most one electron per spin still
+issue a warning when the Dobson current is requested.
 The tests impose no particular branch behavior on future LibXC releases.
 
 ## Native controls

@@ -8,6 +8,8 @@ velocity and mixed length–velocity tensors at all three frequency types.
 For meta-GGAs, [`tau="dobson"`](M3_VELOCITY_RESPONSE.md#optional-meta-gga-current)
 includes spin current in the momentum and dynamic length responses.
 The default `tau="canonical"` retains the original comparisons below.
+With one doubly occupied orbital both conventions use the
+[paired meta-GGA derivatives](M3_PAIRED_MGGA.md).
 
 For isolated singlet and triplet CIS/TDA states, see the
 [excited-state static response](M3_TDA_RESPONSE.md).
