@@ -120,6 +120,23 @@ def _strong_pairs(s, pao, strong):
         yield i, j, raw, _array(s.T[p], 'pair amplitudes')
 
 
+def _device(mf):
+    """Host reference and its GPU copy, both with the full one-electron operator.
+
+    A reaction field enters the core Hamiltonian. The conversion alone
+    leaves an operator set on the host object without a device array.
+    """
+    if getattr(mf, 'with_solvent', None) is not None:
+        from .dlpno_pcm import _reference
+        mf = _reference(mf)[0]
+    new = mf.to_gpu()
+    if 'get_hcore' in vars(mf):
+        import cupy as cp
+        h = cp.asarray(mf.get_hcore())
+        new.get_hcore = lambda *args: h
+    return mf, new
+
+
 def back_transform(solver, *, missing='mp2', backend='cpu'):
     """Convert a finished restricted DLPNO-CCSD solver to a fitted EOM reference.
 
@@ -156,7 +173,9 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
         raise RuntimeError('nonfinite reconstructed reference energy')
     if backend == 'gpu':
         from .dfccsd import DFCCSD
-        cc = DFCCSD(mf, frozen=cc.frozen, auxbasis=cc.with_df.auxbasis)
+        mf, device = _device(mf)
+        cc = DFCCSD(device, frozen=cc.frozen, auxbasis=cc.with_df.auxbasis)
+        cc._scf = mf
         cc._build_df()
     cc.t1, cc.t2 = t1, t2
     cc.e_hf, cc.e_corr = e_hf, e_corr

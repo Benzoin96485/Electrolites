@@ -105,6 +105,39 @@ def _products(h, space, right, left, lam_space, lam, r0, extra=None):
     return np.stack(fwd), np.stack(rev)
 
 
+def differences(problem, roots):
+    """Unrelaxed <k|E|k> - <0|E|0> of singlets, spin summed, active MOs [root,p,q].
+
+    The bra of the ground state is the one stored with the absorption. The
+    densities are not symmetrized and have no trace.
+    """
+    absorption = roots.absorption
+    if problem.triplet or roots.triplet:
+        raise NotImplementedError('state densities are available for singlets only')
+    if roots._reference is not problem.reference or absorption is None:
+        raise ValueError("solve with properties='fixed_t_bra' or 'fixed_t' on this reference")
+    h, space = problem._h, roots.space
+    t, d, no = h.t, h.d, len(h.t)
+    lam_space = absorption.bra.space if hasattr(absorption, 'bra') else space
+    base = np.zeros((sum(t.shape),)*2)
+    base[no:, :no] = 2*t.T
+    ground = _gamma(t, d.row, *_strip(lam_space, absorption.lam))
+    transform = block_diag(h.u, np.eye(t.shape[1]))
+    out = []
+    for right, left, r0 in zip(roots.right, absorption.left, absorption.r0):
+        a, b = _strip(space, right)
+        l1, l2 = _strip(space, left)
+        z = np.stack([ein('jab,jb->a', 2*x-x.swapaxes(1, 2), a) for x in map(l2, range(no))])
+        # <L E R> = <L [E,R]> + <L R E>. The first term is the derivative of
+        # the density along R, without its part that is free of L.
+        plus = _gamma(t+a, lambda i: d[i]+b(i), l1, l2)
+        minus = _gamma(t-a, lambda i: d[i]-b(i), l1, l2)
+        g = .5*(plus-minus)+_gamma(t, d.row, z+r0*l1, lambda i: r0*l2(i))-ground
+        g[no:, :no] -= 2*a.T
+        out.append(transform @ g @ transform.T)
+    return np.stack(out)
+
+
 def _moments(cc, energies, a, b):
     mo = cc.mo_coeff[:, cc.get_frozen_mask()]
     dip = -mo.T @ cc.mol.intor_symmetric('int1e_r', comp=3) @ mo

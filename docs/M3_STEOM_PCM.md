@@ -92,8 +92,8 @@ implemented, because its definition is not documented.
 
 ## Limits
 
-RHF references with PCM (C-PCM, COSMO, IEF-PCM, SS(V)PE). SMD gives $\omega^0$ and the static
-shift, but no optical one. Neither was tested with SMD. Shifts of the members of a degenerate
+RHF references with PCM (C-PCM, COSMO, IEF-PCM, SS(V)PE). SMD gives $\omega^0$ and both
+shifts. They were tested with the [local methods](M3_LOCAL_EXCITED_PCM.md), which use the same functions. Shifts of the members of a degenerate
 level depend on the vectors chosen. Not implemented: a reaction field that is self-consistent with the
 excited state, a shift from correlated densities, linear-response terms, emission, gradients. Triplet shifts use
 the same formula and were not compared with ORCA.
