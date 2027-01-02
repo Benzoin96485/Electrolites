@@ -3,8 +3,8 @@
 See [MP2 infrared spectra](M3_MP2_IR.md) for RI-MP2, spin scaling,
 isotope substitution and signed atomic contributions.
 
-`electrolites.mp2_vcd` differentiates a conventional closed-shell MP2
-calculation with a common gauge origin or [London orbitals](M3_MP2_VCD_LONDON.md).
+`electrolites.mp2_vcd` differentiates conventional and [RI-MP2](M3_MP2_RI_VCD.md)
+closed-shell calculations with a common gauge origin or [London orbitals](M3_MP2_VCD_LONDON.md).
 It returns analytic nuclear gradients,
 harmonic force constants, length and velocity atomic polar tensors (APTs),
 atomic axial tensors (AATs) and mode-resolved rotatory strengths. The Hessian
@@ -48,7 +48,7 @@ origin is zero. A supplied Hessian uses Eh/bohr² in Cartesian (3N,3N) or
 | `rotatory_strength_lgoi`, `lgoi_defined` | Common gauge only. Origin-independent length-gauge strength and a mask for a resolved velocity direction. |
 
 This in-core method requires complete real RHF orbitals without symmetry
-adaptation, a positive gap, conventional integrals, no ECP, solvent or
+adaptation, a positive gap, no ECP, solvent or
 external fields, and a molecular all-electron basis. Choose a number of leading
 occupied orbitals to freeze without splitting a degenerate shell. AO integrals
 use libcint on the host. MO contractions, pair derivatives, linear solves and

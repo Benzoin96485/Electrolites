@@ -137,7 +137,7 @@ class _Fit:
 class Interactions:
     """Build the channels and estimate dense memory before evaluating integrals."""
 
-    def __init__(self, mf, auxbasis, moving):
+    def __init__(self, mf, auxbasis, moving, *, magnetic=False):
         if not isinstance(auxbasis, (str, dict, list, tuple)) or not auxbasis:
             raise ValueError('use a nonempty MP2 auxiliary basis or "auto"')
         self.mol = mol = mf.mol
@@ -154,6 +154,7 @@ class Interactions:
             self.jk = df.addons.make_auxmol(mol, scf_fit.auxbasis)
         self.exact = self.jk is None or getattr(mf, 'only_dfj', False)
         self.moving = moving
+        self.magnetic = magnetic
         self.channels = 2+int(self.jk is not None and self.exact)
 
     def words(self, work_arrays, hessian=False):
@@ -162,6 +163,8 @@ class Interactions:
         for aux in (self.mp2, self.jk):
             if aux is not None:
                 total += (17 if hessian else 6)*(aux.nao**2+aux.nao*n**2)
+                if self.magnetic:
+                    total += 4*aux.nao*n**2
         return total
 
     def build(self, c):
@@ -180,6 +183,32 @@ class Interactions:
                 if self.moving:
                     self.fits[index] = fit
         return g
+
+    def london(self):
+        """Explicit imaginary ERI derivatives divided by i, one field at a time.
+
+        The London phase follows only the orbital pair. The real charge
+        fitting functions and their Coulomb metric have no field response.
+        """
+        xp, c = self.xp, self.c
+        if self.exact:
+            exact = self.mol.intor('int2e_ig1', comp=3, aosym='s1')
+        phase = {}
+        for index, aux in ((0, self.jk), (-1, self.mp2)):
+            if aux is not None:
+                phase[index] = df.incore.aux_e2(self.mol, aux, intor='int3c2e_ig1', comp=3)
+        for axis in range(3):
+            dg = xp.empty((self.channels,)+(self.mol.nao,)*4)
+            if self.exact:
+                term = _transform(-xp.asarray(exact[axis]), [c]*4)
+                dg[-2] = term+term.transpose(2, 3, 0, 1)
+                del term
+            for index, fit in self.fits.items():
+                db = _mo(-xp.asarray(phase[index][axis]), c).reshape(fit.x.shape)
+                half = fit.x.T @ db
+                dg[index] = (half+half.T).reshape(fit.shape)
+                del db, half
+            yield dg
 
     def curvature(self, density):
         """Fitted channels only. Exact exchange uses four-center integrals."""
