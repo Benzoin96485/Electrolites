@@ -171,6 +171,8 @@ class FICNEVPT2(C.CASPT2):
                 norm_h += nn
         tm['solve'] = time.perf_counter() - t1
         self.amplitudes = x
+        if type(self) is FICNEVPT2:
+            self._transition_input = self._transition_settings()
         self.e_class = e_fic
         self.e_class_sc = e_sc
         self.e_corr = sum(e_fic.values())

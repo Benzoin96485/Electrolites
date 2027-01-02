@@ -17,6 +17,8 @@ the amplitudes. No energy-derivative multiplier enters this vector.
 Matrix elements retain all products of the normalized vectors, including
 first-order times first-order terms. The diagonal density agrees with
 `kind='expectation'` in the [fixed-reference properties](M5_CASPT2K_RESPONSE.md).
+For ordinary CASPT2 and NEVPT2 see
+[single-state PT2 transitions](M5_MRPT2_TRANSITIONS.md).
 
 ## Example
 

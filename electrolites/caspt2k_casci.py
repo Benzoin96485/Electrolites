@@ -22,19 +22,19 @@ from electrolites.mrpt2_ref import embed_ci
 __all__ = ['CASCIProperties']
 
 
-def _check_memory(pt, max_memory):
+def _check_memory(pt, max_memory, *, task='CASPT2-K CASCI response'):
     dims = pt._data.dims
     n, nc = sum(dims.values()), dims['c']
     na, nb = pt.nelecas
     if n >= 64 or pt.ci.size > 2000:
-        raise NotImplementedError('CASCI response requires <64 correlated orbitals '
+        raise NotImplementedError(f'{task} requires <64 correlated orbitals '
                                   'and at most 2000 active determinants')
     ndet = comb(n, na+nc)*comb(n, nb+nc)
     nraw = sum(s.m*s.next for s in pt._subs)
     # Sparse E maps, raw supports, active Hamiltonian and operator images.
     mb = 8.e-6 * (32*n*n*ndet + 12*pt.ci.size**2 + 32*nraw*pt.ci.size + 8*n**4)
     if mb > max_memory:
-        raise MemoryError(f'CASPT2-K CASCI response needs about {mb:.1f} MB for '
+        raise MemoryError(f'{task} needs about {mb:.1f} MB for '
                           f'{ndet} correlated determinants (max_memory={max_memory} MB)')
 
 

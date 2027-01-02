@@ -124,7 +124,7 @@ def _amplitudes(pt, *, adjoint=True):
             return start
         result = work._pcg(subs, rhs, den, start, logger.new_logger(work))
         if not work.converged:
-            raise ArithmeticError('CASPT2-K response equations did not converge')
+            raise ArithmeticError('first-order equations did not converge at the requested precision')
         return result
 
     x = pt.amplitudes

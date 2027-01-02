@@ -31,10 +31,15 @@ MODELS = {
 def _state(control, options):
     mc = control.mc
     e, rank, ref, psi = determinants(mc, options, control.g, state=True)
+    return _explicit(mc, options['nfrozen'], e, rank, ref, psi)
+
+
+def _explicit(mc, f, e, rank, ref, psi):
+    """Restore frozen occupations and transform determinants to a common frame."""
     weight = np.vdot(ref.c0, psi)**2
     hp = ref.full_space().apply_2e(ref.h1, ref.eri, psi)
     rayleigh = np.vdot(psi, hp)+ref.efrozen+ref.enuc
-    n, f = mc.mo_coeff.shape[1], options['nfrozen']
+    n = mc.mo_coeff.shape[1]
     ne = tuple(k+f for k in ref.nelec)
     alpha, beta = [cistring.make_strings(range(n), k) for k in ne]
     if f:
