@@ -21,6 +21,7 @@ from pyscf.data import nist
 from pyscf.scf import _vhf
 
 from . import somf
+from ._hf1e import stationary_fock
 from ._nuclear_response import _coupled
 from ._polar_response import _orbitals, _solve
 from ._population import array_module, host
@@ -109,7 +110,7 @@ def _reference(mf, min_spin=1):
         omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
         excess = alpha - hyb if omega else 0.
     xp = array_module(mf.mo_coeff[0])
-    f = xp.asarray(mf.get_fock())
+    f = stationary_fock(mf, xp)
     for s in (0, 1):
         c, n = xp.asarray(mf.mo_coeff[s]), host(mf.mo_occ[s])
         g = _absmax(c[:, n == 0].T @ f[s] @ c[:, n > 0])
@@ -171,17 +172,6 @@ def _spin_orbit(mf, dm, dms, soc):
                                        -h - j + 2.*js + 1.5*(k - ks)])
 
 
-class _Core:
-    """Zero induced field for PySCF's one-electron SCF.
-
-    ``scf.UHF`` of a one-electron molecule is ``HF1e``: its Fock matrix is the
-    core Hamiltonian, without the self-interaction that exchange would cancel.
-    """
-    @staticmethod
-    def gen_response(hermi=1):
-        return lambda dm: 0.*dm
-
-
 def _response(mf, f1, xp, tol, max_cycle, sb=None):
     """Real d_s with P_s^(1) = i d_s for the perturbations i f1[s] (n, nao, nao).
 
@@ -199,8 +189,12 @@ def _response(mf, f1, xp, tol, max_cycle, sb=None):
         rhs.append(cv[s].T @ f)
     if sb is not None:
         oo = [-.5*(o.T @ xp.asarray(sb) @ o) for o in co]
-    field = _Core if any(c.__name__ == 'HF1e' for c in type(mf).__mro__) else mf
-    u, _, residual = _coupled(field, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
+    # An odd (antisymmetric) density has identically zero direct Coulomb
+    # potential. A fitted JK builder may instead double one triangle.
+    from .nmr import magnetic_kernel
+    kernel = magnetic_kernel(mf)
+    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                              kernel=kernel)
     out = []
     for s in (0, 1):
         c1 = cv[s] @ u[s]
@@ -268,19 +262,14 @@ def _gauge_2e(mol, dm, dms, origin, resolved=False):
 
 def _london_fock(mf, hyb, omega, excess, xp):
     """Imaginary first-order Fock and overlap matrices of London orbitals."""
-    from ._vcd import _fock, _jk
-    mol = mf.mol
+    from .nmr import _london_source
+
     if getattr(mf, 'with_solvent', None) is not None or (hasattr(mf, 'xc') and mf.do_nlc()):
         raise NotImplementedError('London orbitals with a solvent model or VV10')
-    slices = mol.aoslice_by_atom()[:, 2:]
-    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
-    f1 = _fock(mf, centers, hyb, xp)
-    if excess:
-        if xp is not np:
-            raise NotImplementedError('range-separated London orbitals on the GPU')
-        with mol.with_range_coulomb(omega):
-            f1 = f1 - excess*_jk(mol, mf.make_rdm1(), True, xp)[1]
-    return f1, -mol.intor_asymmetric('int1e_igovlp', 3)
+    kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
+    rsh = omega, hyb+excess, hyb
+    f1, s1, _ = _london_source(mf, xp, kind, rsh, 4096)
+    return f1, host(s1)
 
 
 def _g_parts(mf, dm, dms, spin_density, d, d0, origin, soc, gauge_2e):
@@ -326,6 +315,9 @@ def _g_result(parts, spin, g_factor, origin, residual):
 def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
              g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
     """g matrix of a converged UHF/UKS reference.
+
+    The SCF response uses conventional, RI-J or RI-JK interactions.
+    The separate SOMF and gauge operators retain their selected definitions.
 
     origin : 'charge' (centre of the electronic charge), 'spin', 'nuclear',
         three coordinates in bohr, or 'giao' for London orbitals.

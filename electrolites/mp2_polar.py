@@ -197,7 +197,9 @@ class _Pair:
 
 def _check_orbitals(mf, xp):
     """Largest deviation of the MO Fock matrix from the orbital energies."""
-    f = xp.asarray(mf.get_fock(dm=mf.make_rdm1()))
+    from ._hf1e import stationary_fock
+
+    f = stationary_fock(mf, xp, dm=mf.make_rdm1())
     c, e = xp.asarray(mf.mo_coeff), xp.asarray(mf.mo_energy)
     if c.ndim == 2:
         f, c, e = f[None], c[None], e[None]

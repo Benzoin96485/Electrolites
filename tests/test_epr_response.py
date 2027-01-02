@@ -286,10 +286,6 @@ def test_gpu(xc):
     gpu.kernel(cp.asarray(cpu.make_rdm1()))
     tol = 1e-3 if xc == 'HF' else .5
     for origin in ('charge', 'giao'):
-        if xc == 'camb3lyp' and origin == 'giao':
-            with pytest.raises(NotImplementedError, match='range-separated'):
-                epr.g_tensor(gpu, origin)
-            continue
         np.testing.assert_allclose(epr.g_tensor(gpu, origin).shift_ppm,
                                    epr.g_tensor(cpu, origin).shift_ppm, atol=tol)
     np.testing.assert_allclose(epr.hyperfine_soc(gpu).A, epr.hyperfine_soc(cpu).A, atol=1e-4)

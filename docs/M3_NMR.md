@@ -40,6 +40,42 @@ double hybrid is not included. The SCF must be converged to an orbital
 gradient below 1e-4. Contact terms need basis functions with tight s
 exponents, such as pcJ-n.
 
+### One-electron references
+
+PySCF's `scf.UHF(mol)` with one electron uses `HF1e`. This solver
+diagonalizes the core Hamiltonian directly, including for virtual
+orbitals. The same convention must hold in the stationarity check,
+the explicit London derivative and the even and odd induced fields.
+A density-fitting wrapper preserves that eigensolver.
+An explicitly constructed `scf.uhf.UHF(mol)` may retain a virtual
+Coulomb and exchange block. Its response still differentiates the full
+Fock matrix, as does a UKS calculation with its exchange-correlation
+potential.
+
+For the asymmetric H₃²⁺ ion in [the control](../benchmarks/hf1e_magnetic.py)
+with 6-31G*, the former conventional result for the first proton was
+$\sigma_{xx}=19.09869$ ppm. The RI-JK value was 19.09855 ppm.
+Rebuilding a fitted J with exact K for RI-J gave a spurious
+occupied–virtual gradient of $2.68\times10^{-4}$. Direct generalized
+diagonalization in a Cartesian expansion of the London basis gives
+19.457747668 ppm for the point moment and 10.205841013 ppm for
+a Gaussian exponent of 2.5 bohr⁻². With the core Fock, all three
+settings agree with both complete tensors within $1.2\times10^{-12}$
+ppm. The residual gradient is $2.3\times10^{-16}$ or less.
+
+Projecting the one-body spin–orbit operator on the independent
+imaginary density reproduces its g contribution within
+$1.4\times10^{-13}$ ppm. A separate real-space integration with
+two Gaussian moments and re-diagonalization under each sign of the
+perturbation verifies all five projected spin-spin contributions
+within $3\times10^{-10}$ in $10^{19}$ T²/J. This example tests the
+one-electron response equations, with no pair correlation energy.
+
+```sh
+python -m benchmarks.hf1e_magnetic --method ri-j --width 2.5
+python -m pytest -q tests/test_hf1e_magnetic.py
+```
+
 ## Fitted and finite-moment shieldings
 
 ```python

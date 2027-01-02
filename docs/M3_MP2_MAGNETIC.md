@@ -9,7 +9,9 @@ three-index densities and ground-state Z-vector are shared with the
 [double-hybrid response](M3_MP2_MAGNETIC_DH.md) for KS orbitals, the explicit
 XC derivative and ORCA 7.0.0 translation and request-order tests.
 The [fitted shielding](#fitted-shielding) path supports RI-J and RI-JK
-references including open shells. For conventional MP2, a moving local
+references including open shells. The [one-electron limit](M3_NMR.md#one-electron-references)
+of `HF1e` has zero pair energy and returns the SCF shielding and g tensor.
+For conventional MP2, a moving local
 origin or ring NICS see [closed-shell shielding and NICS](M3_MP2_SHIELDING.md).
 The [MP2 EFG derivatives](M3_MP2_EFG.md) include contact density and
 quadrupole slopes along Cartesian and mass-normalized coordinates.
@@ -61,8 +63,8 @@ Open-shell orbital shielding excludes the temperature-dependent spin term.
 
 Use an all-electron nonrelativistic molecule in vacuum with a field-free
 Hamiltonian and integer RHF/RKS or UHF/UKS occupations. London shielding
-accepts conventional, RI-J and RI-JK SCF references. London EPR g tensors
-require conventional SCF. Density fitting of the MP2 part is independent
+and [EPR g tensors](M3_EPR_RESPONSE.md#fitted-london-g) accept conventional,
+RI-J and RI-JK SCF references. Density fitting of the MP2 part is independent
 of that choice. Frozen **occupied** orbitals may be listed separately per spin.
 A frozen/active separation below $10^{-3}$ hartree is rejected before either
 Z-vector solve. This boundary differs from degeneracies within a single space,

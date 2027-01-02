@@ -14,7 +14,7 @@ from .mp2_rotation import MODELS, AXIS, SPIN, base
 ORIGIN = np.array([.9, -.2, -.48])
 
 
-def _mixed(m, aug, point, origin):
+def _mixed(m, aug, point, origin, magnetic=AXIS, moment=SPIN):
     """Integrate (B × (r-O))·(m × (r-P))/(2|r-P|^3) by parts."""
     with aug.with_rinv_origin(point):
         ip = aug.intor('int1e_iprinv', comp=3)
@@ -28,7 +28,7 @@ def _mixed(m, aug, point, origin):
         a, b, c = _polynomial(m, aug, np.broadcast_to(axis, xyz.shape))
         u = np.vstack((a, b*0, c*0)).real
         v = np.vstack(((xyz[centers, k]-origin[k])[:, None]*a, b, c*0)).real
-        field = (AXIS @ SPIN)*axis-SPIN[k]*AXIS
+        field = (magnetic @ moment)*axis-moment[k]*magnetic
         result += u.T @ np.einsum('x,xpq->pq', field, ip) @ v
     return .25*(result+result.T)
 

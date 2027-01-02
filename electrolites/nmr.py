@@ -13,6 +13,7 @@ from pyscf.data import nist
 from pyscf.data.gyro import get_nuc_g_factor
 
 from . import nuclear_isotopes as ni
+from ._hf1e import core_only, stationary_fock, zero_response
 from ._nuclear_response import _coupled
 from ._polar_response import _orbitals
 from ._population import host
@@ -131,7 +132,7 @@ def _prepare(mf, tol, max_cycle, *, london, fock=None, allow_df=False):
         if omega < 0:
             raise NotImplementedError('negative range separation')
     if fock is None:
-        fock = mf.get_fock()
+        fock = stationary_fock(mf, xp)
     grad = float(abs(xp.asarray(mf.get_grad(mf.mo_coeff, mf.mo_occ, fock))).max())
     if not grad < 1e-4:
         raise ValueError(f'the SCF orbital gradient {grad:.1e} is too large for response')
@@ -149,8 +150,11 @@ def _magnetic_reference(mf, tol, max_cycle, *, london):
         f1, _ = _magnetic_pcm.response(mf, state, order=int(london))
         # Re-evaluating the original get_fock can replace the stored
         # solvent charges. The stationary potential is already available.
-        fock = bare.get_fock()+pcm.v
+        fock = stationary_fock(bare)+pcm.v
         mf = bare
+    elif core_only(mf):
+        # NCS must also use the core Fock for its natural orbitals.
+        fock = stationary_fock(mf)
     xp, kind, rsh, grad = _prepare(mf, tol, max_cycle, london=london, fock=fock, allow_df=True)
     return SimpleNamespace(mf=mf, xp=xp, kind=kind, rsh=rsh, grad=grad, f1=f1,
                            fock=fock, pcm=pcm)
@@ -162,6 +166,8 @@ def magnetic_kernel(mf, tau=None):
     Built from get_k, because GPU4PySCF 1.8.1 omits the long-range exchange in
     the restricted gen_response(hermi=2).
     """
+    if core_only(mf):
+        return zero_response
     omega, alpha, hyb = 0., 1., 1.
     if hasattr(mf, 'xc'):
         omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
@@ -242,24 +248,23 @@ def shielding(mf, atoms=None, *, points=None, magnetization='point', tol=1e-10,
                 orbital_gradient=ref.grad, backend='cpu' if ref.xp is np else 'gpu')
 
 
-def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
-    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
+def _london_source(mf, xp, kind, rsh, block_size, f1_pcm=None):
+    """Fixed-density London source for NMR and EPR, including all SCF fit terms."""
     from ._vcd import _fock
 
     mol = mf.mol
     omega, alpha, hyb = rsh
-    orbitals = _orbitals(mf, xp)
-    co, cv, _, restricted, fac = orbitals
-    occ, energy = host(mf.mo_occ), xp.asarray(mf.mo_energy)
-    if restricted:
-        occ, energy = occ[None], energy[None]
     slices = mol.aoslice_by_atom()[:, 2:]
     centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
     dm = xp.asarray(mf.make_rdm1())
+    restricted = dm.ndim == 2
     if restricted:
         dm = dm[None]
     jk = None
-    if getattr(mf, 'with_df', None) is not None:
+    if core_only(mf):
+        # The two-electron part is absent for both spin blocks.
+        jk = xp.zeros((len(dm), 1, 1, 1))
+    elif getattr(mf, 'with_df', None) is not None:
         from ._london_df import potential
         jk = potential(mf, dm, rsh, xp)
     f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA', potential=jk)
@@ -273,6 +278,17 @@ def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None)
         tau = LondonTau(mf, xp, block_size)
         f1 = f1+tau.fock()
     s1 = -xp.asarray(mol.intor_asymmetric('int1e_igovlp', 3))
+    return f1, s1, tau
+
+
+def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size, f1_pcm=None):
+    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
+    orbitals = _orbitals(mf, xp)
+    co, cv, _, restricted, fac = orbitals
+    occ, energy = host(mf.mo_occ), xp.asarray(mf.mo_energy)
+    if restricted:
+        occ, energy = occ[None], energy[None]
+    f1, s1, tau = _london_source(mf, xp, kind, rsh, block_size, f1_pcm)
     oo = [-.5*(o.T @ s1 @ o) for o in co]
     rhs = [v.T @ (f @ o - (s1 @ o)*e[w > 0])
            for o, v, f, e, w in zip(co, cv, f1, energy, occ)]
@@ -530,8 +546,8 @@ def _spin_kernel(mf, restricted, pcm):
     if restricted:
         return mf.gen_response(singlet=False, hermi=1)
     if pcm is None:
-        return None
-    vacuum = mf.gen_response(hermi=1)
+        return zero_response if core_only(mf) else None
+    vacuum = zero_response if core_only(mf) else mf.gen_response(hermi=1)
 
     def apply(dm):
         # The electrostatic operator acts with the same sign on both spins.
