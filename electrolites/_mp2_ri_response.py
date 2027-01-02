@@ -1,0 +1,120 @@
+"""In-core moving two-electron integrals for RI-MP2 density response.
+
+An unfitted reference uses the same exact ERIs for J and K. RI-JK references
+use a common fit. RI-J references use a fitted J and exact K. In all three
+cases the MP2 fit is independent of the SCF. Keep all channels on the same
+device, in the same orbital frame, ordered (J=K, MP2) or (J, K, MP2).
+"""
+import numpy as np
+from pyscf import df
+
+from ._cisd_ri import _solve
+from ._mp2_vcd import _pair_sym, _transform
+from ._population import array_module
+
+
+def _atoms(mol):
+    start, end = mol.aoslice_by_atom()[:, 2:].T
+    return np.repeat(np.arange(mol.natm), end-start)
+
+
+def _mo(raw, c):
+    """Three-center (mu nu | P) to (P | pq), with both orbital indices."""
+    return c.T @ raw.transpose(2, 0, 1) @ c
+
+
+class _Fit:
+    """Symmetric Coulomb product and its derivative at fixed MO coefficients."""
+
+    def __init__(self, mol, aux, c, moving, out):
+        self.xp = xp = array_module(c)
+        self.c = c
+        m = xp.asarray(aux.intor('int2c2e', hermi=1))
+        values = xp.linalg.eigvalsh(m)
+        if not len(values) or not float(values[0]) > max(1.e-10, 1.e-12*float(values[-1])):
+            raise ValueError('RI-MP2 response requires a full-rank Coulomb metric')
+        lower = xp.linalg.cholesky(m)
+        b = _mo(xp.asarray(df.incore.aux_e2(mol, aux, aosym='s1')), c)
+        y = _solve(lower, b.reshape(len(m), -1), xp)
+        self.shape = out.shape
+        out[:] = (y.T @ y).reshape(self.shape)
+        if moving:
+            self.x = _solve(lower, y, xp, trans=True)
+            self.ao = xp.asarray(_atoms(mol))
+            self.aux = xp.asarray(_atoms(aux))
+            self.db = -xp.asarray(df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3))
+            self.dm = -xp.asarray(aux.intor('int2c2e_ip1', comp=3))
+
+    def derivative(self, v):
+        """Differentiate B^T M^-1 B using half the metric derivative on each side."""
+        xp = self.xp
+        a, u = v[self.ao], v[self.aux]
+        # Translation of all three centers cancels. The contribution of the
+        # auxiliary center is the negative sum of the two orbital derivatives.
+        left = xp.einsum('xijP,iPx->ijP', self.db, a[:, None]-u)
+        db = _mo(left+left.swapaxes(0, 1), self.c).reshape(self.x.shape)
+        dm = xp.einsum('xPQ,Px->PQ', self.dm, u)
+        # dm differentiates the first metric index. Transposition supplies
+        # the derivative of the second index.
+        half = self.x.T @ (db-dm @ self.x)
+        return (half+half.T).reshape(self.shape)
+
+
+class Interactions:
+    """Build the channels and estimate dense memory before evaluating integrals."""
+
+    def __init__(self, mf, auxbasis, moving):
+        if not isinstance(auxbasis, (str, dict, list, tuple)) or not auxbasis:
+            raise ValueError('use a nonempty MP2 auxiliary basis or "auto"')
+        self.mol = mol = mf.mol
+        if mol.omega:
+            raise NotImplementedError('requires the full Coulomb operator')
+        if isinstance(auxbasis, str) and auxbasis.lower() == 'auto':
+            auxbasis = df.addons.make_auxbasis(mol, mp2fit=True)
+        self.mp2 = df.addons.make_auxmol(mol, auxbasis)
+        scf_fit = getattr(mf, 'with_df', None)
+        self.jk = None
+        if scf_fit is not None:
+            if not hasattr(scf_fit, 'auxbasis'):
+                raise NotImplementedError('requires ordinary Coulomb density fitting')
+            self.jk = df.addons.make_auxmol(mol, scf_fit.auxbasis)
+        self.exact = self.jk is None or getattr(mf, 'only_dfj', False)
+        self.moving = moving
+        self.channels = 2+int(self.jk is not None and self.exact)
+
+    def words(self, work_arrays):
+        n = self.mol.nao
+        total = work_arrays*self.channels*n**4
+        for aux in (self.mp2, self.jk):
+            if aux is not None:
+                total += 6*(aux.nao**2+aux.nao*n**2)
+        return total
+
+    def build(self, c):
+        self.c = c
+        self.xp = xp = array_module(c)
+        self.fits = {}
+        g = xp.empty((self.channels,)+(self.mol.nao,)*4)
+        if self.exact:
+            g[-2] = _transform(xp.asarray(self.mol.intor('int2e', aosym='s1')), [c]*4)
+            if self.moving:
+                self.ao = xp.asarray(_atoms(self.mol))
+                self.ip = -xp.asarray(self.mol.intor('int2e_ip1', comp=3, aosym='s1'))
+        for index, aux in ((0, self.jk), (-1, self.mp2)):
+            if aux is not None:
+                fit = _Fit(self.mol, aux, c, self.moving, g[index])
+                if self.moving:
+                    self.fits[index] = fit
+        return g
+
+    def derivative(self, direction):
+        """One directional derivative of the bare ERIs, before orbital response."""
+        xp, c = self.xp, self.c
+        v = xp.asarray(direction)
+        dg = xp.empty((self.channels,)+(self.mol.nao,)*4)
+        if self.exact:
+            left = xp.einsum('ix,xijkl->ijkl', v[self.ao], self.ip)
+            dg[-2] = _pair_sym(_transform(left, [c]*4))
+        for index, fit in self.fits.items():
+            dg[index] = fit.derivative(v)
+        return dg

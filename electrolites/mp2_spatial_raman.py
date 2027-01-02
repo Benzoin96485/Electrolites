@@ -1,4 +1,4 @@
-"""Spatial resolution of conventional MP2 static Raman and hyper-Raman responses."""
+"""Spatial resolution of conventional and RI-MP2 static Raman and hyper-Raman responses."""
 from dataclasses import dataclass, replace
 from numbers import Integral
 
@@ -9,7 +9,6 @@ from . import eda_displacement as cd
 from . import mp2_density_motion as md
 from ._efg_hfc_grad import _directions as _span
 from ._mp2_cubic import Cubic, _directions, _expand
-from ._mp2_vcd import _pair_sym, _rotate, _transform
 from ._nuclear_response import _origin
 
 __all__ = ['kernel', 'Result']
@@ -39,19 +38,6 @@ class Result:
         return None if self.second is None else self.second.dipole
 
 
-def _operators(ref, direction):
-    """Linear nuclear perturbation in a parallel transported AO frame."""
-    xp, c = ref.xp, ref.c
-    u = xp.asarray(direction.ravel())
-    b = xp.tensordot(u, ref.b, axes=1)
-    h = xp.tensordot(u, ref.dh, axes=1)
-    r = xp.tensordot(u, ref.dv, axes=1)
-    velocities = xp.asarray(np.repeat(direction, ref.slices[:, 1]-ref.slices[:, 0], axis=0))
-    left = xp.einsum('ix,xijkl->ijkl', velocities, ref.ip)
-    g = _pair_sym(_transform(left, [c]*4))-_rotate(ref.g, b)
-    return b, h, r, g
-
-
 def _chain(ref, h, g, mixed, order, corr):
     """Density derivatives of H+t h+t² mixed/2 and G+t g."""
     x = ref.first(h, pair=False, eri=g)
@@ -67,7 +53,7 @@ def _mixed(ref, axes, fields, base, order, corr):
     xp = ref.xp
     result = xp.empty((len(axes), *base.shape))
     for i, direction in enumerate(axes):
-        b, h, r, g = _operators(ref, direction)
+        b, h, r, g = ref.operators(direction)
         if order == 2:
             pure = _chain(ref, h, g, None, order, corr)[1]
         for j, field in enumerate(fields):
@@ -106,7 +92,7 @@ def _assemble(lines, vectors, k):
 
 
 def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen=0,
-           correlation_only=False, bond=None, fractional=False, axis=None, origin=None,
+           correlation_only=False, auxbasis=None, bond=None, fractional=False, axis=None, origin=None,
            axis_derivative=None, origin_derivative=None, block_size=1024):
     """Differentiate static MP2 electric density responses along nuclear displacements.
 
@@ -115,6 +101,7 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
     laboratory polarization selects one directional contraction, retaining
     its magnitude. Specify the observing frame as in displacement_motion.
     The detector can move independently of the incident polarization.
+    Pass an explicit auxbasis or 'auto' to select the independent MP2 fit.
     """
     if isinstance(order, bool) or not isinstance(order, Integral) or order not in (1, 2):
         raise ValueError('order must be 1 or 2')
@@ -133,7 +120,8 @@ def kernel(mf, distances, directions=None, *, order=1, polarization=None, frozen
             raise ValueError('polarization must have finite nonzero length')
         vectors = polarization[None]/amplitude
     with _origin(mol):
-        ref = Cubic(mf, frozen, False, False, work_arrays=32)
+        ref = Cubic(mf, frozen, False, False, work_arrays=32,
+                    interactions=md._fit(mf, auxbasis, bool(len(axes))))
         xp = ref.xp
         field = xp.asarray(vectors)
         base = xp.stack([md._field(ref, u, order, correlation_only) for u in field])
