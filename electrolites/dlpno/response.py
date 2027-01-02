@@ -12,7 +12,7 @@ from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import setup as su
 from .dual import Dual, Numpy, primal, tangent, einsum, eigh, sym_power, scipy_linalg, array_module
-from .ref_rhf import RefDLPNO, _permute
+from .ref_rhf import RefDLPNO
 from .reference_cpu import rebind
 
 
@@ -54,6 +54,11 @@ def canonicalize(x, f):
 def _inverse_sqrt_solver(a):
     inverse = sym_power(a, -.5)
     return lambda x: (inverse @ x.reshape(len(a), -1)).reshape(x.shape)
+
+
+def _dipole_contraction(dip, ei, ej, shift):
+    den = ei[:, None] + ej[None, :] - shift
+    return np.sum(dip**2 / den)
 
 
 class PairVariables:
@@ -210,8 +215,8 @@ class ResponseDLPNO(RefDLPNO):
                 distance = np.sqrt(np.sum(rij * rij))
                 direction = rij / distance
                 dip = ds[i].T @ ds[j] - 3 * np.outer(direction @ ds[i], direction @ ds[j])
-                den = es[i][:, None] + es[j][None, :] - orb.F_lmo[i, i] - orb.F_lmo[j, j]
-                energy[i, j] = -4 / distance**6 * np.sum(dip**2 / den)
+                shift = orb.F_lmo[i, i] + orb.F_lmo[j, j]
+                energy[i, j] = -4 / distance**6 * _dipole_contraction(dip, es[i], es[j], shift)
                 energy[j, i] = energy[i, j]
         return energy
 

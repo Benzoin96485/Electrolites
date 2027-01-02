@@ -15,7 +15,7 @@ from .dlpno.fragment_response import FragmentObjective, check_terms
 from .dlpno.orbital_adjoint import orbital_densities
 from .dlpno.orbital_response import validate_reference
 
-__all__ = ['FieldResponse', 'kernel']
+__all__ = ['FieldResponse', 'kernel', 'FieldHessian', 'hessian']
 
 
 def _real(value, name):
@@ -252,3 +252,54 @@ def kernel(parent, *, pair=None, triple=None, term=None, backend='numpy', integr
     target = diagnostics['fragments'].get('target', {})
     return FieldResponse(value, dm, spin_dm, target.get('pair'), term, diagnostics,
                          mol.copy(), target.get('triple'))
+
+
+@dataclass
+class FieldHessian:
+    """Static energy derivatives with respect to real one-electron potentials.
+
+    Components have the same meaning as in standalone MP2, with 'reference'
+    denoting the electronic RHF contribution. No explicit nuclear coupling.
+    """
+    gradients: dict
+    components: dict
+    diagnostics: list
+
+    @property
+    def total(self):
+        return sum(self.components.values())
+
+    @property
+    def gradient(self):
+        return sum(self.gradients.values())
+
+
+def hessian(parent, operators=None, *, backend='numpy', energy_tolerance=2.e-8):
+    """Analytic d²E/dt_i dt_j for h + sum_i t_i V_i, standalone closed-shell MP2.
+
+    Supply real symmetric matrices with shape (n, nao, nao), or one (nao, nao)
+    matrix. The default uses x,y,z in bohr. The negative total Hessian then
+    gives the static electric dipole polarizability in atomic units.
+    Discrete selections are fixed. Each mixed entry uses a response along a
+    sum of two operators, with no numerical field step.
+    """
+    from .dlpno._second_driver import prepare, curvature, from_directions
+
+    base, orbitals = prepare(parent, backend, energy_tolerance)
+    ops = orbitals.r if operators is None else _real(operators, 'AO potentials')
+    if ops.ndim == 2:
+        ops = ops[None]
+    if (ops.ndim != 3 or not len(ops) or ops.shape[1:] != orbitals.s.shape
+            or not np.allclose(ops, ops.swapaxes(-1, -2), atol=1.e-12, rtol=1.e-12)):
+        raise ValueError('expected nonempty real symmetric AO potentials')
+
+    def evaluate(i, j, info):
+        v = ops[i] if i == j else ops[i] + ops[j]
+        direction, hf, details = orbitals.field(v)
+        info.update(details)
+        d, h = curvature(base, orbitals, direction, backend, energy_tolerance, info)
+        d['reference'] = 2*float(np.trace(orbitals.co.T @ v @ orbitals.co))
+        h['reference'] = hf
+        return d, h
+
+    return FieldHessian(*from_directions(len(ops), evaluate))

@@ -125,6 +125,11 @@ def boys_response(mol, c_lmo, dc_transport, r, dr, tol=1e-9):
             + np.einsum('mi,xmn,nj->xij', c_lmo, r, dc_transport))
     dg0 = (np.einsum('xii,xip->pi', ddip, dip)
            + np.einsum('xii,xip->pi', dip, ddip))
+    return _boys_solve(loc, g, hop, c_lmo, dc_transport, dg0, tol)
+
+
+def _boys_solve(loc, g, hop, c_lmo, dc_transport, dg0, tol):
+    """Solve in the stationary tangent space for a given gradient source."""
     rhs = -2 * loc.pack_uniq_var(dg0 - dg0.T)
     eye = np.eye(len(g))
     h = np.column_stack([hop(v) for v in eye])
