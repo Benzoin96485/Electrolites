@@ -66,6 +66,36 @@ Treat basis completeness, nonlocal response terms and choice of
 functional as separate issues from solver residuals. These are canonical
 momentum operators. No current-density extension of meta-GGA is implied.
 
+## Fitted response
+
+With RI-J or RI-JK the reference interaction also enters the response.
+For a real antisymmetric first-order density the direct Coulomb term
+vanishes. The static odd solve and the mixed even/odd frequency solve
+both use the general density contraction (`hermi=0`). This keeps the
+two triangles of the input density distinct. It also avoids the
+[spurious fitted Coulomb term](M3_EPR_RESPONSE.md#fitted-exchange-for-antisymmetric-densities)
+observed on a different GPU response path with `hermi=2`.
+
+The [fitted Casida check](../benchmarks/polar_ri_odd.py) starts with
+conventional A and B at the fitted orbitals and orbital energies.
+It forms the four-index difference between the fitted and direct
+interactions from the three-centre integrals and the Coulomb metric.
+Every fit replaces the direct term in A+B. RI-JK additionally replaces
+the exchange terms in both A+B and A−B, using the range-dependent
+metric for long-range exchange. The final tensors use a dense mode sum.
+The CPU comparison covers RHF, UHF, PBE, PBE0, CAM-B3LYP, TPSS and TPSSh
+for H₂O and NH₂ in STO-3G with `weigend`, 18 fitted references in all.
+Maxima over frequencies 0, 10⁻¹⁰, 0.04 and 0.14i in atomic units are
+
+| Static momentum | Momentum | Modified velocity | Mixed | Length |
+|---:|---:|---:|---:|---:|
+| 1.39e-11 | 1.26e-9 | 1.65e-9 | 2.62e-10 | 4.56e-11 |
+
+```sh
+python -m benchmarks.polar_ri_odd --xc camb3lyp --spin 1
+python -m pytest -q tests/test_polar_ri_odd.py tests/test_polar_ri_odd_gpu.py
+```
+
 ## Independent checks
 
 * [Explicit Casida tests](../tests/test_multipole.py) form A and B
