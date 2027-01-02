@@ -159,7 +159,7 @@ def _pair(dims, xp, bra, ket, order):
     return (ov+gram)/scale, g/scale
 
 
-def _check(pts, order, kind, max_memory, *, interaction=False):
+def _check(pts, order, kind, max_memory, *, interaction=False, ensemble_fock=False):
     sc = _strong(kind)
     if order not in ('reference', 'first', 'expanded', 'full'):
         raise ValueError('invalid transition order')
@@ -177,7 +177,7 @@ def _check(pts, order, kind, max_memory, *, interaction=False):
                 raise ValueError("kind='sc' requires FICNEVPT2 results")
             _validate_k(p, first if interaction else None, False)
         else:
-            _validate(p, first if interaction else None, sc)
+            _validate(p, first if interaction else None, sc, ensemble_fock=ensemble_fock)
         if first.xp is not p.xp:
             raise ValueError('a common PT2 method and backend are required')
         if interaction:

@@ -73,6 +73,10 @@ active strings generated on the host. For the joint XMS contraction
 see [MS-MR transitions](M5_MSMR_CASPT2_TRANSITIONS.md), which have
 different storage and accuracy requirements.
 
+See [spin-resolved transitions](M5_MULTISTATE_PT2_SPIN.md) for
+highest-weight roots and the active Fock axis check at the metric
+cutoff.
+
 ## Validation
 
 The [independent computation](../benchmarks/ms_caspt2_transitions.py)
@@ -107,7 +111,7 @@ and excludes IPEA.
 | Maximum absolute error across 98 CPU cases | Bound |
 | --- | ---: |
 | Effective matrix before symmetrization | 2.12e−13 Eh |
-| Final energies | 1.98e−13 Eh |
+| Final energies | 2.00e−13 Eh |
 | First-order Gram matrix | 4.20e−12 |
 | AO state and transition densities | 3.71e−12 |
 | Dipole components | 9.18e−12 e bohr |

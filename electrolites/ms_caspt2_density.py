@@ -42,7 +42,13 @@ def state_densities(ms, order='reference', *, max_memory=2000.):
     if ms.msmr:
         from electrolites._msmr_density import state_densities as union
         return union(ms, order, max_memory)
-    if any(isinstance(p, _MSMR) for p in ms.pts):
+    roots, valid = _inputs(ms)
+    return assemble(ms, order, max_memory, roots, valid, _primal)
+
+
+def _inputs(ms):
+    """Validate the single-state contraction for any multistate density."""
+    if ms.msmr or any(isinstance(p, _MSMR) for p in ms.pts):
         raise ValueError('rerun MSCASPT2 with the current contraction')
     settings, roots, child_roots = ms._density_input
     if settings != (ms.h0, ms.xms, ms.zeta) or child_roots != tuple(p.root for p in ms.pts):
@@ -54,4 +60,4 @@ def state_densities(ms, order='reference', *, max_memory=2000.):
                     and not p.ipea and p.fock_dm_ao is None)
         return type(p) is CASPT2 and p._transition_settings() == p._transition_input
 
-    return assemble(ms, order, max_memory, roots, valid, _primal)
+    return roots, valid
