@@ -16,7 +16,7 @@ def gamma(t1, t2, l1, l2):
     return tuple(np.block([[oo, ov], [vo, vv]]) for oo, ov, vo, vv in zip(*blocks))
 
 
-def direct(nmo, nocc, t, lam, right, left):
+def direct(nmo, nocc, t, lam, right, left, pairs=None):
     """Evaluate both ordered matrix elements for arbitrary packed rows."""
     na, nb = nocc
     no = na + nb
@@ -45,13 +45,19 @@ def direct(nmo, nocc, t, lam, right, left):
     forward, reverse = [], []
     for s in (0, 1):
         idx = np.flatnonzero(spin == s)
-        shape = (len(right), len(idx), len(idx))
+        shape = (len(right) if pairs is None else len(pairs[0]), len(idx), len(idx))
         g, h = np.empty(shape), np.empty(shape)
         for i, p in enumerate(idx):
             for j, q in enumerate(idx):
                 op = ops[q].T @ ops[p]
-                g[:, i, j] = (op.T @ bra) @ ket_k
-                h[:, i, j] = bra_k.T @ (op @ ket)
+                if pairs is None:
+                    g[:, i, j] = (op.T @ bra) @ ket_k
+                    h[:, i, j] = bra_k.T @ (op @ ket)
+                else:
+                    u, v = pairs
+                    elements = bra_k.T @ (op @ ket_k)
+                    g[:, i, j] = elements[u, v]
+                    h[:, i, j] = elements[v, u]
         forward.append(g)
         reverse.append(h)
     return r0, forward, reverse
