@@ -19,13 +19,16 @@ pytest.importorskip('gpu4pyscf')
     ('complex', None, True), ('chain', None, False), ('radical', None, True),
     ('lih', None, False), ('complex', 'pbe', False), ('complex', 'pbe', True),
     ('radical', 'pbe', True),
+    ('nah', None, True), ('nah', 'pbe', True), ('na2', None, True),
+    ('au', None, False), ('au', None, True), ('ag', None, True),
 ])
 def test_device(label, xc, counterpoise):
     mol, frags, kw = case(label)
     v = np.random.default_rng(502).normal(size=(2, mol.natm, 3))
 
     def run(gpu):
-        mf, r = solve(mol, frags, counterpoise, kw, xc=xc, gpu=gpu)
+        aux = 'def2-universal-jkfit' if label in ('au', 'ag') else None
+        mf, r = solve(mol, frags, counterpoise, kw, xc=xc, gpu=gpu, auxbasis=aux)
         if gpu:
             assert isinstance(mf.mo_coeff, cp.ndarray)
         modes = cp.asarray(v) if gpu else v

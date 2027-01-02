@@ -99,8 +99,8 @@ within 3.43e-17. A separate analytic control uses exactly degenerate
 occupied overlap eigenvalues and a direct inverse Gram matrix at
 displaced geometries.
 
-The scope is real all-electron molecular HF/KS in vacuum, on a continuous
-SCF branch. Each fragment and the adduct must be converged. Response
+Use real molecular HF/KS in vacuum, with point nuclei or
+[scalar ECPs](M3_EDA_ECP_MOTION.md), on a continuous SCF branch. Each fragment and the adduct must be converged. Response
 matrices and the final projection are on the host. Device SCFs retain
 their orbital response backend. The [NOCV group response](M3_EDA_SUBSPACE_MOTION.md) is available with
 `max_groups=None` or a positive group limit. Energy derivatives and

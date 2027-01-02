@@ -14,6 +14,15 @@ from .spinor_raman import maximum
 
 
 def case(label):
+    if label in ('au', 'ag'):
+        from .eda_multifragment import molecule
+        return molecule(label), [[0], [1, 2]], {'charges': [1, 0]}
+    if label in ('nah', 'na2'):
+        other = 'H' if label == 'nah' else 'Na'
+        mol = gto.M(atom=f'Na 0 0 0; {other} .1 .2 4.55', unit='Bohr', verbose=0,
+                    basis={'Na': 'lanl2dz', 'default': '6-31g'},
+                    ecp={'Na': 'lanl2dz'}, parse_arg=False)
+        return mol, [[0], [1]], {'spins': [1, -1]}
     if label == 'lih':
         atom, spins = 'Li 0 0 0; H .7 -.2 3.0', [1, -1]
     elif label == 'radical':
@@ -27,11 +36,13 @@ def case(label):
     return mol, [[0], [1]], {'spins': spins}
 
 
-def solve(mol, fragments, cp, kw, xc=None, gpu=False):
+def solve(mol, fragments, cp, kw, xc=None, gpu=False, *, auxbasis=None):
     if xc:
         mf = (dft.UKS if mol.spin else dft.RKS)(mol, xc=xc)
     else:
         mf = (scf.UHF if mol.spin else scf.RHF)(mol)
+    if auxbasis is not None:
+        mf = mf.density_fit(auxbasis)
     if gpu:
         mf = mf.to_gpu()
     if xc:
