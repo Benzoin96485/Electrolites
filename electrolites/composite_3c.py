@@ -626,11 +626,16 @@ class _Composite:
         # self.Gradients, which would lead back here.
         driver = getattr(self.undo_3c(), name)()
         driver.base = self
-        # GPU4PySCF contracts its own ECP integrals directly on the device.
-        if (mixin is _CompositeGrad and len(self.mol._ecpbas)
-                and hasattr(driver, 'hcore_generator')):
-            from ._scalar_ecp import ScalarECPGrad
-            return lib.set_class(driver, (mixin, ScalarECPGrad, driver.__class__))
+        if len(self.mol._ecpbas):
+            from pyscf.hessian.rhf import HessianBase
+            from . import _scalar_ecp as ecp
+
+            if mixin is _CompositeGrad:
+                extra = (ecp.ScalarECPGrad if hasattr(driver, 'hcore_generator')
+                         else ecp.DeviceScalarECPGrad)
+            else:
+                extra = ecp.ScalarECPHess if isinstance(driver, HessianBase) else ecp.DeviceScalarECPHess
+            return lib.set_class(driver, (mixin, extra, driver.__class__))
         return lib.set_class(driver, (mixin, driver.__class__))
 
     def nuc_grad_method(self):

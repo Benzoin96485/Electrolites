@@ -50,7 +50,7 @@ def displaced():
                 yield key, f'z{atom}_{h:.3f}', inp
 
 
-def run(root, orca, jobs):
+def run(root, orca, jobs, *, tasks=None):
     def calc(task):
         key, tag, text = task
         folder = root/key/tag
@@ -63,7 +63,7 @@ def run(root, orca, jobs):
         return result.returncode
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        failed = sum(code != 0 for code in pool.map(calc, displaced()))
+        failed = sum(code != 0 for code in pool.map(calc, displaced() if tasks is None else tasks))
     if failed:
         raise RuntimeError(f'{failed} ORCA jobs failed')
 
