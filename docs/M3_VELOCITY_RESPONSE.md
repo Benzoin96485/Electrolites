@@ -63,9 +63,11 @@ real and imaginary frequencies down to 1e−10 and a single transition at
 1e−14. We retain the calculated K(0) even in a small basis. For example,
 water/STO-3G RHF has diagonal (0.09642, 2.45679, 1.46509) against N = 10.
 Treat basis completeness, nonlocal response terms and choice of
-functional as separate issues from solver residuals. These are canonical
-momentum operators. The default meta-GGA response uses canonical
-kinetic-energy density.
+functional as separate issues from solver residuals. Canonical momentum
+is the default. For [scalar molecular ECPs](M3_MULTIPOLE_ECP.md),
+`ecp_velocity='nonlocal'` includes the commutator in p and the
+double commutator in the reference sum. This choice is independent
+of the meta-GGA kinetic-energy density convention.
 
 ## Optional meta-GGA current
 

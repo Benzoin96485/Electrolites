@@ -29,8 +29,8 @@ def polarizability(mf, freq=0., tol=1e-9, max_cycle=50, *, tau='canonical'):
     from .multipole import _current, _reference
     if not np.isscalar(freq) or not np.isfinite(freq) or (np.real(freq) and np.imag(freq)):
         raise ValueError('expected a real or purely imaginary frequency')
-    if tau != 'canonical':
-        _reference(mf, tol, max_cycle)
+    if tau != 'canonical' or mf.mol.has_ecp():
+        _reference(mf, tol, max_cycle, allow_single=True, allow_ecp=True)
     alpha, _ = susceptibility(mf, _dipole_ints(mf.mol), cp, tol, max_cycle, freq,
                               current=_current(mf, cp, tau))
     return cp.asnumpy(alpha)
