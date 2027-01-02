@@ -113,14 +113,12 @@ def blocks(left, right, n):
     return overlap, g
 
 
-def soc_test(mf, singlet, triplet, states, z, shifts=None):
-    """SOC, dipole and Zeeman matrices in the explicit four-state basis."""
+def operators(mf, vectors, z):
+    """SOC, dipole and Zeeman in a possibly nonorthogonal determinant basis."""
     mol, c = mf.mol, mf.mo_coeff
     n = len(c)
-    t0 = _lower(triplet, n)
-    vectors = (singlet, triplet, t0, _lower(t0, n))
-    h = np.zeros((4, 4), dtype=complex)
-    mu = np.zeros((3, 4, 4))
+    h = np.zeros((len(vectors), len(vectors)), dtype=complex)
+    mu = np.zeros((3, len(vectors), len(vectors)))
     magnetic = np.zeros_like(mu, dtype=complex)
     pos = c.T @ mol.intor_symmetric('int1e_r', comp=3) @ c
     ang = -1j*(c.T @ mol.intor('int1e_cg_irxp', comp=3, hermi=2) @ c)
@@ -136,6 +134,14 @@ def soc_test(mf, singlet, triplet, states, z, shifts=None):
             mu[:, i, j] = ov*mol.atom_charges() @ mol.atom_coords()-np.sum(pos*d, axis=(1, 2))
             spin = np.array([np.trace(x) for x in (sx, sy, sz)])
             magnetic[:, i, j] = np.sum(ang*d, axis=(1, 2))+nist.G_ELECTRON*spin
+    return h, mu, magnetic
+
+
+def soc_test(mf, singlet, triplet, states, z, shifts=None):
+    """Check all four components of the explicit singlet-triplet model."""
+    t0 = _lower(triplet, len(mf.mo_coeff))
+    vectors = (singlet, triplet, t0, _lower(t0, len(mf.mo_coeff)))
+    h, mu, magnetic = operators(mf, vectors, z)
     so = state_interaction(states, z, shifts=shifts)
     v = so.vectors
     err_h = np.max(abs(h-so.soc))
