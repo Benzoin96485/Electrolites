@@ -8,7 +8,7 @@ from ._polar_response import static_response
 from ._population import array_module, host, real_array
 
 
-def reference(mf):
+def reference(mf, *, gaussian=False):
     """Isolate mutable SCF and PCM state at the fixed geometry."""
     if not mf.converged:
         raise ValueError('converge the reference before computing Raman activities')
@@ -37,17 +37,29 @@ def reference(mf):
         else:
             from gpu4pyscf.solvent.pcm import PCM
         frozen_dm = getattr(pcm, 'frozen_dm0_for_finite_difference_without_response', None)
-        if (not isinstance(pcm, PCM) or pcm.method.upper() not in ('C-PCM', 'CPCM')
-                or pcm.frozen or frozen_dm is not None):
-            raise NotImplementedError('Raman supports unfrozen equilibrium C-PCM only')
+        if gaussian and type(pcm) is PCM and pcm.method.upper() not in ('C-PCM', 'CPCM'):
+            # Only opt in for the ground-state Raman entry points.
+            # Recheck the stationary charges, energy and AO potential.
+            from ._magnetic_pcm import prepare, response
+            _, state = prepare(mf)
+            response(mf, state, order=0)
+            if np.any(mol.atom_charges() == 0):
+                raise NotImplementedError('Gaussian PCM derivatives require real atoms')
+            if getattr(obj, 'with_df', None) is not None:
+                from ._rij_hessian import copy_fit
+                copy_fit(obj, xp)
+        elif (not isinstance(pcm, PCM) or pcm.method.upper() not in ('C-PCM', 'CPCM')
+              or pcm.frozen or frozen_dm is not None):
+            raise NotImplementedError('requires unfrozen equilibrium C-PCM')
         obj.with_solvent = copy(pcm)
+        obj.with_solvent.surface = copy(pcm.surface)
         obj.with_solvent._intermediates = copy(pcm._intermediates)
         obj.with_solvent.equilibrium_solvation = True
     return obj
 
 
 def _fixed_cavity(pcm, xp):
-    """Reuse C-PCM integrals and factorization on the private driver at fixed R."""
+    """Reuse Gaussian PCM integrals and factorization on a private fixed cavity."""
     from scipy.linalg import lu_factor, lu_solve
 
     if not pcm._intermediates:
@@ -73,28 +85,34 @@ def _fixed_cavity(pcm, xp):
         pcm._get_vmat = lambda q: -(q @ surface).reshape(-1, nao, nao)
     if xp is not np:
         return
-    # K = S is symmetric and R = -f I for C-PCM, so the forward and
-    # adjoint charges are identical. GPU4PySCF already caches its LU.
+    # GPU4PySCF already caches its LU. For IEF-PCM and SS(V)PE the
+    # forward charge and the variational charge are different.
     lu = lu_factor(cache['K'])
-    factor = -cache['f_epsilon']
+    conductor = pcm.method.upper() in ('C-PCM', 'CPCM', 'COSMO')
     # Keep the closures independent of the object they are attached to so
     # the surface integrals and LU can be released after the last field.
     ops = copy(pcm)
 
     def charges(potential):
-        return factor*lu_solve(lu, potential.T).T
+        if conductor:
+            q = -cache['f_epsilon']*lu_solve(lu, potential.T).T
+            return q, q
+        r = cache['R']
+        q = lu_solve(lu, r @ potential.T)
+        adjoint = r.T @ lu_solve(lu, potential.T, trans=1)
+        return q.T, .5*(q+adjoint).T
 
     def potential(dm):
         if dm.ndim == 3:
             dm = dm.sum(axis=0)
         v = ops.v_grids_n - ops._get_v(dm[None])[0]
-        q = charges(v)
-        cache.update(dm=dm[None], q=q, q_sym=q, v_grids=v)
-        return .5*(q @ v), ops._get_vmat(q)[0]
+        q, variational = charges(v)
+        cache.update(dm=dm[None], q=q, q_sym=variational, v_grids=v)
+        return .5*(variational @ v), ops._get_vmat(variational)[0]
 
     def response(dms):
         v = -ops._get_v(dms.reshape(-1, nao, nao))
-        return ops._get_vmat(charges(v)).reshape(dms.shape)
+        return ops._get_vmat(charges(v)[1]).reshape(dms.shape)
 
     pcm._get_vind = potential
     pcm._B_dot_x = response
@@ -164,7 +182,14 @@ def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
         if not mf.converged:
             raise RuntimeError(f'unconverged Raman field SCF at {field}')
         residuals.append(_polish(mf, xp, h, s, 2e-11))
-        grad = mf.Gradients()
+        if (xp is not np and getattr(mf, 'only_dfj', False)
+                and getattr(mf, 'with_solvent', None) is not None
+                and mf.with_solvent.method.upper() not in ('C-PCM', 'CPCM')):
+            # The native GPU DF gradient otherwise fits K even for RI-J.
+            from ._moist_ri import gpu_gradient
+            grad = gpu_gradient(mf)
+        else:
+            grad = mf.Gradients()
         if getattr(mf, 'with_solvent', None) is not None and not hasattr(grad, 'de_solvent'):
             raise NotImplementedError('attached gradient driver does not include the solvent')
         if hasattr(grad, 'grid_response'):
