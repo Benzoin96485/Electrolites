@@ -533,7 +533,8 @@ register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
 register('caspt2k', 'caspt2k',
          doc='[H04] Koopmans FIC-CASPT2 energies on CPU and GPU, with '
-             'regularization, per-class denominators and convergence checks.')
+             'regularization, per-class denominators, convergence checks and '
+             'fixed-reference one-body properties.')
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
              'CPU and GPU (caspt2_gpu.CASPT2), ORCA-validated')
