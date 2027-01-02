@@ -267,7 +267,10 @@ python -m benchmarks.caspt2k_reference --extract "$work"
   three times as long as in CASPT2.
 - Not compared with ORCA: the RI variant and the benchmark numbers of the article
   (organic excitation energies, Cr2).
-- No density, gradient or IPEA shift.
+- [One-electron densities and dipoles](M5_CASPT2K_RESPONSE.md) are
+  available at fixed reference. The regularized energy derivative can
+  differ in trace from the normalized expectation. No nuclear gradient
+  or IPEA shift.
 
 ## Sources
 

@@ -47,6 +47,13 @@ def _system(dm1, ee, sign):
     return .5 * (x + x.T)
 
 
+def _inverse(w, treg):
+    """Regularized inverse on the packed spectrum, also used in response."""
+    if treg:
+        return w / (w * w + treg * treg)
+    return np.divide(1., w, out=np.zeros_like(w), where=abs(w) > 1e-10)
+
+
 def koopmans_fock(kplus, kminus, dm1, ee, treg=1e-2):
     """(F+, F-, smallest |x|): the solutions of the article's Eq. 19.
 
@@ -69,11 +76,7 @@ def koopmans_fock(kplus, kminus, dm1, ee, treg=1e-2):
     out, smallest = [], np.inf
     for k, sign in ((kplus, 1.), (kminus, -1.)):
         w, c = np.linalg.eigh(_system(dm1, ee, sign))
-        if treg:
-            inv = w / (w * w + treg * treg)
-        else:
-            keep = abs(w) > 1e-10
-            inv = np.where(keep, 1. / np.where(keep, w, 1.), 0.)
+        inv = _inverse(w, treg)
         y = c @ (inv * (c.T @ (.5 * (k + k.T))[t, u])) * (1 + (t == u))
         f = np.zeros((n, n))
         f[t, u] = f[u, t] = y
@@ -164,6 +167,20 @@ class CASPT2K(C.CASPT2):
         data = C._model_data(cls, self.mc.ncas, st, f_act=f, xp=self.xp)
         return C._model_blocks(cls, data, C._fock_terms, float(st['F',]))
 
+    def _response_settings(self):
+        return (self.nfrozen, self.root, self.backend, self.coupled, self.shift,
+                self.imag_shift, self.treg, self.active_basis, self.canonical_active,
+                self._lindep(), self.pcg_tol())
+
+    def fixed_reference_properties(self, *, fixed_space=False):
+        """Analytic one-electron response at fixed input orbitals and CAS vector.
+        fixed_space=True also freezes the retained contracted span under
+        canonicalization. Also provides the normalized expectation
+        in the reference plus first-order state. See M5_CASPT2K_RESPONSE.md.
+        """
+        from electrolites.caspt2k_response import FixedReferenceProperties
+        return FixedReferenceProperties(self, fixed_space=fixed_space)
+
     def kernel(self, mo_coeff=None, ci=None):
         """The correlation energy; also sets e_corr, e_tot and e_class."""
         self.converged = False
@@ -195,4 +212,5 @@ class CASPT2K(C.CASPT2):
             cls = min(gaps, key=gaps.get)
             C.logger.warn(self, 'CASPT2-K: denominator %.3f Eh in class %s, possible intruder '
                           'state', gaps[cls], cls)
+        self._solved_settings = self._response_settings()
         return self.e_corr
