@@ -217,6 +217,28 @@ use independent complex SCF densities and canonical RI-MP2 energy
 differences. Both projected SOC hyperfine contributions agree within
 $10^{-5}$ MHz absolute and $10^{-6}$ relative tolerance.
 
+### Fitted exchange for antisymmetric densities
+
+An odd response has $D_{pq}=-D_{qp}$ after removing the imaginary
+unit. Its Coulomb contraction is zero by pair symmetry. In GPU4PySCF
+1.8.1, the RI-JK path through `gen_response(hermi=2)` can double
+one triangle of this density and return a spurious Coulomb potential.
+For the [antisymmetric-density check](../benchmarks/epr_ri_odd.py)
+on NH₂/STO-3G with `weigend`, the CPU maximum response is 0.79311917.
+The maximum discrepancy from that response on the A100 was 2.58766103.
+In London g, even after correcting the explicit derivative, the
+largest absolute CPU/GPU differences in the two-electron gauge
+contribution were 51.05, 56.50 and 65.42 ppm for UHF, B2PLYP orbitals
+and CAM-B3LYP, respectively.
+
+EPR now applies the exchange-only magnetic response of the fitted
+reference, including the long-range term. The same issue can affect
+SOC hyperfine and other odd responses without any London basis motion.
+The [GPU tests](../tests/test_epr_ri_gpu.py) compare individual g
+contributions and the SOC hyperfine tensor with CPU results. To inspect
+the installed backend directly, run `python -m benchmarks.epr_ri_odd`.
+The native backend residual can change between releases.
+
 ```sh
 python -m benchmarks.epr_ri --basis 6-31g --fit weigend
 python -m benchmarks.epr_ri --basis 6-31g --fit weigend --only
