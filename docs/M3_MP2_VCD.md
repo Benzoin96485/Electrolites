@@ -1,5 +1,8 @@
 # Analytic MP2 infrared and vibrational circular dichroism spectra
 
+See [MP2 infrared spectra](M3_MP2_IR.md) for RI-MP2, spin scaling,
+isotope substitution and signed atomic contributions.
+
 `electrolites.mp2_vcd` differentiates a conventional closed-shell MP2
 calculation with a common gauge origin or [London orbitals](M3_MP2_VCD_LONDON.md).
 It returns analytic nuclear gradients,

@@ -1,5 +1,8 @@
 # Analytic MP2 and RI-MP2 gradients and force constants
 
+See [MP2 infrared spectra](M3_MP2_IR.md) for RI-MP2, spin scaling,
+isotope substitution and signed atomic contributions.
+
 `mp2_hessian.kernel` returns the gradient and Cartesian Hessian of the
 total closed-shell MP2 energy, including nuclear repulsion. Use
 `mp2_hessian.gradient` when only first derivatives are needed. The

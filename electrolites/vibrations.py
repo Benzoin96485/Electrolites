@@ -85,6 +85,10 @@ def vcd_tensors(mf, *, tol=1e-10, max_cycle=80, tau='dobson', grid_response=Fals
     return _vcd.response(mf, False, tol, max_cycle, tau, grid_response)[0]
 
 
+# Convert a squared mode dipole derivative in atomic units per amu to km/mol.
+_IR_INTENSITY_FACTOR = np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU)
+
+
 def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
     """Project dipole derivatives (atom, displacement, field) in atomic units.
 
@@ -105,7 +109,7 @@ def ir_modes(mol, hessian, apt, *, mass=None, cutoff=0.):
     polar = np.einsum('max,axy->my', modes, apt)
     norm2 = np.einsum('mi,mi->m', polar, polar)
     dipole = norm2 * (1e4*nist.AU2DEBYE**2*nist.HARTREE2WAVENUMBER/(2*nist.AMU2AU))/freq
-    ir = norm2 * (np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU))
+    ir = norm2 * _IR_INTENSITY_FACTOR
     return dict(frequency=freq, modes=modes, mode_index=idx, all_frequencies=all_freq,
                 polar=polar, dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
 
