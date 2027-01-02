@@ -6,7 +6,9 @@ of moment A, then component of moment B. `J` is in Hz and `K` in 10¹⁹ T²/J.
 The isotropic keys give one third of the trace. Select contributions with
 `terms` and use `total` for their sum. The `scf` and `corr` entries separate
 the reference from the MP2 correction. Changing the nuclear g factors
-rescales J and leaves K unchanged.
+rescales J and leaves K unchanged. The default uses point moments.
+The `magnetization` option selects
+[finite Gaussian moments](M3_MP2_GAUSSIAN_MOMENTS.md) at some or all sites.
 
 ```python
 from pyscf import gto, scf

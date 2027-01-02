@@ -28,7 +28,6 @@ def _integrals(mf, auxbasis):
 
 def orbital(mf, integrals, frozen, step):
     m = mf.mol
-    h, *rest = integrals
     a, b = m.atom_coords()[:2]
 
     def perturb(coord, axis):
@@ -41,6 +40,13 @@ def orbital(mf, integrals, frozen, step):
     ua = np.cross(SPIN, np.eye(3))
     ub = np.cross(AXIS, np.eye(3))
     mixed = np.einsum('xi,yi,xyab->ab', ua, ub, nmr.dso_integral(m, a, b, 110))
+
+    return orbital_slopes(mf, integrals, frozen, step, ha, hb, mixed)
+
+
+def orbital_slopes(mf, integrals, frozen, step, ha, hb, mixed):
+    """Reoptimize complex orbitals in the two vector potentials."""
+    h, *rest = integrals
 
     def slope(op, ds):
         return (energy(mf, h+op, *rest, frozen)-energy(mf, h-op, *rest, frozen))/(2*ds)

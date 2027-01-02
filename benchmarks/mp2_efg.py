@@ -20,29 +20,36 @@ def operators(m, atom):
         raw = m.intor('int1e_sa01sp', 12).reshape(3, 4, m.nao, m.nao)[:, :3]
     part = np.einsum('i,j,ijpq->pq', AXIS, SPIN, raw)
     electronic = part+part.T+(8*np.pi/3)*(AXIS @ SPIN)*rho
+    return electronic, rho, point_nuclei(m, atom)
+
+
+def point_nuclei(m, atom):
+    pos = m.atom_coord(atom)
     nuclear = 0.
     for i, r in enumerate(m.atom_coords()-pos):
         if i != atom:
             length = np.linalg.norm(r)
             u = r/length
             nuclear += m.atom_charge(i)*(3*(u @ SPIN)*(u @ AXIS)-AXIS @ SPIN)/length**3
-    return electronic, rho, nuclear
+    return nuclear
 
 
-def check(model='scs', label='water', frozen=1, *, step=.003, probe=.0004, gpu=False):
+def check(model='scs', label='water', frozen=1, *, step=.003, probe=.0004, gpu=False,
+          integrals=operators, width='point'):
     method, auxbasis, os, ss = MODELS[model]
     m = system(label)
     mf = ri.solve(m, method=method)
     atom = 0
     kw = dict(frozen=frozen, auxbasis=auxbasis, c_os=os, c_ss=ss)
     v = direction(m)
-    result, = mp2_efg.gradients(mf.to_gpu() if gpu else mf, [atom], directions=v, **kw)
+    result, = mp2_efg.gradients(mf.to_gpu() if gpu else mf, [atom], directions=v,
+                                probe=width, **kw)
 
     def evaluate(t):
         moved = m.set_geom_(m.atom_coords()+t*v, unit='Bohr', inplace=False)
         ref = mf if not t else ri.solve(moved, method=method, seed=mf.make_rdm1())
         h, *eri = _integrals(ref, auxbasis)
-        electronic, rho, nuclear = operators(moved, atom)
+        electronic, rho, nuclear = integrals(moved, atom)
 
         def derivative(op):
             def field(q):

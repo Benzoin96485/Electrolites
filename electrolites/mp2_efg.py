@@ -4,6 +4,7 @@ from pyscf import lib
 
 from . import efg_hfc, mp2_density_motion, nuclear_isotopes as ni
 from ._efg_hfc_grad import _explicit, _nuclear_efg
+from ._mp2_nuclear_probe import exponents
 from ._mp2_raman import _fit
 from ._mp2_vcd import _Response
 from ._nuclear_response import _origin
@@ -24,7 +25,7 @@ def _sites(mol, atoms, quad):
     return list(map(int, sites))
 
 
-def _records(m, sites, dm, quad, residual, *, response=None, cartesian=False):
+def _records(m, sites, dm, quad, residual, zeta, *, response=None, cartesian=False):
     """Evaluate M and its three electronic derivatives at the same probe."""
     xp = array_module(dm)
     if response is not None:
@@ -38,7 +39,7 @@ def _records(m, sites, dm, quad, residual, *, response=None, cartesian=False):
     records = []
     log = lib.logger.new_logger(m)
     for k in sites:
-        with m.with_rinv_origin(m.atom_coord(k)), m.with_rinv_zeta(0.):
+        with m.with_rinv_origin(m.atom_coord(k)), m.with_rinv_zeta(zeta[k]):
             op = m.intor('int1e_ipiprinv', comp=9)
             op += m.intor('int1e_iprinvip', comp=9)
             if response is not None:
@@ -52,7 +53,8 @@ def _records(m, sites, dm, quad, residual, *, response=None, cartesian=False):
 
         value = contract(dm)
         row, = efg_hfc._efg_records(m, [k], [value], quad, log)
-        row.update(backend='cpu' if xp is np else 'gpu', response_residual=residual)
+        row.update(probe_exponent=float(zeta[k]), backend='cpu' if xp is np else 'gpu',
+                   response_residual=residual)
         if response is not None:
             # Rigidly translating the basis and probe leaves M unchanged.
             # Remove the self-center term before summing the other centers.
@@ -76,35 +78,42 @@ def _records(m, sites, dm, quad, residual, *, response=None, cartesian=False):
     return records
 
 
-def kernel(mf, atoms=None, *, frozen=0, auxbasis=None, c_os=1., c_ss=1., quad_moments=None):
-    """EFG and contact at point probes with the relaxed energy density.
+def kernel(mf, atoms=None, *, frozen=0, auxbasis=None, c_os=1., c_ss=1., quad_moments=None,
+           probe='point'):
+    """EFG and contact at nuclear probes with the relaxed energy density.
 
     Provide real canonical RHF orbitals. Use a correlation auxiliary basis
     for RI-MP2, optionally with RI-J or RI-JK SCF. frozen counts leading
     occupied orbitals. c_os and c_ss are fixed spin weights. atoms and
-    quad_moments follow efg_hfc.efg. All records are returned on the host.
+    quad_moments follow efg_hfc.efg. Use probe='point', 'charge' to match
+    each nuclear model, or a positive Gaussian exponent in bohr**-2. A
+    mapping of atom indices overrides the point default at selected sites.
+    Only the electronic terms use this probe. The other nuclei remain point
+    charges. All records are returned on the host.
     """
     m = mf.mol
     sites = _sites(m, atoms, quad_moments)
     if not sites:
         return []
+    zeta = exponents(m, probe, 'probe')
     with _origin(m):
         r = _Response(mf, frozen, interactions=_fit(mf, auxbasis, False), c_os=c_os, c_ss=c_ss)
         dm = r.c @ (r.d0+r.relaxed) @ r.c.T
-    return _records(m, sites, dm, quad_moments, r.residual)
+    return _records(m, sites, dm, quad_moments, r.residual, zeta)
 
 
-def from_density(response, atoms=None, *, quad_moments=None):
+def from_density(response, atoms=None, *, quad_moments=None, probe='point'):
     """Reuse a full mp2_density_motion.nuclear result, preserving direction order."""
     if not isinstance(response, mp2_density_motion.NuclearDensity) or response.correlation_only:
         raise ValueError('expected a full MP2 nuclear density response')
     m = response.mol
     sites = _sites(m, atoms, quad_moments)
-    return _records(m, sites, response.density, quad_moments, response.residual, response=response)
+    return _records(m, sites, response.density, quad_moments, response.residual,
+                    exponents(m, probe, 'probe'), response=response)
 
 
 def gradients(mf, atoms=None, *, directions=None, frozen=0, auxbasis=None,
-              c_os=1., c_ss=1., quad_moments=None):
+              c_os=1., c_ss=1., quad_moments=None, probe='point'):
     """Analytic EFG, density and quadrupole slopes at moving nuclei.
 
     The leading axes of each slope are (atom, xyz) per bohr by default.
@@ -115,14 +124,17 @@ def gradients(mf, atoms=None, *, directions=None, frozen=0, auxbasis=None,
     sites = _sites(mf.mol, atoms, quad_moments)
     if not sites:
         return []
-    response = mp2_density_motion.nuclear(mf, directions, frozen=frozen, auxbasis=auxbasis,
-                                          c_os=c_os, c_ss=c_ss)
+    zeta = exponents(mf.mol, probe, 'probe')
+    # PySCF's point-nucleus core derivative inherits the ambient rinv width.
+    with mf.mol.with_rinv_zeta(0.):
+        response = mp2_density_motion.nuclear(mf, directions, frozen=frozen, auxbasis=auxbasis,
+                                              c_os=c_os, c_ss=c_ss)
     return _records(response.mol, sites, response.density, quad_moments, response.residual,
-                    response=response, cartesian=directions is None)
+                    zeta, response=response, cartesian=directions is None)
 
 
 def modes(mf, hessian=None, *, atoms=None, mass=None, frozen=0, auxbasis=None,
-          c_os=1., c_ss=1., quad_moments=None):
+          c_os=1., c_ss=1., quad_moments=None, probe='point'):
     """Project EFG slopes on mass-normalized vibrations with signed frequencies.
 
     A supplied Cartesian Hessian is in Eh/bohr². Otherwise a separate
@@ -134,9 +146,11 @@ def modes(mf, hessian=None, *, atoms=None, mass=None, frozen=0, auxbasis=None,
 
     options = dict(frozen=frozen, auxbasis=auxbasis, c_os=c_os, c_ss=c_ss)
     if hessian is None:
-        hessian = mp2_hessian.kernel(mf, **options)['hessian']
+        with mf.mol.with_rinv_zeta(0.):
+            hessian = mp2_hessian.kernel(mf, **options)['hessian']
     h, mass, asymmetry = vibrations._inputs(mf.mol, hessian, mass)
     frequency, directions = vibrations._modes(mf.mol, h, mass)
-    sites = gradients(mf, atoms, directions=directions, quad_moments=quad_moments, **options)
+    sites = gradients(mf, atoms, directions=directions, quad_moments=quad_moments,
+                      probe=probe, **options)
     return dict(frequency=frequency, modes=directions, sites=sites, mass=mass,
                 hessian=h, hessian_asymmetry=asymmetry)
