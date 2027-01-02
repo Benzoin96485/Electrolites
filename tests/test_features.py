@@ -136,6 +136,7 @@ drivers = {
     'mp2_vcd': 'kernel',
     'mp2_magnetizability': 'kernel',
     'mp2_ssc': 'kernel',
+    'mp2_efg': 'kernel',
     'mp2_shielding': 'kernel',
     'mp2_rotation': 'spin_rotation',
     'mp2_magnetic': 'shielding', 'oomp2': 'MP2', 'csf_ropt2': 'gradient',
