@@ -1,25 +1,28 @@
-"""Conventional RHF-MP2 static fourth derivatives and hyper-Raman response."""
+"""Conventional and RI-MP2 static fourth derivatives and hyper-Raman response."""
 import numpy as np
 
 from ._mp2_cubic import Cubic
+from ._mp2_raman import _fit
 from ._nuclear_response import _origin
 
 __all__ = ['electric', 'tensors', 'modes', 'kernel']
 
 
-def _run(mf, frozen, hessian, nuclear):
+def _run(mf, frozen, hessian, nuclear, auxbasis, c_os, c_ss):
     with _origin(mf.mol):
-        return Cubic(mf, frozen, hessian, nuclear, work_arrays=28).kernel()
+        fit = _fit(mf, auxbasis, nuclear)
+        return Cubic(mf, frozen, hessian, nuclear, work_arrays=28, interactions=fit,
+                      c_os=c_os, c_ss=c_ss).kernel()
 
 
-def electric(mf, *, frozen=0):
+def electric(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
     """Relaxed dipole and static alpha, beta and gamma in atomic units."""
-    return _run(mf, frozen, False, False)
+    return _run(mf, frozen, False, False, auxbasis, c_os, c_ss)
 
 
-def tensors(mf, *, frozen=0):
+def tensors(mf, *, frozen=0, auxbasis=None, c_os=1., c_ss=1.):
     """Include analytic d(beta)/dR in (atom, xyz, field, field, field) order."""
-    return _run(mf, frozen, False, True)
+    return _run(mf, frozen, False, True, auxbasis, c_os, c_ss)
 
 
 def modes(mol, hessian, derivative, *, mass=None, laser_nm=None, temperature=298.15,
@@ -69,15 +72,18 @@ def modes(mol, hessian, derivative, *, mass=None, laser_nm=None, temperature=298
     return out
 
 
-def kernel(mf, hessian=None, *, frozen=0, mass=None, laser_nm=None, temperature=298.15,
-           frequency_scale=1.):
+def kernel(mf, hessian=None, *, frozen=0, auxbasis=None, c_os=1., c_ss=1., mass=None,
+           laser_nm=None, temperature=298.15, frequency_scale=1.):
     """Analytic harmonic hyper-Raman spectra and static electric response.
 
-    Use a canonical molecular RHF reference. Supply a Cartesian Hessian or
-    calculate analytic force constants for the same MP2 wavefunction.
+    Use a canonical closed-shell RHF reference. Set auxbasis to a correlation
+    fit for RI-MP2, independent of the reference J/K fit. The two weights
+    c_os and c_ss scale the opposite- and same-spin correlation energies.
+    Supply a Cartesian Hessian in Eh/bohr² for RI-MP2. Conventional MP2
+    computes it analytically by default, including spin scaling.
     See modes for units and polarization conventions.
     """
-    data = _run(mf, frozen, hessian is None, True)
+    data = _run(mf, frozen, hessian is None, True, auxbasis, c_os, c_ss)
     if hessian is None:
         hessian = data['hessian']
     spectrum = modes(mf.mol, hessian, data['derivative'], mass=mass, laser_nm=laser_nm,

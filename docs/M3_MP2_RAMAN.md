@@ -1,5 +1,8 @@
 # Analytic static MP2 Raman scattering and first hyperpolarizability
 
+For `auxbasis`, `c_os` and `c_ss` see the [RI-MP2 and spin-scaled
+tensor and mode calculations](M3_MP2_RI_RAMAN.md).
+
 The same conventional closed-shell MP2 Lagrangian gives the molecular
 dipole, static polarizability, static first hyperpolarizability and
 nuclear derivative of the polarizability. It also gives harmonic force

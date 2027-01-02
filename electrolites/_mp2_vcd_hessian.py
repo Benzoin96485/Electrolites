@@ -1,19 +1,27 @@
 """Mixed nuclear derivatives of the stationary closed-shell MP2 Lagrangian."""
 import numpy as np
 
-from ._mp2_vcd import _bar, _transform
+from ._mp2_vcd import _transform
 from ._population import host
 
 
 def pair_density(r, p, tau):
     """Eightfold symmetric density paired with a real ERI derivative."""
     xp, a, i = r.xp, r.a, r.i
-    g = xp.einsum('pq,rs->pqrs', p, r.d0)
-    g -= .5*xp.einsum('ps,qr->pqrs', p, r.d0)
-    g[a, i, a, i] += 2*tau.transpose(2, 0, 3, 1)
-    g = .5*(g+g.swapaxes(0, 1))
-    g = .5*(g+g.swapaxes(2, 3))
-    return .5*(g+g.transpose(2, 3, 0, 1))
+    if r.g.ndim == 4:
+        g = jk = xp.einsum('pq,rs->pqrs', p, r.d0)
+        correlation = g
+    else:
+        # Keep (J=K, MP2) or (J, K, MP2) in the same order as the
+        # integrals. Each derivative must pair with its own density.
+        g = xp.zeros_like(r.g)
+        g[0] = xp.einsum('pq,rs->pqrs', p, r.d0)
+        jk, correlation = g[-2], g[-1]
+    jk -= .5*xp.einsum('ps,qr->pqrs', p, r.d0)
+    correlation[a, i, a, i] += 2*tau.transpose(2, 0, 3, 1)
+    g = .5*(g+g.swapaxes(-4, -3))
+    g = .5*(g+g.swapaxes(-2, -1))
+    return .5*(g+g.swapaxes(-4, -2).swapaxes(-3, -1))
 
 
 class Curvature:
@@ -49,7 +57,7 @@ class Curvature:
         su = pair(u @ w0, s)
         mixed = pair(u, wbare) + pair(w-u.swapaxes(-1, -2) @ w0, u)
         mixed -= su+su.T+pair(u @ w0, u)
-        mixed += 2*pair(_bar(tx), tx*r.den)
+        mixed += 2*pair(r.weight(tx), tx*r.den)
         n = r.mol.natm
         h = mixed.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
         h += self._integrals()

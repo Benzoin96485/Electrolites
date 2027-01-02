@@ -10,7 +10,7 @@ from . import displacement_motion as motion
 from . import eda_displacement as cd
 from ._efg_hfc_grad import _directions as _span
 from ._mp2_cubic import Cubic, _directions, _expand, _transport
-from ._mp2_raman import Static, _comm
+from ._mp2_raman import Static, _comm, _fit
 from ._nuclear_response import _origin
 
 __all__ = ['kernel', 'nuclear', 'electric', 'NuclearDensity', 'Electric']
@@ -90,13 +90,6 @@ def _atom(ref, atom, axis, hcore, ip, ds, base):
     ref._density(change)
     left = u @ base
     return change.relaxed+left+left.T
-
-
-def _fit(mf, auxbasis, moving):
-    if auxbasis is None:
-        return None
-    from ._mp2_ri_response import Interactions
-    return Interactions(mf, auxbasis, moving)
 
 
 def _fitted_change(ref, v, base):

@@ -18,6 +18,11 @@ def _atoms(mol):
     return np.repeat(np.arange(mol.natm), end-start)
 
 
+def _centers(xp, indices, natm, values):
+    """Sum one Cartesian vector per basis function into nuclear gradients."""
+    return xp.eye(natm)[indices].T @ values
+
+
 def _mo(raw, c):
     """Three-center (mu nu | P) to (P | pq), with both orbital indices."""
     return c.T @ raw.transpose(2, 0, 1) @ c
@@ -58,6 +63,21 @@ class _Fit:
         # the derivative of the second index.
         half = self.x.T @ (db-dm @ self.x)
         return (half+half.T).reshape(self.shape)
+
+    def gradient(self, density, natm):
+        """Contract all nuclear derivatives with an eightfold symmetric MO density."""
+        xp, c = self.xp, self.c
+        # For X = M^-1 B and pair density D, the coefficients of dB and
+        # dM are 2 XD and -XD X^T. Contract the orbital indices first.
+        weight = self.x @ density.reshape(self.x.shape[1], -1)
+        ao = c @ weight.reshape(-1, len(c), len(c)) @ c.T
+        left = 4*xp.einsum('xijP,Pij->iPx', self.db, ao)
+        # Each translated auxiliary center removes both orbital derivatives.
+        orbital = left.sum(axis=1)
+        auxiliary = -left.sum(axis=0)
+        auxiliary -= 2*xp.einsum('xPQ,PQ->Px', self.dm, weight @ self.x.T)
+        return (_centers(xp, self.ao, natm, orbital)
+                + _centers(xp, self.aux, natm, auxiliary))
 
 
 class Interactions:
@@ -106,6 +126,18 @@ class Interactions:
                 if self.moving:
                     self.fits[index] = fit
         return g
+
+    def gradient(self, density):
+        """Transpose of the bare integral derivative for a symmetric pair density."""
+        xp, c, natm = self.xp, self.c, self.mol.natm
+        out = xp.zeros((natm, 3))
+        if self.exact:
+            ao = _transform(density[-2], [c.T]*4)
+            orbital = 4*xp.einsum('xpqrs,pqrs->px', self.ip, ao)
+            out += _centers(xp, self.ao, natm, orbital)
+        for index, fit in self.fits.items():
+            out += fit.gradient(density[index], natm)
+        return out
 
     def derivative(self, direction):
         """One directional derivative of the bare ERIs, before orbital response."""
