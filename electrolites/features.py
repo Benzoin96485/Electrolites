@@ -531,6 +531,8 @@ register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
          doc='[M7] SC-NEVPT2 with GPU 3-RDM/4-RDM-ERI intermediates (nevpt2_gpu.NEVPT)')
+register('multistate_pt2_spin', 'multistate_pt2_spin',
+         doc='[H13] Spin and orbital transitions between Hermitian multistate PT2 roots.')
 register('mrpt2_spin', 'mrpt2_spin',
          doc='[H13] Contract spin-resolved transition tensors from CASPT2, CASPT2-K or NEVPT2.')
 register('mrpt2_transitions', 'mrpt2_transitions',
@@ -1040,6 +1042,8 @@ register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
 
+register('utd_window_grad', 'utd_window_grad',
+         doc='[G01, G02] Canonical occupied and virtual pair windows in UHF and UKS TD gradients.')
 register('td_window_grad', 'td_window_grad',
          doc='[G02, G05, G06, M3] Total gradients and relaxed densities of canonical '
              'restricted TD and TDA windows with frozen orbitals or selected pairs')

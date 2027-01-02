@@ -537,6 +537,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASPT2 and NEVPT2 transitions](docs/M5_MRPT2_TRANSITIONS.md) | `mrpt2_transitions.transition` [E] | Spin-resolved transition densities and state interaction with normalized first-order corrections. |
 | [Spin-resolved PT2 transitions](docs/M5_MRPT2_SPIN.md) | `mrpt2_spin.transition`, `somf_block` [E] | CASPT2, CASPT2-K and FIC or strongly contracted NEVPT2 with all spin components, including spin flips. |
 | [PT2 spin-orbit state interaction](docs/M5_MRPT2_SPIN_INTERACTION.md) | `mrpt2_spin.state_interaction` [E] | QDPT moments, susceptibility and transition dipoles from internally contracted tensor products. |
+| [Spin tensors of mixed PT2 roots](docs/M5_MULTISTATE_PT2_SPIN.md) | `multistate_pt2_spin.spin_tensors` [E] | Hermitian QD-NEVPT2 and multistate CASPT2 with spin mixing between separately contracted roots. |
 | [Mixed-spin CASPT2 and NEVPT2 roots](docs/M5_MRPT2_SPIN_ROOTS.md) | `pt.nelecas` [E] | Resolve the active electron counts from the selected solver block, including equal-sized CI vectors. |
 | [CASPT2-K with CASCI relaxation](docs/M5_CASPT2K_CASCI.md) | `pt.casci_properties()` [E] | Differentiate a selected CI eigenstate and the contracted problem at fixed orbitals. |
 | [CASPT2-K integral derivatives](docs/M5_CASPT2K_ORBITALS.md) | `pt.integral_derivatives(reference)` [E] | One- and two-electron energy derivatives. Analytic forces for RHF and state-specific CASSCF references. |
@@ -790,6 +791,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [High-spin DLPNO-CCSD densities and properties](docs/M5_DLPNO_HFC.md) | `dlpno_hfc.kernel` [E] | QRO and ROHF. Contact and spin-dipolar hyperfine tensors, EFG and spin populations. Ordinary PNO levels, optional GPU. |
 | [Unrestricted DLPNO-MP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2.DLPNO_UMP2` [E] | UHF, broken symmetry and UKS including moving-grid gradients and relaxed densities. Single-GPU acceleration of integral and pair operations. |
 | [Unrestricted local MP2 field derivatives](docs/M5_DLPNO_UMP2.md#analytic-field-derivatives) | `mp.analytic_polarizability` and `mp.field_hessian` [E] | Static UHF response on selected spin domains, with PNO motion diagnostics and a CH₃OO step scan. |
+| [UKS local MP2 response](docs/DLPNO_UKS_SECOND.md) | `mp.field_hessian`, `mp.analytic_polarizability` [E] | Local double-hybrid static polarizability, including independent spin-selective fields. |
 | [Unrestricted local MP2 harmonic IR](docs/M5_DLPNO_UMP2.md#uhf-force-constants-and-infrared-intensities) | `mp.hessian()` and `mp.infrared()` [E] | Analytic UHF force constants and mixed field response on the selected domains, including RI-J and RI-JK. |
 | [RIJCOSX](docs/M6_COSX_AUDIT.md) and [RI-MP2 gradients](docs/M6_COSX_MP2.md) | `cosx.cosx`, `cosx_mp2.cosx_mp2` (CPU), `dfmp2_grad` (GPU) [E] | Screened molecular exchange, symmetric and variational fits, range separation and stationary final-grid gradients. |
 | [Molecular HSE-3c](docs/M6_HSE_3C.md) | `composite_3c.composite(mol, 'HSE-3c')` [E] | RKS and UKS energies and analytic gradients. Table S2 benzene electronic energy differs by +119 µEh. |
@@ -854,6 +856,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Excited-state populations with scalar ECPs](docs/M3_EXCITED_POPULATION_ECP.md) | `excited_population.analyze` [E] | Valence charges and orbital relaxation for spin-conserving vacuum calculations. |
 | [Orbital-window populations](docs/M3_EXCITED_POPULATION_WINDOW.md) | `excited_population.solve_window` [E] | Restricted TDA and full response with individual occupied–virtual pairs and relaxed orbital boundaries. |
 | [Spin-specific orbital windows](docs/M3_UTD_POPULATION_WINDOW.md) | `excited_population.solve_window` [E] | Independent alpha and beta selections in unrestricted TDA and full response, including relaxed spin and charge populations. |
+| [Unrestricted TD orbital-window gradients](docs/M3_UTD_WINDOW_GRAD.md) | `utd_window_grad.analyze` [E] | Selected canonical pairs, including nonrectangular masks and equilibrium or optical LR-C-PCM. |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |
 | Orbital localisation: Foster–Boys, Pipek–Mezey, density-fitted Edmiston–Ruedenberg, IBO | `enable('lo')` [E] | PM is 14–23x and IBO 6–37x faster. ER takes 0.7 s, against 32 min on the CPU |
 | Density, orbital and electrostatic-potential cube files | `enable('cubegen')` [E] | ESP is 345x faster |
