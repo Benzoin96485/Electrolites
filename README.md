@@ -651,6 +651,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
+| [Current-dependent EPR](docs/M3_EPR_RESPONSE.md#meta-gga-current) | `epr_response.g_tensor`, `hyperfine_soc` and `hyperfine_gauge` [E] | Spin-resolved meta-GGA currents in conventional and fitted UKS |
 | [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability](docs/M3_MOSSBAUER_WATER.md), [held-out shifts and the Fe Coulomb fit](docs/M3_MOSSBAUER_TRANSFER.md) |
 | [Dynamic iron spectra](docs/M3_MOSSBAUER_DYNAMICS.md) | `mossbauer_dynamics.Switching` [E] | Resolve classical switching of hyperfine fields with coherent nuclear transitions. |
 | [⁵⁷Fe nuclear derivatives](docs/M3_MOSSBAUER_GRAD.md) | `mossbauer.gradients`, `mossbauer.spectrum_gradient` [E] | Analytic Cartesian and mode derivatives of shifts, splittings, internal fields and the full velocity profile, including level degeneracy at finite temperature |
@@ -708,6 +709,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
+| [Scalar ECP vibrational circular dichroism](docs/M3_VCD_ECP.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Center and straight paths for nonlocal potentials, with explicit valence electrons |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [RI-MP2 VCD](docs/M3_MP2_RI_VCD.md) | `mp2_vcd.kernel(mf, auxbasis=...)` [E] | Independent correlation and SCF fits with a common magnetic origin or London orbitals. |
 | [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
