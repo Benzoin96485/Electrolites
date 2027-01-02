@@ -706,6 +706,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Excited-state harmonic IR](docs/M3_TDA_IR.md) | `tda_response.vibrational`, `vibrations.ir_modes` [E] | Analytic mixed nuclear and field derivatives, normal modes and isotope-dependent IR intensities for isolated restricted CIS/TDA singlets and triplets on CPU or GPU, including LR-C-PCM |
 | [Excited-state static response](docs/M3_TDA_RESPONSE.md) | `tda_response.analyze`, `tda_response.polarizability`, `tda_response.operators` [E] | Relaxed dipoles, quadrupoles and their full 9×9 response for closed-shell CIS/TDA singlets and triplets on CPU or GPU, including LR-C-PCM |
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
+| [Current-dependent dynamic polarizability](docs/M3_VELOCITY_RESPONSE.md#optional-meta-gga-current) | `multipole.polarizability`, `multipole.velocity_polarizability` [E] | Optional `tau="dobson"` for conventional and fitted meta-GGA references |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
@@ -713,6 +714,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Scalar ECP vibrational circular dichroism](docs/M3_VCD_ECP.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Center and straight paths for nonlocal potentials, with explicit valence electrons |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [RI-MP2 VCD](docs/M3_MP2_RI_VCD.md) | `mp2_vcd.kernel(mf, auxbasis=...)` [E] | Independent correlation and SCF fits with a common magnetic origin or London orbitals. |
+| [Scalar ECP MP2 VCD](docs/M3_MP2_ECP_VCD.md) | `mp2_vcd.kernel` [E] | Fixed or London gauge with center and straight paths, including RI and frozen orbital options |
 | [MP2 London orbitals](docs/M3_MP2_VCD_LONDON.md) | `mp2_vcd.tensors` [E] | Use a London magnetic field response and the normalized MP2 dipole for origin-invariant VCD. |
 | [Analytic MP2 Raman](docs/M3_MP2_RAMAN.md) | `mp2_raman.kernel` [E] | Differentiate the MP2 energy three times for polarizability derivatives and static first hyperpolarizability. |
 | [Static MP2 hyper-Raman](docs/M3_MP2_HYPER_RAMAN.md) | `mp2_hyper_raman.kernel` [E] | Compute the second hyperpolarizability, nuclear derivatives of beta and polarized harmonic bands. |
