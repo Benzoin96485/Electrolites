@@ -102,18 +102,11 @@ def compare(key, ref, gpu=False):
     td = response(key, gpu)
     origin = np.asarray(ref['origin'])
     results = {}
-    for path in (None, 'center', 'straight'):
-        if path is None:
-            # Reuse the validated valence response and switch off only
-            # the nonlocal terms. Expose this control only in the benchmark.
-            no, nmo, point, utda = ops._check(td, origin, 1.e-6, True, False, 110, scalar_ecp=True)
-            states = ops._all_orbitals(td, no, nmo, utda, 1.e-6)
-            out = ops._sticks(td, states, point, True, False, 110)
-        else:
-            out = ops.analyze(td, origin=origin, ecp_path=path)
+    for path in ('canonical', 'center', 'straight'):
+        out = ops.analyze(td, origin=origin, ecp_path=path)
         delta = {k: float(abs(out[k]-ref[k]).max()) for k in ref.keys() & out.keys() if k != 'origin'}
         delta.update(scf=float(abs(td._scf.e_tot-ref['scf'])))
-        results[path or 'canonical'] = delta
+        results[path] = delta
     return results
 
 

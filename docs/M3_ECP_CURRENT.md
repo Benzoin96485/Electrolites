@@ -30,7 +30,9 @@ velocity quadrupole. They can differ for the magnetic dipole, ECD and
 the second-order intensity. Length dipoles and excitation energies are
 unchanged. This implementation covers the expansion through second order
 in photon wave vector. It excludes the full plane wave, spin–orbit ECPs,
-core reconstruction, periodic potentials and transient absorption.
+core reconstruction and periodic potentials. See [core windows and
+transient absorption](M3_ECP_TRANSIENT.md) for the same current on
+excited pairs and the explicit `ecp_path='canonical'` control.
 
 ## The operator
 
