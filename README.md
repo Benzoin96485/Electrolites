@@ -548,6 +548,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
 | [Bloch QD-NEVPT2](docs/M5_QD_NEVPT_BLOCH.md) | `QDNEVPT2.bloch()` [E] | Solve the nonsymmetric effective Hamiltonian with left and right eigenvectors. The existing `kernel()` retains its symmetrized result. |
 | [State-specific inactive orbitals](docs/M5_QD_NEVPT_CORE.md) | `core_orbitals="state"` [E] | Diagonalize the full inactive Fock matrix for each root before freezing. The default subspace stays fixed. |
+| [QD-NEVPT2 transition densities](docs/M5_QD_NEVPT_TRANSITIONS.md) | `QDNEVPT2.state_densities` [E] | Form diagonal and transition matrices for Hermitian SC or FIC roots with reference, linear, quadratic and normalized first-order wavefunctions. |
 | [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 | [Larger AC0, AC0D and NEVPTS spaces](docs/M4_AC0_LARGE.md) | `ac0.analyze(..., active_algorithm="direct")` [E] | Tiles the CI vector. LiH (2,50) on CPU and GPU, water dimer (16,16) AC0 and NEVPTS on one 40 GB A100 |
@@ -731,6 +732,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities on CPU and GPU |
 | [VCD response options](docs/M3_VCD_RESPONSE.md) | `vibrations.vcd` [E] | Choose the kinetic-energy model and moving quadrature, including long-range hybrids and C-PCM. |
 | [Fitted VCD](docs/M3_VCD_RESPONSE.md#fitted-scf) | `vibrations.vcd` [E] | RI-J and RI-JK electric and magnetic responses, including moving quadrature and Gaussian C-PCM for all-electron solutes. |
+| [VCD in a moving dielectric](docs/M3_VCD_RESPONSE.md#moving-gaussian-continua) | `vibrations.vcd` [E] | All-electron Gaussian COSMO, IEF-PCM and SS(V)PE with direct, RI-J or RI-JK references and internal or supplied force constants. |
 | [Scalar ECP vibrational circular dichroism](docs/M3_VCD_ECP.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Center and straight paths for nonlocal potentials, with explicit valence electrons |
 | [MP2 vibrational spectra](docs/M3_MP2_VCD.md) | `mp2_vcd.kernel` [E] | Compute conventional MP2 force constants, polar and axial tensors and three forms of rotatory strength. |
 | [RI-MP2 VCD](docs/M3_MP2_RI_VCD.md) | `mp2_vcd.kernel(mf, auxbasis=...)` [E] | Independent correlation and SCF fits with a common magnetic origin or London orbitals. |
